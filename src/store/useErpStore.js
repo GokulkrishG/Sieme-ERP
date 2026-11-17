@@ -42,6 +42,18 @@ const loadInitialState = () => {
     const missingSeedBoms = INITIAL_ENTERPRISE_SEED.boms.filter(b => !existingBomCodes.has((b.bomNumber || b.bomCode || b.bom_no || b.id)?.toUpperCase()));
     const reconciledBoms = [...parsedBoms, ...missingSeedBoms];
 
+    // Reconcile purchase orders: keep all user-added POs plus seed POs
+    const parsedPOs = parsed.purchaseOrders || [];
+    const existingPONumbers = new Set(parsedPOs.map(p => (p.poNumber || p.id)?.toUpperCase()));
+    const missingSeedPOs = (INITIAL_ENTERPRISE_SEED.purchaseOrders || []).filter(p => !existingPONumbers.has((p.poNumber || p.id)?.toUpperCase()));
+    const reconciledPOs = [...parsedPOs, ...missingSeedPOs];
+
+    // Reconcile grns: keep all user-added GRNs plus seed GRNs
+    const parsedGRNs = parsed.grns || [];
+    const existingGRNNumbers = new Set(parsedGRNs.map(g => (g.grnNumber || g.id)?.toUpperCase()));
+    const missingSeedGRNs = (INITIAL_ENTERPRISE_SEED.grns || []).filter(g => !existingGRNNumbers.has((g.grnNumber || g.id)?.toUpperCase()));
+    const reconciledGRNs = [...parsedGRNs, ...missingSeedGRNs];
+
     return {
       ...initialErpState,
       ...INITIAL_ENTERPRISE_SEED,
@@ -49,6 +61,8 @@ const loadInitialState = () => {
       employees: reconciledEmployees,
       items: reconciledItems,
       boms: reconciledBoms,
+      purchaseOrders: reconciledPOs,
+      grns: reconciledGRNs,
       settings: { ...initialErpState.settings, ...(parsed.settings || {}) }
     };
   } catch (err) {

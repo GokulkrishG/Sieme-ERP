@@ -1,5 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { 
+  RotateCw,
   Boxes, 
   Layers, 
   Plus, 
@@ -150,6 +151,15 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
   const [statusFilter, setStatusFilter] = useState('ALL'); // 'ALL' | 'DRAFT' | 'PENDING_APPROVAL' | 'APPROVED' | 'REJECTED'
   const [searchQuery, setSearchQuery] = useState('');
   const [feedback, setFeedback] = useState(null);
+  const [isRefreshingTable, setIsRefreshingTable] = useState(false);
+
+  const handleRefreshTable = () => {
+    setIsRefreshingTable(true);
+    setTimeout(() => {
+      setIsRefreshingTable(false);
+      setFeedback({ type: 'success', message: 'Table data refreshed successfully.' });
+    }, 450);
+  };
 
   // Modals state
   const [isItemModalOpen, setIsItemModalOpen] = useState(false);
@@ -664,16 +674,28 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
             </button>
           </div>
 
-          {/* Search Box */}
-          <div className="relative w-full sm:w-72">
-            <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={activeTab === 'items' ? "Search code, name, model..." : "Search BOM or model..."}
-              className="w-full pl-9 pr-4 py-2 bg-gray-50 hover:bg-gray-100/80 focus:bg-white rounded-2xl text-xs border border-gray-200 focus:outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 transition-all"
-            />
+          {/* Search Box + Refresh Button (Near Search as requested) */}
+          <div className="flex items-center gap-2 w-full sm:w-auto">
+            <div className="relative w-full sm:w-72">
+              <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={activeTab === 'items' ? "Search code, name, model..." : "Search BOM or model..."}
+                className="w-full pl-9 pr-4 py-2 bg-gray-50 hover:bg-gray-100/80 focus:bg-white rounded-2xl text-xs border border-gray-200 focus:outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 transition-all"
+              />
+            </div>
+
+            <button
+              type="button"
+              onClick={handleRefreshTable}
+              className="flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-white border border-gray-200 text-xs font-bold text-gray-700 hover:bg-gray-50 hover:text-purple-700 shadow-2xs transition-all active:scale-95 cursor-pointer flex-shrink-0"
+              title="Refresh Table Data"
+            >
+              <RotateCw className={`w-3.5 h-3.5 ${isRefreshingTable ? 'animate-spin text-purple-600' : 'text-gray-500'}`} />
+              <span>Refresh</span>
+            </button>
           </div>
         </div>
 

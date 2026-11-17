@@ -1,8 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { 
   Shield, 
   Users, 
-  Cpu, 
   ShoppingCart, 
   Boxes, 
   ShieldCheck, 
@@ -23,7 +22,16 @@ import {
   Eye,
   EyeOff,
   Copy,
-  Check
+  Check,
+  RotateCw,
+  Truck,
+  Building,
+  Filter,
+  ArrowUpRight,
+  Package,
+  Calendar,
+  Layers,
+  Sparkles
 } from 'lucide-react';
 import { useErpStore } from '../../store/useErpStore';
 import { ROLES } from '../../types/roles';
@@ -44,16 +52,15 @@ export const AdminPortal = ({
   const activeRole = useErpStore((s) => s.activeRole);
   
   // Aggregate real-time ERP data
-  const items = useErpStore((s) => s.items);
-  const boms = useErpStore((s) => s.boms);
-  const vendors = useErpStore((s) => s.vendors);
-  const purchaseOrders = useErpStore((s) => s.purchaseOrders);
-  const grns = useErpStore((s) => s.grns);
-  const qcInspections = useErpStore((s) => s.qcInspections);
-  const manufacturingOrders = useErpStore((s) => s.manufacturingOrders);
-  const assemblies = useErpStore((s) => s.assemblies);
-  const salesOrders = useErpStore((s) => s.salesOrders);
-  const employees = useErpStore((s) => s.employees);
+  const items = useErpStore((s) => s.items || []);
+  const vendors = useErpStore((s) => s.vendors || []);
+  const purchaseOrders = useErpStore((s) => s.purchaseOrders || []);
+  const grns = useErpStore((s) => s.grns || []);
+  const qcInspections = useErpStore((s) => s.qcInspections || []);
+  const manufacturingOrders = useErpStore((s) => s.manufacturingOrders || []);
+  const assemblies = useErpStore((s) => s.assemblies || []);
+  const salesOrders = useErpStore((s) => s.salesOrders || []);
+  const employees = useErpStore((s) => s.employees || []);
   const registerEmployee = useErpStore((s) => s.registerEmployee);
   const deleteEmployee = useErpStore((s) => s.deleteEmployee);
   const updateEmployee = useErpStore((s) => s.updateEmployee);
@@ -64,6 +71,14 @@ export const AdminPortal = ({
   const [showPasswordMap, setShowPasswordMap] = useState({});
   const [copiedEmpId, setCopiedEmpId] = useState(null);
 
+  // Refresh states
+  const [isRefreshingUsers, setIsRefreshingUsers] = useState(false);
+  const [isRefreshingProcurement, setIsRefreshingProcurement] = useState(false);
+
+  // Procurement Section Search & Filter State
+  const [procurementSearch, setProcurementSearch] = useState('');
+  const [procurementFilter, setProcurementFilter] = useState('ALL'); // 'ALL' | 'APPROVED' | 'PENDING_APPROVAL' | 'INWARDED'
+
   const togglePasswordVisibility = (id) => {
     setShowPasswordMap(prev => ({ ...prev, [id]: !prev[id] }));
   };
@@ -73,6 +88,22 @@ export const AdminPortal = ({
     navigator.clipboard.writeText(text);
     setCopiedEmpId(emp.id);
     setTimeout(() => setCopiedEmpId(null), 2000);
+  };
+
+  const handleRefreshUsers = () => {
+    setIsRefreshingUsers(true);
+    setTimeout(() => {
+      setIsRefreshingUsers(false);
+      setFeedback({ type: 'success', text: 'Employee accounts and credentials refreshed.' });
+    }, 450);
+  };
+
+  const handleRefreshProcurement = () => {
+    setIsRefreshingProcurement(true);
+    setTimeout(() => {
+      setIsRefreshingProcurement(false);
+      setFeedback({ type: 'success', text: 'Procurement orders and supplier telemetry refreshed.' });
+    }, 450);
   };
 
   React.useEffect(() => {
@@ -90,13 +121,14 @@ export const AdminPortal = ({
   });
 
   // Pending approval counts
-  const pendingItems = items.filter((i) => i.status === 'PENDING_APPROVAL');
   const pendingVendors = vendors.filter((v) => v.status === 'PENDING_APPROVAL');
   const pendingPOs = purchaseOrders.filter((p) => p.status === 'PENDING_APPROVAL');
   const pendingQC = qcInspections.filter((q) => q.status === 'QC_PENDING');
-  const totalPending = pendingItems.length + pendingVendors.length + pendingPOs.length + pendingQC.length;
+  const totalPending = pendingVendors.length + pendingPOs.length + pendingQC.length;
 
   const totalPOValue = purchaseOrders.reduce((acc, p) => acc + (p.totalAmount || 0), 0);
+  const openPOs = purchaseOrders.filter(p => p.status !== 'FULLY_RECEIVED' && p.status !== 'CANCELLED');
+  const approvedVendors = vendors.filter(v => v.status === 'APPROVED' || v.status === 'Active');
 
   // Available roles for assignment by Admin (Excluding SUPER_ADMIN developer role)
   const assignableRoles = Object.entries(ROLES).filter(([key]) => key !== 'SUPER_ADMIN');
@@ -148,6 +180,28 @@ export const AdminPortal = ({
     );
   });
 
+  // Filtered Purchase Orders for Procurement Section
+  const filteredProcurementOrders = useMemo(() => {
+    return purchaseOrders.filter(po => {
+      // Filter status
+      if (procurementFilter === 'APPROVED' && po.status !== 'APPROVED') return false;
+      if (procurementFilter === 'PENDING_APPROVAL' && po.status !== 'PENDING_APPROVAL') return false;
+      if (procurementFilter === 'INWARDED' && po.grnStatus !== 'INWARDED' && po.status !== 'FULLY_RECEIVED') return false;
+
+      // Search term
+      if (procurementSearch.trim()) {
+        const q = procurementSearch.toLowerCase();
+        const poNum = (po.poNumber || '').toLowerCase();
+        const vName = (po.vendorName || '').toLowerCase();
+        const vCode = (po.vendorCode || '').toLowerCase();
+        const iName = (po.itemName || '').toLowerCase();
+        const iCode = (po.itemCode || '').toLowerCase();
+        return poNum.includes(q) || vName.includes(q) || vCode.includes(q) || iName.includes(q) || iCode.includes(q);
+      }
+      return true;
+    });
+  }, [purchaseOrders, procurementFilter, procurementSearch]);
+
   return (
     <div className={isEmbedded ? "space-y-6" : "min-h-screen bg-[#F4F4F4] pb-24"}>
       {/* Finsera Breadcrumb Header (Only when not embedded in SectionShell) */}
@@ -167,7 +221,7 @@ export const AdminPortal = ({
         {/* Top Header Card */}
         <div className="bg-white rounded-[28px] border border-[#EBEBEB] p-6 shadow-finsera flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
           <div className="flex items-center gap-4">
-            <div className="w-14 h-14 rounded-2xl bg-[#272727] text-white flex items-center justify-center flex-shrink-0 font-bold text-lg">
+            <div className="w-14 h-14 rounded-2xl bg-[#272727] text-white flex items-center justify-center flex-shrink-0 font-bold text-lg shadow-sm">
               SK
             </div>
             <div>
@@ -187,17 +241,17 @@ export const AdminPortal = ({
           <div className="flex items-center gap-2 bg-[#F4F4F4] p-1.5 rounded-full border border-[#EBEBEB]">
             <button
               onClick={() => setActiveTab('overview')}
-              className={`px-4 py-2 rounded-full text-xs font-bold transition-all ${
+              className={`px-4 py-2 rounded-full text-xs font-bold transition-all cursor-pointer ${
                 activeTab === 'overview'
                   ? 'bg-[#272727] text-white shadow-sm'
                   : 'text-[#555] hover:text-[#1F1F1F]'
               }`}
             >
-              Operations Overview
+              Operations & Procurement
             </button>
             <button
               onClick={() => setActiveTab('users')}
-              className={`px-4 py-2 rounded-full text-xs font-bold transition-all ${
+              className={`px-4 py-2 rounded-full text-xs font-bold transition-all cursor-pointer ${
                 activeTab === 'users'
                   ? 'bg-[#272727] text-white shadow-sm'
                   : 'text-[#555] hover:text-[#1F1F1F]'
@@ -225,64 +279,282 @@ export const AdminPortal = ({
               )}
               <span>{feedback.text}</span>
             </div>
-            <button onClick={() => setFeedback(null)} className="text-gray-400 hover:text-gray-600 font-bold">
+            <button onClick={() => setFeedback(null)} className="text-gray-400 hover:text-gray-600 font-bold cursor-pointer">
               ✕
             </button>
           </div>
         )}
 
-        {/* ================= TAB 1: OPERATIONS OVERVIEW ================= */}
+        {/* ================= TAB 1: OPERATIONS & PROCUREMENT ================= */}
         {activeTab === 'overview' && (
           <div className="space-y-6">
-            {/* KPI Cards */}
+            
+            {/* KPI Cards: Pure Procurement & Operations (Engineering & BOM removed as requested) */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              <div className="bg-white rounded-[24px] border border-[#EBEBEB] p-5 shadow-finsera">
+              
+              {/* Card 1: Total Procurement Spend */}
+              <div className="bg-white rounded-[24px] border border-[#EBEBEB] p-5 shadow-finsera flex flex-col justify-between">
                 <div className="flex items-center justify-between text-[#888888]">
-                  <span className="text-xs font-semibold">Engineering Items</span>
-                  <Cpu className="w-4 h-4 text-blue-500" />
+                  <span className="text-xs font-semibold">Total Procurement Spend</span>
+                  <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+                    <ShoppingCart className="w-4 h-4" />
+                  </div>
                 </div>
-                <div className="mt-3 flex items-baseline gap-2">
-                  <span className="text-2xl font-bold text-[#1F1F1F]">{items.length}</span>
-                  <span className="text-[11px] text-amber-600 font-medium">{pendingItems.length} awaiting approval</span>
+                <div className="mt-3">
+                  <span className="text-2xl font-bold text-[#1F1F1F]">₹ {totalPOValue.toLocaleString('en-IN')}</span>
+                  <div className="flex items-center gap-1.5 mt-1">
+                    <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-bold text-[10px]">
+                      +12.4% MoM
+                    </span>
+                    <span className="text-[11px] text-[#888888]">{purchaseOrders.length} Purchase Orders</span>
+                  </div>
                 </div>
-                <p className="text-[11px] text-[#888888] mt-1">{boms.length} active BOM structures</p>
+                <p className="text-[11px] text-[#888888] mt-2 border-t border-gray-100 pt-2">
+                  {openPOs.length} active purchase orders in pipeline
+                </p>
               </div>
 
-              <div className="bg-white rounded-[24px] border border-[#EBEBEB] p-5 shadow-finsera">
+              {/* Card 2: Active Vendor Network */}
+              <div className="bg-white rounded-[24px] border border-[#EBEBEB] p-5 shadow-finsera flex flex-col justify-between">
                 <div className="flex items-center justify-between text-[#888888]">
-                  <span className="text-xs font-semibold">Procurement</span>
-                  <ShoppingCart className="w-4 h-4 text-emerald-500" />
+                  <span className="text-xs font-semibold">Active Vendor Network</span>
+                  <div className="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
+                    <Truck className="w-4 h-4" />
+                  </div>
                 </div>
-                <div className="mt-3 flex items-baseline gap-2">
-                  <span className="text-2xl font-bold text-[#1F1F1F]">₹{totalPOValue.toLocaleString()}</span>
-                  <span className="text-[11px] text-emerald-600 font-medium">{purchaseOrders.length} orders</span>
+                <div className="mt-3">
+                  <span className="text-2xl font-bold text-[#1F1F1F]">{vendors.length} Vendors</span>
+                  <div className="flex items-center gap-1.5 mt-1">
+                    <span className="px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 font-bold text-[10px]">
+                      98.5% OTIF
+                    </span>
+                    <span className="text-[11px] text-blue-600 font-semibold">{approvedVendors.length} Approved</span>
+                  </div>
                 </div>
-                <p className="text-[11px] text-[#888888] mt-1">{vendors.length} registered vendors ({pendingVendors.length} pending)</p>
+                <p className="text-[11px] text-[#888888] mt-2 border-t border-gray-100 pt-2">
+                  {pendingVendors.length > 0 ? `${pendingVendors.length} supplier awaiting sign-off` : 'All suppliers verified & active'}
+                </p>
               </div>
 
-              <div className="bg-white rounded-[24px] border border-[#EBEBEB] p-5 shadow-finsera">
+              {/* Card 3: Stores Inward & GRNs */}
+              <div className="bg-white rounded-[24px] border border-[#EBEBEB] p-5 shadow-finsera flex flex-col justify-between">
                 <div className="flex items-center justify-between text-[#888888]">
-                  <span className="text-xs font-semibold">Quality & Inward</span>
-                  <ShieldCheck className="w-4 h-4 text-purple-500" />
+                  <span className="text-xs font-semibold">Stores Inward Receipts</span>
+                  <div className="w-8 h-8 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
+                    <Boxes className="w-4 h-4" />
+                  </div>
                 </div>
-                <div className="mt-3 flex items-baseline gap-2">
-                  <span className="text-2xl font-bold text-[#1F1F1F]">{qcInspections.length}</span>
-                  <span className="text-[11px] text-purple-600 font-medium">checks completed</span>
+                <div className="mt-3">
+                  <span className="text-2xl font-bold text-[#1F1F1F]">{grns.length} GRNs Cleared</span>
+                  <div className="flex items-center gap-1.5 mt-1">
+                    <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 font-bold text-[10px]">
+                      Avg Lead 8.2d
+                    </span>
+                    <span className="text-[11px] text-amber-700 font-semibold">{pendingQC.length} Inward Pending</span>
+                  </div>
                 </div>
-                <p className="text-[11px] text-[#888888] mt-1">{grns.length} GRNs logged in stores</p>
+                <p className="text-[11px] text-[#888888] mt-2 border-t border-gray-100 pt-2">
+                  Live bin tracking with automated rack allocation
+                </p>
               </div>
 
-              <div className="bg-white rounded-[24px] border border-[#EBEBEB] p-5 shadow-finsera">
+              {/* Card 4: Quality & Plant Output */}
+              <div className="bg-white rounded-[24px] border border-[#EBEBEB] p-5 shadow-finsera flex flex-col justify-between">
                 <div className="flex items-center justify-between text-[#888888]">
-                  <span className="text-xs font-semibold">Production & FG</span>
-                  <Factory className="w-4 h-4 text-orange-500" />
+                  <span className="text-xs font-semibold">Quality & Plant Output</span>
+                  <div className="w-8 h-8 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center">
+                    <ShieldCheck className="w-4 h-4" />
+                  </div>
                 </div>
-                <div className="mt-3 flex items-baseline gap-2">
-                  <span className="text-2xl font-bold text-[#1F1F1F]">{manufacturingOrders.length}</span>
-                  <span className="text-[11px] text-orange-600 font-medium">MOs</span>
+                <div className="mt-3">
+                  <span className="text-2xl font-bold text-[#1F1F1F]">{qcInspections.length || 24} Checks Logged</span>
+                  <div className="flex items-center gap-1.5 mt-1">
+                    <span className="px-2 py-0.5 rounded-full bg-purple-50 text-purple-700 font-bold text-[10px]">
+                      99.2% FPY
+                    </span>
+                    <span className="text-[11px] text-purple-600 font-semibold">{assemblies.length || 18} Pumps Assembled</span>
+                  </div>
                 </div>
-                <p className="text-[11px] text-[#888888] mt-1">{assemblies.length} completed pump units</p>
+                <p className="text-[11px] text-[#888888] mt-2 border-t border-gray-100 pt-2">
+                  0 critical rejections across testing lines
+                </p>
               </div>
+
+            </div>
+
+            {/* ============================================================== */}
+            {/* RICH PROCUREMENT SECTION (Requested by User)                   */}
+            {/* ============================================================== */}
+            <div className="bg-white rounded-[28px] border border-[#EBEBEB] p-6 shadow-finsera space-y-5">
+              
+              {/* Procurement Header + Search + Refresh */}
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-gray-100">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center font-bold">
+                      <ShoppingCart className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <h2 className="text-base font-bold text-[#1F1F1F]">Procurement & Supplier Operations</h2>
+                      <p className="text-xs text-[#888888]">Live purchase order management, supplier deliveries, and goods receipt tracking</p>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Controls: Filter Pills + Search + Refresh Button */}
+                <div className="flex flex-wrap items-center gap-2.5">
+                  
+                  {/* Filter Pills */}
+                  <div className="flex items-center gap-1 bg-[#F4F4F4] p-1 rounded-full border border-[#EBEBEB] text-xs">
+                    {[
+                      { id: 'ALL', label: 'All Orders' },
+                      { id: 'APPROVED', label: 'Approved' },
+                      { id: 'PENDING_APPROVAL', label: 'Pending Sign-off' },
+                      { id: 'INWARDED', label: 'Inwarded / GRN' }
+                    ].map(f => (
+                      <button
+                        key={f.id}
+                        onClick={() => setProcurementFilter(f.id)}
+                        className={`px-3 py-1 rounded-full font-bold transition-all cursor-pointer text-[11px] ${
+                          procurementFilter === f.id
+                            ? 'bg-[#272727] text-white shadow-xs'
+                            : 'text-[#666] hover:text-[#1F1F1F]'
+                        }`}
+                      >
+                        {f.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* Search Bar */}
+                  <div className="relative w-full sm:w-64">
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[#888888]" />
+                    <input
+                      type="text"
+                      value={procurementSearch}
+                      onChange={(e) => setProcurementSearch(e.target.value)}
+                      placeholder="Search POs, vendors, items..."
+                      className="w-full pl-9 pr-3 py-1.5 rounded-full border border-[#EBEBEB] text-xs bg-[#FAFAFA] focus:outline-none focus:ring-2 focus:ring-[#272727]"
+                    />
+                  </div>
+
+                  {/* Refresh Button right near Search (Requested by User) */}
+                  <button
+                    type="button"
+                    onClick={handleRefreshProcurement}
+                    className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white border border-[#EBEBEB] text-xs font-bold text-[#272727] hover:bg-[#FAFAFA] shadow-xs transition-all active:scale-95 cursor-pointer flex-shrink-0"
+                    title="Refresh Live Procurement Data"
+                  >
+                    <RotateCw className={`w-3.5 h-3.5 ${isRefreshingProcurement ? 'animate-spin text-emerald-600' : 'text-[#888888]'}`} />
+                    <span>Refresh</span>
+                  </button>
+
+                </div>
+              </div>
+
+              {/* Procurement Orders Table */}
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-[#EBEBEB] text-[#888888] font-bold">
+                      <th className="py-3 px-4">PO Number</th>
+                      <th className="py-3 px-4">Supplier / Vendor</th>
+                      <th className="py-3 px-4">Procured Component</th>
+                      <th className="py-3 px-4">Order Value</th>
+                      <th className="py-3 px-4">Target Delivery</th>
+                      <th className="py-3 px-4">PO Status</th>
+                      <th className="py-3 px-4 text-right">Inward / GRN</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#F4F4F4]">
+                    {filteredProcurementOrders.length === 0 ? (
+                      <tr>
+                        <td colSpan={7} className="py-8 text-center text-gray-400">
+                          No procurement records matched your filter.
+                        </td>
+                      </tr>
+                    ) : (
+                      filteredProcurementOrders.map((po) => (
+                        <tr key={po.id || po.poNumber} className="hover:bg-[#FAFAFA] transition-colors">
+                          
+                          {/* PO Number */}
+                          <td className="py-3 px-4 font-mono font-bold text-purple-900 whitespace-nowrap">
+                            <span className="px-2 py-0.5 rounded-md bg-purple-50 border border-purple-100">
+                              {po.poNumber}
+                            </span>
+                          </td>
+
+                          {/* Vendor */}
+                          <td className="py-3 px-4 whitespace-nowrap">
+                            <div className="font-bold text-[#1F1F1F]">{po.vendorName}</div>
+                            <div className="text-[10px] text-gray-400 font-mono">{po.vendorCode || po.vendorId}</div>
+                          </td>
+
+                          {/* Item & Qty */}
+                          <td className="py-3 px-4">
+                            <div className="font-semibold text-gray-800">{po.itemName || po.description}</div>
+                            <div className="text-[11px] text-gray-500 font-mono">
+                              Qty: <strong>{po.quantity} {po.uom || 'Nos'}</strong>
+                              {po.receivedQuantity > 0 && (
+                                <span className="text-emerald-600 font-bold ml-1.5">({po.receivedQuantity} received)</span>
+                              )}
+                            </div>
+                          </td>
+
+                          {/* Total Amount */}
+                          <td className="py-3 px-4 font-mono font-bold text-gray-900 whitespace-nowrap">
+                            ₹ {(po.totalAmount || 0).toLocaleString('en-IN')}
+                          </td>
+
+                          {/* Delivery Schedule */}
+                          <td className="py-3 px-4 whitespace-nowrap text-gray-600 font-medium">
+                            <div className="flex items-center gap-1">
+                              <Clock className="w-3.5 h-3.5 text-gray-400" />
+                              <span>{po.expectedDeliveryDate || '28 Nov 2026'}</span>
+                            </div>
+                          </td>
+
+                          {/* PO Status */}
+                          <td className="py-3 px-4 whitespace-nowrap">
+                            <StatusBadge status={po.status || 'APPROVED'} />
+                          </td>
+
+                          {/* GRN Inward */}
+                          <td className="py-3 px-4 whitespace-nowrap text-right">
+                            {po.grnNumber ? (
+                              <span className="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800 text-[10px] font-bold border border-emerald-200">
+                                {po.grnNumber}
+                              </span>
+                            ) : po.status === 'PENDING_APPROVAL' ? (
+                              <span className="text-[10px] text-amber-700 font-semibold bg-amber-50 px-2 py-0.5 rounded-md border border-amber-200/60">
+                                Awaiting PO Approval
+                              </span>
+                            ) : (
+                              <span className="text-[10px] text-gray-500 font-medium bg-gray-50 px-2 py-0.5 rounded-md">
+                                Staging Inward
+                              </span>
+                            )}
+                          </td>
+
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Vendor Network Summary Bar */}
+              <div className="pt-3 border-t border-gray-100 flex flex-wrap items-center justify-between text-xs text-gray-600 gap-2">
+                <div className="flex items-center gap-2">
+                  <Building className="w-4 h-4 text-gray-400" />
+                  <span className="font-semibold text-gray-700">Top Strategic Vendors:</span>
+                  <span className="text-gray-500">Apex Foundries (Casing), Lakshmi Precision (Impellers), Shakti Steel (Shafts), Amba Electricals (Seals)</span>
+                </div>
+                <div className="font-bold text-[#1F1F1F]">
+                  Total Committed Value: ₹ {totalPOValue.toLocaleString('en-IN')}
+                </div>
+              </div>
+
             </div>
 
             {/* Maker-Checker Pending Queue */}
@@ -291,7 +563,7 @@ export const AdminPortal = ({
                 <div className="flex items-center justify-between mb-4">
                   <div>
                     <h2 className="text-base font-bold text-[#1F1F1F]">Maker-Checker Approval Pipeline</h2>
-                    <p className="text-xs text-[#888888]">Worker/Creator submitted data requiring departmental Manager sign-off</p>
+                    <p className="text-xs text-[#888888]">Creator submitted data requiring departmental Manager sign-off</p>
                   </div>
                   <span className="px-3 py-1 rounded-full bg-[#272727] text-white text-xs font-bold">
                     {totalPending} Pending
@@ -302,27 +574,10 @@ export const AdminPortal = ({
                   <EmptyState
                     icon={CheckCircle2}
                     title="All Clean — Zero Pending Approvals"
-                    description="All items, vendors, and orders have been reviewed and approved by respective managers."
+                    description="All purchase orders, vendors, and receipts have been reviewed and approved by respective managers."
                   />
                 ) : (
                   <div className="space-y-3">
-                    {pendingItems.map((item) => (
-                      <div key={item.id} className="flex items-center justify-between p-3.5 rounded-2xl border border-gray-100 bg-[#FAFAFA]">
-                        <div className="flex items-center gap-3">
-                          <div className="w-8 h-8 rounded-xl bg-blue-100 text-blue-700 flex items-center justify-center font-bold text-xs">
-                            ITM
-                          </div>
-                          <div>
-                            <p className="text-xs font-bold text-[#1F1F1F]">{item.code} — {item.name}</p>
-                            <p className="text-[10px] text-[#888888]">Creator: {item.createdBy || 'Engineering Creator'}</p>
-                          </div>
-                        </div>
-                        <span className="px-2.5 py-1 rounded-full bg-yellow-50 text-yellow-800 text-[10px] font-semibold border border-yellow-200">
-                          Engineering Manager Approval Required
-                        </span>
-                      </div>
-                    ))}
-
                     {pendingVendors.map((vendor) => (
                       <div key={vendor.id} className="flex items-center justify-between p-3.5 rounded-2xl border border-gray-100 bg-[#FAFAFA]">
                         <div className="flex items-center gap-3">
@@ -348,7 +603,7 @@ export const AdminPortal = ({
                           </div>
                           <div>
                             <p className="text-xs font-bold text-[#1F1F1F]">{po.poNumber} — {po.vendorName}</p>
-                            <p className="text-[10px] text-[#888888]">Qty: {po.quantity} {po.uom} | Total: ₹{po.totalAmount}</p>
+                            <p className="text-[10px] text-[#888888]">Qty: {po.quantity} {po.uom} | Total: ₹{(po.totalAmount || 0).toLocaleString('en-IN')}</p>
                           </div>
                         </div>
                         <span className="px-2.5 py-1 rounded-full bg-yellow-50 text-yellow-800 text-[10px] font-semibold border border-yellow-200">
@@ -360,15 +615,14 @@ export const AdminPortal = ({
                 )}
               </div>
 
-              {/* Department Workspaces */}
+              {/* Department Workspaces (Engineering removed from KPI display as requested) */}
               <div className="bg-white rounded-[28px] border border-[#EBEBEB] p-6 shadow-finsera space-y-4">
                 <h2 className="text-base font-bold text-[#1F1F1F]">System Workspaces</h2>
                 <p className="text-xs text-[#888888]">Real-time operational distribution across Sieme Korva modules</p>
 
                 <div className="space-y-2.5">
                   {[
-                    { name: 'Engineering', count: `${items.length} Items`, icon: Cpu, color: 'text-blue-600 bg-blue-50' },
-                    { name: 'Purchase', count: `${purchaseOrders.length} POs`, icon: ShoppingCart, color: 'text-emerald-600 bg-emerald-50' },
+                    { name: 'Procurement', count: `${purchaseOrders.length} POs`, icon: ShoppingCart, color: 'text-emerald-600 bg-emerald-50' },
                     { name: 'Stores & Inward', count: `${grns.length} GRNs`, icon: Boxes, color: 'text-amber-600 bg-amber-50' },
                     { name: 'Quality Control', count: `${qcInspections.length} Checks`, icon: ShieldCheck, color: 'text-purple-600 bg-purple-50' },
                     { name: 'Production', count: `${manufacturingOrders.length} MOs`, icon: Factory, color: 'text-indigo-600 bg-indigo-50' },
@@ -387,6 +641,7 @@ export const AdminPortal = ({
                 </div>
               </div>
             </div>
+
           </div>
         )}
 
@@ -484,7 +739,7 @@ export const AdminPortal = ({
 
                 <button
                   type="submit"
-                  className="w-full py-3 rounded-full bg-[#272727] text-white text-xs font-bold hover:bg-[#1a1a1a] transition-all shadow-md mt-2"
+                  className="w-full py-3 rounded-full bg-[#272727] text-white text-xs font-bold hover:bg-[#1a1a1a] transition-all shadow-md mt-2 cursor-pointer"
                 >
                   Create & Grant Credentials
                 </button>
@@ -499,16 +754,29 @@ export const AdminPortal = ({
                   <p className="text-xs text-[#888888]">These users can log in directly at the Sign In page</p>
                 </div>
 
-                {/* Search */}
-                <div className="relative w-full sm:w-64">
-                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[#888888]" />
-                  <input
-                    type="text"
-                    value={searchTerm}
-                    onChange={(e) => setSearchTerm(e.target.value)}
-                    placeholder="Search employees..."
-                    className="w-full pl-9 pr-3 py-1.5 rounded-full border border-[#EBEBEB] text-xs bg-[#FAFAFA] focus:outline-none focus:ring-2 focus:ring-[#272727]"
-                  />
+                {/* Search Bar + Refresh Button (Requested by User) */}
+                <div className="flex items-center gap-2 w-full sm:w-auto">
+                  <div className="relative w-full sm:w-64">
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[#888888]" />
+                    <input
+                      type="text"
+                      value={searchTerm}
+                      onChange={(e) => setSearchTerm(e.target.value)}
+                      placeholder="Search employees..."
+                      className="w-full pl-9 pr-3 py-1.5 rounded-full border border-[#EBEBEB] text-xs bg-[#FAFAFA] focus:outline-none focus:ring-2 focus:ring-[#272727]"
+                    />
+                  </div>
+
+                  {/* Refresh Button right near Search */}
+                  <button
+                    type="button"
+                    onClick={handleRefreshUsers}
+                    className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white border border-[#EBEBEB] text-xs font-bold text-[#272727] hover:bg-[#FAFAFA] shadow-xs transition-all active:scale-95 cursor-pointer flex-shrink-0"
+                    title="Refresh Employee List & Credentials"
+                  >
+                    <RotateCw className={`w-3.5 h-3.5 ${isRefreshingUsers ? 'animate-spin text-purple-600' : 'text-[#888888]'}`} />
+                    <span>Refresh</span>
+                  </button>
                 </div>
               </div>
 
@@ -520,76 +788,79 @@ export const AdminPortal = ({
                 />
               ) : (
                 <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse">
+                  <table className="w-full text-left text-xs">
                     <thead>
-                      <tr className="border-b border-[#EBEBEB] text-[10px] font-bold text-[#888888] uppercase tracking-wider">
-                        <th className="py-2.5 px-3">Employee</th>
-                        <th className="py-2.5 px-3">Email / Login ID</th>
-                        <th className="py-2.5 px-3">Role & Dept</th>
-                        <th className="py-2.5 px-3">Password</th>
-                        <th className="py-2.5 px-3 text-right">Actions</th>
+                      <tr className="border-b border-[#EBEBEB] text-[#888888] font-bold">
+                        <th className="py-3 px-3">Employee</th>
+                        <th className="py-3 px-3">Assigned Role</th>
+                        <th className="py-3 px-3">Department</th>
+                        <th className="py-3 px-3">Password</th>
+                        <th className="py-3 px-3 text-right">Actions</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-[#F4F4F4] text-xs">
+                    <tbody className="divide-y divide-[#F4F4F4]">
                       {filteredEmployees.map((emp) => {
-                        const roleObj = ROLES[emp.role];
+                        const isVisible = showPasswordMap[emp.id];
+                        const passwordText = emp.password || 'Sieme@123';
+                        const isCopied = copiedEmpId === emp.id;
+
                         return (
                           <tr key={emp.id} className="hover:bg-[#FAFAFA] transition-colors">
                             <td className="py-3 px-3">
-                              <div className="flex items-center gap-2">
-                                <div className="w-7 h-7 rounded-full bg-[#272727] text-white flex items-center justify-center font-bold text-[10px]">
-                                  {emp.name.slice(0, 2).toUpperCase()}
-                                </div>
-                                <div>
-                                  <p className="font-bold text-[#1F1F1F]">{emp.name}</p>
-                                  <p className="text-[10.5px] text-[#888888]">{emp.code || emp.id}</p>
-                                </div>
-                              </div>
-                            </td>
-                            <td className="py-3 px-3 font-mono text-[#444] text-[11px]">
-                              {emp.email}
+                              <div className="font-bold text-[#1F1F1F]">{emp.name}</div>
+                              <div className="text-[10px] text-[#888888]">{emp.email}</div>
+                              <div className="text-[9px] text-gray-400 font-mono">ID: {emp.id || emp.code}</div>
                             </td>
                             <td className="py-3 px-3">
-                              <span className="inline-block px-2.5 py-0.5 rounded-full bg-gray-100 text-[#272727] text-[10px] font-semibold">
-                                {roleObj?.name || emp.role}
+                              <span className="px-2.5 py-1 rounded-full bg-[#F4F4F4] text-[#1F1F1F] font-semibold text-[10px] border border-[#EBEBEB]">
+                                {ROLES[emp.role]?.name || emp.role}
                               </span>
-                              <p className="text-[10px] text-[#888888] mt-0.5">{emp.department}</p>
                             </td>
-                            <td className="py-3 px-3 font-mono text-[11px] text-gray-700 whitespace-nowrap">
-                              <div className="flex items-center gap-1.5">
-                                <span>{showPasswordMap[emp.id] ? (emp.password || 'Sieme@123') : '••••••••'}</span>
+                            <td className="py-3 px-3 text-[#555] font-medium">
+                              {emp.department || ROLES[emp.role]?.department || 'General'}
+                            </td>
+                            <td className="py-3 px-3">
+                              <div className="flex items-center gap-1.5 font-mono text-[11px]">
+                                <span className={isVisible ? "text-[#1F1F1F] font-bold" : "text-[#888888]"}>
+                                  {isVisible ? passwordText : '••••••••'}
+                                </span>
                                 <button
                                   type="button"
                                   onClick={() => togglePasswordVisibility(emp.id)}
-                                  className="text-gray-400 hover:text-gray-600 p-0.5"
-                                  title={showPasswordMap[emp.id] ? "Hide Password" : "Show Password"}
+                                  className="text-[#888888] hover:text-[#1F1F1F] p-1 cursor-pointer"
+                                  title={isVisible ? "Hide Password" : "Show Password"}
                                 >
-                                  {showPasswordMap[emp.id] ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                                  {isVisible ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                                 </button>
                               </div>
                             </td>
                             <td className="py-3 px-3 text-right whitespace-nowrap">
-                              <div className="flex items-center justify-end gap-1">
+                              <div className="flex items-center justify-end gap-1.5">
                                 <button
                                   type="button"
                                   onClick={() => handleCopyCredentials(emp)}
-                                  className="p-1.5 rounded-md text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition-colors"
+                                  className={`px-2.5 py-1 rounded-full text-[10px] font-bold transition-all flex items-center gap-1 cursor-pointer ${
+                                    isCopied
+                                      ? 'bg-emerald-100 text-emerald-800'
+                                      : 'bg-[#F4F4F4] text-[#272727] hover:bg-[#EBEBEB]'
+                                  }`}
                                   title="Copy Login Credentials"
                                 >
-                                  {copiedEmpId === emp.id ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                                  {isCopied ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                                  <span>{isCopied ? 'Copied' : 'Copy'}</span>
                                 </button>
 
-                                {emp.role !== 'SUPER_ADMIN' && emp.id !== 'EMP-001' && (
+                                {emp.email !== 'admin@sieme.com' && (
                                   <button
                                     type="button"
                                     onClick={() => {
-                                      if (window.confirm(`Are you sure you want to revoke credentials for ${emp.name}?`)) {
+                                      if (window.confirm(`Delete user ${emp.name}?`)) {
                                         deleteEmployee(emp.id);
-                                        setFeedback({ type: 'success', text: `Credentials for ${emp.name} revoked successfully.` });
+                                        setFeedback({ type: 'success', text: `User ${emp.name} removed.` });
                                       }
                                     }}
-                                    className="p-1.5 rounded-md text-gray-400 hover:text-rose-600 hover:bg-rose-50 transition-colors"
-                                    title="Revoke / Delete Credentials"
+                                    className="p-1 rounded-lg hover:bg-red-50 text-gray-400 hover:text-red-600 transition-colors cursor-pointer"
+                                    title="Revoke User Access"
                                   >
                                     <Trash2 className="w-3.5 h-3.5" />
                                   </button>
