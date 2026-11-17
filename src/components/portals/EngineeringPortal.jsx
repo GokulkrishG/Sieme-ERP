@@ -121,6 +121,68 @@ const OPTIONAL_FIELDS_CONFIG = {
   }
 };
 
+
+// Available Optional BOM Field Definitions matching Screenshot 5
+const OPTIONAL_BOM_FIELDS_CONFIG = {
+  bomDetails: {
+    title: 'BOM Details',
+    subtitle: 'General and version information',
+    color: 'purple',
+    icon: Settings,
+    fields: [
+      { id: 'productModel', label: 'Product Model', type: 'text', placeholder: 'e.g. FAPP / 1530' },
+      { id: 'effectiveFrom', label: 'Effective From', type: 'date' },
+      { id: 'effectiveTo', label: 'Effective To', type: 'date' },
+      { id: 'drawingNo', label: 'Drawing No', type: 'text', placeholder: 'e.g. DWG-BOM-001' },
+      { id: 'changeReason', label: 'Change Reason', type: 'text', placeholder: 'Engineering Revision / EC0' },
+      { id: 'remarks', label: 'Remarks', type: 'text', placeholder: 'General assembly notes' }
+    ]
+  },
+  componentDetails: {
+    title: 'Component Details',
+    subtitle: 'Additional component configurations',
+    color: 'blue',
+    icon: Layers,
+    fields: [
+      { id: 'scrapPercentage', label: 'Scrap %', type: 'number', placeholder: '2' },
+      { id: 'lineType', label: 'Line Type', type: 'select', options: ['Assembly Line 1', 'Main Line', 'Sub-Assembly Bay'] },
+      { id: 'source', label: 'Source (Purchased / In-house)', type: 'select', options: ['Purchased', 'In-house', 'Subcontract'] },
+      { id: 'issueMethod', label: 'Issue Method', type: 'select', options: ['Backflush', 'Manual Issue', 'Pre-issue'] },
+      { id: 'identityRequired', label: 'Identity Required', type: 'select', options: ['Yes', 'No'] },
+      { id: 'subBom', label: 'Sub-BOM', type: 'text', placeholder: 'BOM-SUB-01' },
+      { id: 'alternateItem', label: 'Alternate Item', type: 'text', placeholder: 'e.g. ITM058-ALT' }
+    ]
+  },
+  operationsDetails: {
+    title: 'Operations Details',
+    subtitle: 'Manufacturing / process steps',
+    color: 'amber',
+    icon: Factory,
+    fields: [
+      { id: 'withOperations', label: 'With Operations (Yes/No)', type: 'select', options: ['Yes', 'No'] },
+      { id: 'operation', label: 'Operation', type: 'text', placeholder: 'e.g. Impeller Balancing' },
+      { id: 'sequence', label: 'Sequence', type: 'number', placeholder: '10' },
+      { id: 'runType', label: 'Run Type', type: 'select', options: ['Standard Batch', 'Continuous', 'Rework'] },
+      { id: 'subcontractor', label: 'Subcontractor', type: 'text', placeholder: 'e.g. Lakshmi CNC' },
+      { id: 'operationTime', label: 'Operation Time (Min)', type: 'number', placeholder: '45' },
+      { id: 'qcCheckpoint', label: 'QC Checkpoint', type: 'select', options: ['Mandatory QC', 'Visual Check', 'None'] }
+    ]
+  },
+  outputDetails: {
+    title: 'Output Details',
+    subtitle: 'Outputs, by-products and scrap',
+    color: 'green',
+    icon: Package,
+    fields: [
+      { id: 'outputItem', label: 'Output Item', type: 'text', placeholder: 'e.g. Finished Pump Casing Assembly' },
+      { id: 'outputQuantity', label: 'Output Quantity', type: 'number', placeholder: '1' },
+      { id: 'isScrapItem', label: 'Is Scrap Item', type: 'select', options: ['No', 'Yes'] },
+      { id: 'lossTolerance', label: 'Loss Tolerance (%)', type: 'number', placeholder: '1.5' },
+      { id: 'ratePerUnit', label: 'Rate / Cost per Unit (₹)', type: 'number', placeholder: '18500' }
+    ]
+  }
+};
+
 export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackupModal, onOpenTestGuide }) => {
   // Global ERP Store state
   const items = useErpStore((s) => s.items || []);
@@ -200,10 +262,19 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
   };
   const [itemForm, setItemForm] = useState(initialItemState);
   const [editItemForm, setEditItemForm] = useState(initialItemState);
-  const [selectedOptionalFieldIds, setSelectedOptionalFieldIds] = useState([]);
+  
+  // Persistent Item Optional Fields (Remembered across item creations)
+  const [selectedOptionalFieldIds, setSelectedOptionalFieldIds] = useState(() => {
+    try {
+      const saved = localStorage.getItem('flowtech_customized_item_fields');
+      return saved ? JSON.parse(saved) : ['drawingNumber', 'technicalSpecification', 'preferredSupplier'];
+    } catch {
+      return ['drawingNumber', 'technicalSpecification', 'preferredSupplier'];
+    }
+  });
   const [tempSelectedFieldIds, setTempSelectedFieldIds] = useState([]);
 
-  // BOM Form State
+  // BOM Form State & Persistent BOM Optional Fields
   const initialBomState = {
     bomNumber: `BOM-${String(boms.length + 1).padStart(4, '0')}`,
     productModel: '1530',
@@ -214,32 +285,64 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
     components: [
       { itemId: 'ITM002', itemCode: 'FT-1530-CAS', itemName: 'Pump Casing', quantity: 1, uom: 'Nos', scrapPercentage: 0, remarks: 'Cast Iron' },
       { itemId: 'ITM003', itemCode: 'FT-1530-IMP', itemName: 'Pump Impeller', quantity: 1, uom: 'Nos', scrapPercentage: 0, remarks: 'Bronze' }
-    ]
+    ],
+    optionalValues: {}
   };
   const [bomForm, setBomForm] = useState(initialBomState);
   const [editBomForm, setEditBomForm] = useState(initialBomState);
 
-  // Auto-generate Next Item Code when opening modal
+  const [selectedBomOptionalFieldIds, setSelectedBomOptionalFieldIds] = useState(() => {
+    try {
+      const saved = localStorage.getItem('flowtech_customized_bom_fields');
+      return saved ? JSON.parse(saved) : ['effectiveFrom', 'effectiveTo', 'scrapPercentage'];
+    } catch {
+      return ['effectiveFrom', 'effectiveTo', 'scrapPercentage'];
+    }
+  });
+  const [tempSelectedBomFieldIds, setTempSelectedBomFieldIds] = useState([]);
+  const [isAddBomFieldsModalOpen, setIsAddBomFieldsModalOpen] = useState(false);
+  const [bomFieldSearchQuery, setBomFieldSearchQuery] = useState('');
+
+  // Auto-generate Next Item Code when opening modal & PRESERVE customized fields
   const handleOpenCreateItem = () => {
     const nextNum = items.length + 1;
     const generatedCode = `ITM-${String(nextNum).padStart(6, '0')}`;
+    let remembered = selectedOptionalFieldIds;
+    try {
+      const saved = localStorage.getItem('flowtech_customized_item_fields');
+      if (saved) remembered = JSON.parse(saved);
+    } catch (e) {
+      console.error(e);
+    }
+
     setItemForm({
       ...initialItemState,
-      code: generatedCode
+      code: generatedCode,
+      optionalValues: {}
     });
-    setSelectedOptionalFieldIds([]);
+    setSelectedOptionalFieldIds(remembered);
     setIsItemModalOpen(true);
   };
 
+  // Open Create BOM Modal & PRESERVE customized BOM fields
   const handleOpenCreateBom = () => {
+    let rememberedBom = selectedBomOptionalFieldIds;
+    try {
+      const saved = localStorage.getItem('flowtech_customized_bom_fields');
+      if (saved) rememberedBom = JSON.parse(saved);
+    } catch (e) {
+      console.error(e);
+    }
     setBomForm({
       ...initialBomState,
-      bomNumber: `BOM-${String(boms.length + 1).padStart(4, '0')}`
+      bomNumber: `BOM-${String(boms.length + 1).padStart(4, '0')}`,
+      optionalValues: {}
     });
+    setSelectedBomOptionalFieldIds(rememberedBom);
     setIsBomModalOpen(true);
   };
 
-  // Open "Add Field – Optional Details" Submodal
+  // Open "Add Field – Optional Details" Submodal for Items
   const handleOpenAddFields = () => {
     setTempSelectedFieldIds([...selectedOptionalFieldIds]);
     setIsAddFieldsModalOpen(true);
@@ -265,13 +368,74 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
 
   const handleApplyOptionalFields = () => {
     setSelectedOptionalFieldIds([...tempSelectedFieldIds]);
+    try {
+      localStorage.setItem('flowtech_customized_item_fields', JSON.stringify(tempSelectedFieldIds));
+    } catch (e) {
+      console.error(e);
+    }
     setIsAddFieldsModalOpen(false);
   };
 
   const handleRemoveOptionalField = (fieldId) => {
-    setSelectedOptionalFieldIds(prev => prev.filter(id => id !== fieldId));
+    const updated = selectedOptionalFieldIds.filter(id => id !== fieldId);
+    setSelectedOptionalFieldIds(updated);
+    try {
+      localStorage.setItem('flowtech_customized_item_fields', JSON.stringify(updated));
+    } catch (e) {
+      console.error(e);
+    }
     setItemForm(prev => {
       const copy = { ...prev.optionalValues };
+      delete copy[fieldId];
+      return { ...prev, optionalValues: copy };
+    });
+  };
+
+  // BOM Optional Field Handlers
+  const handleOpenAddBomFields = () => {
+    setTempSelectedBomFieldIds([...selectedBomOptionalFieldIds]);
+    setBomFieldSearchQuery('');
+    setIsAddBomFieldsModalOpen(true);
+  };
+
+  const handleToggleBomOptionalField = (fieldId) => {
+    setTempSelectedBomFieldIds((prev) => 
+      prev.includes(fieldId) ? prev.filter(id => id !== fieldId) : [...prev, fieldId]
+    );
+  };
+
+  const handleSelectAllBomOptionalFields = () => {
+    const allIds = [];
+    Object.values(OPTIONAL_BOM_FIELDS_CONFIG).forEach(category => {
+      category.fields.forEach(f => allIds.push(f.id));
+    });
+    if (tempSelectedBomFieldIds.length === allIds.length) {
+      setTempSelectedBomFieldIds([]);
+    } else {
+      setTempSelectedBomFieldIds(allIds);
+    }
+  };
+
+  const handleApplyBomOptionalFields = () => {
+    setSelectedBomOptionalFieldIds([...tempSelectedBomFieldIds]);
+    try {
+      localStorage.setItem('flowtech_customized_bom_fields', JSON.stringify(tempSelectedBomFieldIds));
+    } catch (e) {
+      console.error(e);
+    }
+    setIsAddBomFieldsModalOpen(false);
+  };
+
+  const handleRemoveBomOptionalField = (fieldId) => {
+    const updated = selectedBomOptionalFieldIds.filter(id => id !== fieldId);
+    setSelectedBomOptionalFieldIds(updated);
+    try {
+      localStorage.setItem('flowtech_customized_bom_fields', JSON.stringify(updated));
+    } catch (e) {
+      console.error(e);
+    }
+    setBomForm(prev => {
+      const copy = { ...(prev.optionalValues || {}) };
       delete copy[fieldId];
       return { ...prev, optionalValues: copy };
     });
@@ -585,21 +749,25 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
   return (
     <div className="p-4 sm:p-6 lg:p-8 max-w-[1600px] mx-auto space-y-6">
       
-      {/* Top Breadcrumb & Clean Header */}
+      {/* Top Breadcrumb & Clean Header (Unified & free of duplicate titles/pills matching user pic) */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <FinseraBreadcrumb section="Engineering" />
-          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#1F1F1F] mt-1">
-            Engineering & Technical Master
+          <div className="flex items-center gap-1.5 text-[11px] text-[#888888] font-medium mb-1">
+            <span>Workspaces</span>
+            <ChevronRight className="w-3 h-3 text-gray-400" />
+            <span className="text-purple-700 font-semibold">Engineering</span>
+          </div>
+          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#1F1F1F]">
+            Engineering & Item Master
           </h1>
           <p className="text-xs sm:text-sm text-gray-500 mt-0.5">
-            Design item master specifications, Bills of Material (BOM) and Maker-Checker approval governance.
+            Design item master specifications, Bills of Material (BOM), and Maker-Checker approval governance.
           </p>
         </div>
 
-        {/* Role Identity Capsule */}
+        {/* Single Essential Role Capsule & Create Action */}
         <div className="flex items-center gap-3">
-          <div className="px-3.5 py-1.5 rounded-2xl bg-white border border-gray-200/80 shadow-sm flex items-center gap-2">
+          <div className="px-3.5 py-1.5 rounded-2xl bg-white border border-gray-200/80 shadow-xs flex items-center gap-2">
             <div className={`w-2 h-2 rounded-full ${isManager ? 'bg-purple-600 animate-pulse' : 'bg-blue-600'}`} />
             <span className="text-xs font-bold text-gray-800">
               {isManager ? 'Engineering Manager (Checker)' : 'Engineering Creator (Maker)'}
@@ -1653,6 +1821,134 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
         </div>
       )}
 
+      
+      {/* =================================================================== */}
+      {/* MODAL: ADD BOM FIELD – OPTIONAL DETAILS (Matching Screenshot 5)     */}
+      {/* =================================================================== */}
+      {isAddBomFieldsModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto animate-in fade-in duration-150">
+          <div className="bg-white rounded-3xl w-full max-w-4xl shadow-2xl border border-gray-100 overflow-hidden flex flex-col my-8">
+            
+            {/* Modal Header */}
+            <div className="px-6 py-5 border-b border-gray-100 flex items-center justify-between bg-white sticky top-0 z-10">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-purple-50 text-purple-700 flex items-center justify-center border border-purple-100">
+                  <Plus className="w-5 h-5" />
+                </div>
+                <div>
+                  <h2 className="text-base font-bold text-gray-900">Add Field – Optional Details</h2>
+                  <p className="text-xs text-gray-500">Select the additional fields you want to include in this BOM.</p>
+                </div>
+              </div>
+
+              <button
+                onClick={() => setIsAddBomFieldsModalOpen(false)}
+                className="w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 flex items-center justify-center text-gray-500 transition-colors cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Modal Body */}
+            <div className="p-6 space-y-6 max-h-[75vh] overflow-y-auto">
+              
+              {/* Search Bar for BOM fields */}
+              <div className="relative">
+                <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
+                <input
+                  type="text"
+                  value={bomFieldSearchQuery}
+                  onChange={(e) => setBomFieldSearchQuery(e.target.value)}
+                  placeholder="Search fields..."
+                  className="w-full pl-9 pr-4 py-2 bg-gray-50 rounded-xl text-xs border border-gray-200 focus:outline-none focus:ring-2 focus:ring-purple-500/20"
+                />
+              </div>
+
+              {/* 4 Categorized Columns / Cards Grid (Matching Screenshot 5) */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {Object.entries(OPTIONAL_BOM_FIELDS_CONFIG).map(([catKey, cat]) => {
+                  const Icon = cat.icon;
+                  const filteredFields = cat.fields.filter(f => 
+                    !bomFieldSearchQuery || 
+                    f.label.toLowerCase().includes(bomFieldSearchQuery.toLowerCase())
+                  );
+
+                  if (filteredFields.length === 0) return null;
+
+                  return (
+                    <div key={catKey} className="p-4 rounded-2xl bg-gray-50/70 border border-gray-200/70 flex flex-col justify-between">
+                      <div>
+                        <div className="flex items-center gap-2 pb-2 border-b border-gray-200/50">
+                          <div className="w-7 h-7 rounded-lg bg-white shadow-2xs flex items-center justify-center text-purple-700">
+                            <Icon className="w-3.5 h-3.5" />
+                          </div>
+                          <div>
+                            <h4 className="text-xs font-bold text-gray-800">{cat.title}</h4>
+                            <p className="text-[10px] text-gray-400">{cat.subtitle}</p>
+                          </div>
+                        </div>
+
+                        <div className="mt-3 space-y-2">
+                          {filteredFields.map(field => {
+                            const isChecked = tempSelectedBomFieldIds.includes(field.id);
+                            return (
+                              <label
+                                key={field.id}
+                                className="flex items-center gap-2 text-xs text-gray-700 hover:text-gray-900 cursor-pointer select-none"
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={isChecked}
+                                  onChange={() => handleToggleBomOptionalField(field.id)}
+                                  className="w-4 h-4 rounded text-purple-600 focus:ring-purple-500 border-gray-300 cursor-pointer"
+                                />
+                                <span>{field.label}</span>
+                              </label>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+            </div>
+
+            {/* Modal Footer with Select All & Actions */}
+            <div className="px-6 py-4 border-t border-gray-100 flex items-center justify-between bg-gray-50/50">
+              <label className="flex items-center gap-2 text-xs font-semibold text-gray-700 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  onChange={handleSelectAllBomOptionalFields}
+                  checked={tempSelectedBomFieldIds.length > 15}
+                  className="w-4 h-4 rounded text-purple-600 focus:ring-purple-500 border-gray-300 cursor-pointer"
+                />
+                <span>Select All</span>
+              </label>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIsAddBomFieldsModalOpen(false)}
+                  className="px-4 py-2 rounded-xl text-xs font-semibold text-gray-600 hover:bg-gray-100 transition-colors cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleApplyBomOptionalFields}
+                  className="px-5 py-2 rounded-xl text-xs font-bold text-white bg-purple-600 hover:bg-purple-700 shadow-md shadow-purple-500/20 active:scale-95 transition-all cursor-pointer"
+                >
+                  Add Selected Fields ({tempSelectedBomFieldIds.length})
+                </button>
+              </div>
+            </div>
+
+          </div>
+        </div>
+      )}
+
       {/* =================================================================== */}
       {/* MODAL 3: CREATE NEW BOM MODAL                                       */}
       {/* =================================================================== */}
@@ -1844,7 +2140,7 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
                               components: bomForm.components.filter((_, i) => i !== idx)
                             });
                           }}
-                          className="text-gray-400 hover:text-red-600"
+                          className="text-gray-400 hover:text-red-600 cursor-pointer"
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
@@ -1853,6 +2149,91 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
                   ))}
                 </div>
 
+              </div>
+
+              {/* SECTION: Additional Information (Dynamic Optional BOM Fields matching Screenshot 4 & 5) */}
+              <div className="p-5 rounded-2xl bg-white border border-gray-200/80 space-y-4">
+                <div className="flex items-center justify-between pb-1 border-b border-gray-100">
+                  <div className="flex items-center gap-2 text-gray-800 font-bold text-xs">
+                    <Plus className="w-4 h-4 text-purple-600" />
+                    <span>Additional Information</span>
+                  </div>
+                  <span className="text-[10px] font-bold text-purple-700 bg-purple-50 px-2 py-0.5 rounded-md">
+                    Optional
+                  </span>
+                </div>
+
+                {/* Add Field Button Container (Dashed box matching screenshot 4) */}
+                <div className="p-4 border-2 border-dashed border-purple-200/80 rounded-2xl bg-purple-50/20 text-center space-y-2">
+                  <button
+                    type="button"
+                    onClick={handleOpenAddBomFields}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white text-purple-700 font-bold text-xs border border-purple-200 hover:bg-purple-50 shadow-sm transition-all cursor-pointer active:scale-95"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>Add Field</span>
+                  </button>
+                  <p className="text-[11px] text-gray-500">
+                    Optional fields will appear here when selected. Users can remove optional fields before saving.
+                  </p>
+                </div>
+
+                {/* Display rendered optional BOM field inputs */}
+                {selectedBomOptionalFieldIds.length > 0 && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+                    {selectedBomOptionalFieldIds.map(fId => {
+                      let fieldMeta = null;
+                      Object.values(OPTIONAL_BOM_FIELDS_CONFIG).forEach(cat => {
+                        const found = cat.fields.find(f => f.id === fId);
+                        if (found) fieldMeta = found;
+                      });
+
+                      if (!fieldMeta) return null;
+
+                      return (
+                        <div key={fId} className="relative p-3 rounded-xl bg-gray-50 border border-gray-200">
+                          <div className="flex items-center justify-between mb-1">
+                            <label className="text-[11px] font-bold text-gray-700">{fieldMeta.label}</label>
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveBomOptionalField(fId)}
+                              title="Remove field"
+                              className="text-gray-400 hover:text-red-500 p-0.5 cursor-pointer"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+
+                          {fieldMeta.type === 'select' ? (
+                            <select
+                              value={bomForm.optionalValues?.[fId] || fieldMeta.options[0]}
+                              onChange={(e) => setBomForm({
+                                ...bomForm,
+                                optionalValues: { ...(bomForm.optionalValues || {}), [fId]: e.target.value }
+                              })}
+                              className="w-full px-2.5 py-1.5 bg-white rounded-lg text-xs border border-gray-200"
+                            >
+                              {fieldMeta.options.map(opt => (
+                                <option key={opt} value={opt}>{opt}</option>
+                              ))}
+                            </select>
+                          ) : (
+                            <input
+                              type={fieldMeta.type}
+                              value={bomForm.optionalValues?.[fId] || ''}
+                              onChange={(e) => setBomForm({
+                                ...bomForm,
+                                optionalValues: { ...(bomForm.optionalValues || {}), [fId]: e.target.value }
+                              })}
+                              placeholder={fieldMeta.placeholder}
+                              className="w-full px-2.5 py-1.5 bg-white rounded-lg text-xs border border-gray-200 focus:outline-none focus:ring-1 focus:ring-purple-500"
+                            />
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
 
             </div>
