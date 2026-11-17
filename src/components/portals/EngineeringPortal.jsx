@@ -141,8 +141,9 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
   const deleteBOM = useErpStore((s) => s.deleteBOM);
 
   // User Permission Checks
-  const isManager = activeRole === 'ENGINEERING_MANAGER' || activeRole === 'ENGINEERING_HEAD' || activeRole === 'ADMIN' || activeRole === 'SUPER_ADMIN' || activeRole === 'CEO';
-  const isCreator = activeRole === 'ENGINEERING_CREATOR';
+  const effectiveRole = activeRole || currentEmployee?.role || 'ENGINEERING_CREATOR';
+  const isManager = effectiveRole === 'ENGINEERING_MANAGER' || effectiveRole === 'ENGINEERING_HEAD' || effectiveRole === 'ADMIN' || effectiveRole === 'SUPER_ADMIN' || effectiveRole === 'CEO';
+  const isCreator = effectiveRole === 'ENGINEERING_CREATOR';
 
   // Navigation & Filter state
   const [activeTab, setActiveTab] = useState('items'); // 'items' | 'boms'
@@ -156,6 +157,15 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
   const [isBomModalOpen, setIsBomModalOpen] = useState(false);
   const [viewDetailItem, setViewDetailItem] = useState(null);
   const [viewDetailBom, setViewDetailBom] = useState(null);
+
+  // Edit Modals state
+  const [editingItem, setEditingItem] = useState(null);
+  const [isEditItemModalOpen, setIsEditItemModalOpen] = useState(false);
+  const [editingBom, setEditingBom] = useState(null);
+  const [isEditBomModalOpen, setIsEditBomModalOpen] = useState(false);
+
+  // Delete Confirmation state
+  const [deleteConfirmData, setDeleteConfirmData] = useState(null); // { type: 'item' | 'bom', id: string, code: string, name?: string }
 
   // Reject Modal state
   const [rejectModalData, setRejectModalData] = useState(null); // { type: 'item' | 'bom', id: string, code: string }
@@ -174,10 +184,12 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
     qcRequired: true,
     productFamily: 'Centrifugal Process Pump',
     productModel: 'FAPP',
+    standardCost: 14500,
     // Dynamic optional fields container
     optionalValues: {}
   };
   const [itemForm, setItemForm] = useState(initialItemState);
+  const [editItemForm, setEditItemForm] = useState(initialItemState);
   const [selectedOptionalFieldIds, setSelectedOptionalFieldIds] = useState([]);
   const [tempSelectedFieldIds, setTempSelectedFieldIds] = useState([]);
 
@@ -195,6 +207,7 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
     ]
   };
   const [bomForm, setBomForm] = useState(initialBomState);
+  const [editBomForm, setEditBomForm] = useState(initialBomState);
 
   // Auto-generate Next Item Code when opening modal
   const handleOpenCreateItem = () => {
@@ -327,14 +340,166 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
     }
   };
 
+  // Edit Item Handlers
+  const handleOpenEditItem = (item) => {
+    setEditingItem(item);
+    setEditItemForm({
+      code: item.code || item.item_code || '',
+      name: item.name || item.item_name || '',
+      description: item.description || '',
+      type: item.type || item.item_type || 'Component',
+      category: item.category || item.item_category || 'Mechanical',
+      uom: item.uom || item.stock_uom || 'Nos',
+      trackingType: item.trackingType || 'INDIVIDUAL',
+      makeOrBuy: item.makeOrBuy || 'Buy',
+      qcRequired: item.qcRequired !== undefined ? item.qcRequired : true,
+      productFamily: item.productFamily || item.product_family || 'Centrifugal Process Pump',
+      productModel: item.productModel || item.product_model || 'FAPP',
+      standardCost: item.standardCost || item.purchase_price || 0,
+      optionalValues: { ...(item.optionalValues || {}) }
+    });
+    setIsEditItemModalOpen(true);
+  };
+
+  const handleSaveEditedItem = () => {
+    if (!editItemForm.name?.trim()) {
+      setFeedback({ type: 'error', message: 'Item Name is mandatory.' });
+      return;
+    }
+    try {
+      updateItem(editingItem.id, {
+        name: editItemForm.name,
+        item_name: editItemForm.name,
+        description: editItemForm.description,
+        type: editItemForm.type,
+        item_type: editItemForm.type,
+        category: editItemForm.category,
+        item_category: editItemForm.category,
+        uom: editItemForm.uom,
+        stock_uom: editItemForm.uom,
+        trackingType: editItemForm.trackingType,
+        tracking_level: editItemForm.trackingType,
+        makeOrBuy: editItemForm.makeOrBuy,
+        qcRequired: editItemForm.qcRequired,
+        productFamily: editItemForm.productFamily,
+        product_family: editItemForm.productFamily,
+        productModel: editItemForm.productModel,
+        product_model: editItemForm.productModel,
+        standardCost: Number(editItemForm.standardCost || 0),
+        purchase_price: Number(editItemForm.standardCost || 0),
+        optionalValues: editItemForm.optionalValues
+      });
+      setIsEditItemModalOpen(false);
+      setEditingItem(null);
+      setFeedback({ type: 'success', message: `Item ${editItemForm.code} updated successfully.` });
+    } catch (err) {
+      setFeedback({ type: 'error', message: err.message || 'Error updating item.' });
+    }
+  };
+
+  const handleDeleteItem = (item) => {
+    const code = item.code || item.item_code;
+    setDeleteConfirmData({
+      type: 'item',
+      id: item.id,
+      code,
+      name: item.name || item.item_name
+    });
+  };
+
+  // Edit BOM Handlers
+  const handleOpenEditBom = (bom) => {
+    setEditingBom(bom);
+    setEditBomForm({
+      bomNumber: bom.bomNumber || bom.bom_no || bom.id || '',
+      productModel: bom.productModel || bom.model_number || '',
+      description: bom.description || bom.bom_description || '',
+      revision: bom.revision || bom.version || 'Rev 1.0',
+      baseQuantity: bom.baseQuantity || bom.base_qty || 1,
+      uom: bom.uom || bom.unit || bom.base_uom || 'Nos',
+      components: (bom.components || []).map(c => ({
+        itemId: c.itemId || c.component_item_id || '',
+        itemCode: c.itemCode || c.component_item_code || '',
+        itemName: c.itemName || c.name || c.component_item_name || '',
+        quantity: c.quantity || c.qty_per || 1,
+        uom: c.uom || c.unit || 'Nos',
+        scrapPercentage: c.scrapPercentage || c.scrapPct || c.scrap_percentage || 0,
+        remarks: c.remarks || ''
+      }))
+    });
+    setIsEditBomModalOpen(true);
+  };
+
+  const handleSaveEditedBom = () => {
+    if (!editBomForm.productModel) {
+      setFeedback({ type: 'error', message: 'Product Model is required.' });
+      return;
+    }
+    if (!editBomForm.components || editBomForm.components.length === 0) {
+      setFeedback({ type: 'error', message: 'Add at least one component to the BOM.' });
+      return;
+    }
+    try {
+      updateBOM(editingBom.id, {
+        productModel: editBomForm.productModel,
+        description: editBomForm.description,
+        revision: editBomForm.revision,
+        baseQuantity: Number(editBomForm.baseQuantity || 1),
+        uom: editBomForm.uom,
+        components: editBomForm.components
+      });
+      setIsEditBomModalOpen(false);
+      setEditingBom(null);
+      setFeedback({ type: 'success', message: `BOM ${editBomForm.bomNumber} updated successfully.` });
+    } catch (err) {
+      setFeedback({ type: 'error', message: err.message || 'Error updating BOM.' });
+    }
+  };
+
+  const handleDeleteBom = (bom) => {
+    const code = bom.bomNumber || bom.bom_no || bom.id;
+    setDeleteConfirmData({
+      type: 'bom',
+      id: bom.id,
+      code,
+      name: bom.description || bom.productModel
+    });
+  };
+
+  const handleConfirmDelete = () => {
+    if (!deleteConfirmData) return;
+    try {
+      if (deleteConfirmData.type === 'item') {
+        deleteItem(deleteConfirmData.id);
+        setFeedback({ type: 'info', message: `Item ${deleteConfirmData.code} has been deleted.` });
+      } else {
+        deleteBOM(deleteConfirmData.id);
+        setFeedback({ type: 'info', message: `BOM ${deleteConfirmData.code} has been deleted.` });
+      }
+    } catch (err) {
+      setFeedback({ type: 'error', message: err.message || 'Error during deletion.' });
+    }
+    setDeleteConfirmData(null);
+  };
+
   // Approval Handlers
   const handleApproveItem = (item) => {
     approveItem(item.id, currentEmployee, 'All technical specifications verified');
-    setFeedback({ type: 'success', message: `Item ${item.code} approved and active across ERP.` });
+    setFeedback({ type: 'success', message: `Item ${item.code || item.item_code} approved and active across ERP.` });
   };
 
   const handleOpenRejectItem = (item) => {
-    setRejectModalData({ type: 'item', id: item.id, code: item.code });
+    setRejectModalData({ type: 'item', id: item.id, code: item.code || item.item_code });
+    setRejectionReasonInput('');
+  };
+
+  const handleApproveBOM = (bom) => {
+    approveBOM(bom.id, currentEmployee);
+    setFeedback({ type: 'success', message: `BOM ${bom.bomNumber || bom.bom_no || bom.id} approved and ready for production.` });
+  };
+
+  const handleOpenRejectBom = (bom) => {
+    setRejectModalData({ type: 'bom', id: bom.id, code: bom.bomNumber || bom.bom_no || bom.id });
     setRejectionReasonInput('');
   };
 
@@ -642,82 +807,157 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
                           </div>
                         </td>
 
-                        {/* Actions (Maker-Checker Flow) */}
+                        {/* Actions (Maker-Checker Flow & Manager Full CRUD) */}
                         <td className="py-3.5 px-4 text-right whitespace-nowrap">
                           <div className="flex items-center justify-end gap-1.5">
                             
-                            {/* Draft Status -> Creator can Submit for Approval */}
-                            {status === 'DRAFT' && (
+                            {/* MANAGER / ADMIN VIEW: Explicit Icons for View, Edit, Delete (+ Approve / Reject if Pending) */}
+                            {isManager ? (
                               <>
-                                <button
-                                  onClick={() => {
-                                    submitItemForApproval(item.id);
-                                    setFeedback({ type: 'success', message: `Item ${code} submitted for Manager approval.` });
-                                  }}
-                                  className="px-2.5 py-1 rounded-xl bg-purple-50 hover:bg-purple-100 text-purple-700 font-bold text-[11px] transition-colors flex items-center gap-1"
-                                >
-                                  <Send className="w-3 h-3" />
-                                  <span>Submit</span>
-                                </button>
-                                <button
-                                  onClick={() => deleteItem(item.id)}
-                                  title="Delete Draft"
-                                  className="p-1 rounded-lg hover:bg-red-50 text-gray-400 hover:text-red-600 transition-colors"
-                                >
-                                  <Trash2 className="w-3.5 h-3.5" />
-                                </button>
-                              </>
-                            )}
-
-                            {/* Pending Approval -> Manager can Approve or Reject */}
-                            {status === 'PENDING_APPROVAL' && (
-                              <>
-                                {isManager ? (
+                                {status === 'PENDING_APPROVAL' && (
                                   <>
                                     <button
                                       onClick={() => handleApproveItem(item)}
-                                      className="px-2.5 py-1 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] transition-colors flex items-center gap-1 shadow-sm active:scale-95"
+                                      className="px-2.5 py-1 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] transition-colors flex items-center gap-1 shadow-sm active:scale-95 cursor-pointer"
+                                      title="Approve Item"
                                     >
-                                      <Check className="w-3 h-3" />
+                                      <Check className="w-3.5 h-3.5" />
                                       <span>Approve</span>
                                     </button>
                                     <button
                                       onClick={() => handleOpenRejectItem(item)}
-                                      className="px-2 py-1 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-[11px] transition-colors flex items-center gap-1"
+                                      className="px-2 py-1 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-[11px] transition-colors flex items-center gap-1 active:scale-95 cursor-pointer"
+                                      title="Reject Item"
                                     >
-                                      <X className="w-3 h-3" />
+                                      <X className="w-3.5 h-3.5" />
                                       <span>Reject</span>
                                     </button>
                                   </>
-                                ) : (
-                                  <span className="px-2.5 py-1 rounded-xl bg-amber-50 text-amber-800 text-[11px] font-semibold flex items-center gap-1">
-                                    <Clock className="w-3 h-3" /> Under Review
-                                  </span>
+                                )}
+
+                                {/* Manager explicit View, Edit, Delete icons */}
+                                <button
+                                  onClick={() => setViewDetailItem(item)}
+                                  title="View Full Item Details"
+                                  className="p-1.5 rounded-lg hover:bg-gray-100 text-gray-500 hover:text-gray-900 transition-colors cursor-pointer"
+                                >
+                                  <Eye className="w-4 h-4" />
+                                </button>
+                                <button
+                                  onClick={() => handleOpenEditItem(item)}
+                                  title="Edit Item Master"
+                                  className="p-1.5 rounded-lg hover:bg-blue-50 text-blue-600 hover:text-blue-800 transition-colors cursor-pointer"
+                                >
+                                  <Edit3 className="w-4 h-4" />
+                                </button>
+                                <button
+                                  onClick={() => handleDeleteItem(item)}
+                                  title="Delete Item Master"
+                                  className="p-1.5 rounded-lg hover:bg-rose-50 text-gray-400 hover:text-rose-600 transition-colors cursor-pointer"
+                                >
+                                  <Trash2 className="w-4 h-4" />
+                                </button>
+                              </>
+                            ) : (
+                              /* CREATOR VIEW: Draft Safeguard -> Verify -> Submit -> View Mode */
+                              <>
+                                {/* Draft Status -> Creator can View, Edit, Delete, or Submit */}
+                                {status === 'DRAFT' && (
+                                  <>
+                                    <button
+                                      onClick={() => setViewDetailItem(item)}
+                                      title="Verify Draft Details"
+                                      className="p-1.5 rounded-lg hover:bg-gray-100 text-gray-500 cursor-pointer"
+                                    >
+                                      <Eye className="w-4 h-4" />
+                                    </button>
+                                    <button
+                                      onClick={() => handleOpenEditItem(item)}
+                                      title="Edit Draft (Correct Mistakes)"
+                                      className="p-1.5 rounded-lg hover:bg-blue-50 text-blue-600 cursor-pointer"
+                                    >
+                                      <Edit3 className="w-4 h-4" />
+                                    </button>
+                                    <button
+                                      onClick={() => handleDeleteItem(item)}
+                                      title="Delete Draft"
+                                      className="p-1.5 rounded-lg hover:bg-red-50 text-gray-400 hover:text-red-600 cursor-pointer"
+                                    >
+                                      <Trash2 className="w-4 h-4" />
+                                    </button>
+                                    <button
+                                      onClick={() => {
+                                        submitItemForApproval(item.id);
+                                        setFeedback({ type: 'success', message: `Item ${code} submitted for Manager approval.` });
+                                      }}
+                                      className="px-2.5 py-1 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 text-white font-bold text-[11px] transition-colors flex items-center gap-1 shadow-sm active:scale-95 cursor-pointer"
+                                      title="Submit for Approval"
+                                    >
+                                      <Send className="w-3 h-3" />
+                                      <span>Submit</span>
+                                    </button>
+                                  </>
+                                )}
+
+                                {/* Pending Approval -> Locked into View Mode */}
+                                {status === 'PENDING_APPROVAL' && (
+                                  <>
+                                    <span className="px-2.5 py-1 rounded-xl bg-amber-50 text-amber-800 text-[11px] font-semibold flex items-center gap-1 border border-amber-200/60">
+                                      <Clock className="w-3 h-3" /> Under Review
+                                    </span>
+                                    <button
+                                      onClick={() => setViewDetailItem(item)}
+                                      title="View Item Details (Read-only)"
+                                      className="p-1.5 rounded-lg hover:bg-gray-100 text-gray-500 cursor-pointer"
+                                    >
+                                      <Eye className="w-4 h-4" />
+                                    </button>
+                                  </>
+                                )}
+
+                                {/* Rejected -> Edit to fix, Resubmit */}
+                                {status === 'REJECTED' && (
+                                  <>
+                                    <button
+                                      onClick={() => handleOpenEditItem(item)}
+                                      title="Edit & Correct Specifications"
+                                      className="p-1.5 rounded-lg hover:bg-blue-50 text-blue-600 cursor-pointer"
+                                    >
+                                      <Edit3 className="w-4 h-4" />
+                                    </button>
+                                    <button
+                                      onClick={() => {
+                                        submitItemForApproval(item.id);
+                                        setFeedback({ type: 'success', message: `Item ${code} resubmitted for approval.` });
+                                      }}
+                                      className="px-2.5 py-1 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold text-[11px] transition-colors flex items-center gap-1 cursor-pointer"
+                                    >
+                                      <Send className="w-3 h-3" />
+                                      <span>Resubmit</span>
+                                    </button>
+                                    <button
+                                      onClick={() => setViewDetailItem(item)}
+                                      title="View Details"
+                                      className="p-1.5 rounded-lg hover:bg-gray-100 text-gray-500 cursor-pointer"
+                                    >
+                                      <Eye className="w-4 h-4" />
+                                    </button>
+                                  </>
+                                )}
+
+                                {/* Approved -> View Mode */}
+                                {status === 'APPROVED' && (
+                                  <button
+                                    onClick={() => setViewDetailItem(item)}
+                                    title="View Approved Item"
+                                    className="p-1.5 rounded-lg hover:bg-gray-100 text-gray-500 cursor-pointer"
+                                  >
+                                    <Eye className="w-4 h-4" />
+                                  </button>
                                 )}
                               </>
                             )}
 
-                            {/* Rejected -> Resubmit button */}
-                            {status === 'REJECTED' && (
-                              <button
-                                onClick={() => {
-                                  submitItemForApproval(item.id);
-                                  setFeedback({ type: 'success', message: `Item ${code} resubmitted for approval.` });
-                                }}
-                                className="px-2.5 py-1 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold text-[11px] transition-colors"
-                              >
-                                Resubmit
-                              </button>
-                            )}
-
-                            {/* Detail Drawer trigger */}
-                            <button
-                              onClick={() => setViewDetailItem(item)}
-                              title="View Full Item Details"
-                              className="p-1.5 rounded-lg hover:bg-gray-100 text-gray-500 transition-colors"
-                            >
-                              <Eye className="w-3.5 h-3.5" />
-                            </button>
                           </div>
                         </td>
 
@@ -789,6 +1029,11 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
 
                         <td className="py-3.5 px-4 whitespace-nowrap">
                           <StatusBadge status={status} />
+                          {status === 'REJECTED' && bom.rejectionReason && (
+                            <p className="text-[10px] text-rose-600 mt-0.5 truncate max-w-[120px]" title={bom.rejectionReason}>
+                              {bom.rejectionReason}
+                            </p>
+                          )}
                         </td>
 
                         <td className="py-3.5 px-4 whitespace-nowrap text-gray-500 text-[11px]">
@@ -798,50 +1043,157 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
                           </div>
                         </td>
 
+                        {/* Actions (Maker-Checker Flow & Manager Full CRUD) */}
                         <td className="py-3.5 px-4 text-right whitespace-nowrap">
                           <div className="flex items-center justify-end gap-1.5">
-                            {status === 'DRAFT' && (
-                              <button
-                                onClick={() => {
-                                  submitBOMForApproval(bom.id);
-                                  setFeedback({ type: 'success', message: `BOM ${bom.bomNumber} submitted for approval.` });
-                                }}
-                                className="px-2.5 py-1 rounded-xl bg-purple-50 hover:bg-purple-100 text-purple-700 font-bold text-[11px] flex items-center gap-1"
-                              >
-                                <Send className="w-3 h-3" /> Submit
-                              </button>
-                            )}
-
-                            {status === 'PENDING_APPROVAL' && isManager && (
+                            
+                            {/* MANAGER / ADMIN VIEW: Explicit Icons for View, Edit, Delete (+ Approve / Reject if Pending) */}
+                            {isManager ? (
                               <>
+                                {status === 'PENDING_APPROVAL' && (
+                                  <>
+                                    <button
+                                      onClick={() => handleApproveBOM(bom)}
+                                      className="px-2.5 py-1 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] flex items-center gap-1 shadow-sm active:scale-95 cursor-pointer"
+                                      title="Approve BOM"
+                                    >
+                                      <Check className="w-3.5 h-3.5" />
+                                      <span>Approve</span>
+                                    </button>
+                                    <button
+                                      onClick={() => handleOpenRejectBom(bom)}
+                                      className="px-2 py-1 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-[11px] active:scale-95 cursor-pointer"
+                                      title="Reject BOM"
+                                    >
+                                      <X className="w-3.5 h-3.5" />
+                                      <span>Reject</span>
+                                    </button>
+                                  </>
+                                )}
+
+                                {/* Manager explicit View, Edit, Delete icons */}
                                 <button
-                                  onClick={() => {
-                                    approveBOM(bom.id, currentEmployee);
-                                    setFeedback({ type: 'success', message: `BOM ${bom.bomNumber} approved.` });
-                                  }}
-                                  className="px-2.5 py-1 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] flex items-center gap-1 shadow-sm"
+                                  onClick={() => setViewDetailBom(bom)}
+                                  className="p-1.5 rounded-lg hover:bg-gray-100 text-gray-500 hover:text-gray-900 transition-colors cursor-pointer"
+                                  title="View BOM Components"
                                 >
-                                  <Check className="w-3 h-3" /> Approve
+                                  <Eye className="w-4 h-4" />
                                 </button>
                                 <button
-                                  onClick={() => {
-                                    setRejectModalData({ type: 'bom', id: bom.id, code: bom.bomNumber });
-                                    setRejectionReasonInput('');
-                                  }}
-                                  className="px-2 py-1 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-[11px]"
+                                  onClick={() => handleOpenEditBom(bom)}
+                                  className="p-1.5 rounded-lg hover:bg-blue-50 text-blue-600 hover:text-blue-800 transition-colors cursor-pointer"
+                                  title="Edit BOM"
                                 >
-                                  Reject
+                                  <Edit3 className="w-4 h-4" />
                                 </button>
+                                <button
+                                  onClick={() => handleDeleteBom(bom)}
+                                  className="p-1.5 rounded-lg hover:bg-rose-50 text-gray-400 hover:text-rose-600 transition-colors cursor-pointer"
+                                  title="Delete BOM"
+                                >
+                                  <Trash2 className="w-4 h-4" />
+                                </button>
+                              </>
+                            ) : (
+                              /* CREATOR VIEW: Draft Safeguard -> Verify -> Submit -> View Mode */
+                              <>
+                                {/* Draft Status -> Creator can View, Edit, Delete, or Submit */}
+                                {status === 'DRAFT' && (
+                                  <>
+                                    <button
+                                      onClick={() => setViewDetailBom(bom)}
+                                      title="Verify BOM Details"
+                                      className="p-1.5 rounded-lg hover:bg-gray-100 text-gray-500 cursor-pointer"
+                                    >
+                                      <Eye className="w-4 h-4" />
+                                    </button>
+                                    <button
+                                      onClick={() => handleOpenEditBom(bom)}
+                                      title="Edit Draft BOM (Correct Mistakes)"
+                                      className="p-1.5 rounded-lg hover:bg-blue-50 text-blue-600 cursor-pointer"
+                                    >
+                                      <Edit3 className="w-4 h-4" />
+                                    </button>
+                                    <button
+                                      onClick={() => handleDeleteBom(bom)}
+                                      title="Delete Draft BOM"
+                                      className="p-1.5 rounded-lg hover:bg-red-50 text-gray-400 hover:text-red-600 cursor-pointer"
+                                    >
+                                      <Trash2 className="w-4 h-4" />
+                                    </button>
+                                    <button
+                                      onClick={() => {
+                                        submitBOMForApproval(bom.id);
+                                        setFeedback({ type: 'success', message: `BOM ${bom.bomNumber || bom.bom_no || bom.id} submitted for approval.` });
+                                      }}
+                                      className="px-2.5 py-1 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 text-white font-bold text-[11px] flex items-center gap-1 shadow-sm active:scale-95 cursor-pointer"
+                                      title="Submit for Approval"
+                                    >
+                                      <Send className="w-3 h-3" />
+                                      <span>Submit</span>
+                                    </button>
+                                  </>
+                                )}
+
+                                {/* Pending Approval -> Locked into View Mode */}
+                                {status === 'PENDING_APPROVAL' && (
+                                  <>
+                                    <span className="px-2.5 py-1 rounded-xl bg-amber-50 text-amber-800 text-[11px] font-semibold flex items-center gap-1 border border-amber-200/60">
+                                      <Clock className="w-3 h-3" /> Under Review
+                                    </span>
+                                    <button
+                                      onClick={() => setViewDetailBom(bom)}
+                                      title="View BOM Components (Read-only)"
+                                      className="p-1.5 rounded-lg hover:bg-gray-100 text-gray-500 cursor-pointer"
+                                    >
+                                      <Eye className="w-4 h-4" />
+                                    </button>
+                                  </>
+                                )}
+
+                                {/* Rejected -> Edit to fix, Resubmit */}
+                                {status === 'REJECTED' && (
+                                  <>
+                                    <button
+                                      onClick={() => handleOpenEditBom(bom)}
+                                      title="Edit & Correct BOM"
+                                      className="p-1.5 rounded-lg hover:bg-blue-50 text-blue-600 cursor-pointer"
+                                    >
+                                      <Edit3 className="w-4 h-4" />
+                                    </button>
+                                    <button
+                                      onClick={() => {
+                                        submitBOMForApproval(bom.id);
+                                        setFeedback({ type: 'success', message: `BOM ${bom.bomNumber || bom.bom_no || bom.id} resubmitted for approval.` });
+                                      }}
+                                      className="px-2.5 py-1 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold text-[11px] transition-colors flex items-center gap-1 cursor-pointer"
+                                    >
+                                      <Send className="w-3 h-3" />
+                                      <span>Resubmit</span>
+                                    </button>
+                                    <button
+                                      onClick={() => setViewDetailBom(bom)}
+                                      title="View BOM Components"
+                                      className="p-1.5 rounded-lg hover:bg-gray-100 text-gray-500 cursor-pointer"
+                                    >
+                                      <Eye className="w-4 h-4" />
+                                    </button>
+                                  </>
+                                )}
+
+                                {/* Approved -> View Mode */}
+                                {status === 'APPROVED' && (
+                                  <button
+                                    onClick={() => setViewDetailBom(bom)}
+                                    title="View Approved BOM"
+                                    className="p-1.5 rounded-lg hover:bg-gray-100 text-gray-500 cursor-pointer"
+                                  >
+                                    <Eye className="w-4 h-4" />
+                                  </button>
+                                )}
                               </>
                             )}
 
-                            <button
-                              onClick={() => setViewDetailBom(bom)}
-                              className="p-1.5 rounded-lg hover:bg-gray-100 text-gray-500"
-                              title="View BOM Components"
-                            >
-                              <Eye className="w-3.5 h-3.5" />
-                            </button>
                           </div>
                         </td>
 
@@ -1581,6 +1933,16 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
               </button>
             </div>
 
+            {viewDetailItem.status === 'REJECTED' && viewDetailItem.rejectionReason && (
+              <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-xs text-rose-900 flex items-start gap-2.5">
+                <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                <div>
+                  <span className="font-bold block">Rejection Feedback from Manager:</span>
+                  <p className="mt-0.5">{viewDetailItem.rejectionReason}</p>
+                </div>
+              </div>
+            )}
+
             <div className="grid grid-cols-2 gap-4 text-xs">
               <div className="p-3 rounded-xl bg-gray-50">
                 <span className="text-[10px] text-gray-400 font-bold block">Type & Category</span>
@@ -1643,6 +2005,16 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
               </button>
             </div>
 
+            {viewDetailBom.status === 'REJECTED' && viewDetailBom.rejectionReason && (
+              <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-xs text-rose-900 flex items-start gap-2.5">
+                <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                <div>
+                  <span className="font-bold block">Rejection Feedback from Manager:</span>
+                  <p className="mt-0.5">{viewDetailBom.rejectionReason}</p>
+                </div>
+              </div>
+            )}
+
             <div className="space-y-2 max-h-80 overflow-y-auto">
               <h4 className="text-xs font-bold text-gray-800">Components List ({viewDetailBom.components?.length || 0}):</h4>
               {viewDetailBom.components?.map((c, i) => (
@@ -1667,6 +2039,442 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
                 className="px-4 py-2 rounded-xl bg-gray-900 text-white font-bold text-xs"
               >
                 Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+
+      {/* =================================================================== */}
+      {/* MODAL: EDIT ITEM (Manager Full CRUD & Creator Draft Edit)          */}
+      {/* =================================================================== */}
+      {isEditItemModalOpen && editingItem && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto animate-in fade-in duration-150">
+          <div className="bg-white rounded-3xl w-full max-w-2xl shadow-2xl border border-gray-100 overflow-hidden flex flex-col my-8">
+            <div className="px-6 py-5 border-b border-gray-100 flex items-center justify-between bg-white sticky top-0 z-10">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-blue-50 text-blue-700 flex items-center justify-center border border-blue-100">
+                  <Edit3 className="w-5 h-5" />
+                </div>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h2 className="text-lg font-bold text-gray-900">Edit Item Master</h2>
+                    <span className="px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-800 text-[10px] font-bold font-mono">
+                      {editItemForm.code}
+                    </span>
+                    <StatusBadge status={editingItem.status || 'DRAFT'} />
+                  </div>
+                  <p className="text-xs text-gray-500">Modify item specifications and technical attributes</p>
+                </div>
+              </div>
+              <button
+                onClick={() => setIsEditItemModalOpen(false)}
+                className="w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 flex items-center justify-center text-gray-500 transition-colors cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-6 space-y-5 max-h-[75vh] overflow-y-auto">
+              {editingItem.status === 'REJECTED' && editingItem.rejectionReason && (
+                <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200/80 flex items-start gap-2.5 text-xs text-rose-900">
+                  <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                  <div>
+                    <span className="font-bold block">Rejection Feedback from Manager:</span>
+                    <p className="mt-0.5">{editingItem.rejectionReason}</p>
+                  </div>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-[11px] font-bold text-gray-700 mb-1">Item Code</label>
+                  <input
+                    type="text"
+                    disabled
+                    value={editItemForm.code}
+                    className="w-full px-3.5 py-2 bg-gray-100 rounded-xl text-xs border border-gray-200 text-gray-500 font-mono font-bold cursor-not-allowed"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-gray-700 mb-1">
+                    Item Name <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={editItemForm.name}
+                    onChange={(e) => setEditItemForm({ ...editItemForm, name: e.target.value })}
+                    placeholder="Enter item name"
+                    className="w-full px-3.5 py-2 bg-white rounded-xl text-xs border border-gray-200 focus:outline-none focus:ring-2 focus:ring-blue-500 font-medium"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-gray-700 mb-1">Description</label>
+                <textarea
+                  rows={2}
+                  value={editItemForm.description}
+                  onChange={(e) => setEditItemForm({ ...editItemForm, description: e.target.value })}
+                  placeholder="Enter specifications and details"
+                  className="w-full px-3.5 py-2 bg-white rounded-xl text-xs border border-gray-200 focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none font-medium"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-[11px] font-bold text-gray-700 mb-1">Item Type</label>
+                  <select
+                    value={editItemForm.type}
+                    onChange={(e) => setEditItemForm({ ...editItemForm, type: e.target.value })}
+                    className="w-full px-3 py-2 bg-white rounded-xl text-xs border border-gray-200 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  >
+                    <option value="Component">Component</option>
+                    <option value="Raw Material">Raw Material</option>
+                    <option value="Finished Good">Finished Good</option>
+                    <option value="Sub-Assembly">Sub-Assembly</option>
+                    <option value="Consumable">Consumable</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-gray-700 mb-1">Category</label>
+                  <select
+                    value={editItemForm.category}
+                    onChange={(e) => setEditItemForm({ ...editItemForm, category: e.target.value })}
+                    className="w-full px-3 py-2 bg-white rounded-xl text-xs border border-gray-200 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  >
+                    <option value="Mechanical">Mechanical</option>
+                    <option value="Electrical">Electrical</option>
+                    <option value="Hardware">Hardware</option>
+                    <option value="Casting">Casting</option>
+                    <option value="Machining">Machining</option>
+                    <option value="Packaging">Packaging</option>
+                    <option value="Sealing">Sealing</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div>
+                  <label className="block text-[11px] font-bold text-gray-700 mb-1">Stock UOM</label>
+                  <select
+                    value={editItemForm.uom}
+                    onChange={(e) => setEditItemForm({ ...editItemForm, uom: e.target.value })}
+                    className="w-full px-3 py-2 bg-white rounded-xl text-xs border border-gray-200 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  >
+                    <option value="Nos">Nos</option>
+                    <option value="Sets">Sets</option>
+                    <option value="Mtr">Mtr</option>
+                    <option value="Kg">Kg</option>
+                    <option value="Ltr">Ltr</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-gray-700 mb-1">Make / Buy</label>
+                  <select
+                    value={editItemForm.makeOrBuy}
+                    onChange={(e) => setEditItemForm({ ...editItemForm, makeOrBuy: e.target.value })}
+                    className="w-full px-3 py-2 bg-white rounded-xl text-xs border border-gray-200 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  >
+                    <option value="Buy">Buy</option>
+                    <option value="Make">Make</option>
+                    <option value="Subcontract">Subcontract</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-gray-700 mb-1">Standard Cost (₹)</label>
+                  <input
+                    type="number"
+                    value={editItemForm.standardCost}
+                    onChange={(e) => setEditItemForm({ ...editItemForm, standardCost: e.target.value })}
+                    className="w-full px-3 py-2 bg-white rounded-xl text-xs border border-gray-200 focus:outline-none focus:ring-2 focus:ring-blue-500 font-mono"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-[11px] font-bold text-gray-700 mb-1">Product Family</label>
+                  <input
+                    type="text"
+                    value={editItemForm.productFamily}
+                    onChange={(e) => setEditItemForm({ ...editItemForm, productFamily: e.target.value })}
+                    className="w-full px-3.5 py-2 bg-white rounded-xl text-xs border border-gray-200 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-gray-700 mb-1">Product Model</label>
+                  <input
+                    type="text"
+                    value={editItemForm.productModel}
+                    onChange={(e) => setEditItemForm({ ...editItemForm, productModel: e.target.value })}
+                    className="w-full px-3.5 py-2 bg-white rounded-xl text-xs border border-gray-200 focus:outline-none focus:ring-2 focus:ring-blue-500 font-mono"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="px-6 py-4 border-t border-gray-100 flex items-center justify-end gap-3 bg-gray-50/50">
+              <button
+                type="button"
+                onClick={() => setIsEditItemModalOpen(false)}
+                className="px-4 py-2 rounded-xl text-xs font-semibold text-gray-600 hover:bg-gray-100 transition-colors cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleSaveEditedItem}
+                className="px-5 py-2 rounded-xl text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 shadow-md shadow-blue-500/20 active:scale-95 transition-all cursor-pointer"
+              >
+                Save Changes
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* =================================================================== */}
+      {/* MODAL: EDIT BOM (Manager Full CRUD & Creator Draft Edit)           */}
+      {/* =================================================================== */}
+      {isEditBomModalOpen && editingBom && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto animate-in fade-in duration-150">
+          <div className="bg-white rounded-3xl w-full max-w-3xl shadow-2xl border border-gray-100 overflow-hidden flex flex-col my-8">
+            <div className="px-6 py-5 border-b border-gray-100 flex items-center justify-between bg-white sticky top-0 z-10">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-blue-50 text-blue-700 flex items-center justify-center border border-blue-100">
+                  <Layers className="w-5 h-5" />
+                </div>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h2 className="text-lg font-bold text-gray-900">Edit BOM Master</h2>
+                    <span className="px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-800 text-[10px] font-bold font-mono">
+                      {editBomForm.bomNumber}
+                    </span>
+                    <StatusBadge status={editingBom.status || 'DRAFT'} />
+                  </div>
+                  <p className="text-xs text-gray-500">Edit product model, base quantity, and component lines</p>
+                </div>
+              </div>
+              <button
+                onClick={() => setIsEditBomModalOpen(false)}
+                className="w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 flex items-center justify-center text-gray-500 transition-colors cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-6 space-y-5 max-h-[75vh] overflow-y-auto">
+              {editingBom.status === 'REJECTED' && editingBom.rejectionReason && (
+                <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200/80 flex items-start gap-2.5 text-xs text-rose-900">
+                  <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                  <div>
+                    <span className="font-bold block">Rejection Feedback from Manager:</span>
+                    <p className="mt-0.5">{editingBom.rejectionReason}</p>
+                  </div>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-[11px] font-bold text-gray-700 mb-1">Product Model / Assembly</label>
+                  <input
+                    type="text"
+                    value={editBomForm.productModel}
+                    onChange={(e) => setEditBomForm({ ...editBomForm, productModel: e.target.value })}
+                    className="w-full px-3.5 py-2 bg-white rounded-xl text-xs border border-gray-200 focus:outline-none focus:ring-2 focus:ring-blue-500 font-bold"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-gray-700 mb-1">Revision</label>
+                  <input
+                    type="text"
+                    value={editBomForm.revision}
+                    onChange={(e) => setEditBomForm({ ...editBomForm, revision: e.target.value })}
+                    className="w-full px-3.5 py-2 bg-white rounded-xl text-xs border border-gray-200 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-gray-700 mb-1">Description</label>
+                <input
+                  type="text"
+                  value={editBomForm.description}
+                  onChange={(e) => setEditBomForm({ ...editBomForm, description: e.target.value })}
+                  className="w-full px-3.5 py-2 bg-white rounded-xl text-xs border border-gray-200 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-[11px] font-bold text-gray-700 mb-1">Base Quantity</label>
+                  <input
+                    type="number"
+                    value={editBomForm.baseQuantity}
+                    onChange={(e) => setEditBomForm({ ...editBomForm, baseQuantity: e.target.value })}
+                    className="w-full px-3.5 py-2 bg-white rounded-xl text-xs border border-gray-200 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-gray-700 mb-1">Unit</label>
+                  <input
+                    type="text"
+                    value={editBomForm.uom}
+                    onChange={(e) => setEditBomForm({ ...editBomForm, uom: e.target.value })}
+                    className="w-full px-3.5 py-2 bg-white rounded-xl text-xs border border-gray-200 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-3 pt-2">
+                <div className="flex items-center justify-between">
+                  <h4 className="text-xs font-bold text-gray-800">BOM Components ({editBomForm.components?.length || 0})</h4>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditBomForm({
+                        ...editBomForm,
+                        components: [
+                          ...editBomForm.components,
+                          { itemId: '', itemCode: 'FT-NEW-COMP', itemName: 'New Component', quantity: 1, uom: 'Nos', scrapPercentage: 0, remarks: '' }
+                        ]
+                      });
+                    }}
+                    className="px-3 py-1 rounded-xl bg-purple-50 text-purple-700 hover:bg-purple-100 font-bold text-[11px] flex items-center gap-1 cursor-pointer transition-colors"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Add Component</span>
+                  </button>
+                </div>
+
+                <div className="space-y-2 max-h-60 overflow-y-auto">
+                  {editBomForm.components?.map((c, idx) => (
+                    <div key={idx} className="p-3 rounded-2xl bg-gray-50 border border-gray-200 grid grid-cols-12 gap-2 items-center text-xs">
+                      <div className="col-span-4">
+                        <label className="block text-[10px] text-gray-500 font-bold">Item Code</label>
+                        <input
+                          type="text"
+                          value={c.itemCode}
+                          onChange={(e) => {
+                            const updated = [...editBomForm.components];
+                            updated[idx].itemCode = e.target.value;
+                            setEditBomForm({ ...editBomForm, components: updated });
+                          }}
+                          className="w-full px-2 py-1 bg-white rounded-lg text-xs font-mono font-bold border border-gray-200"
+                        />
+                      </div>
+                      <div className="col-span-4">
+                        <label className="block text-[10px] text-gray-500 font-bold">Item Name</label>
+                        <input
+                          type="text"
+                          value={c.itemName}
+                          onChange={(e) => {
+                            const updated = [...editBomForm.components];
+                            updated[idx].itemName = e.target.value;
+                            setEditBomForm({ ...editBomForm, components: updated });
+                          }}
+                          className="w-full px-2 py-1 bg-white rounded-lg text-xs border border-gray-200"
+                        />
+                      </div>
+                      <div className="col-span-3 flex items-center gap-1">
+                        <div>
+                          <label className="block text-[10px] text-gray-500 font-bold">Qty</label>
+                          <input
+                            type="number"
+                            value={c.quantity}
+                            onChange={(e) => {
+                              const updated = [...editBomForm.components];
+                              updated[idx].quantity = Number(e.target.value);
+                              setEditBomForm({ ...editBomForm, components: updated });
+                            }}
+                            className="w-16 px-2 py-1 bg-white rounded-lg text-xs border border-gray-200 font-bold"
+                          />
+                        </div>
+                        <span className="text-[11px] text-gray-500 mt-3">{c.uom}</span>
+                      </div>
+                      <div className="col-span-1 text-right mt-3">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const updated = editBomForm.components.filter((_, i) => i !== idx);
+                            setEditBomForm({ ...editBomForm, components: updated });
+                          }}
+                          className="p-1 rounded-lg text-gray-400 hover:text-rose-600 cursor-pointer"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div className="px-6 py-4 border-t border-gray-100 flex items-center justify-end gap-3 bg-gray-50/50">
+              <button
+                type="button"
+                onClick={() => setIsEditBomModalOpen(false)}
+                className="px-4 py-2 rounded-xl text-xs font-semibold text-gray-600 hover:bg-gray-100 transition-colors cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleSaveEditedBom}
+                className="px-5 py-2 rounded-xl text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 shadow-md shadow-blue-500/20 active:scale-95 transition-all cursor-pointer"
+              >
+                Save Changes
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* =================================================================== */}
+      {/* MODAL: DELETE CONFIRMATION DIALOG (Items & BOMs)                   */}
+      {/* =================================================================== */}
+      {deleteConfirmData && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-150">
+          <div className="bg-white rounded-3xl w-full max-w-md p-6 shadow-2xl border border-gray-100 space-y-4">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center border border-rose-100 shrink-0">
+                <Trash2 className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-gray-900">
+                  Delete {deleteConfirmData.type === 'item' ? 'Item Master' : 'BOM Master'}
+                </h3>
+                <p className="text-xs font-mono font-bold text-purple-700">{deleteConfirmData.code}</p>
+              </div>
+            </div>
+
+            <p className="text-xs text-gray-600 leading-relaxed">
+              Are you sure you want to permanently delete <strong className="text-gray-900">{deleteConfirmData.code}</strong> {deleteConfirmData.name && `(${deleteConfirmData.name})`}? This action will remove it from the ERP database and cannot be undone.
+            </p>
+
+            <div className="flex items-center justify-end gap-2.5 pt-2">
+              <button
+                type="button"
+                onClick={() => setDeleteConfirmData(null)}
+                className="px-4 py-2 rounded-xl text-xs font-semibold text-gray-600 hover:bg-gray-100 transition-colors cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmDelete}
+                className="px-4 py-2 rounded-xl text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 shadow-md shadow-rose-500/20 transition-all flex items-center gap-1.5 cursor-pointer active:scale-95"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>Confirm Delete</span>
               </button>
             </div>
           </div>

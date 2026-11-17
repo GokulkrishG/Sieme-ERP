@@ -20,21 +20,35 @@ const loadInitialState = () => {
       return seeded;
     }
     const parsed = JSON.parse(raw);
-    const parsedEmployees = (parsed.employees && parsed.employees.length > 0)
-      ? parsed.employees
-      : INITIAL_ENTERPRISE_SEED.employees;
-
-    // Ensure every employee has an active password
-    const reconciledEmployees = parsedEmployees.map(e => ({
+    
+    // Merge seed employees with any user-added employees
+    const parsedEmployees = parsed.employees || [];
+    const existingEmails = new Set(parsedEmployees.map(e => e.email?.toLowerCase()));
+    const missingSeedEmployees = INITIAL_ENTERPRISE_SEED.employees.filter(e => !existingEmails.has(e.email?.toLowerCase()));
+    const reconciledEmployees = [...parsedEmployees, ...missingSeedEmployees].map(e => ({
       ...e,
       password: e.password || 'Sieme@123'
     }));
+
+    // Reconcile items: keep all user-added items plus all seed items
+    const parsedItems = parsed.items || [];
+    const existingItemCodes = new Set(parsedItems.map(i => (i.code || i.item_code)?.toUpperCase()));
+    const missingSeedItems = INITIAL_ENTERPRISE_SEED.items.filter(i => !existingItemCodes.has((i.code || i.item_code)?.toUpperCase()));
+    const reconciledItems = [...parsedItems, ...missingSeedItems];
+
+    // Reconcile boms: keep all user-added boms plus all 70 seed boms
+    const parsedBoms = parsed.boms || [];
+    const existingBomCodes = new Set(parsedBoms.map(b => (b.bomNumber || b.bomCode || b.bom_no || b.id)?.toUpperCase()));
+    const missingSeedBoms = INITIAL_ENTERPRISE_SEED.boms.filter(b => !existingBomCodes.has((b.bomNumber || b.bomCode || b.bom_no || b.id)?.toUpperCase()));
+    const reconciledBoms = [...parsedBoms, ...missingSeedBoms];
 
     return {
       ...initialErpState,
       ...INITIAL_ENTERPRISE_SEED,
       ...parsed,
       employees: reconciledEmployees,
+      items: reconciledItems,
+      boms: reconciledBoms,
       settings: { ...initialErpState.settings, ...(parsed.settings || {}) }
     };
   } catch (err) {
@@ -247,13 +261,31 @@ export const useErpStore = create((set, get) => ({
     const cleanUser = codeOrEmail?.trim()?.toLowerCase();
     const cleanPass = password?.trim();
 
-    const employee = get().employees.find(
+    let employee = get().employees.find(
       (e) => (
         e.email?.trim()?.toLowerCase() === cleanUser || 
         e.code?.trim()?.toLowerCase() === cleanUser || 
         e.id?.trim()?.toLowerCase() === cleanUser
       ) && ((e.password || 'Sieme@123') === cleanPass)
     );
+
+    // Fallback: check seed employees if not in current store array
+    if (!employee) {
+      const seedEmp = INITIAL_ENTERPRISE_SEED.employees.find(
+        (e) => (
+          e.email?.trim()?.toLowerCase() === cleanUser ||
+          e.code?.trim()?.toLowerCase() === cleanUser ||
+          e.id?.trim()?.toLowerCase() === cleanUser
+        ) && ((e.password || 'Sieme@123') === cleanPass)
+      );
+      if (seedEmp) {
+        employee = { ...seedEmp, password: seedEmp.password || 'Sieme@123' };
+        // Add to employees list
+        get()._updateAndSave((state) => ({
+          employees: [...state.employees.filter(e => e.id !== seedEmp.id && e.email !== seedEmp.email), employee]
+        }));
+      }
+    }
 
     if (employee) {
       // Ensure session object has password intact
