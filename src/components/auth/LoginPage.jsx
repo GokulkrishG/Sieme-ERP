@@ -209,27 +209,27 @@ export const LoginPage = () => {
 
               <button
                 type="button"
-                onClick={() => handleQuickFill('anand@sieme.com', 'Sieme@123')}
+                onClick={() => handleQuickFill('rajesh.eng@sieme.com', 'Sieme@123')}
                 className="p-2.5 rounded-xl bg-white border border-gray-200 hover:border-amber-500 hover:bg-amber-50/40 text-left transition-all active:scale-95 group shadow-2xs"
               >
                 <div className="flex items-center justify-between">
                   <span className="text-[11px] font-bold text-gray-800 group-hover:text-amber-900 block truncate">Engineering Creator</span>
                   <span className="text-[9px] text-amber-700 font-bold bg-amber-50 px-1 rounded">Maker</span>
                 </div>
-                <span className="text-[10px] text-gray-500 font-mono block truncate mt-0.5">anand@sieme.com</span>
+                <span className="text-[10px] text-gray-500 font-mono block truncate mt-0.5">rajesh.eng@sieme.com</span>
                 <span className="text-[9px] text-gray-400 font-mono block">Pass: Sieme@123</span>
               </button>
 
               <button
                 type="button"
-                onClick={() => handleQuickFill('priya@sieme.com', 'Sieme@123')}
+                onClick={() => handleQuickFill('vikram.m@sieme.com', 'Sieme@123')}
                 className="p-2.5 rounded-xl bg-white border border-gray-200 hover:border-purple-500 hover:bg-purple-50/40 text-left transition-all active:scale-95 group shadow-2xs"
               >
                 <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-bold text-gray-800 group-hover:text-purple-900 block truncate">Quality Manager</span>
+                  <span className="text-[11px] font-bold text-gray-800 group-hover:text-purple-900 block truncate">Engineering Manager</span>
                   <span className="text-[9px] text-purple-700 font-bold bg-purple-50 px-1 rounded">Checker</span>
                 </div>
-                <span className="text-[10px] text-gray-500 font-mono block truncate mt-0.5">priya@sieme.com</span>
+                <span className="text-[10px] text-gray-500 font-mono block truncate mt-0.5">vikram.m@sieme.com</span>
                 <span className="text-[9px] text-gray-400 font-mono block">Pass: Sieme@123</span>
               </button>
             </div>

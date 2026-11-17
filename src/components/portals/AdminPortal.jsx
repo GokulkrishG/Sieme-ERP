@@ -19,7 +19,11 @@ import {
   Clock,
   ChevronRight,
   Trash2,
-  Search
+  Search,
+  Eye,
+  EyeOff,
+  Copy,
+  Check
 } from 'lucide-react';
 import { useErpStore } from '../../store/useErpStore';
 import { ROLES } from '../../types/roles';
@@ -57,6 +61,19 @@ export const AdminPortal = ({
   const [activeTab, setActiveTab] = useState(externalTab || initialTab || 'overview'); // 'overview' | 'users'
   const [searchTerm, setSearchTerm] = useState('');
   const [feedback, setFeedback] = useState(null);
+  const [showPasswordMap, setShowPasswordMap] = useState({});
+  const [copiedEmpId, setCopiedEmpId] = useState(null);
+
+  const togglePasswordVisibility = (id) => {
+    setShowPasswordMap(prev => ({ ...prev, [id]: !prev[id] }));
+  };
+
+  const handleCopyCredentials = (emp) => {
+    const text = `User: ${emp.email}\nPass: ${emp.password || 'Sieme@123'}\nRole: ${emp.role}`;
+    navigator.clipboard.writeText(text);
+    setCopiedEmpId(emp.id);
+    setTimeout(() => setCopiedEmpId(null), 2000);
+  };
 
   React.useEffect(() => {
     if (externalTab) setActiveTab(externalTab);
@@ -538,25 +555,46 @@ export const AdminPortal = ({
                               </span>
                               <p className="text-[10px] text-[#888888] mt-0.5">{emp.department}</p>
                             </td>
-                            <td className="py-3 px-3 font-mono text-[11px] text-gray-500">
-                              ••••••••
-                            </td>
-                            <td className="py-3 px-3 text-right">
-                              {emp.role !== 'SUPER_ADMIN' && emp.id !== 'EMP-001' && (
+                            <td className="py-3 px-3 font-mono text-[11px] text-gray-700 whitespace-nowrap">
+                              <div className="flex items-center gap-1.5">
+                                <span>{showPasswordMap[emp.id] ? (emp.password || 'Sieme@123') : '••••••••'}</span>
                                 <button
                                   type="button"
-                                  onClick={() => {
-                                    if (window.confirm(`Are you sure you want to revoke credentials for ${emp.name}?`)) {
-                                      deleteEmployee(emp.id);
-                                      setFeedback({ type: 'success', text: `Credentials for ${emp.name} revoked successfully.` });
-                                    }
-                                  }}
-                                  className="p-1 rounded-md text-gray-400 hover:text-rose-600 hover:bg-rose-50 transition-colors"
-                                  title="Revoke / Delete Credentials"
+                                  onClick={() => togglePasswordVisibility(emp.id)}
+                                  className="text-gray-400 hover:text-gray-600 p-0.5"
+                                  title={showPasswordMap[emp.id] ? "Hide Password" : "Show Password"}
                                 >
-                                  <Trash2 className="w-4 h-4" />
+                                  {showPasswordMap[emp.id] ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                                 </button>
-                              )}
+                              </div>
+                            </td>
+                            <td className="py-3 px-3 text-right whitespace-nowrap">
+                              <div className="flex items-center justify-end gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => handleCopyCredentials(emp)}
+                                  className="p-1.5 rounded-md text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition-colors"
+                                  title="Copy Login Credentials"
+                                >
+                                  {copiedEmpId === emp.id ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                                </button>
+
+                                {emp.role !== 'SUPER_ADMIN' && emp.id !== 'EMP-001' && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      if (window.confirm(`Are you sure you want to revoke credentials for ${emp.name}?`)) {
+                                        deleteEmployee(emp.id);
+                                        setFeedback({ type: 'success', text: `Credentials for ${emp.name} revoked successfully.` });
+                                      }
+                                    }}
+                                    className="p-1.5 rounded-md text-gray-400 hover:text-rose-600 hover:bg-rose-50 transition-colors"
+                                    title="Revoke / Delete Credentials"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                )}
+                              </div>
                             </td>
                           </tr>
                         );

@@ -20,10 +20,21 @@ const loadInitialState = () => {
       return seeded;
     }
     const parsed = JSON.parse(raw);
+    const parsedEmployees = (parsed.employees && parsed.employees.length > 0)
+      ? parsed.employees
+      : INITIAL_ENTERPRISE_SEED.employees;
+
+    // Ensure every employee has an active password
+    const reconciledEmployees = parsedEmployees.map(e => ({
+      ...e,
+      password: e.password || 'Sieme@123'
+    }));
+
     return {
       ...initialErpState,
       ...INITIAL_ENTERPRISE_SEED,
       ...parsed,
+      employees: reconciledEmployees,
       settings: { ...initialErpState.settings, ...(parsed.settings || {}) }
     };
   } catch (err) {
@@ -102,7 +113,7 @@ export const useErpStore = create((set, get) => ({
       phone: empData.phone || '',
       role: empData.role,
       department: empData.department,
-      password: empData.password || 'flowtech123',
+      password: empData.password || 'Sieme@123',
       createdAt: new Date().toISOString()
     };
 
@@ -233,17 +244,29 @@ export const useErpStore = create((set, get) => ({
       return { success: true, employee: adminEmp };
     }
 
+    const cleanUser = codeOrEmail?.trim()?.toLowerCase();
+    const cleanPass = password?.trim();
+
     const employee = get().employees.find(
-      (e) => (e.email?.toLowerCase() === codeOrEmail?.trim()?.toLowerCase() || e.code?.toLowerCase() === codeOrEmail?.trim()?.toLowerCase() || e.id?.toLowerCase() === codeOrEmail?.trim()?.toLowerCase()) && e.password === password
+      (e) => (
+        e.email?.trim()?.toLowerCase() === cleanUser || 
+        e.code?.trim()?.toLowerCase() === cleanUser || 
+        e.id?.trim()?.toLowerCase() === cleanUser
+      ) && ((e.password || 'Sieme@123') === cleanPass)
     );
 
     if (employee) {
+      // Ensure session object has password intact
+      const activeEmployee = {
+        ...employee,
+        password: employee.password || 'Sieme@123'
+      };
       get()._updateAndSave({
-        currentEmployee: employee,
+        currentEmployee: activeEmployee,
         activeRole: employee.role,
         simulationMode: false
       });
-      return { success: true, employee };
+      return { success: true, employee: activeEmployee };
     }
     return { success: false, error: 'Invalid Employee ID/Email or Password.' };
   },
