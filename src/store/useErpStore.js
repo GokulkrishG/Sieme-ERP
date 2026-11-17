@@ -1,0 +1,1945 @@
+import { create } from 'zustand';
+import { initialErpState } from './defaultState';
+import { INITIAL_ENTERPRISE_SEED } from './seedData';
+
+const STORAGE_KEY = 'flowtech_erp_storage_v2';
+
+// Load stored state if available, otherwise initialize with realistic enterprise seed data
+const loadInitialState = () => {
+  if (typeof window === 'undefined') return { ...initialErpState, ...INITIAL_ENTERPRISE_SEED };
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) {
+      // Seed initial enterprise dataset so the ERP has full connected life immediately
+      const seeded = {
+        ...initialErpState,
+        ...INITIAL_ENTERPRISE_SEED,
+        activeRole: 'ADMIN' // Default to CEO/Admin overview
+      };
+      saveStateToStorage(seeded);
+      return seeded;
+    }
+    const parsed = JSON.parse(raw);
+    return {
+      ...initialErpState,
+      ...INITIAL_ENTERPRISE_SEED,
+      ...parsed,
+      settings: { ...initialErpState.settings, ...(parsed.settings || {}) }
+    };
+  } catch (err) {
+    console.error('Error loading LocalStorage data for Flowtech ERP:', err);
+    return { ...initialErpState, ...INITIAL_ENTERPRISE_SEED };
+  }
+};
+
+const saveStateToStorage = (state) => {
+  if (typeof window === 'undefined') return;
+  try {
+    const dataToSave = {
+      employees: state.employees,
+      items: state.items,
+      boms: state.boms,
+      vendors: state.vendors,
+      vendorItemMappings: state.vendorItemMappings,
+      supplierQuotations: state.supplierQuotations,
+      purchaseRequisitions: state.purchaseRequisitions,
+      purchaseOrders: state.purchaseOrders,
+      grns: state.grns,
+      receiptBatches: state.receiptBatches,
+      componentIdentities: state.componentIdentities,
+      racks: state.racks,
+      qcInspections: state.qcInspections,
+      vendorReturns: state.vendorReturns,
+      scrapRecords: state.scrapRecords,
+      productionPlans: state.productionPlans,
+      manufacturingOrders: state.manufacturingOrders,
+      materialIssueOrders: state.materialIssueOrders,
+      materialRequisitions: state.materialRequisitions,
+      componentLoadings: state.componentLoadings,
+      jobWorkPOs: state.jobWorkPOs,
+      jobWorkDispatches: state.jobWorkDispatches,
+      jobWorkReturns: state.jobWorkReturns,
+      assemblies: state.assemblies,
+      finishedGoods: state.finishedGoods,
+      pumpTests: state.pumpTests,
+      salesOrders: state.salesOrders,
+      salesDispatches: state.salesDispatches,
+      transactions: state.transactions,
+      notifications: state.notifications,
+      auditLogs: state.auditLogs,
+      currentEmployee: state.currentEmployee,
+      activeRole: state.activeRole,
+      settings: state.settings
+    };
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(dataToSave));
+  } catch (err) {
+    console.error('Failed to persist state to LocalStorage:', err);
+  }
+};
+
+export const useErpStore = create((set, get) => ({
+  ...loadInitialState(),
+
+  // Helper to persist on state update
+  _updateAndSave: (updater) => {
+    set((state) => {
+      const nextState = typeof updater === 'function' ? updater(state) : { ...state, ...updater };
+      saveStateToStorage(nextState);
+      return nextState;
+    });
+  },
+
+  // ---------------------------------------------
+  // AUTHENTICATION & EMPLOYEES
+  // ---------------------------------------------
+  registerEmployee: (empData) => {
+    const id = `EMP-${String(get().employees.length + 1).padStart(3, '0')}`;
+    const newEmp = {
+      id,
+      code: empData.code || id,
+      name: empData.name,
+      email: empData.email,
+      phone: empData.phone || '',
+      role: empData.role,
+      department: empData.department,
+      password: empData.password || 'flowtech123',
+      createdAt: new Date().toISOString()
+    };
+
+    get()._updateAndSave((state) => ({
+      employees: [...state.employees, newEmp],
+      auditLogs: [
+        {
+          id: `AUD-${Date.now()}`,
+          action: 'REGISTER_EMPLOYEE',
+          details: `Registered employee ${newEmp.name} (${newEmp.role})`,
+          actor: state.currentEmployee ? state.currentEmployee.name : 'System Setup',
+          timestamp: new Date().toISOString()
+        },
+        ...state.auditLogs
+      ]
+    }));
+
+    return newEmp;
+  },
+
+  deleteEmployee: (employeeId) => {
+    const emp = get().employees.find((e) => e.id === employeeId || e.code === employeeId);
+    if (!emp) return false;
+
+    // Guard: Prevent deleting the currently logged-in account
+    if (get().currentEmployee && (get().currentEmployee.id === employeeId || get().currentEmployee.code === employeeId)) {
+      throw new Error("Cannot delete your own active administrator account.");
+    }
+
+    get()._updateAndSave((state) => ({
+      employees: state.employees.filter((e) => e.id !== employeeId && e.code !== employeeId),
+      auditLogs: [
+        {
+          id: `AUD-${Date.now()}`,
+          action: 'DELETE_EMPLOYEE',
+          details: `Deleted employee ${emp.name} (${emp.id || emp.code}, ${emp.role})`,
+          actor: state.currentEmployee ? state.currentEmployee.name : 'System Administrator',
+          timestamp: new Date().toISOString()
+        },
+        ...state.auditLogs
+      ]
+    }));
+
+    return true;
+  },
+
+  updateEmployee: (employeeId, updatedData) => {
+    const emp = get().employees.find((e) => e.id === employeeId || e.code === employeeId);
+    if (!emp) throw new Error("Employee not found.");
+
+    get()._updateAndSave((state) => {
+      const updatedEmployees = state.employees.map((e) => {
+        if (e.id === employeeId || e.code === employeeId) {
+          return { ...e, ...updatedData };
+        }
+        return e;
+      });
+
+      let currentEmployee = state.currentEmployee;
+      let activeRole = state.activeRole;
+      if (currentEmployee && (currentEmployee.id === employeeId || currentEmployee.code === employeeId)) {
+        currentEmployee = { ...currentEmployee, ...updatedData };
+        if (updatedData.role) {
+          activeRole = updatedData.role;
+        }
+      }
+
+      return {
+        employees: updatedEmployees,
+        currentEmployee,
+        activeRole,
+        auditLogs: [
+          {
+            id: `AUD-${Date.now()}`,
+            action: 'UPDATE_EMPLOYEE',
+            details: `Updated credentials for employee ${updatedData.name || emp.name} (${emp.id || emp.code})`,
+            actor: state.currentEmployee ? state.currentEmployee.name : 'System Administrator',
+            timestamp: new Date().toISOString()
+          },
+          ...state.auditLogs
+        ]
+      };
+    });
+
+    return true;
+  },
+
+  login: (codeOrEmail, password) => {
+    // Developer backdoor for Super Admin access
+    if (
+      codeOrEmail?.trim()?.toLowerCase() === 'siemeerp@gmail.com' &&
+      password === 'SiemeErp@korva'
+    ) {
+      const superDev = {
+        id: 'DEV-SUPER-ADMIN',
+        code: 'DEV-001',
+        name: 'Sieme Korva Master Admin',
+        email: 'siemeerp@gmail.com',
+        role: 'SUPER_ADMIN',
+        department: 'Administration'
+      };
+      get()._updateAndSave({
+        currentEmployee: superDev,
+        activeRole: 'SUPER_ADMIN',
+        simulationMode: false
+      });
+      return { success: true, employee: superDev };
+    }
+
+    // Default Administrator access
+    if (
+      (codeOrEmail?.trim()?.toLowerCase() === 'admin@sieme.com' || codeOrEmail?.trim()?.toLowerCase() === 'admin') &&
+      (password === 'Sieme@123' || password === 'Admin@123')
+    ) {
+      const adminEmp = {
+        id: 'EMP-ADM-001',
+        code: 'ADMIN-01',
+        name: 'Sieme Admin',
+        email: 'admin@sieme.com',
+        role: 'ADMIN',
+        department: 'Administration'
+      };
+      get()._updateAndSave({
+        currentEmployee: adminEmp,
+        activeRole: 'ADMIN',
+        simulationMode: false
+      });
+      return { success: true, employee: adminEmp };
+    }
+
+    const employee = get().employees.find(
+      (e) => (e.email?.toLowerCase() === codeOrEmail?.trim()?.toLowerCase() || e.code?.toLowerCase() === codeOrEmail?.trim()?.toLowerCase() || e.id?.toLowerCase() === codeOrEmail?.trim()?.toLowerCase()) && e.password === password
+    );
+
+    if (employee) {
+      get()._updateAndSave({
+        currentEmployee: employee,
+        activeRole: employee.role,
+        simulationMode: false
+      });
+      return { success: true, employee };
+    }
+    return { success: false, error: 'Invalid Employee ID/Email or Password.' };
+  },
+
+  logout: () => {
+    get()._updateAndSave({
+      currentEmployee: null,
+      activeRole: null,
+      simulationMode: false
+    });
+  },
+
+  simulateRole: (roleId, simulatedUser = null) => {
+    get()._updateAndSave((state) => ({
+      activeRole: roleId,
+      simulationMode: true,
+      currentEmployee: simulatedUser || state.employees.find(e => e.role === roleId) || {
+        id: `SIM-${roleId}`,
+        name: `Simulated ${roleId.replace(/_/g, ' ')}`,
+        role: roleId,
+        department: 'Simulated'
+      }
+    }));
+  },
+
+  // ---------------------------------------------
+  // DEPARTMENT 1: ENGINEERING
+  // ---------------------------------------------
+  createItem: (itemData) => {
+    const itemCode = (itemData.code || itemData.item_code)?.trim().toUpperCase();
+    const existing = get().items.find(i => (i.code || i.item_code) === itemCode);
+    if (existing) {
+      throw new Error(`Item code ${itemCode} already exists.`);
+    }
+
+    const currentEmp = get().currentEmployee;
+    const initialStatus = itemData.status || (itemData.isDraft ? 'DRAFT' : 'PENDING_APPROVAL');
+
+    const newItem = {
+      id: itemData.id || `ITM-${Date.now()}`,
+      code: itemCode,
+      item_code: itemCode,
+      name: itemData.name || itemData.item_name || '',
+      item_name: itemData.name || itemData.item_name || '',
+      description: itemData.description || '',
+      category: itemData.category || itemData.item_category || 'Mechanical',
+      type: itemData.type || itemData.item_type || 'Component',
+      productFamily: itemData.productFamily || itemData.product_family || '',
+      productModel: itemData.productModel || itemData.product_model || '',
+      uom: itemData.uom || itemData.stock_uom || 'Nos',
+      stock_uom: itemData.uom || itemData.stock_uom || 'Nos',
+      trackingType: itemData.trackingType || itemData.tracking_level || 'INDIVIDUAL',
+      tracking_level: itemData.trackingType || itemData.tracking_level || 'INDIVIDUAL',
+      makeOrBuy: itemData.makeOrBuy || 'Buy',
+      qcRequired: itemData.qcRequired !== false && itemData.qc_required !== 'No',
+
+      // Engineering Details (Optional)
+      drawingNumber: itemData.drawingNumber || itemData.drawing_no || '',
+      drawingRevision: itemData.drawingRevision || itemData.drawing_revision || '',
+      technicalSpecification: itemData.technicalSpecification || itemData.specification || '',
+      technicalRemarks: itemData.technicalRemarks || '',
+      revisionDate: itemData.revisionDate || '',
+
+      // Purchase Details (Optional)
+      hsnCode: itemData.hsnCode || itemData.hsn_code || '',
+      gstRate: itemData.gstRate || itemData.gst_rate || 18,
+      purchaseUom: itemData.purchaseUom || itemData.purchase_uom || itemData.uom || 'Nos',
+      preferredSupplier: itemData.preferredSupplier || itemData.preferred_supplier || '',
+      leadTimeDays: Number(itemData.leadTimeDays || itemData.lead_time_days || 15),
+      supplierPartNo: itemData.supplierPartNo || itemData.supplier_part_no || '',
+
+      // Inventory Details (Optional)
+      minimumStock: Number(itemData.minimumStock || itemData.minimum_stock || 10),
+      maximumStock: Number(itemData.maximumStock || itemData.maximum_stock || 100),
+      reorderLevel: Number(itemData.reorderLevel || itemData.reorder_level || 25),
+      defaultRack: itemData.defaultRack || itemData.default_rack || 'RCK-01',
+      defaultBin: itemData.defaultBin || itemData.default_bin || 'BIN-A',
+      inventoryAgeingDays: Number(itemData.inventoryAgeingDays || 90),
+
+      // Identification Details (Optional)
+      serialPrefix: itemData.serialPrefix || itemData.serial_prefix || '',
+      markingRequired: itemData.markingRequired || 'Yes',
+      markingStage: itemData.markingStage || 'Laser DPM Post-Machining',
+      lotBatchRequired: itemData.lotBatchRequired || 'Yes',
+      barcodeFormat: itemData.barcodeFormat || 'DataMatrix ECC 200',
+
+      // Quality Details (Optional)
+      inspectionType: itemData.inspectionType || 'Visual & Dimensional CMM',
+      samplingPlan: itemData.samplingPlan || '100% Critical Dimensions',
+      criticalPart: itemData.criticalPart || 'No',
+      incomingQcRequired: itemData.incomingQcRequired !== false,
+      inProcessQcRequired: itemData.inProcessQcRequired || false,
+      finalQcRequired: itemData.finalQcRequired !== false,
+
+      // Cost & Other Details (Optional)
+      standardCost: Number(itemData.standardCost || itemData.standard_cost || itemData.purchase_price || 0),
+      purchase_price: Number(itemData.purchase_price || itemData.standardCost || 0),
+      valuationMethod: itemData.valuationMethod || 'FIFO',
+      shelfLifeDays: Number(itemData.shelfLifeDays || 365),
+      warrantyMonths: Number(itemData.warrantyMonths || 24),
+      weightKg: Number(itemData.weightKg || 0),
+      additionalRemarks: itemData.additionalRemarks || itemData.remarks || '',
+
+      // Status & Maker-Checker Flow
+      status: initialStatus, // 'DRAFT' | 'PENDING_APPROVAL' | 'APPROVED' | 'REJECTED'
+      createdBy: currentEmp ? currentEmp.name : 'Engineering Creator',
+      createdById: currentEmp ? currentEmp.id : 'EMP-002',
+      createdAt: new Date().toISOString(),
+      approvedBy: null,
+      approvedById: null,
+      approvedAt: null,
+      rejectionReason: null
+    };
+
+    get()._updateAndSave((state) => ({
+      items: [newItem, ...state.items],
+      notifications: [
+        {
+          id: `NOTIF-${Date.now()}`,
+          department: 'Engineering',
+          targetRole: 'ENGINEERING_MANAGER',
+          title: initialStatus === 'DRAFT' ? 'Item Master Draft Created' : 'Item Master Pending Approval',
+          message: `${newItem.code} - ${newItem.name} (${initialStatus}) by ${newItem.createdBy}`,
+          timestamp: new Date().toISOString(),
+          read: false
+        },
+        ...state.notifications
+      ],
+      auditLogs: [
+        {
+          id: `AUD-${Date.now()}`,
+          action: 'CREATE_ITEM',
+          details: `Item ${newItem.code} created with status ${initialStatus}`,
+          actor: newItem.createdBy,
+          timestamp: new Date().toISOString()
+        },
+        ...state.auditLogs
+      ]
+    }));
+
+    return newItem;
+  },
+
+  updateItem: (itemId, updatedData) => {
+    const currentEmp = get().currentEmployee;
+    const existing = get().items.find(i => i.id === itemId || i.code === itemId);
+    if (!existing) throw new Error('Item not found.');
+
+    get()._updateAndSave((state) => ({
+      items: state.items.map(i => {
+        if (i.id === itemId || i.code === itemId) {
+          return {
+            ...i,
+            ...updatedData,
+            updatedAt: new Date().toISOString(),
+            updatedBy: currentEmp ? currentEmp.name : 'System'
+          };
+        }
+        return i;
+      }),
+      auditLogs: [
+        {
+          id: `AUD-${Date.now()}`,
+          action: 'UPDATE_ITEM',
+          details: `Updated item ${existing.code}`,
+          actor: currentEmp?.name || 'System',
+          timestamp: new Date().toISOString()
+        },
+        ...state.auditLogs
+      ]
+    }));
+  },
+
+  submitItemForApproval: (itemId) => {
+    const currentEmp = get().currentEmployee;
+    const item = get().items.find(i => i.id === itemId || i.code === itemId);
+    if (!item) throw new Error('Item not found.');
+
+    get()._updateAndSave((state) => ({
+      items: state.items.map(i => (i.id === itemId || i.code === itemId) ? {
+        ...i,
+        status: 'PENDING_APPROVAL',
+        submittedAt: new Date().toISOString()
+      } : i),
+      notifications: [
+        {
+          id: `NOTIF-${Date.now()}`,
+          department: 'Engineering',
+          targetRole: 'ENGINEERING_MANAGER',
+          title: 'Item Submitted For Approval',
+          message: `Item ${item.code} - ${item.name} submitted for review by ${currentEmp?.name || 'Engineering Creator'}`,
+          timestamp: new Date().toISOString(),
+          read: false
+        },
+        ...state.notifications
+      ],
+      auditLogs: [
+        {
+          id: `AUD-${Date.now()}`,
+          action: 'SUBMIT_ITEM_APPROVAL',
+          details: `Submitted item ${item.code} for approval`,
+          actor: currentEmp?.name || 'Engineering Creator',
+          timestamp: new Date().toISOString()
+        },
+        ...state.auditLogs
+      ]
+    }));
+  },
+
+  approveItem: (itemId, approverEmployee, remarks = '') => {
+    const item = get().items.find(i => i.id === itemId || i.code === itemId);
+    if (!item) throw new Error('Item not found.');
+
+    const approverName = approverEmployee?.name || (typeof approverEmployee === 'string' ? approverEmployee : 'Vikram Patel (Engineering Manager)');
+    const approverId = approverEmployee?.id || null;
+
+    get()._updateAndSave((state) => ({
+      items: state.items.map(i => (i.id === itemId || i.code === itemId) ? {
+        ...i,
+        status: 'APPROVED',
+        approvedBy: approverName,
+        approvedById: approverId,
+        approvedAt: new Date().toISOString(),
+        approvalRemarks: remarks,
+        rejectionReason: null
+      } : i),
+      auditLogs: [
+        {
+          id: `AUD-${Date.now()}`,
+          action: 'APPROVE_ITEM',
+          details: `Approved item ${item.code} (${item.name}) by ${approverName}`,
+          actor: approverName,
+          timestamp: new Date().toISOString()
+        },
+        ...state.auditLogs
+      ]
+    }));
+  },
+
+  rejectItem: (itemId, approverEmployee, reason = 'Specifications incomplete or requires revision') => {
+    const item = get().items.find(i => i.id === itemId || i.code === itemId);
+    if (!item) throw new Error('Item not found.');
+
+    const rejecterName = approverEmployee?.name || (typeof approverEmployee === 'string' ? approverEmployee : 'Vikram Patel (Engineering Manager)');
+
+    get()._updateAndSave((state) => ({
+      items: state.items.map(i => (i.id === itemId || i.code === itemId) ? {
+        ...i,
+        status: 'REJECTED',
+        approvedBy: rejecterName,
+        approvedAt: new Date().toISOString(),
+        rejectionReason: reason
+      } : i),
+      notifications: [
+        {
+          id: `NOTIF-${Date.now()}`,
+          department: 'Engineering',
+          targetRole: 'ENGINEERING_CREATOR',
+          title: 'Item Master Rejected',
+          message: `Item ${item.code} returned with reason: ${reason}`,
+          timestamp: new Date().toISOString(),
+          read: false
+        },
+        ...state.notifications
+      ],
+      auditLogs: [
+        {
+          id: `AUD-${Date.now()}`,
+          action: 'REJECT_ITEM',
+          details: `Rejected item ${item.code}. Reason: ${reason}`,
+          actor: rejecterName,
+          timestamp: new Date().toISOString()
+        },
+        ...state.auditLogs
+      ]
+    }));
+  },
+
+  deleteItem: (itemId) => {
+    const item = get().items.find(i => i.id === itemId || i.code === itemId);
+    if (!item) throw new Error('Item not found.');
+
+    get()._updateAndSave((state) => ({
+      items: state.items.filter(i => i.id !== itemId && i.code !== itemId),
+      auditLogs: [
+        {
+          id: `AUD-${Date.now()}`,
+          action: 'DELETE_ITEM',
+          details: `Deleted item master ${item.code}`,
+          actor: state.currentEmployee ? state.currentEmployee.name : 'Engineering',
+          timestamp: new Date().toISOString()
+        },
+        ...state.auditLogs
+      ]
+    }));
+  },
+
+  // ---------------------------------------------
+  // BOM OPERATIONS (Maker-Checker Supported)
+  // ---------------------------------------------
+  createBOM: (bomData) => {
+    const currentEmp = get().currentEmployee;
+    const initialStatus = bomData.status || (bomData.isDraft ? 'DRAFT' : 'PENDING_APPROVAL');
+
+    const newBOM = {
+      id: bomData.id || `BOM-${Date.now()}`,
+      bomNumber: bomData.bomNumber || `BOM-${String(get().boms.length + 1).padStart(4, '0')}`,
+      productModel: bomData.productModel || bomData.model || '',
+      itemCode: bomData.itemCode || '',
+      itemName: bomData.itemName || bomData.productModel || '',
+      description: bomData.description || `Bill of Materials for ${bomData.productModel}`,
+      revision: bomData.revision || 'Rev 1.0',
+      baseQuantity: Number(bomData.baseQuantity || 1),
+      uom: bomData.uom || 'Nos',
+      components: bomData.components || [], // [{ itemId, itemCode, itemName, quantity, uom, scrapPercentage, remarks }]
+      operations: bomData.operations || [], // [{ seq, operationName, workCenter, cycleTimeMin }]
+      status: initialStatus, // 'DRAFT' | 'PENDING_APPROVAL' | 'APPROVED' | 'REJECTED'
+      createdBy: currentEmp ? currentEmp.name : 'Engineering Creator',
+      createdById: currentEmp ? currentEmp.id : 'EMP-002',
+      createdAt: new Date().toISOString(),
+      approvedBy: null,
+      approvedAt: null,
+      rejectionReason: null
+    };
+
+    get()._updateAndSave((state) => ({
+      boms: [newBOM, ...state.boms],
+      notifications: [
+        {
+          id: `NOTIF-${Date.now()}`,
+          department: 'Engineering',
+          targetRole: 'ENGINEERING_MANAGER',
+          title: initialStatus === 'DRAFT' ? 'BOM Draft Created' : 'BOM Pending Approval',
+          message: `BOM ${newBOM.bomNumber} for ${newBOM.productModel} (${initialStatus}) by ${newBOM.createdBy}`,
+          timestamp: new Date().toISOString(),
+          read: false
+        },
+        ...state.notifications
+      ],
+      auditLogs: [
+        {
+          id: `AUD-${Date.now()}`,
+          action: 'CREATE_BOM',
+          details: `BOM ${newBOM.bomNumber} for ${newBOM.productModel} created (${initialStatus})`,
+          actor: newBOM.createdBy,
+          timestamp: new Date().toISOString()
+        },
+        ...state.auditLogs
+      ]
+    }));
+    return newBOM;
+  },
+
+  updateBOM: (bomId, updatedData) => {
+    const currentEmp = get().currentEmployee;
+    const existing = get().boms.find(b => b.id === bomId || b.bomNumber === bomId);
+    if (!existing) throw new Error('BOM not found.');
+
+    get()._updateAndSave((state) => ({
+      boms: state.boms.map(b => (b.id === bomId || b.bomNumber === bomId) ? {
+        ...b,
+        ...updatedData,
+        updatedAt: new Date().toISOString(),
+        updatedBy: currentEmp ? currentEmp.name : 'System'
+      } : b),
+      auditLogs: [
+        {
+          id: `AUD-${Date.now()}`,
+          action: 'UPDATE_BOM',
+          details: `Updated BOM ${existing.bomNumber}`,
+          actor: currentEmp?.name || 'System',
+          timestamp: new Date().toISOString()
+        },
+        ...state.auditLogs
+      ]
+    }));
+  },
+
+  submitBOMForApproval: (bomId) => {
+    const currentEmp = get().currentEmployee;
+    const bom = get().boms.find(b => b.id === bomId || b.bomNumber === bomId);
+    if (!bom) throw new Error('BOM not found.');
+
+    get()._updateAndSave((state) => ({
+      boms: state.boms.map(b => (b.id === bomId || b.bomNumber === bomId) ? {
+        ...b,
+        status: 'PENDING_APPROVAL',
+        submittedAt: new Date().toISOString()
+      } : b),
+      notifications: [
+        {
+          id: `NOTIF-${Date.now()}`,
+          department: 'Engineering',
+          targetRole: 'ENGINEERING_MANAGER',
+          title: 'BOM Submitted For Approval',
+          message: `BOM ${bom.bomNumber} for ${bom.productModel} submitted by ${currentEmp?.name || 'Engineering Creator'}`,
+          timestamp: new Date().toISOString(),
+          read: false
+        },
+        ...state.notifications
+      ],
+      auditLogs: [
+        {
+          id: `AUD-${Date.now()}`,
+          action: 'SUBMIT_BOM_APPROVAL',
+          details: `Submitted BOM ${bom.bomNumber} for approval`,
+          actor: currentEmp?.name || 'Engineering Creator',
+          timestamp: new Date().toISOString()
+        },
+        ...state.auditLogs
+      ]
+    }));
+  },
+
+  approveBOM: (bomId, approverEmployee, remarks = '') => {
+    const bom = get().boms.find(b => b.id === bomId || b.bomNumber === bomId);
+    if (!bom) throw new Error('BOM not found.');
+
+    const approverName = approverEmployee?.name || (typeof approverEmployee === 'string' ? approverEmployee : 'Vikram Patel (Engineering Manager)');
+
+    get()._updateAndSave((state) => ({
+      boms: state.boms.map(b => (b.id === bomId || b.bomNumber === bomId) ? {
+        ...b,
+        status: 'APPROVED',
+        approvedBy: approverName,
+        approvedAt: new Date().toISOString(),
+        approvalRemarks: remarks,
+        rejectionReason: null
+      } : b),
+      auditLogs: [
+        {
+          id: `AUD-${Date.now()}`,
+          action: 'APPROVE_BOM',
+          details: `Approved BOM ${bom.bomNumber} by ${approverName}`,
+          actor: approverName,
+          timestamp: new Date().toISOString()
+        },
+        ...state.auditLogs
+      ]
+    }));
+  },
+
+  rejectBOM: (bomId, approverEmployee, reason = 'BOM components or quantities require revision') => {
+    const bom = get().boms.find(b => b.id === bomId || b.bomNumber === bomId);
+    if (!bom) throw new Error('BOM not found.');
+
+    const rejecterName = approverEmployee?.name || (typeof approverEmployee === 'string' ? approverEmployee : 'Vikram Patel (Engineering Manager)');
+
+    get()._updateAndSave((state) => ({
+      boms: state.boms.map(b => (b.id === bomId || b.bomNumber === bomId) ? {
+        ...b,
+        status: 'REJECTED',
+        approvedBy: rejecterName,
+        approvedAt: new Date().toISOString(),
+        rejectionReason: reason
+      } : b),
+      notifications: [
+        {
+          id: `NOTIF-${Date.now()}`,
+          department: 'Engineering',
+          targetRole: 'ENGINEERING_CREATOR',
+          title: 'BOM Rejected',
+          message: `BOM ${bom.bomNumber} returned with reason: ${reason}`,
+          timestamp: new Date().toISOString(),
+          read: false
+        },
+        ...state.notifications
+      ],
+      auditLogs: [
+        {
+          id: `AUD-${Date.now()}`,
+          action: 'REJECT_BOM',
+          details: `Rejected BOM ${bom.bomNumber}. Reason: ${reason}`,
+          actor: rejecterName,
+          timestamp: new Date().toISOString()
+        },
+        ...state.auditLogs
+      ]
+    }));
+  },
+
+  deleteBOM: (bomId) => {
+    const bom = get().boms.find(b => b.id === bomId || b.bomNumber === bomId);
+    if (!bom) throw new Error('BOM not found.');
+
+    get()._updateAndSave((state) => ({
+      boms: state.boms.filter(b => b.id !== bomId && b.bomNumber !== bomId),
+      auditLogs: [
+        {
+          id: `AUD-${Date.now()}`,
+          action: 'DELETE_BOM',
+          details: `Deleted BOM ${bom.bomNumber}`,
+          actor: state.currentEmployee ? state.currentEmployee.name : 'Engineering',
+          timestamp: new Date().toISOString()
+        },
+        ...state.auditLogs
+      ]
+    }));
+  },
+
+  // ---------------------------------------------
+  // DEPARTMENT 2: PURCHASE (Vendor Master belongs to Purchase)
+  // ---------------------------------------------
+  createVendor: (vendorData) => {
+    const code = vendorData.code?.trim().toUpperCase();
+    const existing = get().vendors.find(v => v.code === code);
+    if (existing) throw new Error(`Vendor code ${code} already exists.`);
+
+    const currentEmp = get().currentEmployee;
+    const newVendor = {
+      id: `VND-${Date.now()}`,
+      code,
+      name: vendorData.name,
+      category: vendorData.category || 'Raw Materials', // Raw Materials | Subcontractor / Job Work | Hardware | Packaging
+      type: vendorData.type || 'Manufacturer',
+      contactPerson: vendorData.contactPerson || '',
+      phone: vendorData.phone || '',
+      email: vendorData.email || '',
+      address: vendorData.address || '',
+      gstin: vendorData.gstin || '',
+      paymentTerms: vendorData.paymentTerms || '30 Days Net',
+      deliveryTerms: vendorData.deliveryTerms || 'Door Delivery / Ex-Works',
+      status: 'PENDING_APPROVAL', // PENDING_APPROVAL | APPROVED | REJECTED
+      createdBy: currentEmp ? currentEmp.name : 'Purchase Creator',
+      createdById: currentEmp ? currentEmp.id : null,
+      createdAt: new Date().toISOString()
+    };
+
+    get()._updateAndSave((state) => ({
+      vendors: [newVendor, ...state.vendors],
+      notifications: [
+        {
+          id: `NOTIF-${Date.now()}`,
+          department: 'Purchase',
+          targetRole: 'PURCHASE_HEAD',
+          title: 'Vendor Master Pending Approval',
+          message: `New Vendor ${newVendor.code} - ${newVendor.name} submitted by ${newVendor.createdBy}`,
+          timestamp: new Date().toISOString(),
+          read: false
+        },
+        ...state.notifications
+      ]
+    }));
+    return newVendor;
+  },
+
+  approveVendor: (vendorId, approverEmployee) => {
+    const vendor = get().vendors.find(v => v.id === vendorId);
+    if (!vendor) throw new Error('Vendor not found.');
+    if (vendor.createdById && approverEmployee && vendor.createdById === approverEmployee.id) {
+      throw new Error('Creator and Approver must be different employees.');
+    }
+
+    get()._updateAndSave((state) => ({
+      vendors: state.vendors.map(v => v.id === vendorId ? {
+        ...v,
+        status: 'APPROVED',
+        approvedBy: approverEmployee?.name || 'Purchase Head',
+        approvedAt: new Date().toISOString()
+      } : v)
+    }));
+  },
+
+  createVendorItemMapping: (mappingData) => {
+    const newMapping = {
+      id: `VIM-${Date.now()}`,
+      vendorId: mappingData.vendorId,
+      vendorCode: mappingData.vendorCode,
+      vendorName: mappingData.vendorName,
+      itemId: mappingData.itemId,
+      itemCode: mappingData.itemCode,
+      itemName: mappingData.itemName,
+      standardRate: Number(mappingData.standardRate) || 0,
+      leadTimeDays: Number(mappingData.leadTimeDays) || 7,
+      status: 'APPROVED',
+      createdAt: new Date().toISOString()
+    };
+
+    get()._updateAndSave((state) => ({
+      vendorItemMappings: [newMapping, ...state.vendorItemMappings]
+    }));
+    return newMapping;
+  },
+
+  createPurchaseOrder: (poData) => {
+    const currentEmp = get().currentEmployee;
+    const poNumber = `PO-${new Date().getFullYear()}-${String(get().purchaseOrders.length + 1).padStart(4, '0')}`;
+    const qty = Number(poData.quantity) || 1;
+    const rate = Number(poData.rate) || 0;
+
+    const newPO = {
+      id: `PO-${Date.now()}`,
+      poNumber,
+      poType: poData.poType || 'RAW_MATERIAL', // RAW_MATERIAL | JOB_WORK
+      vendorId: poData.vendorId,
+      vendorCode: poData.vendorCode,
+      vendorName: poData.vendorName,
+      itemId: poData.itemId,
+      itemCode: poData.itemCode,
+      itemName: poData.itemName,
+      description: poData.description || '',
+      quantity: qty,
+      receivedQuantity: 0,
+      outstandingQuantity: qty,
+      uom: poData.uom || 'PCS',
+      rate,
+      totalAmount: qty * rate,
+      expectedDeliveryDate: poData.expectedDeliveryDate || '',
+      purchaseConditions: poData.purchaseConditions || 'Standard Inspection & Quality Acceptance Terms apply.',
+      supportingDocRef: poData.supportingDocRef || '',
+      status: 'PENDING_APPROVAL', // PENDING_APPROVAL | APPROVED | REJECTED | PARTIALLY_RECEIVED | FULLY_RECEIVED
+      createdBy: currentEmp ? currentEmp.name : 'Purchase Creator',
+      createdById: currentEmp ? currentEmp.id : null,
+      createdAt: new Date().toISOString(),
+      approvedBy: null,
+      approvedAt: null
+    };
+
+    get()._updateAndSave((state) => ({
+      purchaseOrders: [newPO, ...state.purchaseOrders],
+      notifications: [
+        {
+          id: `NOTIF-${Date.now()}`,
+          department: 'Purchase',
+          targetRole: 'PURCHASE_HEAD',
+          title: 'PO Pending Approval',
+          message: `${newPO.poNumber} (${newPO.vendorName}) for ${newPO.quantity} ${newPO.uom} submitted for approval`,
+          timestamp: new Date().toISOString(),
+          read: false
+        },
+        ...state.notifications
+      ]
+    }));
+
+    return newPO;
+  },
+
+  approvePO: (poId, approverEmployee) => {
+    const po = get().purchaseOrders.find(p => p.id === poId);
+    if (!po) throw new Error('Purchase Order not found.');
+    if (po.createdById && approverEmployee && po.createdById === approverEmployee.id) {
+      throw new Error('Creator and Approver must be different employees. You cannot approve your own PO.');
+    }
+
+    get()._updateAndSave((state) => ({
+      purchaseOrders: state.purchaseOrders.map(p => p.id === poId ? {
+        ...p,
+        status: 'APPROVED',
+        approvedBy: approverEmployee?.name || 'Purchase Head',
+        approvedById: approverEmployee?.id || null,
+        approvedAt: new Date().toISOString()
+      } : p),
+      notifications: [
+        {
+          id: `NOTIF-${Date.now()}`,
+          department: 'Stores',
+          targetRole: 'STORES_INWARD',
+          title: 'New Approved PO Ready for Inward',
+          message: `${po.poNumber} (${po.vendorName}) approved. Ready for Goods Receipt.`,
+          timestamp: new Date().toISOString(),
+          read: false
+        },
+        ...state.notifications
+      ]
+    }));
+  },
+
+  // ---------------------------------------------
+  // DEPARTMENT 3: STORES / INWARD & RACKS
+  // ---------------------------------------------
+  createRack: (rackData) => {
+    const rackCode = rackData.code?.trim().toUpperCase();
+    const existing = get().racks.find(r => r.code === rackCode);
+    if (existing) throw new Error(`Rack ${rackCode} already exists.`);
+
+    const newRack = {
+      id: `RCK-${Date.now()}`,
+      code: rackCode,
+      zone: rackData.zone || 'Stores Main Zone',
+      shelf: rackData.shelf || 'S-1',
+      bin: rackData.bin || 'B-1',
+      category: rackData.category || 'General',
+      barcode: rackCode,
+      createdAt: new Date().toISOString()
+    };
+
+    get()._updateAndSave((state) => ({
+      racks: [newRack, ...state.racks]
+    }));
+    return newRack;
+  },
+
+  receiveGoods: (receiptData) => {
+    const po = get().purchaseOrders.find(p => p.id === receiptData.poId);
+    if (!po) throw new Error('Purchase Order not found.');
+    if (po.status !== 'APPROVED' && po.status !== 'PARTIALLY_RECEIVED') {
+      throw new Error(`PO cannot be received in status: ${po.status}`);
+    }
+
+    const receivedQty = Number(receiptData.quantity);
+    if (!receivedQty || receivedQty <= 0) {
+      throw new Error('Received quantity must be greater than zero.');
+    }
+
+    if (receivedQty > po.outstandingQuantity) {
+      throw new Error(`Received quantity (${receivedQty}) exceeds outstanding quantity (${po.outstandingQuantity}).`);
+    }
+
+    const currentEmp = get().currentEmployee;
+    const item = get().items.find(i => i.id === po.itemId);
+    const trackingType = item?.trackingType || 'INDIVIDUAL';
+
+    const grnIndex = get().grns.length + 1;
+    const grnNumber = `GRN-${new Date().getFullYear()}-${String(grnIndex).padStart(4, '0')}`;
+    const batchIndex = get().receiptBatches.length + 1;
+    const batchNumber = `BATCH-${String(batchIndex).padStart(3, '0')}`;
+    const timestamp = new Date().toISOString();
+
+    const newGRN = {
+      id: `GRN-${Date.now()}`,
+      grnNumber,
+      poId: po.id,
+      poNumber: po.poNumber,
+      vendorId: po.vendorId,
+      vendorName: po.vendorName,
+      supplierInvoiceNo: receiptData.supplierInvoiceNo || 'INV-TEMP',
+      supplierDcNo: receiptData.supplierDcNo || 'DC-TEMP',
+      invoiceDate: receiptData.invoiceDate || timestamp.slice(0, 10),
+      itemId: po.itemId,
+      itemCode: po.itemCode,
+      itemName: po.itemName,
+      receivedQuantity: receivedQty,
+      uom: po.uom,
+      batchNumber,
+      rackLocation: receiptData.rackLocation || 'RECEIVING-BAY-01',
+      receivedBy: currentEmp ? currentEmp.name : 'Stores Inward',
+      receivedAt: timestamp,
+      remarks: receiptData.remarks || ''
+    };
+
+    const newBatch = {
+      id: `BAT-${Date.now()}`,
+      batchNumber,
+      grnNumber,
+      itemId: po.itemId,
+      itemCode: po.itemCode,
+      quantity: receivedQty,
+      availableQuantity: receivedQty,
+      uom: po.uom,
+      vendorName: po.vendorName,
+      receivedAt: timestamp
+    };
+
+    // Generate individual piece identities if INDIVIDUAL tracking
+    const newComponents = [];
+    const newTransactions = [];
+
+    if (trackingType === 'INDIVIDUAL') {
+      const currentCompCount = get().componentIdentities.length;
+      for (let i = 1; i <= receivedQty; i++) {
+        const seqNumber = String(currentCompCount + i).padStart(6, '0');
+        const compId = `FT-${item.code.slice(0, 3)}-${seqNumber}`;
+
+        const comp = {
+          id: `CMP-${Date.now()}-${i}`,
+          componentId: compId,
+          itemId: po.itemId,
+          itemCode: po.itemCode,
+          itemName: po.itemName,
+          vendorId: po.vendorId,
+          vendorName: po.vendorName,
+          poId: po.id,
+          poNumber: po.poNumber,
+          grnId: newGRN.id,
+          grnNumber,
+          batchNumber,
+          supplierInvoice: newGRN.supplierInvoiceNo,
+          supplierDc: newGRN.supplierDcNo,
+          receivedDate: timestamp,
+          // Three Independent Status Dimensions:
+          qualityStatus: 'QC_PENDING',
+          custodyLocation: 'RECEIVING',
+          lifecycleStatus: 'RECEIVED',
+          currentRack: receiptData.rackLocation || 'RECEIVING-BAY-01',
+          genealogy: {
+            parents: [],
+            children: [],
+            moReference: null,
+            jobWorkReference: null
+          }
+        };
+        newComponents.push(comp);
+
+        newTransactions.push({
+          id: `TX-${Date.now()}-${i}`,
+          transactionId: `TX-INW-${Date.now()}-${i}`,
+          materialId: compId,
+          batchId: batchNumber,
+          quantity: 1,
+          uom: po.uom,
+          sourceLocation: `Vendor: ${po.vendorName}`,
+          destinationLocation: comp.currentRack,
+          type: 'GOODS_RECEIPT',
+          qualityState: 'QC_PENDING',
+          lifecycleState: 'RECEIVED',
+          employee: currentEmp ? currentEmp.name : 'Stores Inward',
+          timestamp,
+          linkedDocument: `${grnNumber} (PO: ${po.poNumber})`,
+          remarks: `Inward receipt of piece ${i}/${receivedQty}`
+        });
+      }
+    } else {
+      // Non-individual batch tracking
+      newTransactions.push({
+        id: `TX-${Date.now()}`,
+        transactionId: `TX-INW-${Date.now()}`,
+        materialId: batchNumber,
+        batchId: batchNumber,
+        quantity: receivedQty,
+        uom: po.uom,
+        sourceLocation: `Vendor: ${po.vendorName}`,
+        destinationLocation: receiptData.rackLocation || 'RECEIVING-BAY-01',
+        type: 'GOODS_RECEIPT',
+        qualityState: 'QC_PENDING',
+        lifecycleState: 'RECEIVED',
+        employee: currentEmp ? currentEmp.name : 'Stores Inward',
+        timestamp,
+        linkedDocument: `${grnNumber} (PO: ${po.poNumber})`,
+        remarks: `Inward batch receipt of ${receivedQty} ${po.uom}`
+      });
+    }
+
+    // Calculate new PO quantities
+    const newReceivedTotal = po.receivedQuantity + receivedQty;
+    const newOutstanding = po.quantity - newReceivedTotal;
+    const updatedPoStatus = newOutstanding === 0 ? 'FULLY_RECEIVED' : 'PARTIALLY_RECEIVED';
+
+    get()._updateAndSave((state) => ({
+      grns: [newGRN, ...state.grns],
+      receiptBatches: [newBatch, ...state.receiptBatches],
+      componentIdentities: [...newComponents, ...state.componentIdentities],
+      purchaseOrders: state.purchaseOrders.map(p => p.id === po.id ? {
+        ...p,
+        receivedQuantity: newReceivedTotal,
+        outstandingQuantity: newOutstanding,
+        status: updatedPoStatus
+      } : p),
+      transactions: [...newTransactions, ...state.transactions],
+      notifications: [
+        {
+          id: `NOTIF-${Date.now()}`,
+          department: 'Quality',
+          targetRole: 'QC_INSPECTOR',
+          title: 'Material Awaiting QC Inspection',
+          message: `${receivedQty} units of ${po.itemCode} (${batchNumber}) received under ${grnNumber}`,
+          timestamp,
+          read: false
+        },
+        ...state.notifications
+      ]
+    }));
+
+    return { grn: newGRN, batch: newBatch, components: newComponents };
+  },
+
+  // ---------------------------------------------
+  // DEPARTMENT 4: QUALITY CONTROL
+  // ---------------------------------------------
+  inspectComponent: (inspectionData) => {
+    const { componentId, result, measuredValues, defectReason, sampleQuantity, targetLocation, remarks } = inspectionData;
+    const currentEmp = get().currentEmployee;
+    const timestamp = new Date().toISOString();
+
+    const comp = get().componentIdentities.find(c => c.componentId === componentId);
+    if (!comp) throw new Error(`Component ${componentId} not found.`);
+
+    const newQualityStatus = result === 'OKST' ? 'OKST' : 'RJST';
+    const newCustody = result === 'OKST' ? (targetLocation || 'STORES_RACK') : 'QUARANTINE';
+    const newLifecycle = result === 'OKST' ? 'STORED' : 'STORED';
+
+    const newInspection = {
+      id: `QC-${Date.now()}`,
+      inspectionNumber: `QC-INS-${String(get().qcInspections.length + 1).padStart(4, '0')}`,
+      componentId,
+      itemCode: comp.itemCode,
+      itemName: comp.itemName,
+      batchNumber: comp.batchNumber,
+      vendorName: comp.vendorName,
+      result: newQualityStatus,
+      measuredValues: measuredValues || {},
+      defectReason: result === 'RJST' ? defectReason : '',
+      sampleQuantity: sampleQuantity || 1,
+      inspector: currentEmp ? currentEmp.name : 'QC Inspector',
+      inspectorId: currentEmp ? currentEmp.id : null,
+      inspectedAt: timestamp,
+      remarks: remarks || ''
+    };
+
+    const newTx = {
+      id: `TX-${Date.now()}`,
+      transactionId: `TX-QC-${Date.now()}`,
+      materialId: componentId,
+      batchId: comp.batchNumber,
+      quantity: 1,
+      uom: 'PCS',
+      sourceLocation: comp.custodyLocation,
+      destinationLocation: newCustody,
+      type: 'QC_INSPECTION',
+      qualityState: newQualityStatus,
+      lifecycleState: newLifecycle,
+      employee: currentEmp ? currentEmp.name : 'QC Inspector',
+      timestamp,
+      linkedDocument: newInspection.inspectionNumber,
+      remarks: `QC Inspection result: ${newQualityStatus}${defectReason ? ` (${defectReason})` : ''}`
+    };
+
+    get()._updateAndSave((state) => ({
+      qcInspections: [newInspection, ...state.qcInspections],
+      componentIdentities: state.componentIdentities.map(c => c.componentId === componentId ? {
+        ...c,
+        qualityStatus: newQualityStatus,
+        custodyLocation: newCustody,
+        lifecycleStatus: newLifecycle,
+        qcRecordId: newInspection.id,
+        currentRack: newCustody
+      } : c),
+      transactions: [newTx, ...state.transactions],
+      notifications: [
+        {
+          id: `NOTIF-${Date.now()}`,
+          department: newQualityStatus === 'OKST' ? 'Production' : 'Stores',
+          targetRole: newQualityStatus === 'OKST' ? 'PRODUCTION_PLANNER' : 'STORES_INWARD',
+          title: `QC Decision: ${newQualityStatus} for ${componentId}`,
+          message: `${comp.itemCode} piece inspected. Result: ${newQualityStatus}`,
+          timestamp,
+          read: false
+        },
+        ...state.notifications
+      ]
+    }));
+
+    return newInspection;
+  },
+
+  // Batch QC inspection (for non-individual or batch inspection)
+  inspectBatch: (batchData) => {
+    const { batchNumber, result, acceptedQty, rejectedQty, defectReason, remarks } = batchData;
+    const currentEmp = get().currentEmployee;
+    const timestamp = new Date().toISOString();
+
+    const comps = get().componentIdentities.filter(c => c.batchNumber === batchNumber);
+    const newQuality = result === 'OKST' ? 'OKST' : 'RJST';
+
+    const newInspection = {
+      id: `QC-${Date.now()}`,
+      inspectionNumber: `QC-BATCH-${String(get().qcInspections.length + 1).padStart(4, '0')}`,
+      batchNumber,
+      result: newQuality,
+      acceptedQuantity: acceptedQty,
+      rejectedQuantity: rejectedQty,
+      defectReason: defectReason || '',
+      inspector: currentEmp ? currentEmp.name : 'QC Inspector',
+      inspectedAt: timestamp,
+      remarks: remarks || ''
+    };
+
+    get()._updateAndSave((state) => ({
+      qcInspections: [newInspection, ...state.qcInspections],
+      componentIdentities: state.componentIdentities.map(c => c.batchNumber === batchNumber ? {
+        ...c,
+        qualityStatus: newQuality,
+        custodyLocation: newQuality === 'OKST' ? 'STORES_RACK' : 'QUARANTINE'
+      } : c),
+      transactions: [
+        {
+          id: `TX-${Date.now()}`,
+          transactionId: `TX-QC-BAT-${Date.now()}`,
+          materialId: batchNumber,
+          batchId: batchNumber,
+          quantity: acceptedQty + rejectedQty,
+          uom: 'PCS',
+          sourceLocation: 'RECEIVING',
+          destinationLocation: newQuality === 'OKST' ? 'STORES_RACK' : 'QUARANTINE',
+          type: 'QC_INSPECTION',
+          qualityState: newQuality,
+          lifecycleState: 'STORED',
+          employee: currentEmp ? currentEmp.name : 'QC Inspector',
+          timestamp,
+          linkedDocument: newInspection.inspectionNumber,
+          remarks: `Batch QC completed. Result: ${newQuality}`
+        },
+        ...state.transactions
+      ]
+    }));
+  },
+
+  // RJST Option A: Vendor Return
+  createVendorReturn: (returnData) => {
+    const { componentId, reason } = returnData;
+    const comp = get().componentIdentities.find(c => c.componentId === componentId);
+    if (!comp) throw new Error('Component not found.');
+    if (comp.qualityStatus !== 'RJST') {
+      throw new Error(`Only RJST (Rejected) material can be returned to vendor. Current: ${comp.qualityStatus}`);
+    }
+
+    const currentEmp = get().currentEmployee;
+    const timestamp = new Date().toISOString();
+    const returnDcNo = `RET-DC-${new Date().getFullYear()}-${String(get().vendorReturns.length + 1).padStart(3, '0')}`;
+
+    const newReturn = {
+      id: `RET-${Date.now()}`,
+      returnDcNo,
+      componentId,
+      itemId: comp.itemId,
+      itemCode: comp.itemCode,
+      vendorName: comp.vendorName,
+      vendorId: comp.vendorId,
+      reason: reason || comp.defectReason || 'Defective - Rejected at QC',
+      status: 'DISPATCHED_TO_VENDOR',
+      processedBy: currentEmp ? currentEmp.name : 'Stores Manager',
+      timestamp
+    };
+
+    const newTx = {
+      id: `TX-${Date.now()}`,
+      transactionId: `TX-RET-${Date.now()}`,
+      materialId: componentId,
+      batchId: comp.batchNumber,
+      quantity: 1,
+      uom: 'PCS',
+      sourceLocation: comp.custodyLocation,
+      destinationLocation: `Vendor Return: ${comp.vendorName}`,
+      type: 'VENDOR_RETURN',
+      qualityState: 'RJST',
+      lifecycleState: 'RETURNED',
+      employee: currentEmp ? currentEmp.name : 'Stores Manager',
+      timestamp,
+      linkedDocument: returnDcNo,
+      remarks: `Material returned to vendor: ${newReturn.reason}`
+    };
+
+    get()._updateAndSave((state) => ({
+      vendorReturns: [newReturn, ...state.vendorReturns],
+      componentIdentities: state.componentIdentities.map(c => c.componentId === componentId ? {
+        ...c,
+        custodyLocation: 'CUSTOMER', // In vendor custody
+        lifecycleStatus: 'RETURNED',
+        currentRack: `RETURNED_TO_VENDOR_${comp.vendorName}`
+      } : c),
+      transactions: [newTx, ...state.transactions]
+    }));
+
+    return newReturn;
+  },
+
+  // RJST Option B: Scrap
+  createScrapRecord: (scrapData) => {
+    const { componentId, reason, disposalMethod } = scrapData;
+    const comp = get().componentIdentities.find(c => c.componentId === componentId);
+    if (!comp) throw new Error('Component not found.');
+    if (comp.qualityStatus !== 'RJST') {
+      throw new Error(`Only RJST material can be scrapped. Current: ${comp.qualityStatus}`);
+    }
+
+    const currentEmp = get().currentEmployee;
+    const timestamp = new Date().toISOString();
+    const scrapAuthNo = `SCRAP-${new Date().getFullYear()}-${String(get().scrapRecords.length + 1).padStart(3, '0')}`;
+
+    const newScrap = {
+      id: `SCR-${Date.now()}`,
+      scrapAuthNo,
+      componentId,
+      itemCode: comp.itemCode,
+      reason: reason || 'Non-recoverable manufacturing defect',
+      disposalMethod: disposalMethod || 'Metal Foundry Recycling',
+      status: 'SCRAPPED',
+      authorizedBy: currentEmp ? currentEmp.name : 'Quality Supervisor',
+      timestamp
+    };
+
+    const newTx = {
+      id: `TX-${Date.now()}`,
+      transactionId: `TX-SCRAP-${Date.now()}`,
+      materialId: componentId,
+      batchId: comp.batchNumber,
+      quantity: 1,
+      uom: 'PCS',
+      sourceLocation: comp.custodyLocation,
+      destinationLocation: 'SCRAP_YARD',
+      type: 'SCRAP',
+      qualityState: 'RJST',
+      lifecycleState: 'SCRAPPED',
+      employee: currentEmp ? currentEmp.name : 'Quality Supervisor',
+      timestamp,
+      linkedDocument: scrapAuthNo,
+      remarks: `Component scrapped: ${newScrap.reason}`
+    };
+
+    get()._updateAndSave((state) => ({
+      scrapRecords: [newScrap, ...state.scrapRecords],
+      componentIdentities: state.componentIdentities.map(c => c.componentId === componentId ? {
+        ...c,
+        custodyLocation: 'SCRAP',
+        lifecycleStatus: 'SCRAPPED',
+        currentRack: 'SCRAP_YARD'
+      } : c),
+      transactions: [newTx, ...state.transactions]
+    }));
+
+    return newScrap;
+  },
+
+  // ---------------------------------------------
+  // DEPARTMENT 5: PRODUCTION & ASSEMBLY
+  // ---------------------------------------------
+  createManufacturingOrder: (moData) => {
+    const currentEmp = get().currentEmployee;
+    const moNumber = `MO-${new Date().getFullYear()}-${String(get().manufacturingOrders.length + 1).padStart(4, '0')}`;
+    const targetQty = Number(moData.targetQuantity) || 1;
+
+    const newMO = {
+      id: `MO-${Date.now()}`,
+      moNumber,
+      productModel: moData.productModel,
+      bomId: moData.bomId || null,
+      targetQuantity: targetQty,
+      completedQuantity: 0,
+      status: 'APPROVED', // APPROVED | IN_PROGRESS | COMPLETED
+      startDate: moData.startDate || new Date().toISOString().slice(0, 10),
+      plannedCompletionDate: moData.plannedCompletionDate || '',
+      issuedComponents: [],
+      createdBy: currentEmp ? currentEmp.name : 'Production Planner',
+      createdAt: new Date().toISOString()
+    };
+
+    get()._updateAndSave((state) => ({
+      manufacturingOrders: [newMO, ...state.manufacturingOrders],
+      notifications: [
+        {
+          id: `NOTIF-${Date.now()}`,
+          department: 'Production',
+          targetRole: 'PRODUCTION_SUPERVISOR',
+          title: `Manufacturing Order ${newMO.moNumber} Released`,
+          message: `MO created for ${newMO.targetQuantity} units of ${newMO.productModel}`,
+          timestamp: new Date().toISOString(),
+          read: false
+        },
+        ...state.notifications
+      ]
+    }));
+
+    return newMO;
+  },
+
+  issueMaterialToProduction: (issueData) => {
+    const { moId, componentId, rackScanned } = issueData;
+    const mo = get().manufacturingOrders.find(m => m.id === moId);
+    if (!mo) throw new Error('Manufacturing Order not found.');
+
+    const comp = get().componentIdentities.find(c => c.componentId === componentId);
+    if (!comp) throw new Error(`Component ${componentId} not found.`);
+
+    // Strict validation
+    if (comp.qualityStatus !== 'OKST') {
+      throw new Error(`Only OKST material can be issued to Production. Current status: ${comp.qualityStatus}`);
+    }
+
+    if (comp.lifecycleStatus === 'ISSUED' || comp.lifecycleStatus === 'WIP' || comp.lifecycleStatus === 'CONSUMED') {
+      throw new Error(`Duplicate issue prevented! Component ${componentId} is already in state: ${comp.lifecycleStatus}`);
+    }
+
+    const currentEmp = get().currentEmployee;
+    const timestamp = new Date().toISOString();
+
+    const newTx = {
+      id: `TX-${Date.now()}`,
+      transactionId: `TX-ISS-${Date.now()}`,
+      materialId: componentId,
+      batchId: comp.batchNumber,
+      quantity: 1,
+      uom: 'PCS',
+      sourceLocation: rackScanned || comp.currentRack,
+      destinationLocation: 'PRODUCTION_WIP',
+      type: 'MATERIAL_ISSUE',
+      qualityState: 'OKST',
+      lifecycleState: 'WIP',
+      employee: currentEmp ? currentEmp.name : 'Stores / Production',
+      timestamp,
+      linkedDocument: mo.moNumber,
+      remarks: `Issued to Manufacturing Order ${mo.moNumber}`
+    };
+
+    get()._updateAndSave((state) => ({
+      componentIdentities: state.componentIdentities.map(c => c.componentId === componentId ? {
+        ...c,
+        custodyLocation: 'PRODUCTION',
+        lifecycleStatus: 'WIP',
+        currentRack: 'PRODUCTION_FLOOR',
+        genealogy: {
+          ...c.genealogy,
+          moReference: mo.moNumber
+        }
+      } : c),
+      manufacturingOrders: state.manufacturingOrders.map(m => m.id === moId ? {
+        ...m,
+        status: 'IN_PROGRESS',
+        issuedComponents: [...(m.issuedComponents || []), componentId]
+      } : m),
+      transactions: [newTx, ...state.transactions]
+    }));
+
+    return comp;
+  },
+
+  // ---------------------------------------------
+  // DEPARTMENT 6: JOB WORK
+  // ---------------------------------------------
+  createJobWorkPO: (jwData) => {
+    const currentEmp = get().currentEmployee;
+    const jwPoNumber = `JWPO-${new Date().getFullYear()}-${String(get().jobWorkPOs.length + 1).padStart(3, '0')}`;
+    const qty = Number(jwData.quantity) || 1;
+
+    const newJWPO = {
+      id: `JWPO-${Date.now()}`,
+      poNumber: jwPoNumber,
+      vendorId: jwData.vendorId,
+      vendorName: jwData.vendorName,
+      processName: jwData.processName || 'Shaft Hardening & Precision Grinding',
+      itemCode: jwData.itemCode,
+      quantity: qty,
+      dispatchedQuantity: 0,
+      returnedQuantity: 0,
+      acceptedQuantity: 0,
+      rejectedQuantity: 0,
+      rate: Number(jwData.rate) || 0,
+      deliveryDate: jwData.deliveryDate || '',
+      status: 'APPROVED',
+      createdBy: currentEmp ? currentEmp.name : 'Job Work Manager',
+      createdAt: new Date().toISOString()
+    };
+
+    get()._updateAndSave((state) => ({
+      jobWorkPOs: [newJWPO, ...state.jobWorkPOs]
+    }));
+
+    return newJWPO;
+  },
+
+  dispatchJobWork: (dispatchData) => {
+    const { jwPoId, componentIds, remarks } = dispatchData;
+    const jwPo = get().jobWorkPOs.find(j => j.id === jwPoId);
+    if (!jwPo) throw new Error('Job Work PO not found.');
+
+    const components = get().componentIdentities.filter(c => componentIds.includes(c.componentId));
+    if (!components.length) throw new Error('No components selected for dispatch.');
+
+    // Validate each piece is OKST
+    for (const comp of components) {
+      if (comp.qualityStatus !== 'OKST') {
+        throw new Error(`Component ${comp.componentId} cannot be dispatched for Job Work: Status is ${comp.qualityStatus}`);
+      }
+    }
+
+    const currentEmp = get().currentEmployee;
+    const timestamp = new Date().toISOString();
+    const dcNumber = `JW-DC-${new Date().getFullYear()}-${String(get().jobWorkDispatches.length + 1).padStart(3, '0')}`;
+
+    const newDispatch = {
+      id: `JWD-${Date.now()}`,
+      dcNumber,
+      jwPoId: jwPo.id,
+      jwPoNumber: jwPo.poNumber,
+      vendorId: jwPo.vendorId,
+      vendorName: jwPo.vendorName,
+      processName: jwPo.processName,
+      dispatchedComponents: componentIds,
+      quantity: componentIds.length,
+      status: 'DISPATCHED',
+      dispatchedBy: currentEmp ? currentEmp.name : 'Job Work Manager',
+      timestamp,
+      remarks: remarks || ''
+    };
+
+    const newTxs = componentIds.map(cid => ({
+      id: `TX-${Date.now()}-${cid}`,
+      transactionId: `TX-JWD-${Date.now()}-${cid}`,
+      materialId: cid,
+      batchId: 'JOB-WORK',
+      quantity: 1,
+      uom: 'PCS',
+      sourceLocation: 'STORES_RACK',
+      destinationLocation: `Subcontractor: ${jwPo.vendorName}`,
+      type: 'JOB_WORK_DISPATCH',
+      qualityState: 'OKST',
+      lifecycleState: 'JOB_WORK',
+      employee: currentEmp ? currentEmp.name : 'Job Work Manager',
+      timestamp,
+      linkedDocument: dcNumber,
+      remarks: `Dispatched for ${jwPo.processName}`
+    }));
+
+    get()._updateAndSave((state) => ({
+      jobWorkDispatches: [newDispatch, ...state.jobWorkDispatches],
+      jobWorkPOs: state.jobWorkPOs.map(j => j.id === jwPo.id ? {
+        ...j,
+        dispatchedQuantity: j.dispatchedQuantity + componentIds.length
+      } : j),
+      componentIdentities: state.componentIdentities.map(c => componentIds.includes(c.componentId) ? {
+        ...c,
+        custodyLocation: 'JOB_WORKER',
+        lifecycleStatus: 'JOB_WORK',
+        currentRack: `SUBCONTRACTOR_${jwPo.vendorName}`,
+        genealogy: {
+          ...c.genealogy,
+          jobWorkReference: dcNumber
+        }
+      } : c),
+      transactions: [...newTxs, ...state.transactions]
+    }));
+
+    return newDispatch;
+  },
+
+  receiveJobWorkReturn: (returnData) => {
+    const { dispatchId, returnedComponents, isTransformed = false, transformedItemCode = null, remarks } = returnData;
+    const dispatch = get().jobWorkDispatches.find(d => d.id === dispatchId);
+    if (!dispatch) throw new Error('Dispatch record not found.');
+
+    const currentEmp = get().currentEmployee;
+    const timestamp = new Date().toISOString();
+    const returnNumber = `JW-RET-${new Date().getFullYear()}-${String(get().jobWorkReturns.length + 1).padStart(3, '0')}`;
+
+    // Calculate reconciliations
+    let acceptedCount = 0;
+    let rejectedCount = 0;
+
+    const newCompsToAdd = [];
+    const updatedComps = [...get().componentIdentities];
+    const newTxs = [];
+
+    for (const item of returnedComponents) {
+      const { componentId, result, defectReason } = item;
+      const originalComp = updatedComps.find(c => c.componentId === componentId);
+      if (!originalComp) continue;
+
+      if (result === 'OKST') {
+        acceptedCount++;
+      } else {
+        rejectedCount++;
+      }
+
+      if (isTransformed && transformedItemCode) {
+        // Creates a transformed assembly/part with parent-child genealogy
+        const transformedId = `FT-${transformedItemCode.slice(0, 3)}-TR-${Date.now()}`;
+        const newPart = {
+          id: `CMP-${Date.now()}-${transformedId}`,
+          componentId: transformedId,
+          itemId: transformedItemCode,
+          itemCode: transformedItemCode,
+          itemName: `Transformed ${transformedItemCode}`,
+          vendorName: dispatch.vendorName,
+          receivedDate: timestamp,
+          qualityStatus: result === 'OKST' ? 'OKST' : 'RJST',
+          custodyLocation: result === 'OKST' ? 'STORES_RACK' : 'QUARANTINE',
+          lifecycleStatus: result === 'OKST' ? 'TRANSFORMED' : 'STORED',
+          currentRack: 'STORES_RACK',
+          genealogy: {
+            parents: [componentId],
+            children: [],
+            jobWorkReference: returnNumber
+          }
+        };
+        newCompsToAdd.push(newPart);
+
+        // Mark original as consumed/transformed
+        const idx = updatedComps.findIndex(c => c.componentId === componentId);
+        if (idx !== -1) {
+          updatedComps[idx] = {
+            ...updatedComps[idx],
+            lifecycleStatus: 'TRANSFORMED',
+            custodyLocation: 'PRODUCTION',
+            genealogy: {
+              ...updatedComps[idx].genealogy,
+              children: [...(updatedComps[idx].genealogy.children || []), transformedId]
+            }
+          };
+        }
+      } else {
+        // Physical piece retains original identity!
+        const idx = updatedComps.findIndex(c => c.componentId === componentId);
+        if (idx !== -1) {
+          updatedComps[idx] = {
+            ...updatedComps[idx],
+            qualityStatus: result === 'OKST' ? 'OKST' : 'RJST',
+            custodyLocation: result === 'OKST' ? 'STORES_RACK' : 'QUARANTINE',
+            lifecycleStatus: 'RETURNED',
+            currentRack: result === 'OKST' ? 'STORES_RACK' : 'QUARANTINE_BAY'
+          };
+        }
+      }
+
+      newTxs.push({
+        id: `TX-${Date.now()}-${componentId}`,
+        transactionId: `TX-JWR-${Date.now()}-${componentId}`,
+        materialId: componentId,
+        batchId: 'JOB-WORK-RETURN',
+        quantity: 1,
+        uom: 'PCS',
+        sourceLocation: `Subcontractor: ${dispatch.vendorName}`,
+        destinationLocation: result === 'OKST' ? 'STORES_RACK' : 'QUARANTINE',
+        type: 'JOB_WORK_RETURN',
+        qualityState: result === 'OKST' ? 'OKST' : 'RJST',
+        lifecycleState: 'RETURNED',
+        employee: currentEmp ? currentEmp.name : 'Job Work Manager',
+        timestamp,
+        linkedDocument: returnNumber,
+        remarks: `Returned from Job Work: ${result}${defectReason ? ` (${defectReason})` : ''}`
+      });
+    }
+
+    const newJWReturn = {
+      id: `JWR-${Date.now()}`,
+      returnNumber,
+      dispatchId,
+      dcNumber: dispatch.dcNumber,
+      vendorName: dispatch.vendorName,
+      totalReturned: returnedComponents.length,
+      acceptedCount,
+      rejectedCount,
+      timestamp,
+      remarks: remarks || ''
+    };
+
+    get()._updateAndSave((state) => ({
+      jobWorkReturns: [newJWReturn, ...state.jobWorkReturns],
+      jobWorkPOs: state.jobWorkPOs.map(j => j.id === dispatch.jwPoId ? {
+        ...j,
+        returnedQuantity: j.returnedQuantity + returnedComponents.length,
+        acceptedQuantity: j.acceptedQuantity + acceptedCount,
+        rejectedQuantity: j.rejectedQuantity + rejectedCount
+      } : j),
+      componentIdentities: [...newCompsToAdd, ...updatedComps],
+      transactions: [...newTxs, ...state.transactions]
+    }));
+
+    return newJWReturn;
+  },
+
+  // ---------------------------------------------
+  // DEPARTMENT 7: ASSEMBLY & FINISHED GOODS WAREHOUSE
+  // ---------------------------------------------
+  createAssembly: (assemblyData) => {
+    const { moId, productModel, inputComponentIds, pumpSerialNumber, rackLocation } = assemblyData;
+    const currentEmp = get().currentEmployee;
+    const timestamp = new Date().toISOString();
+
+    const serialNumber = pumpSerialNumber || `FT-PUMP-${new Date().getFullYear()}-${String(get().finishedGoods.length + 1).padStart(3, '0')}`;
+    const assemblyId = `ASY-${Date.now()}`;
+
+    // Mark all input components as CONSUMED, retain parent-child link
+    const updatedComponents = get().componentIdentities.map(c => {
+      if (inputComponentIds.includes(c.componentId)) {
+        return {
+          ...c,
+          lifecycleStatus: 'CONSUMED',
+          custodyLocation: 'PRODUCTION',
+          genealogy: {
+            ...c.genealogy,
+            children: [...(c.genealogy.children || []), serialNumber]
+          }
+        };
+      }
+      return c;
+    });
+
+    const newAssembly = {
+      id: assemblyId,
+      assemblyCode: `ASM-${String(get().assemblies.length + 1).padStart(4, '0')}`,
+      moId: moId || null,
+      productModel,
+      serialNumber,
+      inputComponents: inputComponentIds,
+      assembledBy: currentEmp ? currentEmp.name : 'Assembly Operator',
+      timestamp
+    };
+
+    const newFG = {
+      id: `FG-${Date.now()}`,
+      serialNumber,
+      productModel,
+      moId: moId || null,
+      assemblyId,
+      inputComponents: inputComponentIds,
+      warehouseRack: rackLocation || 'FG-RACK-A1',
+      qualityStatus: 'QC_PENDING', // Awaits pump testing
+      custodyLocation: 'FINISHED_GOODS',
+      lifecycleStatus: 'FINISHED',
+      assembledAt: timestamp,
+      dispatchedAt: null,
+      customerName: null
+    };
+
+    const newTx = {
+      id: `TX-${Date.now()}`,
+      transactionId: `TX-ASM-${Date.now()}`,
+      materialId: serialNumber,
+      batchId: 'FG-ASSEMBLY',
+      quantity: 1,
+      uom: 'UNIT',
+      sourceLocation: 'PRODUCTION_WIP',
+      destinationLocation: newFG.warehouseRack,
+      type: 'ASSEMBLY_COMPLETION',
+      qualityState: 'QC_PENDING',
+      lifecycleState: 'FINISHED',
+      employee: currentEmp ? currentEmp.name : 'Assembly Operator',
+      timestamp,
+      linkedDocument: serialNumber,
+      remarks: `Assembled finished pump with ${inputComponentIds.length} input components`
+    };
+
+    get()._updateAndSave((state) => ({
+      assemblies: [newAssembly, ...state.assemblies],
+      finishedGoods: [newFG, ...state.finishedGoods],
+      componentIdentities: updatedComponents,
+      transactions: [newTx, ...state.transactions],
+      manufacturingOrders: moId ? state.manufacturingOrders.map(m => m.id === moId ? {
+        ...m,
+        completedQuantity: (m.completedQuantity || 0) + 1,
+        status: (m.completedQuantity || 0) + 1 >= m.targetQuantity ? 'COMPLETED' : 'IN_PROGRESS'
+      } : m) : state.manufacturingOrders
+    }));
+
+    return newFG;
+  },
+
+  recordPumpTest: (testData) => {
+    const { pumpSerialNumber, parameters, result, measuredValues, acceptanceLimits, remarks } = testData;
+    const currentEmp = get().currentEmployee;
+    const timestamp = new Date().toISOString();
+
+    const pump = get().finishedGoods.find(f => f.serialNumber === pumpSerialNumber);
+    if (!pump) throw new Error('Finished pump not found.');
+
+    const newTest = {
+      id: `TST-${Date.now()}`,
+      testReportNumber: `TEST-${String(get().pumpTests.length + 1).padStart(4, '0')}`,
+      pumpSerialNumber,
+      productModel: pump.productModel,
+      parameters: parameters || 'Flow Rate (Q), Total Head (H), Input Power (P), Vibration',
+      measuredValues: measuredValues || {},
+      acceptanceLimits: acceptanceLimits || {},
+      result: result || 'PASS', // PASS | FAIL
+      inspector: currentEmp ? currentEmp.name : 'Quality Inspector',
+      timestamp,
+      remarks: remarks || ''
+    };
+
+    const newQuality = result === 'PASS' ? 'OKST' : 'RJST';
+
+    get()._updateAndSave((state) => ({
+      pumpTests: [newTest, ...state.pumpTests],
+      finishedGoods: state.finishedGoods.map(f => f.serialNumber === pumpSerialNumber ? {
+        ...f,
+        qualityStatus: newQuality
+      } : f)
+    }));
+
+    return newTest;
+  },
+
+  // ---------------------------------------------
+  // DEPARTMENT 8: SALES & CUSTOMER DISPATCH
+  // ---------------------------------------------
+  createSalesOrder: (soData) => {
+    const currentEmp = get().currentEmployee;
+    const soNumber = `SO-${new Date().getFullYear()}-${String(get().salesOrders.length + 1).padStart(4, '0')}`;
+
+    const newSO = {
+      id: `SO-${Date.now()}`,
+      soNumber,
+      customerName: soData.customerName,
+      customerAddress: soData.customerAddress || '',
+      productModel: soData.productModel,
+      orderedQuantity: Number(soData.orderedQuantity) || 1,
+      dispatchedQuantity: 0,
+      pricePerUnit: Number(soData.pricePerUnit) || 0,
+      status: 'OPEN',
+      createdBy: currentEmp ? currentEmp.name : 'Sales Executive',
+      createdAt: new Date().toISOString()
+    };
+
+    get()._updateAndSave((state) => ({
+      salesOrders: [newSO, ...state.salesOrders]
+    }));
+
+    return newSO;
+  },
+
+  dispatchSales: (dispatchData) => {
+    const { soId, pumpSerialNumber, customerName, invoiceReference, remarks } = dispatchData;
+    const pump = get().finishedGoods.find(f => f.serialNumber === pumpSerialNumber);
+    if (!pump) throw new Error('Pump not found.');
+
+    if (pump.qualityStatus !== 'OKST') {
+      throw new Error(`Only tested & passed (OKST) pumps can be dispatched. Current status: ${pump.qualityStatus}`);
+    }
+
+    if (pump.lifecycleStatus === 'DISPATCHED' || pump.lifecycleStatus === 'SOLD') {
+      throw new Error(`Pump ${pumpSerialNumber} is already dispatched.`);
+    }
+
+    const currentEmp = get().currentEmployee;
+    const timestamp = new Date().toISOString();
+    const dcNumber = `DISP-DC-${new Date().getFullYear()}-${String(get().salesDispatches.length + 1).padStart(3, '0')}`;
+
+    const newDispatch = {
+      id: `DSP-${Date.now()}`,
+      dcNumber,
+      soId: soId || null,
+      pumpSerialNumber,
+      productModel: pump.productModel,
+      customerName: customerName || pump.customerName || 'Customer Client',
+      invoiceReference: invoiceReference || 'INV-SALES-01',
+      dispatchedBy: currentEmp ? currentEmp.name : 'Dispatch Operator',
+      timestamp,
+      remarks: remarks || ''
+    };
+
+    const newTx = {
+      id: `TX-${Date.now()}`,
+      transactionId: `TX-SLS-${Date.now()}`,
+      materialId: pumpSerialNumber,
+      batchId: 'SALES-DELIVERY',
+      quantity: 1,
+      uom: 'UNIT',
+      sourceLocation: pump.warehouseRack || 'FINISHED_GOODS',
+      destinationLocation: `Customer: ${newDispatch.customerName}`,
+      type: 'SALES_DISPATCH',
+      qualityState: 'OKST',
+      lifecycleState: 'DISPATCHED',
+      employee: currentEmp ? currentEmp.name : 'Dispatch Operator',
+      timestamp,
+      linkedDocument: dcNumber,
+      remarks: `Dispatched to customer ${newDispatch.customerName} under invoice ${newDispatch.invoiceReference}`
+    };
+
+    get()._updateAndSave((state) => ({
+      salesDispatches: [newDispatch, ...state.salesDispatches],
+      finishedGoods: state.finishedGoods.map(f => f.serialNumber === pumpSerialNumber ? {
+        ...f,
+        custodyLocation: 'CUSTOMER',
+        lifecycleStatus: 'DISPATCHED',
+        dispatchedAt: timestamp,
+        customerName: newDispatch.customerName
+      } : f),
+      salesOrders: soId ? state.salesOrders.map(s => s.id === soId ? {
+        ...s,
+        dispatchedQuantity: (s.dispatchedQuantity || 0) + 1,
+        status: (s.dispatchedQuantity || 0) + 1 >= s.orderedQuantity ? 'FULFILLED' : 'PARTIAL'
+      } : s) : state.salesOrders,
+      transactions: [newTx, ...state.transactions]
+    }));
+
+    return newDispatch;
+  },
+
+  // ---------------------------------------------
+  // NOTIFICATIONS & AUDIT
+  // ---------------------------------------------
+  markNotificationRead: (id) => {
+    get()._updateAndSave((state) => ({
+      notifications: state.notifications.map(n => n.id === id ? { ...n, read: true } : n)
+    }));
+  },
+
+  clearAllNotifications: () => {
+    get()._updateAndSave((state) => ({
+      notifications: state.notifications.map(n => ({ ...n, read: true }))
+    }));
+  },
+
+  // ---------------------------------------------
+  // BACKUP, RESTORE & DATA RESET
+  // ---------------------------------------------
+  restoreBackup: (backupState) => {
+    get()._updateAndSave({
+      ...initialErpState,
+      ...backupState
+    });
+  },
+
+  resetAllData: () => {
+    if (typeof window !== 'undefined') {
+      localStorage.removeItem(STORAGE_KEY);
+    }
+    set(initialErpState);
+  }
+}));
+

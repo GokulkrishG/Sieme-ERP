@@ -1,0 +1,1678 @@
+import React, { useState, useMemo } from 'react';
+import { 
+  Boxes, 
+  Layers, 
+  Plus, 
+  CheckCircle2, 
+  XCircle, 
+  Clock, 
+  FileText, 
+  AlertCircle,
+  Eye,
+  Filter,
+  Check,
+  Search,
+  Trash2,
+  Edit3,
+  X,
+  Settings,
+  ShoppingCart,
+  Package,
+  ShieldCheck,
+  Coins,
+  Send,
+  Barcode,
+  ChevronDown,
+  Info,
+  Calendar,
+  Building,
+  Tag,
+  ArrowRight
+} from 'lucide-react';
+import { useErpStore } from '../../store/useErpStore';
+import { StatusBadge } from '../common/StatusBadge';
+import { EmptyState } from '../common/EmptyState';
+import { FinseraBreadcrumb } from '../layout/FinseraBreadcrumb';
+
+// Available Optional Field Definitions matching the screenshot categories
+const OPTIONAL_FIELDS_CONFIG = {
+  engineering: {
+    title: 'Engineering Details',
+    subtitle: 'Technical and drawing information',
+    color: 'purple',
+    icon: Settings,
+    fields: [
+      { id: 'drawingNumber', label: 'Drawing No', type: 'text', placeholder: 'e.g. DWG-1530-01' },
+      { id: 'drawingRevision', label: 'Drawing Revision', type: 'text', placeholder: 'e.g. Rev B' },
+      { id: 'technicalSpecification', label: 'Specification', type: 'text', placeholder: 'e.g. Cast Iron FG260 / SS304' },
+      { id: 'technicalRemarks', label: 'Technical Remarks', type: 'text', placeholder: 'Special machining notes' },
+      { id: 'revisionDate', label: 'Revision Date', type: 'date' }
+    ]
+  },
+  purchase: {
+    title: 'Purchase Details',
+    subtitle: 'Procurement and supplier information',
+    color: 'blue',
+    icon: ShoppingCart,
+    fields: [
+      { id: 'hsnCode', label: 'HSN Code', type: 'text', placeholder: 'e.g. 841370' },
+      { id: 'gstRate', label: 'GST Rate (%)', type: 'number', placeholder: '18' },
+      { id: 'purchaseUom', label: 'Purchase UOM', type: 'text', placeholder: 'Nos / Sets' },
+      { id: 'preferredSupplier', label: 'Preferred Supplier', type: 'text', placeholder: 'e.g. Lakshmi CNC Works (VEN001)' },
+      { id: 'leadTimeDays', label: 'Lead Time (Days)', type: 'number', placeholder: '15' },
+      { id: 'supplierPartNo', label: 'Supplier Part No', type: 'text', placeholder: 'e.g. LC-1530-CAS' }
+    ]
+  },
+  inventory: {
+    title: 'Inventory Details',
+    subtitle: 'Stock control and storage information',
+    color: 'green',
+    icon: Package,
+    fields: [
+      { id: 'minimumStock', label: 'Minimum Stock', type: 'number', placeholder: '10' },
+      { id: 'maximumStock', label: 'Maximum Stock', type: 'number', placeholder: '100' },
+      { id: 'reorderLevel', label: 'Reorder Level', type: 'number', placeholder: '25' },
+      { id: 'defaultRack', label: 'Default Rack', type: 'text', placeholder: 'e.g. RCK-01-A' },
+      { id: 'defaultBin', label: 'Default Bin / Location', type: 'text', placeholder: 'e.g. BIN-04' },
+      { id: 'inventoryAgeingDays', label: 'Inventory Ageing (Days)', type: 'number', placeholder: '90' }
+    ]
+  },
+  identification: {
+    title: 'Identification Details',
+    subtitle: 'Serial, lot and marking information',
+    color: 'amber',
+    icon: Barcode,
+    fields: [
+      { id: 'serialPrefix', label: 'Serial Prefix', type: 'text', placeholder: 'e.g. SN-CAS' },
+      { id: 'markingRequired', label: 'Marking Required', type: 'select', options: ['Yes', 'No'] },
+      { id: 'markingStage', label: 'Marking Stage', type: 'text', placeholder: 'Laser DPM Post-Machining' },
+      { id: 'lotBatchRequired', label: 'Lot / Batch Required', type: 'select', options: ['Yes', 'No'] },
+      { id: 'barcodeFormat', label: 'Barcode / QR Format', type: 'text', placeholder: 'DataMatrix ECC 200' }
+    ]
+  },
+  quality: {
+    title: 'Quality Details',
+    subtitle: 'Inspection and quality control',
+    color: 'red',
+    icon: ShieldCheck,
+    fields: [
+      { id: 'inspectionType', label: 'Inspection Type', type: 'text', placeholder: 'Visual & CMM Dimensional' },
+      { id: 'samplingPlan', label: 'Sampling Plan', type: 'text', placeholder: '100% Critical Dimensions' },
+      { id: 'criticalPart', label: 'Critical Part (Yes/No)', type: 'select', options: ['No', 'Yes'] },
+      { id: 'incomingQcRequired', label: 'Incoming QC Required', type: 'select', options: ['Yes', 'No'] },
+      { id: 'inProcessQcRequired', label: 'In-process QC Required', type: 'select', options: ['No', 'Yes'] },
+      { id: 'finalQcRequired', label: 'Final QC Required', type: 'select', options: ['Yes', 'No'] }
+    ]
+  },
+  costing: {
+    title: 'Cost & Other Details',
+    subtitle: 'Costing and additional information',
+    color: 'indigo',
+    icon: Coins,
+    fields: [
+      { id: 'standardCost', label: 'Standard Cost', type: 'number', placeholder: '₹ 14,500' },
+      { id: 'valuationMethod', label: 'Valuation Method', type: 'select', options: ['FIFO', 'Weighted Average', 'Standard Cost'] },
+      { id: 'shelfLifeDays', label: 'Shelf Life (Days)', type: 'number', placeholder: '365' },
+      { id: 'warrantyMonths', label: 'Warranty (Months)', type: 'number', placeholder: '24' },
+      { id: 'weightKg', label: 'Weight (Kg/Piece)', type: 'number', placeholder: '18.5' },
+      { id: 'additionalRemarks', label: 'Additional Remarks', type: 'text', placeholder: 'General notes...' }
+    ]
+  }
+};
+
+export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackupModal, onOpenTestGuide }) => {
+  // Global ERP Store state
+  const items = useErpStore((s) => s.items || []);
+  const boms = useErpStore((s) => s.boms || []);
+  const currentEmployee = useErpStore((s) => s.currentEmployee);
+  const activeRole = useErpStore((s) => s.activeRole);
+
+  const createItem = useErpStore((s) => s.createItem);
+  const updateItem = useErpStore((s) => s.updateItem);
+  const submitItemForApproval = useErpStore((s) => s.submitItemForApproval);
+  const approveItem = useErpStore((s) => s.approveItem);
+  const rejectItem = useErpStore((s) => s.rejectItem);
+  const deleteItem = useErpStore((s) => s.deleteItem);
+
+  const createBOM = useErpStore((s) => s.createBOM);
+  const submitBOMForApproval = useErpStore((s) => s.submitBOMForApproval);
+  const approveBOM = useErpStore((s) => s.approveBOM);
+  const rejectBOM = useErpStore((s) => s.rejectBOM);
+  const deleteBOM = useErpStore((s) => s.deleteBOM);
+
+  // User Permission Checks
+  const isManager = activeRole === 'ENGINEERING_MANAGER' || activeRole === 'ENGINEERING_HEAD' || activeRole === 'ADMIN' || activeRole === 'SUPER_ADMIN' || activeRole === 'CEO';
+  const isCreator = activeRole === 'ENGINEERING_CREATOR';
+
+  // Navigation & Filter state
+  const [activeTab, setActiveTab] = useState('items'); // 'items' | 'boms'
+  const [statusFilter, setStatusFilter] = useState('ALL'); // 'ALL' | 'DRAFT' | 'PENDING_APPROVAL' | 'APPROVED' | 'REJECTED'
+  const [searchQuery, setSearchQuery] = useState('');
+  const [feedback, setFeedback] = useState(null);
+
+  // Modals state
+  const [isItemModalOpen, setIsItemModalOpen] = useState(false);
+  const [isAddFieldsModalOpen, setIsAddFieldsModalOpen] = useState(false);
+  const [isBomModalOpen, setIsBomModalOpen] = useState(false);
+  const [viewDetailItem, setViewDetailItem] = useState(null);
+  const [viewDetailBom, setViewDetailBom] = useState(null);
+
+  // Reject Modal state
+  const [rejectModalData, setRejectModalData] = useState(null); // { type: 'item' | 'bom', id: string, code: string }
+  const [rejectionReasonInput, setRejectionReasonInput] = useState('');
+
+  // Item Form State
+  const initialItemState = {
+    code: '',
+    name: '',
+    description: '',
+    type: 'Component',
+    category: 'Mechanical',
+    uom: 'Nos',
+    trackingType: 'INDIVIDUAL',
+    makeOrBuy: 'Buy',
+    qcRequired: true,
+    productFamily: 'Centrifugal Process Pump',
+    productModel: 'FAPP',
+    // Dynamic optional fields container
+    optionalValues: {}
+  };
+  const [itemForm, setItemForm] = useState(initialItemState);
+  const [selectedOptionalFieldIds, setSelectedOptionalFieldIds] = useState([]);
+  const [tempSelectedFieldIds, setTempSelectedFieldIds] = useState([]);
+
+  // BOM Form State
+  const initialBomState = {
+    bomNumber: `BOM-${String(boms.length + 1).padStart(4, '0')}`,
+    productModel: '1530',
+    description: 'Transformer Oil Pump Full Assembly BOM',
+    baseQuantity: 1,
+    uom: 'Nos',
+    revision: 'Rev 1.0',
+    components: [
+      { itemId: 'ITM002', itemCode: 'FT-1530-CAS', itemName: 'Pump Casing', quantity: 1, uom: 'Nos', scrapPercentage: 0, remarks: 'Cast Iron' },
+      { itemId: 'ITM003', itemCode: 'FT-1530-IMP', itemName: 'Pump Impeller', quantity: 1, uom: 'Nos', scrapPercentage: 0, remarks: 'Bronze' }
+    ]
+  };
+  const [bomForm, setBomForm] = useState(initialBomState);
+
+  // Auto-generate Next Item Code when opening modal
+  const handleOpenCreateItem = () => {
+    const nextNum = items.length + 1;
+    const generatedCode = `ITM-${String(nextNum).padStart(6, '0')}`;
+    setItemForm({
+      ...initialItemState,
+      code: generatedCode
+    });
+    setSelectedOptionalFieldIds([]);
+    setIsItemModalOpen(true);
+  };
+
+  const handleOpenCreateBom = () => {
+    setBomForm({
+      ...initialBomState,
+      bomNumber: `BOM-${String(boms.length + 1).padStart(4, '0')}`
+    });
+    setIsBomModalOpen(true);
+  };
+
+  // Open "Add Field – Optional Details" Submodal
+  const handleOpenAddFields = () => {
+    setTempSelectedFieldIds([...selectedOptionalFieldIds]);
+    setIsAddFieldsModalOpen(true);
+  };
+
+  const handleToggleOptionalField = (fieldId) => {
+    setTempSelectedFieldIds((prev) => 
+      prev.includes(fieldId) ? prev.filter(id => id !== fieldId) : [...prev, fieldId]
+    );
+  };
+
+  const handleSelectAllOptionalFields = () => {
+    const allIds = [];
+    Object.values(OPTIONAL_FIELDS_CONFIG).forEach(category => {
+      category.fields.forEach(f => allIds.push(f.id));
+    });
+    if (tempSelectedFieldIds.length === allIds.length) {
+      setTempSelectedFieldIds([]);
+    } else {
+      setTempSelectedFieldIds(allIds);
+    }
+  };
+
+  const handleApplyOptionalFields = () => {
+    setSelectedOptionalFieldIds([...tempSelectedFieldIds]);
+    setIsAddFieldsModalOpen(false);
+  };
+
+  const handleRemoveOptionalField = (fieldId) => {
+    setSelectedOptionalFieldIds(prev => prev.filter(id => id !== fieldId));
+    setItemForm(prev => {
+      const copy = { ...prev.optionalValues };
+      delete copy[fieldId];
+      return { ...prev, optionalValues: copy };
+    });
+  };
+
+  // Save Item (as Draft or Submit for Approval)
+  const handleSaveItem = (isDraft) => {
+    if (!itemForm.name?.trim()) {
+      setFeedback({ type: 'error', message: 'Item Name is mandatory.' });
+      return;
+    }
+
+    try {
+      const payload = {
+        code: itemForm.code,
+        name: itemForm.name,
+        description: itemForm.description,
+        type: itemForm.type,
+        category: itemForm.category,
+        uom: itemForm.uom,
+        trackingType: itemForm.trackingType,
+        makeOrBuy: itemForm.makeOrBuy,
+        qcRequired: itemForm.qcRequired,
+        productFamily: itemForm.productFamily,
+        productModel: itemForm.productModel,
+        status: isDraft ? 'DRAFT' : 'PENDING_APPROVAL',
+        ...itemForm.optionalValues
+      };
+
+      createItem(payload);
+      setIsItemModalOpen(false);
+      setFeedback({ 
+        type: 'success', 
+        message: isDraft 
+          ? `Item ${itemForm.code} saved as Draft in table.` 
+          : `Item ${itemForm.code} submitted for Engineering Manager approval.` 
+      });
+    } catch (err) {
+      setFeedback({ type: 'error', message: err.message || 'Error saving item.' });
+    }
+  };
+
+  // Save BOM (Draft or Submit)
+  const handleSaveBom = (isDraft) => {
+    if (!bomForm.productModel) {
+      setFeedback({ type: 'error', message: 'Product Model is required.' });
+      return;
+    }
+    if (!bomForm.components || bomForm.components.length === 0) {
+      setFeedback({ type: 'error', message: 'Add at least one component to the BOM.' });
+      return;
+    }
+
+    try {
+      const payload = {
+        bomNumber: bomForm.bomNumber,
+        productModel: bomForm.productModel,
+        description: bomForm.description,
+        baseQuantity: bomForm.baseQuantity,
+        uom: bomForm.uom,
+        revision: bomForm.revision,
+        components: bomForm.components,
+        status: isDraft ? 'DRAFT' : 'PENDING_APPROVAL'
+      };
+
+      createBOM(payload);
+      setIsBomModalOpen(false);
+      setFeedback({ 
+        type: 'success', 
+        message: isDraft 
+          ? `BOM ${bomForm.bomNumber} saved as Draft.` 
+          : `BOM ${bomForm.bomNumber} submitted for Manager approval.` 
+      });
+    } catch (err) {
+      setFeedback({ type: 'error', message: err.message || 'Error creating BOM.' });
+    }
+  };
+
+  // Approval Handlers
+  const handleApproveItem = (item) => {
+    approveItem(item.id, currentEmployee, 'All technical specifications verified');
+    setFeedback({ type: 'success', message: `Item ${item.code} approved and active across ERP.` });
+  };
+
+  const handleOpenRejectItem = (item) => {
+    setRejectModalData({ type: 'item', id: item.id, code: item.code });
+    setRejectionReasonInput('');
+  };
+
+  const handleConfirmReject = () => {
+    if (!rejectModalData) return;
+    const reason = rejectionReasonInput.trim() || 'Specifications require revision';
+
+    if (rejectModalData.type === 'item') {
+      rejectItem(rejectModalData.id, currentEmployee, reason);
+      setFeedback({ type: 'info', message: `Item ${rejectModalData.code} returned to Creator with comments.` });
+    } else {
+      rejectBOM(rejectModalData.id, currentEmployee, reason);
+      setFeedback({ type: 'info', message: `BOM ${rejectModalData.code} returned to Creator.` });
+    }
+    setRejectModalData(null);
+  };
+
+  // Filtered Items calculation
+  const filteredItems = useMemo(() => {
+    return items.filter((item) => {
+      // Status filter
+      if (statusFilter !== 'ALL' && item.status !== statusFilter) {
+        return false;
+      }
+      // Search filter
+      if (searchQuery.trim()) {
+        const q = searchQuery.toLowerCase();
+        const code = (item.code || item.item_code || '').toLowerCase();
+        const name = (item.name || item.item_name || '').toLowerCase();
+        const model = (item.productModel || item.product_model || '').toLowerCase();
+        const family = (item.productFamily || item.product_family || '').toLowerCase();
+        const category = (item.category || item.item_category || '').toLowerCase();
+        return code.includes(q) || name.includes(q) || model.includes(q) || family.includes(q) || category.includes(q);
+      }
+      return true;
+    });
+  }, [items, statusFilter, searchQuery]);
+
+  // Filtered BOMs calculation
+  const filteredBoms = useMemo(() => {
+    return boms.filter((bom) => {
+      if (statusFilter !== 'ALL' && bom.status !== statusFilter) {
+        return false;
+      }
+      if (searchQuery.trim()) {
+        const q = searchQuery.toLowerCase();
+        const num = (bom.bomNumber || '').toLowerCase();
+        const model = (bom.productModel || '').toLowerCase();
+        const desc = (bom.description || '').toLowerCase();
+        return num.includes(q) || model.includes(q) || desc.includes(q);
+      }
+      return true;
+    });
+  }, [boms, statusFilter, searchQuery]);
+
+  // Counts for Badges
+  const itemCounts = useMemo(() => ({
+    all: items.length,
+    draft: items.filter(i => i.status === 'DRAFT').length,
+    pending: items.filter(i => i.status === 'PENDING_APPROVAL').length,
+    approved: items.filter(i => i.status === 'APPROVED').length,
+    rejected: items.filter(i => i.status === 'REJECTED').length
+  }), [items]);
+
+  const bomCounts = useMemo(() => ({
+    all: boms.length,
+    draft: boms.filter(b => b.status === 'DRAFT').length,
+    pending: boms.filter(b => b.status === 'PENDING_APPROVAL').length,
+    approved: boms.filter(b => b.status === 'APPROVED').length,
+    rejected: boms.filter(b => b.status === 'REJECTED').length
+  }), [boms]);
+
+  return (
+    <div className="p-4 sm:p-6 lg:p-8 max-w-[1600px] mx-auto space-y-6">
+      
+      {/* Top Breadcrumb & Clean Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <FinseraBreadcrumb section="Engineering" />
+          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#1F1F1F] mt-1">
+            Engineering & Technical Master
+          </h1>
+          <p className="text-xs sm:text-sm text-gray-500 mt-0.5">
+            Design item master specifications, Bills of Material (BOM) and Maker-Checker approval governance.
+          </p>
+        </div>
+
+        {/* Role Identity Capsule */}
+        <div className="flex items-center gap-3">
+          <div className="px-3.5 py-1.5 rounded-2xl bg-white border border-gray-200/80 shadow-sm flex items-center gap-2">
+            <div className={`w-2 h-2 rounded-full ${isManager ? 'bg-purple-600 animate-pulse' : 'bg-blue-600'}`} />
+            <span className="text-xs font-bold text-gray-800">
+              {isManager ? 'Engineering Manager (Checker)' : 'Engineering Creator (Maker)'}
+            </span>
+          </div>
+
+          <button
+            onClick={activeTab === 'items' ? handleOpenCreateItem : handleOpenCreateBom}
+            className="flex items-center gap-2 px-4 py-2 rounded-2xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 text-white text-xs font-bold shadow-md shadow-purple-500/20 active:scale-95 transition-all cursor-pointer"
+          >
+            <Plus className="w-4 h-4" />
+            <span>{activeTab === 'items' ? 'Create New Item' : 'Create New BOM'}</span>
+          </button>
+        </div>
+      </div>
+
+      {/* User Feedback Toast */}
+      {feedback && (
+        <div className={`p-3.5 rounded-2xl text-xs font-medium flex items-center justify-between border ${
+          feedback.type === 'error' ? 'bg-red-50 text-red-800 border-red-200' :
+          feedback.type === 'info' ? 'bg-blue-50 text-blue-800 border-blue-200' :
+          'bg-emerald-50 text-emerald-800 border-emerald-200'
+        }`}>
+          <div className="flex items-center gap-2">
+            {feedback.type === 'error' ? <AlertCircle className="w-4 h-4" /> : <CheckCircle2 className="w-4 h-4" />}
+            <span>{feedback.message}</span>
+          </div>
+          <button onClick={() => setFeedback(null)} className="text-gray-400 hover:text-gray-600">
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
+      {/* Main Container Card */}
+      <div className="bg-white rounded-3xl border border-gray-200/80 shadow-sm overflow-hidden flex flex-col">
+        
+        {/* Navigation Tabs (Item Master vs BOM) */}
+        <div className="flex items-center justify-between px-6 pt-5 pb-3 border-b border-gray-100 flex-wrap gap-4">
+          <div className="flex items-center gap-2 bg-gray-100/70 p-1 rounded-2xl">
+            <button
+              onClick={() => setActiveTab('items')}
+              className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all ${
+                activeTab === 'items'
+                  ? 'bg-white text-purple-700 shadow-sm'
+                  : 'text-gray-600 hover:text-gray-900'
+              }`}
+            >
+              <Boxes className="w-4 h-4" />
+              <span>Item Master</span>
+              <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                activeTab === 'items' ? 'bg-purple-100 text-purple-800' : 'bg-gray-200 text-gray-700'
+              }`}>
+                {items.length}
+              </span>
+            </button>
+
+            <button
+              onClick={() => setActiveTab('boms')}
+              className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all ${
+                activeTab === 'boms'
+                  ? 'bg-white text-purple-700 shadow-sm'
+                  : 'text-gray-600 hover:text-gray-900'
+              }`}
+            >
+              <Layers className="w-4 h-4" />
+              <span>Bill of Materials (BOM)</span>
+              <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                activeTab === 'boms' ? 'bg-purple-100 text-purple-800' : 'bg-gray-200 text-gray-700'
+              }`}>
+                {boms.length}
+              </span>
+            </button>
+          </div>
+
+          {/* Search Box */}
+          <div className="relative w-full sm:w-72">
+            <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder={activeTab === 'items' ? "Search code, name, model..." : "Search BOM or model..."}
+              className="w-full pl-9 pr-4 py-2 bg-gray-50 hover:bg-gray-100/80 focus:bg-white rounded-2xl text-xs border border-gray-200 focus:outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 transition-all"
+            />
+          </div>
+        </div>
+
+        {/* Filter Chips Bar (All, Draft, Pending, Approved, Rejected) */}
+        <div className="px-6 py-3 bg-gray-50/50 border-b border-gray-100 flex items-center gap-2 overflow-x-auto text-xs">
+          <span className="text-gray-400 font-semibold text-[11px] mr-1 flex items-center gap-1">
+            <Filter className="w-3.5 h-3.5" /> Filter:
+          </span>
+
+          {[
+            { id: 'ALL', label: 'All Records', count: activeTab === 'items' ? itemCounts.all : bomCounts.all },
+            { id: 'DRAFT', label: 'Draft', count: activeTab === 'items' ? itemCounts.draft : bomCounts.draft },
+            { id: 'PENDING_APPROVAL', label: 'Pending Approval', count: activeTab === 'items' ? itemCounts.pending : bomCounts.pending, badgeColor: 'bg-amber-100 text-amber-800' },
+            { id: 'APPROVED', label: 'Approved', count: activeTab === 'items' ? itemCounts.approved : bomCounts.approved, badgeColor: 'bg-emerald-100 text-emerald-800' },
+            { id: 'REJECTED', label: 'Rejected', count: activeTab === 'items' ? itemCounts.rejected : bomCounts.rejected, badgeColor: 'bg-rose-100 text-rose-800' }
+          ].map(chip => (
+            <button
+              key={chip.id}
+              onClick={() => setStatusFilter(chip.id)}
+              className={`px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1.5 transition-all whitespace-nowrap cursor-pointer ${
+                statusFilter === chip.id
+                  ? 'bg-purple-600 text-white shadow-sm'
+                  : 'bg-white text-gray-600 hover:bg-gray-100 border border-gray-200/80'
+              }`}
+            >
+              <span>{chip.label}</span>
+              <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
+                statusFilter === chip.id ? 'bg-purple-800/40 text-white' : chip.badgeColor || 'bg-gray-100 text-gray-600'
+              }`}>
+                {chip.count}
+              </span>
+            </button>
+          ))}
+        </div>
+
+        {/* ========================================================= */}
+        {/* TAB 1: ITEM MASTER TABLE                                  */}
+        {/* ========================================================= */}
+        {activeTab === 'items' && (
+          <div className="overflow-x-auto">
+            {filteredItems.length === 0 ? (
+              <div className="p-12 text-center">
+                <EmptyState
+                  title="No Item Records Found"
+                  description={searchQuery ? `No items matched "${searchQuery}".` : "No items found in this filter category."}
+                  actionLabel={isCreator ? "Create First Item" : undefined}
+                  onAction={isCreator ? handleOpenCreateItem : undefined}
+                />
+              </div>
+            ) : (
+              <table className="w-full text-left text-xs border-collapse">
+                <thead>
+                  <tr className="bg-gray-50/75 border-b border-gray-200/80 text-gray-500 font-semibold tracking-wider uppercase text-[10px]">
+                    <th className="py-3 px-4 sticky left-0 bg-gray-50/95 z-10">Item Code</th>
+                    <th className="py-3 px-4">Item Name & Description</th>
+                    <th className="py-3 px-4">Type / Category</th>
+                    <th className="py-3 px-4">Pump Model & Family</th>
+                    <th className="py-3 px-4">UOM</th>
+                    <th className="py-3 px-4">Std Cost</th>
+                    <th className="py-3 px-4">Status</th>
+                    <th className="py-3 px-4">Created By</th>
+                    <th className="py-3 px-4 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-100 text-gray-700">
+                  {filteredItems.map((item) => {
+                    const code = item.code || item.item_code;
+                    const name = item.name || item.item_name;
+                    const model = item.productModel || item.product_model || '—';
+                    const family = item.productFamily || item.product_family || '—';
+                    const status = item.status || 'APPROVED';
+
+                    return (
+                      <tr key={item.id || code} className="hover:bg-purple-50/30 transition-colors">
+                        
+                        {/* Item Code */}
+                        <td className="py-3.5 px-4 font-mono font-bold text-purple-900 sticky left-0 bg-white hover:bg-purple-50/30 z-10 whitespace-nowrap">
+                          <div className="flex items-center gap-1.5">
+                            <span className="w-1.5 h-1.5 rounded-full bg-purple-500" />
+                            <span>{code}</span>
+                          </div>
+                        </td>
+
+                        {/* Name & Desc */}
+                        <td className="py-3.5 px-4 max-w-xs">
+                          <p className="font-bold text-gray-900 truncate">{name}</p>
+                          <p className="text-[11px] text-gray-500 truncate">{item.description || 'No description'}</p>
+                        </td>
+
+                        {/* Type / Category */}
+                        <td className="py-3.5 px-4 whitespace-nowrap">
+                          <span className="px-2 py-0.5 rounded-md bg-gray-100 text-gray-700 text-[11px] font-medium mr-1.5">
+                            {item.type || item.item_type || 'Component'}
+                          </span>
+                          <span className="text-gray-500 text-[11px]">
+                            {item.category || item.item_category || 'Mechanical'}
+                          </span>
+                        </td>
+
+                        {/* Pump Model */}
+                        <td className="py-3.5 px-4 whitespace-nowrap">
+                          <div className="text-gray-900 font-semibold">{model}</div>
+                          <div className="text-[10px] text-gray-400 truncate max-w-[150px]">{family}</div>
+                        </td>
+
+                        {/* UOM */}
+                        <td className="py-3.5 px-4 whitespace-nowrap font-medium text-gray-600">
+                          {item.uom || item.stock_uom || 'Nos'}
+                        </td>
+
+                        {/* Std Cost */}
+                        <td className="py-3.5 px-4 whitespace-nowrap font-mono font-semibold text-gray-800">
+                          ₹ {(item.standardCost || item.standard_cost || item.purchase_price || 0).toLocaleString('en-IN')}
+                        </td>
+
+                        {/* Status */}
+                        <td className="py-3.5 px-4 whitespace-nowrap">
+                          <StatusBadge status={status} />
+                          {status === 'REJECTED' && item.rejectionReason && (
+                            <p className="text-[10px] text-rose-600 mt-0.5 truncate max-w-[120px]" title={item.rejectionReason}>
+                              {item.rejectionReason}
+                            </p>
+                          )}
+                        </td>
+
+                        {/* Created By */}
+                        <td className="py-3.5 px-4 whitespace-nowrap text-gray-500 text-[11px]">
+                          <div>{item.createdBy || 'Engineering Creator'}</div>
+                          <div className="text-[10px] text-gray-400">
+                            {item.createdAt ? new Date(item.createdAt).toLocaleDateString('en-IN') : '16 Nov 2026'}
+                          </div>
+                        </td>
+
+                        {/* Actions (Maker-Checker Flow) */}
+                        <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                          <div className="flex items-center justify-end gap-1.5">
+                            
+                            {/* Draft Status -> Creator can Submit for Approval */}
+                            {status === 'DRAFT' && (
+                              <>
+                                <button
+                                  onClick={() => {
+                                    submitItemForApproval(item.id);
+                                    setFeedback({ type: 'success', message: `Item ${code} submitted for Manager approval.` });
+                                  }}
+                                  className="px-2.5 py-1 rounded-xl bg-purple-50 hover:bg-purple-100 text-purple-700 font-bold text-[11px] transition-colors flex items-center gap-1"
+                                >
+                                  <Send className="w-3 h-3" />
+                                  <span>Submit</span>
+                                </button>
+                                <button
+                                  onClick={() => deleteItem(item.id)}
+                                  title="Delete Draft"
+                                  className="p-1 rounded-lg hover:bg-red-50 text-gray-400 hover:text-red-600 transition-colors"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </>
+                            )}
+
+                            {/* Pending Approval -> Manager can Approve or Reject */}
+                            {status === 'PENDING_APPROVAL' && (
+                              <>
+                                {isManager ? (
+                                  <>
+                                    <button
+                                      onClick={() => handleApproveItem(item)}
+                                      className="px-2.5 py-1 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] transition-colors flex items-center gap-1 shadow-sm active:scale-95"
+                                    >
+                                      <Check className="w-3 h-3" />
+                                      <span>Approve</span>
+                                    </button>
+                                    <button
+                                      onClick={() => handleOpenRejectItem(item)}
+                                      className="px-2 py-1 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-[11px] transition-colors flex items-center gap-1"
+                                    >
+                                      <X className="w-3 h-3" />
+                                      <span>Reject</span>
+                                    </button>
+                                  </>
+                                ) : (
+                                  <span className="px-2.5 py-1 rounded-xl bg-amber-50 text-amber-800 text-[11px] font-semibold flex items-center gap-1">
+                                    <Clock className="w-3 h-3" /> Under Review
+                                  </span>
+                                )}
+                              </>
+                            )}
+
+                            {/* Rejected -> Resubmit button */}
+                            {status === 'REJECTED' && (
+                              <button
+                                onClick={() => {
+                                  submitItemForApproval(item.id);
+                                  setFeedback({ type: 'success', message: `Item ${code} resubmitted for approval.` });
+                                }}
+                                className="px-2.5 py-1 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold text-[11px] transition-colors"
+                              >
+                                Resubmit
+                              </button>
+                            )}
+
+                            {/* Detail Drawer trigger */}
+                            <button
+                              onClick={() => setViewDetailItem(item)}
+                              title="View Full Item Details"
+                              className="p-1.5 rounded-lg hover:bg-gray-100 text-gray-500 transition-colors"
+                            >
+                              <Eye className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </td>
+
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            )}
+          </div>
+        )}
+
+        {/* ========================================================= */}
+        {/* TAB 2: BILL OF MATERIALS (BOM) TABLE                      */}
+        {/* ========================================================= */}
+        {activeTab === 'boms' && (
+          <div className="overflow-x-auto">
+            {filteredBoms.length === 0 ? (
+              <div className="p-12 text-center">
+                <EmptyState
+                  title="No Bill of Materials Found"
+                  description="No BOMs match the active search or filter."
+                  actionLabel={isCreator ? "Create First BOM" : undefined}
+                  onAction={isCreator ? handleOpenCreateBom : undefined}
+                />
+              </div>
+            ) : (
+              <table className="w-full text-left text-xs border-collapse">
+                <thead>
+                  <tr className="bg-gray-50/75 border-b border-gray-200/80 text-gray-500 font-semibold tracking-wider uppercase text-[10px]">
+                    <th className="py-3 px-4 sticky left-0 bg-gray-50/95 z-10">BOM Number</th>
+                    <th className="py-3 px-4">Pump Model & Description</th>
+                    <th className="py-3 px-4">Revision</th>
+                    <th className="py-3 px-4">Base Qty</th>
+                    <th className="py-3 px-4">Components</th>
+                    <th className="py-3 px-4">Status</th>
+                    <th className="py-3 px-4">Created By</th>
+                    <th className="py-3 px-4 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-100 text-gray-700">
+                  {filteredBoms.map((bom) => {
+                    const status = bom.status || 'APPROVED';
+                    return (
+                      <tr key={bom.id || bom.bomNumber} className="hover:bg-purple-50/30 transition-colors">
+                        
+                        <td className="py-3.5 px-4 font-mono font-bold text-purple-900 sticky left-0 bg-white hover:bg-purple-50/30 z-10 whitespace-nowrap">
+                          {bom.bomNumber}
+                        </td>
+
+                        <td className="py-3.5 px-4 max-w-xs">
+                          <p className="font-bold text-gray-900">{bom.productModel}</p>
+                          <p className="text-[11px] text-gray-500 truncate">{bom.description || 'Assembly specification'}</p>
+                        </td>
+
+                        <td className="py-3.5 px-4 whitespace-nowrap font-medium text-gray-600">
+                          {bom.revision || 'Rev 1.0'}
+                        </td>
+
+                        <td className="py-3.5 px-4 whitespace-nowrap font-medium text-gray-800">
+                          {bom.baseQuantity || 1} {bom.uom || 'Nos'}
+                        </td>
+
+                        <td className="py-3.5 px-4 whitespace-nowrap">
+                          <span className="px-2.5 py-1 rounded-full bg-purple-50 text-purple-700 font-semibold text-[11px] border border-purple-100">
+                            {bom.components?.length || 0} sub-components
+                          </span>
+                        </td>
+
+                        <td className="py-3.5 px-4 whitespace-nowrap">
+                          <StatusBadge status={status} />
+                        </td>
+
+                        <td className="py-3.5 px-4 whitespace-nowrap text-gray-500 text-[11px]">
+                          <div>{bom.createdBy || 'Engineering Creator'}</div>
+                          <div className="text-[10px] text-gray-400">
+                            {bom.createdAt ? new Date(bom.createdAt).toLocaleDateString('en-IN') : '16 Nov 2026'}
+                          </div>
+                        </td>
+
+                        <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                          <div className="flex items-center justify-end gap-1.5">
+                            {status === 'DRAFT' && (
+                              <button
+                                onClick={() => {
+                                  submitBOMForApproval(bom.id);
+                                  setFeedback({ type: 'success', message: `BOM ${bom.bomNumber} submitted for approval.` });
+                                }}
+                                className="px-2.5 py-1 rounded-xl bg-purple-50 hover:bg-purple-100 text-purple-700 font-bold text-[11px] flex items-center gap-1"
+                              >
+                                <Send className="w-3 h-3" /> Submit
+                              </button>
+                            )}
+
+                            {status === 'PENDING_APPROVAL' && isManager && (
+                              <>
+                                <button
+                                  onClick={() => {
+                                    approveBOM(bom.id, currentEmployee);
+                                    setFeedback({ type: 'success', message: `BOM ${bom.bomNumber} approved.` });
+                                  }}
+                                  className="px-2.5 py-1 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] flex items-center gap-1 shadow-sm"
+                                >
+                                  <Check className="w-3 h-3" /> Approve
+                                </button>
+                                <button
+                                  onClick={() => {
+                                    setRejectModalData({ type: 'bom', id: bom.id, code: bom.bomNumber });
+                                    setRejectionReasonInput('');
+                                  }}
+                                  className="px-2 py-1 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-[11px]"
+                                >
+                                  Reject
+                                </button>
+                              </>
+                            )}
+
+                            <button
+                              onClick={() => setViewDetailBom(bom)}
+                              className="p-1.5 rounded-lg hover:bg-gray-100 text-gray-500"
+                              title="View BOM Components"
+                            >
+                              <Eye className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </td>
+
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            )}
+          </div>
+        )}
+
+      </div>
+
+      {/* =================================================================== */}
+      {/* MODAL 1: CREATE NEW ITEM MODAL (Matching User Screenshot 2)         */}
+      {/* =================================================================== */}
+      {isItemModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto animate-in fade-in duration-150">
+          <div className="bg-white rounded-3xl w-full max-w-3xl shadow-2xl border border-gray-100 overflow-hidden flex flex-col my-8">
+            
+            {/* Modal Header */}
+            <div className="px-6 py-5 border-b border-gray-100 flex items-center justify-between bg-white sticky top-0 z-10">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-purple-50 text-purple-700 flex items-center justify-center border border-purple-100">
+                  <Boxes className="w-5 h-5" />
+                </div>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h2 className="text-lg font-bold text-gray-900">Create New Item</h2>
+                    <span className="px-2 py-0.5 rounded-full bg-purple-100 text-purple-800 text-[10px] font-bold">
+                      Draft
+                    </span>
+                  </div>
+                  <p className="text-xs text-gray-500">Engineering / Item Master</p>
+                </div>
+              </div>
+
+              <button
+                onClick={() => setIsItemModalOpen(false)}
+                className="w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 flex items-center justify-center text-gray-500 transition-colors"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Modal Body */}
+            <div className="p-6 space-y-6 max-h-[75vh] overflow-y-auto">
+              
+              {/* SECTION: Basic Information */}
+              <div className="p-5 rounded-2xl bg-purple-50/40 border border-purple-100/70 space-y-4">
+                <div className="flex items-center gap-2 text-purple-900 font-bold text-xs pb-1 border-b border-purple-200/50">
+                  <Info className="w-4 h-4 text-purple-600" />
+                  <span>Basic Information</span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  {/* Item Code */}
+                  <div>
+                    <label className="block text-[11px] font-bold text-gray-700 mb-1">
+                      Item Code <span className="text-red-500">*</span>
+                    </label>
+                    <div className="relative">
+                      <input
+                        type="text"
+                        value={itemForm.code}
+                        onChange={(e) => setItemForm({ ...itemForm, code: e.target.value.toUpperCase() })}
+                        placeholder="Auto or enter item code"
+                        className="w-full px-3.5 py-2 bg-white rounded-xl text-xs border border-gray-200 focus:outline-none focus:ring-2 focus:ring-purple-500 font-mono font-bold"
+                      />
+                      <Barcode className="w-4 h-4 absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
+                    </div>
+                  </div>
+
+                  {/* Item Name */}
+                  <div>
+                    <label className="block text-[11px] font-bold text-gray-700 mb-1">
+                      Item Name <span className="text-red-500">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      value={itemForm.name}
+                      onChange={(e) => setItemForm({ ...itemForm, name: e.target.value })}
+                      placeholder="Enter item name (e.g. Pump Impeller)"
+                      className="w-full px-3.5 py-2 bg-white rounded-xl text-xs border border-gray-200 focus:outline-none focus:ring-2 focus:ring-purple-500"
+                    />
+                  </div>
+                </div>
+
+                {/* Description */}
+                <div>
+                  <label className="block text-[11px] font-bold text-gray-700 mb-1">
+                    Description <span className="text-red-500">*</span>
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={itemForm.description}
+                    onChange={(e) => setItemForm({ ...itemForm, description: e.target.value })}
+                    placeholder="Enter item description & specifications"
+                    className="w-full px-3.5 py-2 bg-white rounded-xl text-xs border border-gray-200 focus:outline-none focus:ring-2 focus:ring-purple-500 resize-none"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  {/* Item Type */}
+                  <div>
+                    <label className="block text-[11px] font-bold text-gray-700 mb-1">
+                      Item Type <span className="text-red-500">*</span>
+                    </label>
+                    <select
+                      value={itemForm.type}
+                      onChange={(e) => setItemForm({ ...itemForm, type: e.target.value })}
+                      className="w-full px-3 py-2 bg-white rounded-xl text-xs border border-gray-200 focus:outline-none focus:ring-2 focus:ring-purple-500"
+                    >
+                      <option value="Component">Component</option>
+                      <option value="Raw Material">Raw Material</option>
+                      <option value="Finished Good">Finished Good</option>
+                      <option value="Sub-Assembly">Sub-Assembly</option>
+                      <option value="Consumable">Consumable</option>
+                    </select>
+                  </div>
+
+                  {/* Category */}
+                  <div>
+                    <label className="block text-[11px] font-bold text-gray-700 mb-1">
+                      Category <span className="text-red-500">*</span>
+                    </label>
+                    <select
+                      value={itemForm.category}
+                      onChange={(e) => setItemForm({ ...itemForm, category: e.target.value })}
+                      className="w-full px-3 py-2 bg-white rounded-xl text-xs border border-gray-200 focus:outline-none focus:ring-2 focus:ring-purple-500"
+                    >
+                      <option value="Mechanical">Mechanical</option>
+                      <option value="Electrical">Electrical</option>
+                      <option value="Hardware">Hardware</option>
+                      <option value="Casting">Casting</option>
+                      <option value="Machining">Machining</option>
+                      <option value="Packaging">Packaging</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  {/* Stock UOM */}
+                  <div>
+                    <label className="block text-[11px] font-bold text-gray-700 mb-1">
+                      Stock UOM <span className="text-red-500">*</span>
+                    </label>
+                    <select
+                      value={itemForm.uom}
+                      onChange={(e) => setItemForm({ ...itemForm, uom: e.target.value })}
+                      className="w-full px-3 py-2 bg-white rounded-xl text-xs border border-gray-200 focus:outline-none focus:ring-2 focus:ring-purple-500"
+                    >
+                      <option value="Nos">Nos (Numbers)</option>
+                      <option value="Sets">Sets</option>
+                      <option value="Mtr">Mtr (Meters)</option>
+                      <option value="Kg">Kg (Kilograms)</option>
+                      <option value="Ltr">Ltr (Litres)</option>
+                    </select>
+                  </div>
+
+                  {/* Tracking Level */}
+                  <div>
+                    <label className="block text-[11px] font-bold text-gray-700 mb-1">
+                      Tracking Level <span className="text-red-500">*</span>
+                    </label>
+                    <select
+                      value={itemForm.trackingType}
+                      onChange={(e) => setItemForm({ ...itemForm, trackingType: e.target.value })}
+                      className="w-full px-3 py-2 bg-white rounded-xl text-xs border border-gray-200 focus:outline-none focus:ring-2 focus:ring-purple-500"
+                    >
+                      <option value="INDIVIDUAL">Individual Serialized (Direct Part Mark)</option>
+                      <option value="LOT">Lot / Batch Tracked</option>
+                      <option value="QUANTITY">Quantity Only</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  {/* Make or Buy */}
+                  <div>
+                    <label className="block text-[11px] font-bold text-gray-700 mb-1">
+                      Make or Buy <span className="text-red-500">*</span>
+                    </label>
+                    <select
+                      value={itemForm.makeOrBuy}
+                      onChange={(e) => setItemForm({ ...itemForm, makeOrBuy: e.target.value })}
+                      className="w-full px-3 py-2 bg-white rounded-xl text-xs border border-gray-200 focus:outline-none focus:ring-2 focus:ring-purple-500"
+                    >
+                      <option value="Buy">Buy (Procured Externally)</option>
+                      <option value="Make">Make (In-House Manufactured)</option>
+                      <option value="Subcontract">Subcontract (Job Work)</option>
+                    </select>
+                  </div>
+
+                  {/* QC Required */}
+                  <div>
+                    <label className="block text-[11px] font-bold text-gray-700 mb-1">
+                      QC Required <span className="text-red-500">*</span>
+                    </label>
+                    <select
+                      value={itemForm.qcRequired ? 'Yes' : 'No'}
+                      onChange={(e) => setItemForm({ ...itemForm, qcRequired: e.target.value === 'Yes' })}
+                      className="w-full px-3 py-2 bg-white rounded-xl text-xs border border-gray-200 focus:outline-none focus:ring-2 focus:ring-purple-500"
+                    >
+                      <option value="Yes">Yes (Mandatory Quality Inspection)</option>
+                      <option value="No">No (Direct Stores Release)</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+
+              {/* SECTION: Additional Information (Dynamic Optional Fields) */}
+              <div className="p-5 rounded-2xl bg-white border border-gray-200/80 space-y-4">
+                <div className="flex items-center justify-between pb-1 border-b border-gray-100">
+                  <div className="flex items-center gap-2 text-gray-800 font-bold text-xs">
+                    <Plus className="w-4 h-4 text-purple-600" />
+                    <span>Additional Information</span>
+                  </div>
+                  <span className="text-[10px] font-bold text-purple-700 bg-purple-50 px-2 py-0.5 rounded-md">
+                    Optional
+                  </span>
+                </div>
+
+                {/* Add Field Button Container (Dashed box matching screenshot 2) */}
+                <div className="p-4 border-2 border-dashed border-purple-200/80 rounded-2xl bg-purple-50/20 text-center space-y-2">
+                  <button
+                    type="button"
+                    onClick={handleOpenAddFields}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white text-purple-700 font-bold text-xs border border-purple-200 hover:bg-purple-50 shadow-sm transition-all cursor-pointer active:scale-95"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>Add Field</span>
+                  </button>
+                  <p className="text-[11px] text-gray-500">
+                    Optional fields will appear here when selected. Users can remove optional fields before saving.
+                  </p>
+                </div>
+
+                {/* Display rendered optional field inputs */}
+                {selectedOptionalFieldIds.length > 0 && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+                    {selectedOptionalFieldIds.map(fId => {
+                      let fieldMeta = null;
+                      Object.values(OPTIONAL_FIELDS_CONFIG).forEach(cat => {
+                        const found = cat.fields.find(f => f.id === fId);
+                        if (found) fieldMeta = found;
+                      });
+
+                      if (!fieldMeta) return null;
+
+                      return (
+                        <div key={fId} className="relative p-3 rounded-xl bg-gray-50 border border-gray-200">
+                          <div className="flex items-center justify-between mb-1">
+                            <label className="text-[11px] font-bold text-gray-700">{fieldMeta.label}</label>
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveOptionalField(fId)}
+                              title="Remove field"
+                              className="text-gray-400 hover:text-red-500 p-0.5"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+
+                          {fieldMeta.type === 'select' ? (
+                            <select
+                              value={itemForm.optionalValues[fId] || fieldMeta.options[0]}
+                              onChange={(e) => setItemForm({
+                                ...itemForm,
+                                optionalValues: { ...itemForm.optionalValues, [fId]: e.target.value }
+                              })}
+                              className="w-full px-2.5 py-1.5 bg-white rounded-lg text-xs border border-gray-200"
+                            >
+                              {fieldMeta.options.map(opt => (
+                                <option key={opt} value={opt}>{opt}</option>
+                              ))}
+                            </select>
+                          ) : (
+                            <input
+                              type={fieldMeta.type}
+                              value={itemForm.optionalValues[fId] || ''}
+                              onChange={(e) => setItemForm({
+                                ...itemForm,
+                                optionalValues: { ...itemForm.optionalValues, [fId]: e.target.value }
+                              })}
+                              placeholder={fieldMeta.placeholder}
+                              className="w-full px-2.5 py-1.5 bg-white rounded-lg text-xs border border-gray-200 focus:outline-none focus:ring-1 focus:ring-purple-500"
+                            />
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+            </div>
+
+            {/* Modal Footer */}
+            <div className="px-6 py-4 border-t border-gray-100 flex items-center justify-end gap-3 bg-gray-50/50">
+              <button
+                type="button"
+                onClick={() => setIsItemModalOpen(false)}
+                className="px-4 py-2 rounded-xl text-xs font-semibold text-gray-600 hover:bg-gray-100 transition-colors"
+              >
+                Cancel
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleSaveItem(true)}
+                className="px-4 py-2 rounded-xl text-xs font-bold text-purple-700 bg-white border border-purple-300 hover:bg-purple-50 transition-colors shadow-sm"
+              >
+                Save Draft
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleSaveItem(false)}
+                className="px-5 py-2 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 transition-all shadow-md shadow-purple-500/20 active:scale-95"
+              >
+                Submit for Approval
+              </button>
+            </div>
+
+          </div>
+        </div>
+      )}
+
+      {/* =================================================================== */}
+      {/* MODAL 2: ADD FIELD – OPTIONAL DETAILS (Matching Screenshot 3)       */}
+      {/* =================================================================== */}
+      {isAddFieldsModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto animate-in fade-in duration-150">
+          <div className="bg-white rounded-3xl w-full max-w-4xl shadow-2xl border border-gray-100 overflow-hidden flex flex-col my-8">
+            
+            {/* Modal Header */}
+            <div className="px-6 py-5 border-b border-gray-100 flex items-center justify-between bg-white">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-purple-50 text-purple-700 flex items-center justify-center border border-purple-100">
+                  <Plus className="w-5 h-5 stroke-[2.5]" />
+                </div>
+                <div>
+                  <h2 className="text-base font-bold text-gray-900">Add Field – Optional Details</h2>
+                  <p className="text-xs text-gray-500">Select the additional fields you want to include in this item.</p>
+                </div>
+              </div>
+
+              <button
+                onClick={() => setIsAddFieldsModalOpen(false)}
+                className="w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 flex items-center justify-center text-gray-500 transition-colors"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Modal Body: 6 Category Cards Grid */}
+            <div className="p-6 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 max-h-[70vh] overflow-y-auto bg-gray-50/50">
+              {Object.entries(OPTIONAL_FIELDS_CONFIG).map(([catKey, cat]) => {
+                const IconComponent = cat.icon;
+                return (
+                  <div key={catKey} className="bg-white p-4 rounded-2xl border border-gray-200 shadow-sm space-y-3">
+                    
+                    {/* Category Header */}
+                    <div className="flex items-start gap-2.5 pb-2 border-b border-gray-100">
+                      <div className="w-7 h-7 rounded-lg bg-purple-50 text-purple-700 flex items-center justify-center flex-shrink-0 mt-0.5">
+                        <IconComponent className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <h4 className="text-xs font-bold text-gray-900">{cat.title}</h4>
+                        <p className="text-[10px] text-gray-400">{cat.subtitle}</p>
+                      </div>
+                    </div>
+
+                    {/* Field Checkboxes */}
+                    <div className="space-y-2 pt-1">
+                      {cat.fields.map(field => {
+                        const isChecked = tempSelectedFieldIds.includes(field.id);
+                        return (
+                          <label
+                            key={field.id}
+                            className={`flex items-center gap-2.5 p-1.5 rounded-lg text-xs cursor-pointer transition-colors ${
+                              isChecked ? 'bg-purple-50/60 text-purple-900 font-semibold' : 'text-gray-700 hover:bg-gray-50'
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={isChecked}
+                              onChange={() => handleToggleOptionalField(field.id)}
+                              className="w-4 h-4 rounded text-purple-600 focus:ring-purple-500 border-gray-300 rounded-sm"
+                            />
+                            <span className="text-[11px] leading-tight">{field.label}</span>
+                          </label>
+                        );
+                      })}
+                    </div>
+
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Modal Footer */}
+            <div className="px-6 py-4 border-t border-gray-100 flex items-center justify-between bg-white">
+              <label className="flex items-center gap-2 text-xs font-bold text-gray-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  onChange={handleSelectAllOptionalFields}
+                  checked={tempSelectedFieldIds.length > 20}
+                  className="w-4 h-4 rounded text-purple-600 border-gray-300"
+                />
+                <span>Select All</span>
+              </label>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIsAddFieldsModalOpen(false)}
+                  className="px-4 py-2 rounded-xl text-xs font-semibold text-gray-600 hover:bg-gray-100 transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleApplyOptionalFields}
+                  className="px-5 py-2 rounded-xl text-xs font-bold text-white bg-purple-600 hover:bg-purple-700 transition-all shadow-md active:scale-95 cursor-pointer"
+                >
+                  Add Selected Fields ({tempSelectedFieldIds.length})
+                </button>
+              </div>
+            </div>
+
+          </div>
+        </div>
+      )}
+
+      {/* =================================================================== */}
+      {/* MODAL 3: CREATE NEW BOM MODAL                                       */}
+      {/* =================================================================== */}
+      {isBomModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto animate-in fade-in duration-150">
+          <div className="bg-white rounded-3xl w-full max-w-3xl shadow-2xl border border-gray-100 overflow-hidden flex flex-col my-8">
+            
+            <div className="px-6 py-5 border-b border-gray-100 flex items-center justify-between bg-white sticky top-0 z-10">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-purple-50 text-purple-700 flex items-center justify-center border border-purple-100">
+                  <Layers className="w-5 h-5" />
+                </div>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h2 className="text-lg font-bold text-gray-900">Create New BOM</h2>
+                    <span className="px-2 py-0.5 rounded-full bg-purple-100 text-purple-800 text-[10px] font-bold">
+                      Draft
+                    </span>
+                  </div>
+                  <p className="text-xs text-gray-500">Engineering / Bill of Materials</p>
+                </div>
+              </div>
+
+              <button
+                onClick={() => setIsBomModalOpen(false)}
+                className="w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 flex items-center justify-center text-gray-500"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-6 space-y-6 max-h-[75vh] overflow-y-auto">
+              
+              {/* Basic BOM Header Info */}
+              <div className="p-5 rounded-2xl bg-purple-50/40 border border-purple-100/70 space-y-4">
+                <div className="flex items-center gap-2 text-purple-900 font-bold text-xs pb-1 border-b border-purple-200/50">
+                  <Info className="w-4 h-4 text-purple-600" />
+                  <span>BOM Header Information</span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div>
+                    <label className="block text-[11px] font-bold text-gray-700 mb-1">BOM Number *</label>
+                    <input
+                      type="text"
+                      value={bomForm.bomNumber}
+                      onChange={(e) => setBomForm({ ...bomForm, bomNumber: e.target.value })}
+                      className="w-full px-3 py-2 bg-white rounded-xl text-xs border border-gray-200 font-mono font-bold"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-bold text-gray-700 mb-1">Product Model *</label>
+                    <select
+                      value={bomForm.productModel}
+                      onChange={(e) => setBomForm({ ...bomForm, productModel: e.target.value })}
+                      className="w-full px-3 py-2 bg-white rounded-xl text-xs border border-gray-200"
+                    >
+                      {['1530', '1575', '1515', '1143L', '1115T', 'CA105', 'CA102', 'WRA', 'FSCMP-M', 'FSCMP-S', 'FIPP', 'FAPP'].map(m => (
+                        <option key={m} value={m}>{m}</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-bold text-gray-700 mb-1">Revision</label>
+                    <input
+                      type="text"
+                      value={bomForm.revision}
+                      onChange={(e) => setBomForm({ ...bomForm, revision: e.target.value })}
+                      className="w-full px-3 py-2 bg-white rounded-xl text-xs border border-gray-200"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-gray-700 mb-1">BOM Description</label>
+                  <input
+                    type="text"
+                    value={bomForm.description}
+                    onChange={(e) => setBomForm({ ...bomForm, description: e.target.value })}
+                    className="w-full px-3 py-2 bg-white rounded-xl text-xs border border-gray-200"
+                  />
+                </div>
+              </div>
+
+              {/* Components Table inside BOM */}
+              <div className="p-5 rounded-2xl bg-white border border-gray-200 space-y-4">
+                <div className="flex items-center justify-between pb-1 border-b border-gray-100">
+                  <span className="text-xs font-bold text-gray-900">BOM Components</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const firstItem = items[0] || {};
+                      setBomForm({
+                        ...bomForm,
+                        components: [
+                          ...bomForm.components,
+                          {
+                            itemId: firstItem.id || 'ITM-NEW',
+                            itemCode: firstItem.code || firstItem.item_code || '',
+                            itemName: firstItem.name || firstItem.item_name || '',
+                            quantity: 1,
+                            uom: firstItem.uom || 'Nos',
+                            scrapPercentage: 0,
+                            remarks: ''
+                          }
+                        ]
+                      });
+                    }}
+                    className="flex items-center gap-1 text-xs font-bold text-purple-700 hover:text-purple-800"
+                  >
+                    <Plus className="w-3.5 h-3.5" /> Add Component Row
+                  </button>
+                </div>
+
+                <div className="space-y-2">
+                  {bomForm.components.map((comp, idx) => (
+                    <div key={idx} className="p-3 rounded-xl bg-gray-50 border border-gray-200 grid grid-cols-12 gap-2 items-center text-xs">
+                      <div className="col-span-5">
+                        <label className="text-[10px] text-gray-400 font-bold block">Part / Item</label>
+                        <select
+                          value={comp.itemCode}
+                          onChange={(e) => {
+                            const selected = items.find(i => (i.code || i.item_code) === e.target.value);
+                            const updated = [...bomForm.components];
+                            updated[idx] = {
+                              ...updated[idx],
+                              itemCode: e.target.value,
+                              itemName: selected ? (selected.name || selected.item_name) : '',
+                              uom: selected ? (selected.uom || 'Nos') : 'Nos'
+                            };
+                            setBomForm({ ...bomForm, components: updated });
+                          }}
+                          className="w-full px-2 py-1 bg-white rounded text-xs border border-gray-200"
+                        >
+                          {items.map(i => (
+                            <option key={i.code || i.item_code} value={i.code || i.item_code}>
+                              {i.code || i.item_code} - {i.name || i.item_name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div className="col-span-2">
+                        <label className="text-[10px] text-gray-400 font-bold block">Qty</label>
+                        <input
+                          type="number"
+                          value={comp.quantity}
+                          onChange={(e) => {
+                            const updated = [...bomForm.components];
+                            updated[idx].quantity = Number(e.target.value);
+                            setBomForm({ ...bomForm, components: updated });
+                          }}
+                          className="w-full px-2 py-1 bg-white rounded text-xs border border-gray-200"
+                        />
+                      </div>
+
+                      <div className="col-span-2">
+                        <label className="text-[10px] text-gray-400 font-bold block">UOM</label>
+                        <input
+                          type="text"
+                          readOnly
+                          value={comp.uom}
+                          className="w-full px-2 py-1 bg-gray-100 rounded text-xs text-gray-600 border border-gray-200"
+                        />
+                      </div>
+
+                      <div className="col-span-2">
+                        <label className="text-[10px] text-gray-400 font-bold block">Scrap %</label>
+                        <input
+                          type="number"
+                          value={comp.scrapPercentage}
+                          onChange={(e) => {
+                            const updated = [...bomForm.components];
+                            updated[idx].scrapPercentage = Number(e.target.value);
+                            setBomForm({ ...bomForm, components: updated });
+                          }}
+                          className="w-full px-2 py-1 bg-white rounded text-xs border border-gray-200"
+                        />
+                      </div>
+
+                      <div className="col-span-1 text-right pt-4">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setBomForm({
+                              ...bomForm,
+                              components: bomForm.components.filter((_, i) => i !== idx)
+                            });
+                          }}
+                          className="text-gray-400 hover:text-red-600"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+              </div>
+
+            </div>
+
+            <div className="px-6 py-4 border-t border-gray-100 flex items-center justify-end gap-3 bg-gray-50/50">
+              <button
+                type="button"
+                onClick={() => setIsBomModalOpen(false)}
+                className="px-4 py-2 rounded-xl text-xs font-semibold text-gray-600 hover:bg-gray-100"
+              >
+                Cancel
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleSaveBom(true)}
+                className="px-4 py-2 rounded-xl text-xs font-bold text-purple-700 bg-white border border-purple-300 hover:bg-purple-50"
+              >
+                Save Draft
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleSaveBom(false)}
+                className="px-5 py-2 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700"
+              >
+                Submit for Approval
+              </button>
+            </div>
+
+          </div>
+        </div>
+      )}
+
+      {/* =================================================================== */}
+      {/* MODAL 4: REJECTION REASON MODAL                                     */}
+      {/* =================================================================== */}
+      {rejectModalData && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl w-full max-w-md p-6 shadow-2xl border border-gray-100 space-y-4">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center">
+                <AlertCircle className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-gray-900">Return for Revision</h3>
+                <p className="text-xs text-gray-500">{rejectModalData.code}</p>
+              </div>
+            </div>
+
+            <p className="text-xs text-gray-600">
+              Provide feedback to the Engineering Creator describing what specifications or details must be corrected.
+            </p>
+
+            <textarea
+              rows={3}
+              value={rejectionReasonInput}
+              onChange={(e) => setRejectionReasonInput(e.target.value)}
+              placeholder="e.g. Drawing revision mismatch, verify HSN code or material grade..."
+              className="w-full p-3 bg-gray-50 rounded-xl text-xs border border-gray-200 focus:outline-none focus:ring-2 focus:ring-rose-500"
+            />
+
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                onClick={() => setRejectModalData(null)}
+                className="px-4 py-2 rounded-xl text-xs font-semibold text-gray-600 hover:bg-gray-100"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleConfirmReject}
+                className="px-4 py-2 rounded-xl text-xs font-bold text-white bg-rose-600 hover:bg-rose-700"
+              >
+                Reject & Send Back
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* =================================================================== */}
+      {/* DRAWER / MODAL: VIEW ITEM DETAILS                                   */}
+      {/* =================================================================== */}
+      {viewDetailItem && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl w-full max-w-2xl p-6 shadow-2xl border border-gray-100 space-y-5">
+            <div className="flex items-center justify-between pb-3 border-b border-gray-100">
+              <div>
+                <div className="flex items-center gap-2">
+                  <h3 className="text-lg font-bold text-gray-900">{viewDetailItem.code || viewDetailItem.item_code}</h3>
+                  <StatusBadge status={viewDetailItem.status || 'APPROVED'} />
+                </div>
+                <p className="text-xs text-gray-500">{viewDetailItem.name || viewDetailItem.item_name}</p>
+              </div>
+              <button
+                onClick={() => setViewDetailItem(null)}
+                className="w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 flex items-center justify-center text-gray-500"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-4 text-xs">
+              <div className="p-3 rounded-xl bg-gray-50">
+                <span className="text-[10px] text-gray-400 font-bold block">Type & Category</span>
+                <span className="font-semibold text-gray-800">{viewDetailItem.type || 'Component'} / {viewDetailItem.category || 'Mechanical'}</span>
+              </div>
+              <div className="p-3 rounded-xl bg-gray-50">
+                <span className="text-[10px] text-gray-400 font-bold block">Product Family & Model</span>
+                <span className="font-semibold text-gray-800">{viewDetailItem.productFamily || 'Process Pump'} - {viewDetailItem.productModel || 'FAPP'}</span>
+              </div>
+              <div className="p-3 rounded-xl bg-gray-50">
+                <span className="text-[10px] text-gray-400 font-bold block">Standard Cost</span>
+                <span className="font-mono font-bold text-gray-900">₹ {(viewDetailItem.standardCost || viewDetailItem.purchase_price || 0).toLocaleString('en-IN')}</span>
+              </div>
+              <div className="p-3 rounded-xl bg-gray-50">
+                <span className="text-[10px] text-gray-400 font-bold block">Tracking Level & UOM</span>
+                <span className="font-semibold text-gray-800">{viewDetailItem.trackingType || 'INDIVIDUAL'} ({viewDetailItem.uom || 'Nos'})</span>
+              </div>
+            </div>
+
+            {viewDetailItem.drawingNumber && (
+              <div className="p-3 rounded-xl bg-purple-50/50 border border-purple-100 text-xs">
+                <span className="text-[10px] text-purple-700 font-bold block">Engineering Specification</span>
+                <p className="font-medium text-purple-950 mt-0.5">
+                  Drawing: {viewDetailItem.drawingNumber} {viewDetailItem.drawingRevision && `(${viewDetailItem.drawingRevision})`} | Spec: {viewDetailItem.technicalSpecification || 'Standard'}
+                </p>
+              </div>
+            )}
+
+            <div className="flex justify-end pt-2">
+              <button
+                onClick={() => setViewDetailItem(null)}
+                className="px-4 py-2 rounded-xl bg-gray-900 text-white font-bold text-xs"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* =================================================================== */}
+      {/* DRAWER / MODAL: VIEW BOM COMPONENTS                                */}
+      {/* =================================================================== */}
+      {viewDetailBom && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl w-full max-w-2xl p-6 shadow-2xl border border-gray-100 space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-gray-100">
+              <div>
+                <div className="flex items-center gap-2">
+                  <h3 className="text-lg font-bold text-gray-900">{viewDetailBom.bomNumber}</h3>
+                  <StatusBadge status={viewDetailBom.status || 'APPROVED'} />
+                </div>
+                <p className="text-xs text-gray-500">{viewDetailBom.productModel} - {viewDetailBom.description}</p>
+              </div>
+              <button
+                onClick={() => setViewDetailBom(null)}
+                className="w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 flex items-center justify-center text-gray-500"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-2 max-h-80 overflow-y-auto">
+              <h4 className="text-xs font-bold text-gray-800">Components List ({viewDetailBom.components?.length || 0}):</h4>
+              {viewDetailBom.components?.map((c, i) => (
+                <div key={i} className="p-3 rounded-xl bg-gray-50 border border-gray-200 flex items-center justify-between text-xs">
+                  <div>
+                    <span className="font-mono font-bold text-purple-900">{c.itemCode}</span>
+                    <p className="text-gray-600 font-medium">{c.itemName}</p>
+                  </div>
+                  <div className="text-right">
+                    <span className="font-bold text-gray-900">{c.quantity} {c.uom}</span>
+                    {c.scrapPercentage > 0 && (
+                      <p className="text-[10px] text-gray-400">+{c.scrapPercentage}% scrap</p>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="flex justify-end pt-2">
+              <button
+                onClick={() => setViewDetailBom(null)}
+                className="px-4 py-2 rounded-xl bg-gray-900 text-white font-bold text-xs"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+    </div>
+  );
+};

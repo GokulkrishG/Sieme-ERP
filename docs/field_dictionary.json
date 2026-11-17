@@ -1,0 +1,6338 @@
+[
+  {
+    "sheet": "Items",
+    "Table": "item",
+    "Name": "Item Code",
+    "Field": "item_code",
+    "Type": "Text, unique",
+    "Definition": "Permanent code that identifies the item in every table. It is never reused and cannot change once any stock movement exists.",
+    "Example": "SH-100"
+  },
+  {
+    "sheet": "Items",
+    "Table": "item",
+    "Name": "Item Name",
+    "Field": "item_name",
+    "Type": "Text",
+    "Definition": "Short name shown on lists, labels and dashboards so staff recognise the item at a glance.",
+    "Example": "Pump shaft SS410"
+  },
+  {
+    "sheet": "Items",
+    "Table": "item",
+    "Name": "Description",
+    "Field": "description",
+    "Type": "Text",
+    "Definition": "Full description with size and finish, so buyers, stores and QC all mean the same part.",
+    "Example": "Pump shaft SS410, dia 20 mm, ground"
+  },
+  {
+    "sheet": "Items",
+    "Table": "item",
+    "Name": "Item Type",
+    "Field": "item_type",
+    "Type": "List: Raw material, Bought-out component, Machined part, Sub-assembly, Finished product, Fastener, Consumable, Packaging, Service, Scrap",
+    "Definition": "Class of the item. It decides which fields are mandatory and how scanning and QC behave for it.",
+    "Example": "Machined part"
+  },
+  {
+    "sheet": "Items",
+    "Table": "item",
+    "Name": "Category",
+    "Field": "category",
+    "Type": "Text",
+    "Definition": "Group used for stock charts, reports and filters on the dashboard.",
+    "Example": "Shafts"
+  },
+  {
+    "sheet": "Items",
+    "Table": "item",
+    "Name": "Product Line",
+    "Field": "product_line",
+    "Type": "Text",
+    "Definition": "Business line the item belongs to. Useful when the ERP serves more than one product family.",
+    "Example": "Pumps"
+  },
+  {
+    "sheet": "Items",
+    "Table": "item",
+    "Name": "Make or Buy",
+    "Field": "make_or_buy",
+    "Type": "List: Buy, Make, Job work",
+    "Definition": "Decides what a shortage creates: a purchase requisition, a manufacturing order or a job-work order.",
+    "Example": "Job work"
+  },
+  {
+    "sheet": "Items",
+    "Table": "item",
+    "Name": "Status",
+    "Field": "status",
+    "Type": "List: Draft, Pending approval, Active, Blocked, Obsolete",
+    "Definition": "Control status. Only Active items can be used in transactions. A manager moves a new item from Pending approval to Active.",
+    "Example": "Active"
+  },
+  {
+    "sheet": "Items",
+    "Table": "item",
+    "Name": "Drawing No",
+    "Field": "drawing_no",
+    "Type": "Text",
+    "Definition": "Engineering drawing that defines the part. Shown to purchase and QC.",
+    "Example": "DRG-SH-100"
+  },
+  {
+    "sheet": "Items",
+    "Table": "item",
+    "Name": "Drawing Revision",
+    "Field": "drawing_rev",
+    "Type": "Text",
+    "Definition": "Version of the drawing in force, so an old revision is not bought or machined by mistake.",
+    "Example": "B"
+  },
+  {
+    "sheet": "Items",
+    "Table": "item",
+    "Name": "Specification",
+    "Field": "specification",
+    "Type": "Text",
+    "Definition": "Material grade, size and finish that the supplier must meet and QC checks against.",
+    "Example": "SS410, dia 20, Ra 0.8"
+  },
+  {
+    "sheet": "Items",
+    "Table": "item",
+    "Name": "HSN Code",
+    "Field": "hsn_code",
+    "Type": "Text",
+    "Definition": "GST classification code printed on POs and matched against supplier invoices.",
+    "Example": "84139190"
+  },
+  {
+    "sheet": "Items",
+    "Table": "item",
+    "Name": "GST Rate",
+    "Field": "gst_rate",
+    "Type": "Number (%)",
+    "Definition": "Tax percentage used to estimate PO and invoice values.",
+    "Example": "18"
+  },
+  {
+    "sheet": "Items",
+    "Table": "item",
+    "Name": "Tracking Level",
+    "Field": "tracking_level",
+    "Type": "List: Serial, Lot, Weight-counted, Length, Quantity",
+    "Definition": "How stock is identified: one ID per piece, by lot, by counted weight, by length, or by quantity only. Locked after first use.",
+    "Example": "Serial"
+  },
+  {
+    "sheet": "Items",
+    "Table": "item",
+    "Name": "Serial Prefix",
+    "Field": "serial_prefix",
+    "Type": "Text",
+    "Definition": "Prefix the system uses when it generates unique IDs for serial items, so IDs are readable.",
+    "Example": "SH-26-"
+  },
+  {
+    "sheet": "Items",
+    "Table": "item",
+    "Name": "Shelf Life (days)",
+    "Field": "shelf_life_days",
+    "Type": "Integer",
+    "Definition": "Days a lot stays usable after receipt. The system warns before it expires.",
+    "Example": "365"
+  },
+  {
+    "sheet": "Items",
+    "Table": "item",
+    "Name": "Warranty (months)",
+    "Field": "warranty_months",
+    "Type": "Integer",
+    "Definition": "Warranty period for finished products, counted from the delivery date.",
+    "Example": "12"
+  },
+  {
+    "sheet": "Items",
+    "Table": "item",
+    "Name": "Marking Required",
+    "Field": "marking_required",
+    "Type": "Yes or no",
+    "Definition": "Whether the part needs a permanent mark (laser or dot-peen) for traceability.",
+    "Example": "Yes"
+  },
+  {
+    "sheet": "Items",
+    "Table": "item",
+    "Name": "Marking Stage",
+    "Field": "marking_stage",
+    "Type": "List: At receipt, After first operation, After machining, Before assembly",
+    "Definition": "Point in the process where the mark is applied, chosen so it survives machining.",
+    "Example": "After machining"
+  },
+  {
+    "sheet": "Items",
+    "Table": "item",
+    "Name": "Stock UoM",
+    "Field": "stock_uom",
+    "Type": "Text",
+    "Definition": "Unit in which stock is kept in the ledger. Locked after the first movement.",
+    "Example": "Nos"
+  },
+  {
+    "sheet": "Items",
+    "Table": "item",
+    "Name": "Purchase UoM",
+    "Field": "purchase_uom",
+    "Type": "Text",
+    "Definition": "Unit used on purchase orders and supplier documents. It can differ from the stock unit.",
+    "Example": "kg"
+  },
+  {
+    "sheet": "Items",
+    "Table": "item",
+    "Name": "Issue UoM",
+    "Field": "issue_uom",
+    "Type": "Text",
+    "Definition": "Unit used when material is issued to production.",
+    "Example": "m"
+  },
+  {
+    "sheet": "Items",
+    "Table": "item",
+    "Name": "Conversion Factor",
+    "Field": "conversion_factor",
+    "Type": "Number above 0",
+    "Definition": "Stock units in one purchase unit. It removes kg versus metre mismatches between PO, receipt and stock.",
+    "Example": "95 (m per kg)"
+  },
+  {
+    "sheet": "Items",
+    "Table": "item",
+    "Name": "Unit Weight (g)",
+    "Field": "unit_weight_g",
+    "Type": "Number",
+    "Definition": "Weight of one piece in grams. The counting scale uses it to count fasteners by weight.",
+    "Example": "14.2"
+  },
+  {
+    "sheet": "Items",
+    "Table": "item",
+    "Name": "Weight per Metre (g)",
+    "Field": "weight_per_metre",
+    "Type": "Number",
+    "Definition": "Grams per metre. It converts weighed wire or tape into a length.",
+    "Example": "10.5"
+  },
+  {
+    "sheet": "Items",
+    "Table": "item",
+    "Name": "Receipt Tolerance (%)",
+    "Field": "receipt_tolerance_pct",
+    "Type": "Number",
+    "Definition": "Short or over receipt allowed before the GRN is flagged for approval.",
+    "Example": "2"
+  },
+  {
+    "sheet": "Items",
+    "Table": "item",
+    "Name": "Standard Rack",
+    "Field": "standard_rack",
+    "Type": "Text, links to rack",
+    "Definition": "Fixed rack where the item belongs. Putaway is checked against it.",
+    "Example": "A-03"
+  },
+  {
+    "sheet": "Items",
+    "Table": "item",
+    "Name": "Default Zone",
+    "Field": "default_zone",
+    "Type": "List of zones",
+    "Definition": "Stock zone where accepted stock normally lands.",
+    "Example": "STORES"
+  },
+  {
+    "sheet": "Items",
+    "Table": "item",
+    "Name": "Minimum Stock",
+    "Field": "min_stock",
+    "Type": "Number",
+    "Definition": "Level below which a low-stock alert appears on the dashboard.",
+    "Example": "5"
+  },
+  {
+    "sheet": "Items",
+    "Table": "item",
+    "Name": "Reorder Level",
+    "Field": "reorder_level",
+    "Type": "Number",
+    "Definition": "Projected stock level that triggers a purchase requisition suggestion.",
+    "Example": "8"
+  },
+  {
+    "sheet": "Items",
+    "Table": "item",
+    "Name": "Reorder Quantity",
+    "Field": "reorder_qty",
+    "Type": "Number",
+    "Definition": "Quantity suggested on the requisition when the reorder level is reached.",
+    "Example": "20"
+  },
+  {
+    "sheet": "Items",
+    "Table": "item",
+    "Name": "Maximum Stock",
+    "Field": "max_stock",
+    "Type": "Number",
+    "Definition": "Upper limit. Stock above it is flagged as excess inventory.",
+    "Example": "60"
+  },
+  {
+    "sheet": "Items",
+    "Table": "item",
+    "Name": "ABC Class",
+    "Field": "abc_class",
+    "Type": "List: A, B, C",
+    "Definition": "Value or usage class. It sets how often the item is cycle counted.",
+    "Example": "A"
+  },
+  {
+    "sheet": "Items",
+    "Table": "item",
+    "Name": "Preferred Supplier",
+    "Field": "standard_partner_code",
+    "Type": "Text, links to partner",
+    "Definition": "Default supplier suggested on requisitions and orders.",
+    "Example": "SUP-02"
+  },
+  {
+    "sheet": "Items",
+    "Table": "item",
+    "Name": "Lead Time (days)",
+    "Field": "lead_time_days",
+    "Type": "Integer",
+    "Definition": "Days from order to delivery. It sets the suggested required-by date on a requisition.",
+    "Example": "10"
+  },
+  {
+    "sheet": "Items",
+    "Table": "item",
+    "Name": "Minimum Order Qty",
+    "Field": "min_order_qty",
+    "Type": "Number",
+    "Definition": "Smallest quantity the supplier accepts. Requisition quantities are never below it.",
+    "Example": "10"
+  },
+  {
+    "sheet": "Items",
+    "Table": "item",
+    "Name": "Order Multiple",
+    "Field": "order_multiple",
+    "Type": "Number",
+    "Definition": "Orders are rounded up to a multiple of this number.",
+    "Example": "5"
+  },
+  {
+    "sheet": "Items",
+    "Table": "item",
+    "Name": "Last Purchase Rate",
+    "Field": "last_purchase_rate",
+    "Type": "Number, derived",
+    "Definition": "Rate on the latest purchase order. Used for estimates and for price variance.",
+    "Example": "438"
+  },
+  {
+    "sheet": "Items",
+    "Table": "item",
+    "Name": "Standard Cost",
+    "Field": "standard_cost",
+    "Type": "Number",
+    "Definition": "Planned cost per stock unit, used for valuation and requisition value.",
+    "Example": "430"
+  },
+  {
+    "sheet": "Items",
+    "Table": "item",
+    "Name": "QC Required",
+    "Field": "qc_required",
+    "Type": "Yes or no",
+    "Definition": "If yes, received stock waits in quarantine until QC accepts it.",
+    "Example": "Yes"
+  },
+  {
+    "sheet": "Items",
+    "Table": "item",
+    "Name": "Inspection Type",
+    "Field": "inspection_type",
+    "Type": "List: Piece-level, Lot-level",
+    "Definition": "Whether QC scans each sampled piece or decides for the whole lot.",
+    "Example": "Piece-level"
+  },
+  {
+    "sheet": "Items",
+    "Table": "item",
+    "Name": "Sampling Plan",
+    "Field": "sampling_plan",
+    "Type": "Text",
+    "Definition": "Sample size rule used at QC for this item.",
+    "Example": "AQL 2.5, 3 pieces per 10"
+  },
+  {
+    "sheet": "Items",
+    "Table": "item",
+    "Name": "Critical Part",
+    "Field": "critical_part",
+    "Type": "Yes or no",
+    "Definition": "Marks parts whose shortage or rejection should raise a higher alert.",
+    "Example": "Yes"
+  },
+  {
+    "sheet": "Items",
+    "Table": "item",
+    "Name": "Default BOM",
+    "Field": "default_bom_code",
+    "Type": "Text, links to BOM",
+    "Definition": "BOM used for planning and for the shortage calculation.",
+    "Example": "BOM-FTCP100-V1"
+  },
+  {
+    "sheet": "Items",
+    "Table": "item",
+    "Name": "Valuation Method",
+    "Field": "valuation_method",
+    "Type": "List: FIFO, Moving average",
+    "Definition": "How stock value is calculated. Locked after the first ledger row.",
+    "Example": "FIFO"
+  },
+  {
+    "sheet": "Items",
+    "Table": "item",
+    "Name": "Created By",
+    "Field": "created_by",
+    "Type": "Text, user code",
+    "Definition": "User who created the record (the maker). Taken from the login and cannot be edited.",
+    "Example": "U01"
+  },
+  {
+    "sheet": "Items",
+    "Table": "item",
+    "Name": "Created At",
+    "Field": "created_at",
+    "Type": "Timestamp",
+    "Definition": "Date and time the record was created, to the second.",
+    "Example": "2026-11-13 10:15:22"
+  },
+  {
+    "sheet": "Items",
+    "Table": "item",
+    "Name": "Approved By",
+    "Field": "approved_by",
+    "Type": "Text, user code",
+    "Definition": "Manager who approved the record (the checker). Blank until approved; the maker cannot approve their own record.",
+    "Example": "U03"
+  },
+  {
+    "sheet": "Items",
+    "Table": "item",
+    "Name": "Approved At",
+    "Field": "approved_at",
+    "Type": "Timestamp",
+    "Definition": "Date and time of approval. Used for approval-delay reports.",
+    "Example": "2026-11-13 11:02:40"
+  },
+  {
+    "sheet": "Items",
+    "Table": "item",
+    "Name": "Modified By",
+    "Field": "modified_by",
+    "Type": "Text, user code",
+    "Definition": "Last user who changed the record. Every change is also written to the audit log.",
+    "Example": "U03"
+  },
+  {
+    "sheet": "Items",
+    "Table": "item",
+    "Name": "Modified At",
+    "Field": "modified_at",
+    "Type": "Timestamp",
+    "Definition": "Date and time of the last change.",
+    "Example": "2026-11-13 11:10:05"
+  },
+  {
+    "sheet": "Items",
+    "Table": "item",
+    "Name": "Remarks",
+    "Field": "remarks",
+    "Type": "Text",
+    "Definition": "Free note for the next person who opens the record.",
+    "Example": "Urgent for MO-26-0051"
+  },
+  {
+    "sheet": "Items",
+    "Table": "item_uom",
+    "Name": "Item Code",
+    "Field": "item_code",
+    "Type": "Text, links to item",
+    "Definition": "Item that this alternate unit belongs to.",
+    "Example": "CU-WIRE-1.0"
+  },
+  {
+    "sheet": "Items",
+    "Table": "item_uom",
+    "Name": "Unit",
+    "Field": "uom",
+    "Type": "Text",
+    "Definition": "Alternate unit in which the item can be bought or issued.",
+    "Example": "kg"
+  },
+  {
+    "sheet": "Items",
+    "Table": "item_uom",
+    "Name": "Conversion Factor",
+    "Field": "conversion_factor",
+    "Type": "Number above 0",
+    "Definition": "Stock units contained in one of this alternate unit.",
+    "Example": "95"
+  },
+  {
+    "sheet": "Items",
+    "Table": "item_uom",
+    "Name": "Tolerance (%)",
+    "Field": "tolerance_pct",
+    "Type": "Number",
+    "Definition": "Allowed variation when material is received in this unit.",
+    "Example": "2"
+  },
+  {
+    "sheet": "Items",
+    "Table": "item_supplier",
+    "Name": "Item Code",
+    "Field": "item_code",
+    "Type": "Text, links to item",
+    "Definition": "Item supplied.",
+    "Example": "SH-100"
+  },
+  {
+    "sheet": "Items",
+    "Table": "item_supplier",
+    "Name": "Supplier",
+    "Field": "partner_code",
+    "Type": "Text, links to partner",
+    "Definition": "Supplier who can provide the item.",
+    "Example": "SUP-02"
+  },
+  {
+    "sheet": "Items",
+    "Table": "item_supplier",
+    "Name": "Supplier Part No",
+    "Field": "supplier_part_no",
+    "Type": "Text",
+    "Definition": "Supplier's own code, used to match DCs and invoices.",
+    "Example": "PS-SH20-410"
+  },
+  {
+    "sheet": "Items",
+    "Table": "item_supplier",
+    "Name": "Lead Time (days)",
+    "Field": "lead_time_days",
+    "Type": "Integer",
+    "Definition": "Delivery time promised by this supplier.",
+    "Example": "10"
+  },
+  {
+    "sheet": "Items",
+    "Table": "item_supplier",
+    "Name": "Last Rate",
+    "Field": "last_rate",
+    "Type": "Number",
+    "Definition": "Latest rate paid to this supplier.",
+    "Example": "438"
+  },
+  {
+    "sheet": "Items",
+    "Table": "item_supplier",
+    "Name": "Preferred",
+    "Field": "is_preferred",
+    "Type": "Yes or no",
+    "Definition": "Marks the default supplier for the item.",
+    "Example": "Yes"
+  },
+  {
+    "sheet": "BOM",
+    "Table": "bom_header",
+    "Name": "BOM Code",
+    "Field": "bom_code",
+    "Type": "Text, unique",
+    "Definition": "Unique code of one version of a bill of materials. Used by production orders and planning.",
+    "Example": "BOM-FTCP100-V1"
+  },
+  {
+    "sheet": "BOM",
+    "Table": "bom_header",
+    "Name": "Parent Item",
+    "Field": "item_code",
+    "Type": "Text, links to item",
+    "Definition": "Product or sub-assembly that this BOM builds.",
+    "Example": "FT-CP-100"
+  },
+  {
+    "sheet": "BOM",
+    "Table": "bom_header",
+    "Name": "Version",
+    "Field": "version",
+    "Type": "Integer",
+    "Definition": "Version number. Every change after approval creates a new version; old versions stay for history.",
+    "Example": "1"
+  },
+  {
+    "sheet": "BOM",
+    "Table": "bom_header",
+    "Name": "Status",
+    "Field": "status",
+    "Type": "List: Draft, Pending approval, Active, Obsolete",
+    "Definition": "Only an Active BOM can be used in production orders and planning.",
+    "Example": "Active"
+  },
+  {
+    "sheet": "BOM",
+    "Table": "bom_header",
+    "Name": "Default BOM",
+    "Field": "is_default",
+    "Type": "Yes or no",
+    "Definition": "The BOM that planning uses for the parent item when no other is chosen.",
+    "Example": "Yes"
+  },
+  {
+    "sheet": "BOM",
+    "Table": "bom_header",
+    "Name": "Base Quantity",
+    "Field": "base_qty",
+    "Type": "Number above 0",
+    "Definition": "Quantity of the parent that the BOM produces. Usually 1.",
+    "Example": "1"
+  },
+  {
+    "sheet": "BOM",
+    "Table": "bom_header",
+    "Name": "Unit",
+    "Field": "uom",
+    "Type": "Text",
+    "Definition": "Unit of the base quantity.",
+    "Example": "Nos"
+  },
+  {
+    "sheet": "BOM",
+    "Table": "bom_header",
+    "Name": "BOM Type",
+    "Field": "bom_type",
+    "Type": "List: Production, Sub-assembly, Job work",
+    "Definition": "Decides how the BOM is used: in-house build, sub-assembly, or a job-work transformation.",
+    "Example": "Production"
+  },
+  {
+    "sheet": "BOM",
+    "Table": "bom_header",
+    "Name": "Product Model",
+    "Field": "product_model",
+    "Type": "Text",
+    "Definition": "Model name the BOM applies to.",
+    "Example": "FT-CP-100"
+  },
+  {
+    "sheet": "BOM",
+    "Table": "bom_header",
+    "Name": "Effective From",
+    "Field": "effective_from",
+    "Type": "Date",
+    "Definition": "First date the BOM may be used.",
+    "Example": "2026-11-16"
+  },
+  {
+    "sheet": "BOM",
+    "Table": "bom_header",
+    "Name": "Effective To",
+    "Field": "effective_to",
+    "Type": "Date",
+    "Definition": "Last date the BOM may be used. Blank means open-ended.",
+    "Example": "(blank)"
+  },
+  {
+    "sheet": "BOM",
+    "Table": "bom_header",
+    "Name": "With Operations",
+    "Field": "with_operations",
+    "Type": "Yes or no",
+    "Definition": "Whether process steps are defined for this BOM.",
+    "Example": "Yes"
+  },
+  {
+    "sheet": "BOM",
+    "Table": "bom_header",
+    "Name": "Drawing No",
+    "Field": "drawing_no",
+    "Type": "Text",
+    "Definition": "Engineering reference for this BOM.",
+    "Example": "DRG-FTCP100"
+  },
+  {
+    "sheet": "BOM",
+    "Table": "bom_header",
+    "Name": "Change Reason",
+    "Field": "change_reason",
+    "Type": "Text",
+    "Definition": "Why this version was created. Required when version is above 1.",
+    "Example": "Impeller changed to IM-100 rev B"
+  },
+  {
+    "sheet": "BOM",
+    "Table": "bom_header",
+    "Name": "Created By",
+    "Field": "created_by",
+    "Type": "Text, user code",
+    "Definition": "User who created the record (the maker). Taken from the login and cannot be edited.",
+    "Example": "U01"
+  },
+  {
+    "sheet": "BOM",
+    "Table": "bom_header",
+    "Name": "Created At",
+    "Field": "created_at",
+    "Type": "Timestamp",
+    "Definition": "Date and time the record was created, to the second.",
+    "Example": "2026-11-13 10:15:22"
+  },
+  {
+    "sheet": "BOM",
+    "Table": "bom_header",
+    "Name": "Approved By",
+    "Field": "approved_by",
+    "Type": "Text, user code",
+    "Definition": "Manager who approved the record (the checker). Blank until approved; the maker cannot approve their own record.",
+    "Example": "U03"
+  },
+  {
+    "sheet": "BOM",
+    "Table": "bom_header",
+    "Name": "Approved At",
+    "Field": "approved_at",
+    "Type": "Timestamp",
+    "Definition": "Date and time of approval. Used for approval-delay reports.",
+    "Example": "2026-11-13 11:02:40"
+  },
+  {
+    "sheet": "BOM",
+    "Table": "bom_header",
+    "Name": "Modified By",
+    "Field": "modified_by",
+    "Type": "Text, user code",
+    "Definition": "Last user who changed the record. Every change is also written to the audit log.",
+    "Example": "U03"
+  },
+  {
+    "sheet": "BOM",
+    "Table": "bom_header",
+    "Name": "Modified At",
+    "Field": "modified_at",
+    "Type": "Timestamp",
+    "Definition": "Date and time of the last change.",
+    "Example": "2026-11-13 11:10:05"
+  },
+  {
+    "sheet": "BOM",
+    "Table": "bom_header",
+    "Name": "Remarks",
+    "Field": "remarks",
+    "Type": "Text",
+    "Definition": "Free note for the next person who opens the record.",
+    "Example": "Urgent for MO-26-0051"
+  },
+  {
+    "sheet": "BOM",
+    "Table": "bom_line",
+    "Name": "BOM Code",
+    "Field": "bom_code",
+    "Type": "Text, links to BOM",
+    "Definition": "BOM that owns this line.",
+    "Example": "BOM-FTCP100-V1"
+  },
+  {
+    "sheet": "BOM",
+    "Table": "bom_line",
+    "Name": "Line No",
+    "Field": "line_no",
+    "Type": "Integer",
+    "Definition": "Order of the component in the BOM.",
+    "Example": "3"
+  },
+  {
+    "sheet": "BOM",
+    "Table": "bom_line",
+    "Name": "Component",
+    "Field": "component_item_code",
+    "Type": "Text, links to item",
+    "Definition": "Part or sub-assembly needed. Must be an Active item.",
+    "Example": "IM-100"
+  },
+  {
+    "sheet": "BOM",
+    "Table": "bom_line",
+    "Name": "Quantity per Parent",
+    "Field": "qty_per_parent",
+    "Type": "Number above 0",
+    "Definition": "Quantity used by one unit of the parent. Demand is this times the planned quantity.",
+    "Example": "1"
+  },
+  {
+    "sheet": "BOM",
+    "Table": "bom_line",
+    "Name": "Unit",
+    "Field": "uom",
+    "Type": "Text",
+    "Definition": "Unit of the quantity.",
+    "Example": "Nos"
+  },
+  {
+    "sheet": "BOM",
+    "Table": "bom_line",
+    "Name": "Scrap (%)",
+    "Field": "scrap_pct",
+    "Type": "Number",
+    "Definition": "Planned loss added to demand when planning purchases.",
+    "Example": "2"
+  },
+  {
+    "sheet": "BOM",
+    "Table": "bom_line",
+    "Name": "Line Type",
+    "Field": "line_type",
+    "Type": "List: Stock, Phantom, Consumable",
+    "Definition": "Controls how the line is exploded and issued. A phantom line passes through without its own stock.",
+    "Example": "Stock"
+  },
+  {
+    "sheet": "BOM",
+    "Table": "bom_line",
+    "Name": "Source",
+    "Field": "source",
+    "Type": "List: Purchased, In-house, Job work",
+    "Definition": "Splits demand into a purchase requisition, a manufacturing order or a job-work order.",
+    "Example": "Purchased"
+  },
+  {
+    "sheet": "BOM",
+    "Table": "bom_line",
+    "Name": "Issue Method",
+    "Field": "issue_method",
+    "Type": "List: Scan, Backflush",
+    "Definition": "Whether stores scan the issue or the system consumes it automatically.",
+    "Example": "Scan"
+  },
+  {
+    "sheet": "BOM",
+    "Table": "bom_line",
+    "Name": "Identity Required",
+    "Field": "identity_required",
+    "Type": "Yes or no",
+    "Definition": "If yes, the assembler must scan the serial or lot so the pump keeps a full parts record.",
+    "Example": "Yes"
+  },
+  {
+    "sheet": "BOM",
+    "Table": "bom_line",
+    "Name": "Sub-BOM",
+    "Field": "sub_bom_code",
+    "Type": "Text, links to BOM",
+    "Definition": "Child BOM for a sub-assembly. It allows multi-level explosion.",
+    "Example": "BOM-SA100-V1"
+  },
+  {
+    "sheet": "BOM",
+    "Table": "bom_line",
+    "Name": "Alternate Item",
+    "Field": "alternate_item_code",
+    "Type": "Text, links to item",
+    "Definition": "Approved substitute that may be used instead of the component.",
+    "Example": "(none)"
+  },
+  {
+    "sheet": "BOM",
+    "Table": "bom_operation",
+    "Name": "BOM Code",
+    "Field": "bom_code",
+    "Type": "Text, links to BOM",
+    "Definition": "BOM that owns the step.",
+    "Example": "BOM-SA100-V1"
+  },
+  {
+    "sheet": "BOM",
+    "Table": "bom_operation",
+    "Name": "Sequence",
+    "Field": "seq",
+    "Type": "Integer",
+    "Definition": "Order of the step in the route.",
+    "Example": "10"
+  },
+  {
+    "sheet": "BOM",
+    "Table": "bom_operation",
+    "Name": "Operation",
+    "Field": "operation",
+    "Type": "Text",
+    "Definition": "Name of the process step.",
+    "Example": "Rotor die-cast on shaft"
+  },
+  {
+    "sheet": "BOM",
+    "Table": "bom_operation",
+    "Name": "Run Type",
+    "Field": "run_type",
+    "Type": "List: In-house, Subcontractor",
+    "Definition": "Decides whether a job card or a job-work order is raised.",
+    "Example": "Subcontractor"
+  },
+  {
+    "sheet": "BOM",
+    "Table": "bom_operation",
+    "Name": "Subcontractor",
+    "Field": "partner_code",
+    "Type": "Text, links to partner",
+    "Definition": "Default vendor for a job-work step.",
+    "Example": "JW-01"
+  },
+  {
+    "sheet": "BOM",
+    "Table": "bom_operation",
+    "Name": "Job-work Rate",
+    "Field": "job_work_rate",
+    "Type": "Number",
+    "Definition": "Agreed charge per piece, used on the job-work PO.",
+    "Example": "150"
+  },
+  {
+    "sheet": "BOM",
+    "Table": "bom_operation",
+    "Name": "Time (minutes)",
+    "Field": "time_minutes",
+    "Type": "Number",
+    "Definition": "Standard time per piece, used for planning and costing.",
+    "Example": "12"
+  },
+  {
+    "sheet": "BOM",
+    "Table": "bom_operation",
+    "Name": "QC Checkpoint",
+    "Field": "qc_checkpoint",
+    "Type": "Yes or no",
+    "Definition": "Whether inspection is required after this step.",
+    "Example": "Yes"
+  },
+  {
+    "sheet": "BOM",
+    "Table": "bom_operation",
+    "Name": "Output Item",
+    "Field": "output_item_code",
+    "Type": "Text, links to item",
+    "Definition": "Item created by the step.",
+    "Example": "SA-100"
+  },
+  {
+    "sheet": "BOM",
+    "Table": "bom_output",
+    "Name": "BOM Code",
+    "Field": "bom_code",
+    "Type": "Text, links to BOM",
+    "Definition": "BOM that owns the output.",
+    "Example": "BOM-SA100-V1"
+  },
+  {
+    "sheet": "BOM",
+    "Table": "bom_output",
+    "Name": "Output Item",
+    "Field": "item_code",
+    "Type": "Text, links to item",
+    "Definition": "Item produced: sub-assembly, by-product or scrap.",
+    "Example": "SA-100"
+  },
+  {
+    "sheet": "BOM",
+    "Table": "bom_output",
+    "Name": "Quantity",
+    "Field": "qty",
+    "Type": "Number",
+    "Definition": "Quantity produced per base quantity.",
+    "Example": "1"
+  },
+  {
+    "sheet": "BOM",
+    "Table": "bom_output",
+    "Name": "Is Scrap",
+    "Field": "is_scrap",
+    "Type": "Yes or no",
+    "Definition": "Marks the output as scrap rather than a usable item.",
+    "Example": "No"
+  },
+  {
+    "sheet": "BOM",
+    "Table": "bom_output",
+    "Name": "Loss Tolerance (%)",
+    "Field": "loss_tolerance_pct",
+    "Type": "Number",
+    "Definition": "Loss allowed on a job-work return before the system raises a flag.",
+    "Example": "1"
+  },
+  {
+    "sheet": "BOM",
+    "Table": "bom_output",
+    "Name": "Rate",
+    "Field": "rate",
+    "Type": "Number",
+    "Definition": "Value given to a by-product or to scrap.",
+    "Example": "0"
+  },
+  {
+    "sheet": "Purchase_Requisitions",
+    "Table": "purchase_requisition",
+    "Name": "PR No",
+    "Field": "pr_no",
+    "Type": "Text, unique",
+    "Definition": "System-generated number of the purchase requisition.",
+    "Example": "PR-26-0301"
+  },
+  {
+    "sheet": "Purchase_Requisitions",
+    "Table": "purchase_requisition",
+    "Name": "PR Date",
+    "Field": "pr_date",
+    "Type": "Date",
+    "Definition": "Date the request was raised.",
+    "Example": "2026-11-13"
+  },
+  {
+    "sheet": "Purchase_Requisitions",
+    "Table": "purchase_requisition",
+    "Name": "PR Type",
+    "Field": "pr_type",
+    "Type": "List: Material, Job work, Consumable, Service",
+    "Definition": "Decides which kind of PO the request turns into.",
+    "Example": "Material"
+  },
+  {
+    "sheet": "Purchase_Requisitions",
+    "Table": "purchase_requisition",
+    "Name": "Source Type",
+    "Field": "source_type",
+    "Type": "List: Manual, Reorder, Production order, Sales order, Job work, Kanban",
+    "Definition": "Why the request was raised. Auto-created requests link back to their source.",
+    "Example": "Production order"
+  },
+  {
+    "sheet": "Purchase_Requisitions",
+    "Table": "purchase_requisition",
+    "Name": "Source Reference",
+    "Field": "source_ref",
+    "Type": "Text",
+    "Definition": "Number of the production order, sales order or alert that created the request.",
+    "Example": "MO-26-0051"
+  },
+  {
+    "sheet": "Purchase_Requisitions",
+    "Table": "purchase_requisition",
+    "Name": "Department",
+    "Field": "department",
+    "Type": "Text",
+    "Definition": "Department that needs the material.",
+    "Example": "Production"
+  },
+  {
+    "sheet": "Purchase_Requisitions",
+    "Table": "purchase_requisition",
+    "Name": "Requested By",
+    "Field": "requested_by",
+    "Type": "Text, user code",
+    "Definition": "Person who raised the request. Cannot approve their own request.",
+    "Example": "U04"
+  },
+  {
+    "sheet": "Purchase_Requisitions",
+    "Table": "purchase_requisition",
+    "Name": "Required By",
+    "Field": "required_by",
+    "Type": "Date",
+    "Definition": "Date the material must be in stores. Lines may override it.",
+    "Example": "2026-11-25"
+  },
+  {
+    "sheet": "Purchase_Requisitions",
+    "Table": "purchase_requisition",
+    "Name": "Priority",
+    "Field": "priority",
+    "Type": "List: Normal, Urgent, Critical",
+    "Definition": "Sort order for buyers and alert level for managers.",
+    "Example": "Urgent"
+  },
+  {
+    "sheet": "Purchase_Requisitions",
+    "Table": "purchase_requisition",
+    "Name": "Reason",
+    "Field": "reason",
+    "Type": "Text",
+    "Definition": "Short reason the approver reads before deciding.",
+    "Example": "Casing shortage for MO-26-0051"
+  },
+  {
+    "sheet": "Purchase_Requisitions",
+    "Table": "purchase_requisition",
+    "Name": "Estimated Total Value",
+    "Field": "estimated_total_value",
+    "Type": "Number, derived",
+    "Definition": "Sum of line values. It decides who must approve it.",
+    "Example": "31,180"
+  },
+  {
+    "sheet": "Purchase_Requisitions",
+    "Table": "purchase_requisition",
+    "Name": "Status",
+    "Field": "status",
+    "Type": "List: Draft, Submitted, Approved, Rejected, Partially ordered, Ordered, Stopped, Cancelled",
+    "Definition": "Position in the workflow. Ordered status is derived from the PO lines.",
+    "Example": "Submitted"
+  },
+  {
+    "sheet": "Purchase_Requisitions",
+    "Table": "purchase_requisition",
+    "Name": "Submitted At",
+    "Field": "submitted_at",
+    "Type": "Timestamp",
+    "Definition": "When the maker submitted it. Starts the same-day approval clock.",
+    "Example": "2026-11-13 10:20:11"
+  },
+  {
+    "sheet": "Purchase_Requisitions",
+    "Table": "purchase_requisition",
+    "Name": "Approval Remarks",
+    "Field": "approval_remarks",
+    "Type": "Text",
+    "Definition": "Approver's note. Mandatory when the request is rejected.",
+    "Example": "Approved, expedite"
+  },
+  {
+    "sheet": "Purchase_Requisitions",
+    "Table": "purchase_requisition",
+    "Name": "Created By",
+    "Field": "created_by",
+    "Type": "Text, user code",
+    "Definition": "User who created the record (the maker). Taken from the login and cannot be edited.",
+    "Example": "U01"
+  },
+  {
+    "sheet": "Purchase_Requisitions",
+    "Table": "purchase_requisition",
+    "Name": "Created At",
+    "Field": "created_at",
+    "Type": "Timestamp",
+    "Definition": "Date and time the record was created, to the second.",
+    "Example": "2026-11-13 10:15:22"
+  },
+  {
+    "sheet": "Purchase_Requisitions",
+    "Table": "purchase_requisition",
+    "Name": "Approved By",
+    "Field": "approved_by",
+    "Type": "Text, user code",
+    "Definition": "Manager who approved the record (the checker). Blank until approved; the maker cannot approve their own record.",
+    "Example": "U03"
+  },
+  {
+    "sheet": "Purchase_Requisitions",
+    "Table": "purchase_requisition",
+    "Name": "Approved At",
+    "Field": "approved_at",
+    "Type": "Timestamp",
+    "Definition": "Date and time of approval. Used for approval-delay reports.",
+    "Example": "2026-11-13 11:02:40"
+  },
+  {
+    "sheet": "Purchase_Requisitions",
+    "Table": "purchase_requisition",
+    "Name": "Modified By",
+    "Field": "modified_by",
+    "Type": "Text, user code",
+    "Definition": "Last user who changed the record. Every change is also written to the audit log.",
+    "Example": "U03"
+  },
+  {
+    "sheet": "Purchase_Requisitions",
+    "Table": "purchase_requisition",
+    "Name": "Modified At",
+    "Field": "modified_at",
+    "Type": "Timestamp",
+    "Definition": "Date and time of the last change.",
+    "Example": "2026-11-13 11:10:05"
+  },
+  {
+    "sheet": "Purchase_Requisitions",
+    "Table": "purchase_requisition",
+    "Name": "Remarks",
+    "Field": "remarks",
+    "Type": "Text",
+    "Definition": "Free note for the next person who opens the record.",
+    "Example": "Urgent for MO-26-0051"
+  },
+  {
+    "sheet": "Purchase_Requisitions",
+    "Table": "purchase_requisition_line",
+    "Name": "PR No",
+    "Field": "pr_no",
+    "Type": "Text, links to PR",
+    "Definition": "Requisition that owns the line.",
+    "Example": "PR-26-0301"
+  },
+  {
+    "sheet": "Purchase_Requisitions",
+    "Table": "purchase_requisition_line",
+    "Name": "Line No",
+    "Field": "line_no",
+    "Type": "Integer",
+    "Definition": "Position of the line.",
+    "Example": "1"
+  },
+  {
+    "sheet": "Purchase_Requisitions",
+    "Table": "purchase_requisition_line",
+    "Name": "Item Code",
+    "Field": "item_code",
+    "Type": "Text, links to item",
+    "Definition": "Item requested. Must be Active.",
+    "Example": "CS-100"
+  },
+  {
+    "sheet": "Purchase_Requisitions",
+    "Table": "purchase_requisition_line",
+    "Name": "Item Name",
+    "Field": "item_name",
+    "Type": "Text, copied",
+    "Definition": "Name copied at request time so history stays readable.",
+    "Example": "Pump casing, cast iron"
+  },
+  {
+    "sheet": "Purchase_Requisitions",
+    "Table": "purchase_requisition_line",
+    "Name": "Make or Buy",
+    "Field": "make_or_buy",
+    "Type": "Text, copied",
+    "Definition": "Copied from the item. Shows whether it is bought or sent for job work.",
+    "Example": "Buy"
+  },
+  {
+    "sheet": "Purchase_Requisitions",
+    "Table": "purchase_requisition_line",
+    "Name": "Quantity",
+    "Field": "qty",
+    "Type": "Number",
+    "Definition": "Quantity requested in the purchase unit.",
+    "Example": "17"
+  },
+  {
+    "sheet": "Purchase_Requisitions",
+    "Table": "purchase_requisition_line",
+    "Name": "Purchase UoM",
+    "Field": "purchase_uom",
+    "Type": "Text, copied",
+    "Definition": "Unit used when ordering.",
+    "Example": "Nos"
+  },
+  {
+    "sheet": "Purchase_Requisitions",
+    "Table": "purchase_requisition_line",
+    "Name": "Conversion Factor",
+    "Field": "conversion_factor",
+    "Type": "Number, copied",
+    "Definition": "Stock units per purchase unit at request time.",
+    "Example": "1"
+  },
+  {
+    "sheet": "Purchase_Requisitions",
+    "Table": "purchase_requisition_line",
+    "Name": "Stock Qty",
+    "Field": "stock_qty",
+    "Type": "Number, derived",
+    "Definition": "Quantity times conversion factor, in stock units.",
+    "Example": "17"
+  },
+  {
+    "sheet": "Purchase_Requisitions",
+    "Table": "purchase_requisition_line",
+    "Name": "Required By",
+    "Field": "required_by",
+    "Type": "Date",
+    "Definition": "Line delivery need date. Defaults to today plus the item lead time.",
+    "Example": "2026-11-25"
+  },
+  {
+    "sheet": "Purchase_Requisitions",
+    "Table": "purchase_requisition_line",
+    "Name": "Suggested Supplier",
+    "Field": "suggested_partner_code",
+    "Type": "Text, links to partner",
+    "Definition": "Supplier proposed from the item master.",
+    "Example": "SUP-01"
+  },
+  {
+    "sheet": "Purchase_Requisitions",
+    "Table": "purchase_requisition_line",
+    "Name": "Estimated Rate",
+    "Field": "estimated_rate",
+    "Type": "Number",
+    "Definition": "Last purchase rate or standard cost, used to estimate value.",
+    "Example": "912"
+  },
+  {
+    "sheet": "Purchase_Requisitions",
+    "Table": "purchase_requisition_line",
+    "Name": "Estimated Value",
+    "Field": "estimated_value",
+    "Type": "Number, derived",
+    "Definition": "Quantity times estimated rate.",
+    "Example": "15,504"
+  },
+  {
+    "sheet": "Purchase_Requisitions",
+    "Table": "purchase_requisition_line",
+    "Name": "Stock Snapshot",
+    "Field": "stock_snapshot",
+    "Type": "Text",
+    "Definition": "Available, reserved and open PO quantities at request time. It shows the approver why.",
+    "Example": "Avail 3, reserved 20, on order 0"
+  },
+  {
+    "sheet": "Purchase_Requisitions",
+    "Table": "purchase_requisition_line",
+    "Name": "Demand Reference",
+    "Field": "demand_ref",
+    "Type": "Text",
+    "Definition": "Production order line or BOM version the demand came from.",
+    "Example": "MO-26-0051 / BOM-FTCP100-V1"
+  },
+  {
+    "sheet": "Purchase_Requisitions",
+    "Table": "purchase_requisition_line",
+    "Name": "Ordered Qty",
+    "Field": "ordered_qty",
+    "Type": "Number, derived",
+    "Definition": "Quantity already placed on POs.",
+    "Example": "10"
+  },
+  {
+    "sheet": "Purchase_Requisitions",
+    "Table": "purchase_requisition_line",
+    "Name": "Pending Qty",
+    "Field": "pending_qty",
+    "Type": "Number, derived",
+    "Definition": "Quantity still to order.",
+    "Example": "7"
+  },
+  {
+    "sheet": "Purchase_Requisitions",
+    "Table": "purchase_requisition_line",
+    "Name": "Line Status",
+    "Field": "line_status",
+    "Type": "List: Open, Partially ordered, Ordered, Closed, Rejected",
+    "Definition": "Status of the line, derived from linked PO lines.",
+    "Example": "Partially ordered"
+  },
+  {
+    "sheet": "Purchase_Orders",
+    "Table": "purchase_order",
+    "Name": "PO No",
+    "Field": "po_no",
+    "Type": "Text, unique",
+    "Definition": "System-generated purchase order number.",
+    "Example": "PO-26-0203"
+  },
+  {
+    "sheet": "Purchase_Orders",
+    "Table": "purchase_order",
+    "Name": "PO Date",
+    "Field": "po_date",
+    "Type": "Date",
+    "Definition": "Date the order was created.",
+    "Example": "2026-10-02"
+  },
+  {
+    "sheet": "Purchase_Orders",
+    "Table": "purchase_order",
+    "Name": "PO Type",
+    "Field": "po_type",
+    "Type": "List: Material, Consumable, Service, Capital",
+    "Definition": "Kind of purchase. Job work uses its own job-work PO.",
+    "Example": "Material"
+  },
+  {
+    "sheet": "Purchase_Orders",
+    "Table": "purchase_order",
+    "Name": "Supplier",
+    "Field": "partner_code",
+    "Type": "Text, links to partner",
+    "Definition": "Supplier the order is placed with.",
+    "Example": "SUP-01"
+  },
+  {
+    "sheet": "Purchase_Orders",
+    "Table": "purchase_order",
+    "Name": "Supplier Name",
+    "Field": "partner_name",
+    "Type": "Text, copied",
+    "Definition": "Name copied from the partner so printouts stay stable.",
+    "Example": "Sri Lakshmi Foundry"
+  },
+  {
+    "sheet": "Purchase_Orders",
+    "Table": "purchase_order",
+    "Name": "PR Reference",
+    "Field": "pr_no",
+    "Type": "Text, links to PR",
+    "Definition": "Requisition it was created from. Quantity ordered is tracked against it.",
+    "Example": "PR-26-0301"
+  },
+  {
+    "sheet": "Purchase_Orders",
+    "Table": "purchase_order",
+    "Name": "Quotation Reference",
+    "Field": "quotation_ref",
+    "Type": "Text",
+    "Definition": "Supplier quote number used to agree the rate.",
+    "Example": "Q-SLF-0911"
+  },
+  {
+    "sheet": "Purchase_Orders",
+    "Table": "purchase_order",
+    "Name": "Currency",
+    "Field": "currency",
+    "Type": "Text",
+    "Definition": "Order currency.",
+    "Example": "INR"
+  },
+  {
+    "sheet": "Purchase_Orders",
+    "Table": "purchase_order",
+    "Name": "Payment Terms",
+    "Field": "payment_terms",
+    "Type": "Text",
+    "Definition": "Credit period and payment conditions agreed.",
+    "Example": "30 days from invoice"
+  },
+  {
+    "sheet": "Purchase_Orders",
+    "Table": "purchase_order",
+    "Name": "Delivery Terms",
+    "Field": "delivery_terms",
+    "Type": "Text",
+    "Definition": "Who delivers, where and under what conditions.",
+    "Example": "Ex-works, supplier arranges transport"
+  },
+  {
+    "sheet": "Purchase_Orders",
+    "Table": "purchase_order",
+    "Name": "Expected Delivery",
+    "Field": "expected_delivery_date",
+    "Type": "Date",
+    "Definition": "Header delivery date. Used to measure on-time delivery.",
+    "Example": "2026-10-14"
+  },
+  {
+    "sheet": "Purchase_Orders",
+    "Table": "purchase_order",
+    "Name": "Total Value",
+    "Field": "total_value",
+    "Type": "Number, derived",
+    "Definition": "Sum of line values before tax.",
+    "Example": "8,800"
+  },
+  {
+    "sheet": "Purchase_Orders",
+    "Table": "purchase_order",
+    "Name": "Tax Amount",
+    "Field": "tax_amount",
+    "Type": "Number, derived",
+    "Definition": "GST computed from line tax rates.",
+    "Example": "1,584"
+  },
+  {
+    "sheet": "Purchase_Orders",
+    "Table": "purchase_order",
+    "Name": "Grand Total",
+    "Field": "grand_total",
+    "Type": "Number, derived",
+    "Definition": "Total including tax. It decides the approval level.",
+    "Example": "10,384"
+  },
+  {
+    "sheet": "Purchase_Orders",
+    "Table": "purchase_order",
+    "Name": "Approval Status",
+    "Field": "approval_status",
+    "Type": "List: Draft, Pending, Approved, Rejected",
+    "Definition": "Where the PO is in approval. Only Approved POs can be sent or received against.",
+    "Example": "Approved"
+  },
+  {
+    "sheet": "Purchase_Orders",
+    "Table": "purchase_order",
+    "Name": "Status",
+    "Field": "status",
+    "Type": "List: Draft, Sent, Partial, Closed, Cancelled, Stopped",
+    "Definition": "Order status. Partial and Closed come from receipts.",
+    "Example": "Partial"
+  },
+  {
+    "sheet": "Purchase_Orders",
+    "Table": "purchase_order",
+    "Name": "Sent At",
+    "Field": "sent_at",
+    "Type": "Timestamp",
+    "Definition": "When the PO was sent to the supplier.",
+    "Example": "2026-10-02 15:10:09"
+  },
+  {
+    "sheet": "Purchase_Orders",
+    "Table": "purchase_order",
+    "Name": "Supplier Acknowledgement",
+    "Field": "supplier_ack_date",
+    "Type": "Date",
+    "Definition": "Date the supplier confirmed the order and delivery date.",
+    "Example": "2026-10-03"
+  },
+  {
+    "sheet": "Purchase_Orders",
+    "Table": "purchase_order",
+    "Name": "Created By",
+    "Field": "created_by",
+    "Type": "Text, user code",
+    "Definition": "User who created the record (the maker). Taken from the login and cannot be edited.",
+    "Example": "U01"
+  },
+  {
+    "sheet": "Purchase_Orders",
+    "Table": "purchase_order",
+    "Name": "Created At",
+    "Field": "created_at",
+    "Type": "Timestamp",
+    "Definition": "Date and time the record was created, to the second.",
+    "Example": "2026-11-13 10:15:22"
+  },
+  {
+    "sheet": "Purchase_Orders",
+    "Table": "purchase_order",
+    "Name": "Approved By",
+    "Field": "approved_by",
+    "Type": "Text, user code",
+    "Definition": "Manager who approved the record (the checker). Blank until approved; the maker cannot approve their own record.",
+    "Example": "U03"
+  },
+  {
+    "sheet": "Purchase_Orders",
+    "Table": "purchase_order",
+    "Name": "Approved At",
+    "Field": "approved_at",
+    "Type": "Timestamp",
+    "Definition": "Date and time of approval. Used for approval-delay reports.",
+    "Example": "2026-11-13 11:02:40"
+  },
+  {
+    "sheet": "Purchase_Orders",
+    "Table": "purchase_order",
+    "Name": "Modified By",
+    "Field": "modified_by",
+    "Type": "Text, user code",
+    "Definition": "Last user who changed the record. Every change is also written to the audit log.",
+    "Example": "U03"
+  },
+  {
+    "sheet": "Purchase_Orders",
+    "Table": "purchase_order",
+    "Name": "Modified At",
+    "Field": "modified_at",
+    "Type": "Timestamp",
+    "Definition": "Date and time of the last change.",
+    "Example": "2026-11-13 11:10:05"
+  },
+  {
+    "sheet": "Purchase_Orders",
+    "Table": "purchase_order",
+    "Name": "Remarks",
+    "Field": "remarks",
+    "Type": "Text",
+    "Definition": "Free note for the next person who opens the record.",
+    "Example": "Urgent for MO-26-0051"
+  },
+  {
+    "sheet": "Purchase_Orders",
+    "Table": "purchase_order_line",
+    "Name": "PO No",
+    "Field": "po_no",
+    "Type": "Text, links to PO",
+    "Definition": "Order that owns the line.",
+    "Example": "PO-26-0203"
+  },
+  {
+    "sheet": "Purchase_Orders",
+    "Table": "purchase_order_line",
+    "Name": "Line No",
+    "Field": "line_no",
+    "Type": "Integer",
+    "Definition": "Position of the line.",
+    "Example": "1"
+  },
+  {
+    "sheet": "Purchase_Orders",
+    "Table": "purchase_order_line",
+    "Name": "Item Code",
+    "Field": "item_code",
+    "Type": "Text, links to item",
+    "Definition": "Item ordered.",
+    "Example": "CS-100"
+  },
+  {
+    "sheet": "Purchase_Orders",
+    "Table": "purchase_order_line",
+    "Name": "Description",
+    "Field": "description",
+    "Type": "Text, copied",
+    "Definition": "Item description printed on the PO.",
+    "Example": "Pump casing, cast iron"
+  },
+  {
+    "sheet": "Purchase_Orders",
+    "Table": "purchase_order_line",
+    "Name": "Quantity",
+    "Field": "qty",
+    "Type": "Number",
+    "Definition": "Quantity ordered in the purchase unit.",
+    "Example": "10"
+  },
+  {
+    "sheet": "Purchase_Orders",
+    "Table": "purchase_order_line",
+    "Name": "Purchase UoM",
+    "Field": "purchase_uom",
+    "Type": "Text",
+    "Definition": "Unit of the order quantity.",
+    "Example": "Nos"
+  },
+  {
+    "sheet": "Purchase_Orders",
+    "Table": "purchase_order_line",
+    "Name": "Conversion Factor",
+    "Field": "conversion_factor",
+    "Type": "Number",
+    "Definition": "Stock units per purchase unit.",
+    "Example": "1"
+  },
+  {
+    "sheet": "Purchase_Orders",
+    "Table": "purchase_order_line",
+    "Name": "Stock Qty",
+    "Field": "stock_qty",
+    "Type": "Number, derived",
+    "Definition": "Order quantity in stock units. Used to compare with receipts.",
+    "Example": "10"
+  },
+  {
+    "sheet": "Purchase_Orders",
+    "Table": "purchase_order_line",
+    "Name": "Rate",
+    "Field": "rate",
+    "Type": "Number",
+    "Definition": "Agreed price per purchase unit.",
+    "Example": "880"
+  },
+  {
+    "sheet": "Purchase_Orders",
+    "Table": "purchase_order_line",
+    "Name": "Discount (%)",
+    "Field": "discount_pct",
+    "Type": "Number",
+    "Definition": "Discount agreed on the line.",
+    "Example": "0"
+  },
+  {
+    "sheet": "Purchase_Orders",
+    "Table": "purchase_order_line",
+    "Name": "Tax (%)",
+    "Field": "tax_pct",
+    "Type": "Number",
+    "Definition": "GST rate on the line, copied from the item.",
+    "Example": "18"
+  },
+  {
+    "sheet": "Purchase_Orders",
+    "Table": "purchase_order_line",
+    "Name": "Line Value",
+    "Field": "line_value",
+    "Type": "Number, derived",
+    "Definition": "Quantity times rate, after discount.",
+    "Example": "8,800"
+  },
+  {
+    "sheet": "Purchase_Orders",
+    "Table": "purchase_order_line",
+    "Name": "Delivery Date",
+    "Field": "delivery_date",
+    "Type": "Date",
+    "Definition": "Date this line is due. Allows split deliveries.",
+    "Example": "2026-10-14"
+  },
+  {
+    "sheet": "Purchase_Orders",
+    "Table": "purchase_order_line",
+    "Name": "PR Line",
+    "Field": "pr_line_ref",
+    "Type": "Text",
+    "Definition": "Requisition number and line this line covers.",
+    "Example": "PR-26-0301 / 1"
+  },
+  {
+    "sheet": "Purchase_Orders",
+    "Table": "purchase_order_line",
+    "Name": "Received Qty",
+    "Field": "received_qty",
+    "Type": "Number, derived",
+    "Definition": "Quantity received so far from GRN lines.",
+    "Example": "10"
+  },
+  {
+    "sheet": "Purchase_Orders",
+    "Table": "purchase_order_line",
+    "Name": "Pending Qty",
+    "Field": "pending_qty",
+    "Type": "Number, derived",
+    "Definition": "Quantity still to arrive.",
+    "Example": "0"
+  },
+  {
+    "sheet": "Purchase_Orders",
+    "Table": "purchase_order_line",
+    "Name": "Over-receipt Tolerance (%)",
+    "Field": "over_receipt_tolerance_pct",
+    "Type": "Number",
+    "Definition": "Extra quantity accepted without approval.",
+    "Example": "2"
+  },
+  {
+    "sheet": "Purchase_Orders",
+    "Table": "purchase_order_line",
+    "Name": "Line Status",
+    "Field": "line_status",
+    "Type": "List: Open, Partial, Closed, Cancelled",
+    "Definition": "Status of the line.",
+    "Example": "Closed"
+  },
+  {
+    "sheet": "GRN",
+    "Table": "grn",
+    "Name": "GRN No",
+    "Field": "grn_no",
+    "Type": "Text, unique",
+    "Definition": "System-generated goods receipt number.",
+    "Example": "GRN-26-0103"
+  },
+  {
+    "sheet": "GRN",
+    "Table": "grn",
+    "Name": "GRN Date",
+    "Field": "grn_date",
+    "Type": "Date",
+    "Definition": "Date the material physically arrived.",
+    "Example": "2026-10-14"
+  },
+  {
+    "sheet": "GRN",
+    "Table": "grn",
+    "Name": "PO No",
+    "Field": "po_no",
+    "Type": "Text, links to PO",
+    "Definition": "Approved PO the receipt is against. Over-receipt is blocked unless authorised.",
+    "Example": "PO-26-0203"
+  },
+  {
+    "sheet": "GRN",
+    "Table": "grn",
+    "Name": "Supplier",
+    "Field": "partner_code",
+    "Type": "Text, links to partner",
+    "Definition": "Supplier who delivered.",
+    "Example": "SUP-01"
+  },
+  {
+    "sheet": "GRN",
+    "Table": "grn",
+    "Name": "Document Type",
+    "Field": "doc_type",
+    "Type": "List: DC, Invoice",
+    "Definition": "Whether the supplier sent a delivery challan or an invoice. A DC-only receipt waits for the invoice.",
+    "Example": "Invoice"
+  },
+  {
+    "sheet": "GRN",
+    "Table": "grn",
+    "Name": "DC No",
+    "Field": "dc_no",
+    "Type": "Text",
+    "Definition": "Supplier delivery challan number.",
+    "Example": "DC-SLF-0913"
+  },
+  {
+    "sheet": "GRN",
+    "Table": "grn",
+    "Name": "DC Date",
+    "Field": "dc_date",
+    "Type": "Date",
+    "Definition": "Date on the supplier's challan.",
+    "Example": "2026-10-14"
+  },
+  {
+    "sheet": "GRN",
+    "Table": "grn",
+    "Name": "Invoice No",
+    "Field": "invoice_no",
+    "Type": "Text",
+    "Definition": "Supplier invoice number. Duplicates are blocked.",
+    "Example": "INV-SLF-0912"
+  },
+  {
+    "sheet": "GRN",
+    "Table": "grn",
+    "Name": "Invoice Date",
+    "Field": "invoice_date",
+    "Type": "Date",
+    "Definition": "Date on the supplier invoice.",
+    "Example": "2026-10-14"
+  },
+  {
+    "sheet": "GRN",
+    "Table": "grn",
+    "Name": "Invoice Match Status",
+    "Field": "invoice_match_status",
+    "Type": "List: Pending, Matched, Mismatch",
+    "Definition": "Result of the three-way match of PO, receipt and invoice.",
+    "Example": "Matched"
+  },
+  {
+    "sheet": "GRN",
+    "Table": "grn",
+    "Name": "Gate Entry No",
+    "Field": "gate_entry_no",
+    "Type": "Text",
+    "Definition": "Security gate record of the vehicle's arrival.",
+    "Example": "GE-26-0211"
+  },
+  {
+    "sheet": "GRN",
+    "Table": "grn",
+    "Name": "Vehicle No",
+    "Field": "vehicle_no",
+    "Type": "Text",
+    "Definition": "Delivery vehicle number.",
+    "Example": "KA-05-AB-1234"
+  },
+  {
+    "sheet": "GRN",
+    "Table": "grn",
+    "Name": "Received By",
+    "Field": "received_by",
+    "Type": "Text, user code",
+    "Definition": "Person who scanned and received the goods.",
+    "Example": "U01"
+  },
+  {
+    "sheet": "GRN",
+    "Table": "grn",
+    "Name": "Status",
+    "Field": "status",
+    "Type": "List: Received, Invoice pending, Matched, Cancelled",
+    "Definition": "Workflow status. Invoice pending shows how long a DC has been waiting for its invoice.",
+    "Example": "Matched"
+  },
+  {
+    "sheet": "GRN",
+    "Table": "grn",
+    "Name": "Total Stock Qty",
+    "Field": "total_stock_qty",
+    "Type": "Number, derived",
+    "Definition": "Sum of received quantities in stock units.",
+    "Example": "10"
+  },
+  {
+    "sheet": "GRN",
+    "Table": "grn",
+    "Name": "Created By",
+    "Field": "created_by",
+    "Type": "Text, user code",
+    "Definition": "User who created the record (the maker). Taken from the login and cannot be edited.",
+    "Example": "U01"
+  },
+  {
+    "sheet": "GRN",
+    "Table": "grn",
+    "Name": "Created At",
+    "Field": "created_at",
+    "Type": "Timestamp",
+    "Definition": "Date and time the record was created, to the second.",
+    "Example": "2026-11-13 10:15:22"
+  },
+  {
+    "sheet": "GRN",
+    "Table": "grn",
+    "Name": "Approved By",
+    "Field": "approved_by",
+    "Type": "Text, user code",
+    "Definition": "Manager who approved the record (the checker). Blank until approved; the maker cannot approve their own record.",
+    "Example": "U03"
+  },
+  {
+    "sheet": "GRN",
+    "Table": "grn",
+    "Name": "Approved At",
+    "Field": "approved_at",
+    "Type": "Timestamp",
+    "Definition": "Date and time of approval. Used for approval-delay reports.",
+    "Example": "2026-11-13 11:02:40"
+  },
+  {
+    "sheet": "GRN",
+    "Table": "grn",
+    "Name": "Modified By",
+    "Field": "modified_by",
+    "Type": "Text, user code",
+    "Definition": "Last user who changed the record. Every change is also written to the audit log.",
+    "Example": "U03"
+  },
+  {
+    "sheet": "GRN",
+    "Table": "grn",
+    "Name": "Modified At",
+    "Field": "modified_at",
+    "Type": "Timestamp",
+    "Definition": "Date and time of the last change.",
+    "Example": "2026-11-13 11:10:05"
+  },
+  {
+    "sheet": "GRN",
+    "Table": "grn",
+    "Name": "Remarks",
+    "Field": "remarks",
+    "Type": "Text",
+    "Definition": "Free note for the next person who opens the record.",
+    "Example": "Urgent for MO-26-0051"
+  },
+  {
+    "sheet": "GRN",
+    "Table": "grn_line",
+    "Name": "GRN No",
+    "Field": "grn_no",
+    "Type": "Text, links to GRN",
+    "Definition": "Receipt that owns the line.",
+    "Example": "GRN-26-0103"
+  },
+  {
+    "sheet": "GRN",
+    "Table": "grn_line",
+    "Name": "Line No",
+    "Field": "line_no",
+    "Type": "Integer",
+    "Definition": "Position of the line.",
+    "Example": "1"
+  },
+  {
+    "sheet": "GRN",
+    "Table": "grn_line",
+    "Name": "PO Line",
+    "Field": "po_line_no",
+    "Type": "Integer, links to PO line",
+    "Definition": "PO line being received.",
+    "Example": "1"
+  },
+  {
+    "sheet": "GRN",
+    "Table": "grn_line",
+    "Name": "Item Code",
+    "Field": "item_code",
+    "Type": "Text, links to item",
+    "Definition": "Item received.",
+    "Example": "CS-100"
+  },
+  {
+    "sheet": "GRN",
+    "Table": "grn_line",
+    "Name": "Quantity Supplied",
+    "Field": "qty_supplied",
+    "Type": "Number",
+    "Definition": "Quantity as stated by the supplier, in the supplier's unit.",
+    "Example": "10"
+  },
+  {
+    "sheet": "GRN",
+    "Table": "grn_line",
+    "Name": "Supplier UoM",
+    "Field": "supplier_uom",
+    "Type": "Text",
+    "Definition": "Unit used by the supplier.",
+    "Example": "Nos"
+  },
+  {
+    "sheet": "GRN",
+    "Table": "grn_line",
+    "Name": "Conversion Factor",
+    "Field": "conversion_factor",
+    "Type": "Number",
+    "Definition": "Converts the supplier unit to the stock unit.",
+    "Example": "1"
+  },
+  {
+    "sheet": "GRN",
+    "Table": "grn_line",
+    "Name": "Stock Qty",
+    "Field": "stock_qty",
+    "Type": "Number",
+    "Definition": "Quantity in stock units. For serial items it equals the number of pieces scanned.",
+    "Example": "10"
+  },
+  {
+    "sheet": "GRN",
+    "Table": "grn_line",
+    "Name": "Variance (%)",
+    "Field": "variance_pct",
+    "Type": "Number, derived",
+    "Definition": "Difference from the PO quantity. Beyond the item tolerance it is flagged.",
+    "Example": "0"
+  },
+  {
+    "sheet": "GRN",
+    "Table": "grn_line",
+    "Name": "Supplier Lot",
+    "Field": "supplier_lot",
+    "Type": "Text",
+    "Definition": "Supplier's batch or lot number. Used for recalls and supplier analysis.",
+    "Example": "SLF-C-088"
+  },
+  {
+    "sheet": "GRN",
+    "Table": "grn_line",
+    "Name": "Serial Range",
+    "Field": "serial_range",
+    "Type": "Text",
+    "Definition": "Range of unique IDs generated by the system for this line.",
+    "Example": "CS-26-0001..0010"
+  },
+  {
+    "sheet": "GRN",
+    "Table": "grn_line",
+    "Name": "Unit Cost",
+    "Field": "unit_cost",
+    "Type": "Number",
+    "Definition": "Cost per stock unit at receipt, from the PO rate.",
+    "Example": "880"
+  },
+  {
+    "sheet": "GRN",
+    "Table": "grn_line",
+    "Name": "QC Status",
+    "Field": "qc_status",
+    "Type": "List: Pending, OKST, RJST, Partly accepted",
+    "Definition": "QC result for the line. Starts as Pending because receipts land in quarantine.",
+    "Example": "Partly accepted"
+  },
+  {
+    "sheet": "GRN",
+    "Table": "grn_line",
+    "Name": "Putaway Status",
+    "Field": "putaway_status",
+    "Type": "List: Pending, Done",
+    "Definition": "Whether the accepted quantity has been stored in its rack.",
+    "Example": "Done"
+  },
+  {
+    "sheet": "GRN",
+    "Table": "grn_line",
+    "Name": "Labels Printed",
+    "Field": "labels_printed",
+    "Type": "Yes or no",
+    "Definition": "Whether QR labels were printed for the received pieces.",
+    "Example": "Yes"
+  },
+  {
+    "sheet": "Partners",
+    "Table": "partner",
+    "Name": "Partner Code",
+    "Field": "partner_code",
+    "Type": "Text, unique",
+    "Definition": "Short unique code for the supplier or subcontractor, used as the link key in every table.",
+    "Example": "SUP-01"
+  },
+  {
+    "sheet": "Partners",
+    "Table": "partner",
+    "Name": "Name",
+    "Field": "name",
+    "Type": "Text",
+    "Definition": "Name shown on orders and dashboards.",
+    "Example": "Sri Lakshmi Foundry"
+  },
+  {
+    "sheet": "Partners",
+    "Table": "partner",
+    "Name": "Type",
+    "Field": "type",
+    "Type": "List: Supplier, Subcontractor, Both",
+    "Definition": "Decides which orders can be placed with them.",
+    "Example": "Supplier"
+  },
+  {
+    "sheet": "Partners",
+    "Table": "partner",
+    "Name": "Legal Name",
+    "Field": "legal_name",
+    "Type": "Text",
+    "Definition": "Registered name used on invoices and e-way bills.",
+    "Example": "Sri Lakshmi Foundry Pvt Ltd"
+  },
+  {
+    "sheet": "Partners",
+    "Table": "partner",
+    "Name": "GSTIN",
+    "Field": "gstin",
+    "Type": "Text",
+    "Definition": "GST registration number. Checked against invoices and job-work challans.",
+    "Example": "29ABCDE1234F1Z5"
+  },
+  {
+    "sheet": "Partners",
+    "Table": "partner",
+    "Name": "PAN",
+    "Field": "pan",
+    "Type": "Text",
+    "Definition": "Tax identity for payments and deductions.",
+    "Example": "ABCDE1234F"
+  },
+  {
+    "sheet": "Partners",
+    "Table": "partner",
+    "Name": "Contact Person",
+    "Field": "contact_person",
+    "Type": "Text",
+    "Definition": "Main contact for orders and follow-up.",
+    "Example": "R. Prakash"
+  },
+  {
+    "sheet": "Partners",
+    "Table": "partner",
+    "Name": "Phone",
+    "Field": "phone",
+    "Type": "Text",
+    "Definition": "Contact number for delivery follow-up.",
+    "Example": "+91 98450 00000"
+  },
+  {
+    "sheet": "Partners",
+    "Table": "partner",
+    "Name": "Email",
+    "Field": "email",
+    "Type": "Text",
+    "Definition": "Email used to send POs.",
+    "Example": "orders@example.com"
+  },
+  {
+    "sheet": "Partners",
+    "Table": "partner",
+    "Name": "Address",
+    "Field": "address",
+    "Type": "Text",
+    "Definition": "Registered or dispatch address.",
+    "Example": "Peenya Industrial Area"
+  },
+  {
+    "sheet": "Partners",
+    "Table": "partner",
+    "Name": "City",
+    "Field": "city",
+    "Type": "Text",
+    "Definition": "City, used for logistics and reports.",
+    "Example": "Bengaluru"
+  },
+  {
+    "sheet": "Partners",
+    "Table": "partner",
+    "Name": "State",
+    "Field": "state",
+    "Type": "Text",
+    "Definition": "State, used to decide GST type.",
+    "Example": "Karnataka"
+  },
+  {
+    "sheet": "Partners",
+    "Table": "partner",
+    "Name": "Payment Terms",
+    "Field": "payment_terms",
+    "Type": "Text",
+    "Definition": "Default credit period.",
+    "Example": "30 days"
+  },
+  {
+    "sheet": "Partners",
+    "Table": "partner",
+    "Name": "Supplies or Process",
+    "Field": "supplies",
+    "Type": "Text",
+    "Definition": "What the supplier provides, or the process the subcontractor performs.",
+    "Example": "Castings (casing, impeller)"
+  },
+  {
+    "sheet": "Partners",
+    "Table": "partner",
+    "Name": "Approved Vendor",
+    "Field": "is_approved",
+    "Type": "Yes or no",
+    "Definition": "Only approved vendors can receive POs. Set after vendor evaluation.",
+    "Example": "Yes"
+  },
+  {
+    "sheet": "Partners",
+    "Table": "partner",
+    "Name": "Rating",
+    "Field": "rating",
+    "Type": "Number, derived",
+    "Definition": "Score from on-time delivery and rejection rate.",
+    "Example": "86"
+  },
+  {
+    "sheet": "Partners",
+    "Table": "partner",
+    "Name": "Status",
+    "Field": "status",
+    "Type": "List: Draft, Active, Blocked",
+    "Definition": "Control status. Blocked partners cannot receive new orders.",
+    "Example": "Active"
+  },
+  {
+    "sheet": "Partners",
+    "Table": "partner",
+    "Name": "Created By",
+    "Field": "created_by",
+    "Type": "Text, user code",
+    "Definition": "User who created the record (the maker). Taken from the login and cannot be edited.",
+    "Example": "U01"
+  },
+  {
+    "sheet": "Partners",
+    "Table": "partner",
+    "Name": "Created At",
+    "Field": "created_at",
+    "Type": "Timestamp",
+    "Definition": "Date and time the record was created, to the second.",
+    "Example": "2026-11-13 10:15:22"
+  },
+  {
+    "sheet": "Partners",
+    "Table": "partner",
+    "Name": "Approved By",
+    "Field": "approved_by",
+    "Type": "Text, user code",
+    "Definition": "Manager who approved the record (the checker). Blank until approved; the maker cannot approve their own record.",
+    "Example": "U03"
+  },
+  {
+    "sheet": "Partners",
+    "Table": "partner",
+    "Name": "Approved At",
+    "Field": "approved_at",
+    "Type": "Timestamp",
+    "Definition": "Date and time of approval. Used for approval-delay reports.",
+    "Example": "2026-11-13 11:02:40"
+  },
+  {
+    "sheet": "Partners",
+    "Table": "partner",
+    "Name": "Modified By",
+    "Field": "modified_by",
+    "Type": "Text, user code",
+    "Definition": "Last user who changed the record. Every change is also written to the audit log.",
+    "Example": "U03"
+  },
+  {
+    "sheet": "Partners",
+    "Table": "partner",
+    "Name": "Modified At",
+    "Field": "modified_at",
+    "Type": "Timestamp",
+    "Definition": "Date and time of the last change.",
+    "Example": "2026-11-13 11:10:05"
+  },
+  {
+    "sheet": "Partners",
+    "Table": "partner",
+    "Name": "Remarks",
+    "Field": "remarks",
+    "Type": "Text",
+    "Definition": "Free note for the next person who opens the record.",
+    "Example": "Urgent for MO-26-0051"
+  },
+  {
+    "sheet": "Stock_Ledger",
+    "Table": "stock_ledger",
+    "Name": "Txn ID",
+    "Field": "txn_id",
+    "Type": "Text, unique",
+    "Definition": "Unique number of one stock movement. Ledger rows are never edited or deleted; a correction is a new row.",
+    "Example": "TX-0012"
+  },
+  {
+    "sheet": "Stock_Ledger",
+    "Table": "stock_ledger",
+    "Name": "Date and Time",
+    "Field": "txn_datetime",
+    "Type": "Timestamp",
+    "Definition": "Exact time of the movement, to the second. Used for ageing and audit.",
+    "Example": "2026-10-15 11:10:00"
+  },
+  {
+    "sheet": "Stock_Ledger",
+    "Table": "stock_ledger",
+    "Name": "Item Code",
+    "Field": "item_code",
+    "Type": "Text, links to item",
+    "Definition": "Item that moved.",
+    "Example": "CS-100"
+  },
+  {
+    "sheet": "Stock_Ledger",
+    "Table": "stock_ledger",
+    "Name": "Lot or Serial Range",
+    "Field": "lot_serial_range",
+    "Type": "Text",
+    "Definition": "Unique IDs or lot number moved, so every piece can be traced.",
+    "Example": "CS-26-0001..0010"
+  },
+  {
+    "sheet": "Stock_Ledger",
+    "Table": "stock_ledger",
+    "Name": "Quantity",
+    "Field": "qty",
+    "Type": "Number above 0",
+    "Definition": "Quantity moved in stock units. Always positive; direction comes from the zones.",
+    "Example": "9"
+  },
+  {
+    "sheet": "Stock_Ledger",
+    "Table": "stock_ledger",
+    "Name": "UoM",
+    "Field": "uom",
+    "Type": "Text",
+    "Definition": "Stock unit of the quantity.",
+    "Example": "Nos"
+  },
+  {
+    "sheet": "Stock_Ledger",
+    "Table": "stock_ledger",
+    "Name": "From Zone",
+    "Field": "from_zone",
+    "Type": "List: SUPPLIER, QUARANTINE, STORES, REDBIN, WIP, SUBCON, PUMP, SCRAP, TRANSFORM",
+    "Definition": "Zone the stock left. Every movement has an equal and opposite entry.",
+    "Example": "QUARANTINE"
+  },
+  {
+    "sheet": "Stock_Ledger",
+    "Table": "stock_ledger",
+    "Name": "To Zone",
+    "Field": "to_zone",
+    "Type": "List: same as From Zone",
+    "Definition": "Zone the stock entered.",
+    "Example": "STORES"
+  },
+  {
+    "sheet": "Stock_Ledger",
+    "Table": "stock_ledger",
+    "Name": "To Location",
+    "Field": "to_location",
+    "Type": "Text, links to rack",
+    "Definition": "Rack or bin where the stock now sits.",
+    "Example": "B-01"
+  },
+  {
+    "sheet": "Stock_Ledger",
+    "Table": "stock_ledger",
+    "Name": "Transaction Type",
+    "Field": "txn_type",
+    "Type": "Text",
+    "Definition": "What happened, such as GRN receipt, QC accepted, Issue, Job-work DC out.",
+    "Example": "QC accepted + putaway"
+  },
+  {
+    "sheet": "Stock_Ledger",
+    "Table": "stock_ledger",
+    "Name": "Document Reference",
+    "Field": "doc_ref",
+    "Type": "Text",
+    "Definition": "Document that caused the movement, for drill-down.",
+    "Example": "QC-26-0503"
+  },
+  {
+    "sheet": "Stock_Ledger",
+    "Table": "stock_ledger",
+    "Name": "User",
+    "Field": "user_code",
+    "Type": "Text, user code",
+    "Definition": "Person who made the movement. Taken from login.",
+    "Example": "U01"
+  },
+  {
+    "sheet": "Stock_Ledger",
+    "Table": "stock_ledger",
+    "Name": "Reversal Of",
+    "Field": "reversal_of",
+    "Type": "Text, links to ledger",
+    "Definition": "If this row reverses another, the ID of that row. Used for approved corrections.",
+    "Example": "(blank)"
+  },
+  {
+    "sheet": "Stock_Adjustments",
+    "Table": "stock_adjustment",
+    "Name": "Adjustment No",
+    "Field": "adj_no",
+    "Type": "Text, unique",
+    "Definition": "Number of the stock adjustment.",
+    "Example": "ADJ-0043"
+  },
+  {
+    "sheet": "Stock_Adjustments",
+    "Table": "stock_adjustment",
+    "Name": "Adjustment Date",
+    "Field": "adj_date",
+    "Type": "Date",
+    "Definition": "Date the adjustment was raised.",
+    "Example": "2026-11-12"
+  },
+  {
+    "sheet": "Stock_Adjustments",
+    "Table": "stock_adjustment",
+    "Name": "Item Code",
+    "Field": "item_code",
+    "Type": "Text, links to item",
+    "Definition": "Item whose stock is corrected.",
+    "Example": "FS-WSH-M8"
+  },
+  {
+    "sheet": "Stock_Adjustments",
+    "Table": "stock_adjustment",
+    "Name": "Lot or Serial",
+    "Field": "lot_serial",
+    "Type": "Text",
+    "Definition": "Lot or serial IDs affected.",
+    "Example": "FH-W-3303"
+  },
+  {
+    "sheet": "Stock_Adjustments",
+    "Table": "stock_adjustment",
+    "Name": "Adjustment Type",
+    "Field": "adjustment_type",
+    "Type": "List: Physical, Software",
+    "Definition": "Physical means a count found a different quantity. Software means a system or entry error is being corrected.",
+    "Example": "Physical"
+  },
+  {
+    "sheet": "Stock_Adjustments",
+    "Table": "stock_adjustment",
+    "Name": "System Quantity",
+    "Field": "system_qty",
+    "Type": "Number",
+    "Definition": "Quantity the system showed before the adjustment.",
+    "Example": "4,968"
+  },
+  {
+    "sheet": "Stock_Adjustments",
+    "Table": "stock_adjustment",
+    "Name": "Physical Quantity",
+    "Field": "physical_qty",
+    "Type": "Number",
+    "Definition": "Quantity counted or confirmed on the rack.",
+    "Example": "4,563"
+  },
+  {
+    "sheet": "Stock_Adjustments",
+    "Table": "stock_adjustment",
+    "Name": "Difference",
+    "Field": "difference",
+    "Type": "Number, derived",
+    "Definition": "Physical minus system. Negative means stock is short.",
+    "Example": "-405"
+  },
+  {
+    "sheet": "Stock_Adjustments",
+    "Table": "stock_adjustment",
+    "Name": "Reason Code",
+    "Field": "reason_code",
+    "Type": "List: Count shortage, Count excess, Unit conversion, Damage, Entry error, Other",
+    "Definition": "Standard reason used for reports on why stock differs.",
+    "Example": "Count shortage"
+  },
+  {
+    "sheet": "Stock_Adjustments",
+    "Table": "stock_adjustment",
+    "Name": "Reason Detail",
+    "Field": "reason_detail",
+    "Type": "Text",
+    "Definition": "Explanation that the approver reads.",
+    "Example": "Recount pending after weight check"
+  },
+  {
+    "sheet": "Stock_Adjustments",
+    "Table": "stock_adjustment",
+    "Name": "Count Reference",
+    "Field": "count_ref",
+    "Type": "Text",
+    "Definition": "Cycle count or fastener count that found the difference.",
+    "Example": "FC-26-0007"
+  },
+  {
+    "sheet": "Stock_Adjustments",
+    "Table": "stock_adjustment",
+    "Name": "Value Impact",
+    "Field": "value_impact",
+    "Type": "Number, derived",
+    "Definition": "Difference times unit cost. Decides who approves it.",
+    "Example": "-243"
+  },
+  {
+    "sheet": "Stock_Adjustments",
+    "Table": "stock_adjustment",
+    "Name": "Status",
+    "Field": "status",
+    "Type": "List: Draft, Pending approval, Approved, Posted, Rejected",
+    "Definition": "Posted means the ledger rows were written. Only Approved adjustments can be posted.",
+    "Example": "Pending approval"
+  },
+  {
+    "sheet": "Stock_Adjustments",
+    "Table": "stock_adjustment",
+    "Name": "Ledger Transaction",
+    "Field": "ledger_txn_id",
+    "Type": "Text, links to ledger",
+    "Definition": "Ledger row created when the adjustment is posted.",
+    "Example": "TX-0431"
+  },
+  {
+    "sheet": "Stock_Adjustments",
+    "Table": "stock_adjustment",
+    "Name": "Created By",
+    "Field": "created_by",
+    "Type": "Text, user code",
+    "Definition": "User who created the record (the maker). Taken from the login and cannot be edited.",
+    "Example": "U01"
+  },
+  {
+    "sheet": "Stock_Adjustments",
+    "Table": "stock_adjustment",
+    "Name": "Created At",
+    "Field": "created_at",
+    "Type": "Timestamp",
+    "Definition": "Date and time the record was created, to the second.",
+    "Example": "2026-11-13 10:15:22"
+  },
+  {
+    "sheet": "Stock_Adjustments",
+    "Table": "stock_adjustment",
+    "Name": "Approved By",
+    "Field": "approved_by",
+    "Type": "Text, user code",
+    "Definition": "Manager who approved the record (the checker). Blank until approved; the maker cannot approve their own record.",
+    "Example": "U03"
+  },
+  {
+    "sheet": "Stock_Adjustments",
+    "Table": "stock_adjustment",
+    "Name": "Approved At",
+    "Field": "approved_at",
+    "Type": "Timestamp",
+    "Definition": "Date and time of approval. Used for approval-delay reports.",
+    "Example": "2026-11-13 11:02:40"
+  },
+  {
+    "sheet": "Stock_Adjustments",
+    "Table": "stock_adjustment",
+    "Name": "Modified By",
+    "Field": "modified_by",
+    "Type": "Text, user code",
+    "Definition": "Last user who changed the record. Every change is also written to the audit log.",
+    "Example": "U03"
+  },
+  {
+    "sheet": "Stock_Adjustments",
+    "Table": "stock_adjustment",
+    "Name": "Modified At",
+    "Field": "modified_at",
+    "Type": "Timestamp",
+    "Definition": "Date and time of the last change.",
+    "Example": "2026-11-13 11:10:05"
+  },
+  {
+    "sheet": "Stock_Adjustments",
+    "Table": "stock_adjustment",
+    "Name": "Remarks",
+    "Field": "remarks",
+    "Type": "Text",
+    "Definition": "Free note for the next person who opens the record.",
+    "Example": "Urgent for MO-26-0051"
+  },
+  {
+    "sheet": "Putaway",
+    "Table": "putaway_task",
+    "Name": "Task No",
+    "Field": "task_no",
+    "Type": "Text, unique",
+    "Definition": "Number of the putaway task created after QC accepts stock.",
+    "Example": "PUT-26-0045"
+  },
+  {
+    "sheet": "Putaway",
+    "Table": "putaway_task",
+    "Name": "Source Document",
+    "Field": "source_doc",
+    "Type": "Text",
+    "Definition": "QC record or return that made the stock ready to store.",
+    "Example": "QC-26-0503"
+  },
+  {
+    "sheet": "Putaway",
+    "Table": "putaway_task",
+    "Name": "Item Code",
+    "Field": "item_code",
+    "Type": "Text, links to item",
+    "Definition": "Item to store.",
+    "Example": "CS-100"
+  },
+  {
+    "sheet": "Putaway",
+    "Table": "putaway_task",
+    "Name": "Lot or Serial Range",
+    "Field": "lot_serial_range",
+    "Type": "Text",
+    "Definition": "IDs to be put away.",
+    "Example": "CS-26-0001..0010"
+  },
+  {
+    "sheet": "Putaway",
+    "Table": "putaway_task",
+    "Name": "Quantity",
+    "Field": "qty",
+    "Type": "Number",
+    "Definition": "Quantity to store.",
+    "Example": "9"
+  },
+  {
+    "sheet": "Putaway",
+    "Table": "putaway_task",
+    "Name": "From Location",
+    "Field": "from_location",
+    "Type": "Text",
+    "Definition": "Where the stock is now, usually the quarantine area.",
+    "Example": "QUAR-01"
+  },
+  {
+    "sheet": "Putaway",
+    "Table": "putaway_task",
+    "Name": "Suggested Rack",
+    "Field": "suggested_rack",
+    "Type": "Text, links to rack",
+    "Definition": "Rack proposed from the item's standard rack.",
+    "Example": "B-01"
+  },
+  {
+    "sheet": "Putaway",
+    "Table": "putaway_task",
+    "Name": "Scanned Rack",
+    "Field": "scanned_rack",
+    "Type": "Text, links to rack",
+    "Definition": "Rack actually scanned by the helper. A wrong rack blocks posting.",
+    "Example": "B-01"
+  },
+  {
+    "sheet": "Putaway",
+    "Table": "putaway_task",
+    "Name": "Status",
+    "Field": "status",
+    "Type": "List: Pending, Done, Exception",
+    "Definition": "Exception means a different rack was approved or the rack was full.",
+    "Example": "Done"
+  },
+  {
+    "sheet": "Putaway",
+    "Table": "putaway_task",
+    "Name": "Exception Reason",
+    "Field": "exception_reason",
+    "Type": "Text",
+    "Definition": "Why a different rack was used. Needed for any exception.",
+    "Example": "Rack B-01 full"
+  },
+  {
+    "sheet": "Putaway",
+    "Table": "putaway_task",
+    "Name": "Done By",
+    "Field": "done_by",
+    "Type": "Text, user code",
+    "Definition": "Person who scanned the rack.",
+    "Example": "U01"
+  },
+  {
+    "sheet": "Putaway",
+    "Table": "putaway_task",
+    "Name": "Done At",
+    "Field": "done_at",
+    "Type": "Timestamp",
+    "Definition": "When the putaway was completed.",
+    "Example": "2026-10-15 11:10:00"
+  },
+  {
+    "sheet": "Putaway",
+    "Table": "putaway_task",
+    "Name": "Ledger Transaction",
+    "Field": "ledger_txn_id",
+    "Type": "Text, links to ledger",
+    "Definition": "Movement row created on completion.",
+    "Example": "TX-0012"
+  },
+  {
+    "sheet": "Putaway",
+    "Table": "rack",
+    "Name": "Rack Code",
+    "Field": "rack_code",
+    "Type": "Text, unique",
+    "Definition": "Code printed on the rack QR label.",
+    "Example": "B-01"
+  },
+  {
+    "sheet": "Putaway",
+    "Table": "rack",
+    "Name": "Zone",
+    "Field": "zone",
+    "Type": "List of zones",
+    "Definition": "Stock zone the rack belongs to.",
+    "Example": "STORES"
+  },
+  {
+    "sheet": "Putaway",
+    "Table": "rack",
+    "Name": "Description",
+    "Field": "description",
+    "Type": "Text",
+    "Definition": "Where the rack is and what it holds.",
+    "Example": "Casings, row B, level 1"
+  },
+  {
+    "sheet": "Putaway",
+    "Table": "rack",
+    "Name": "Allowed Category",
+    "Field": "allowed_category",
+    "Type": "Text",
+    "Definition": "Item category that may be stored here. Wrong category is blocked.",
+    "Example": "Castings"
+  },
+  {
+    "sheet": "Putaway",
+    "Table": "rack",
+    "Name": "Capacity",
+    "Field": "capacity",
+    "Type": "Number",
+    "Definition": "Maximum quantity or pieces the rack holds.",
+    "Example": "50"
+  },
+  {
+    "sheet": "Putaway",
+    "Table": "rack",
+    "Name": "QR Label Ref",
+    "Field": "qr_label_ref",
+    "Type": "Text",
+    "Definition": "Reference of the printed label so a scan finds the rack.",
+    "Example": "QR-RACK-B01"
+  },
+  {
+    "sheet": "Putaway",
+    "Table": "rack",
+    "Name": "Status",
+    "Field": "status",
+    "Type": "List: Active, Blocked",
+    "Definition": "Blocked racks cannot receive stock.",
+    "Example": "Active"
+  },
+  {
+    "sheet": "QC_Inspections",
+    "Table": "qc_inspection",
+    "Name": "QC No",
+    "Field": "qc_no",
+    "Type": "Text, unique",
+    "Definition": "Number of the inspection record.",
+    "Example": "QC-26-0503"
+  },
+  {
+    "sheet": "QC_Inspections",
+    "Table": "qc_inspection",
+    "Name": "QC Date",
+    "Field": "qc_date",
+    "Type": "Date",
+    "Definition": "Date of inspection.",
+    "Example": "2026-10-15"
+  },
+  {
+    "sheet": "QC_Inspections",
+    "Table": "qc_inspection",
+    "Name": "Reference Type",
+    "Field": "reference_type",
+    "Type": "List: GRN, Job-work return, Production, Customer return",
+    "Definition": "What is being inspected.",
+    "Example": "GRN"
+  },
+  {
+    "sheet": "QC_Inspections",
+    "Table": "qc_inspection",
+    "Name": "Reference Document",
+    "Field": "reference_doc",
+    "Type": "Text",
+    "Definition": "GRN, return or order being inspected.",
+    "Example": "GRN-26-0103"
+  },
+  {
+    "sheet": "QC_Inspections",
+    "Table": "qc_inspection",
+    "Name": "Item Code",
+    "Field": "item_code",
+    "Type": "Text, links to item",
+    "Definition": "Item inspected.",
+    "Example": "CS-100"
+  },
+  {
+    "sheet": "QC_Inspections",
+    "Table": "qc_inspection",
+    "Name": "Supplier or Vendor",
+    "Field": "partner_code",
+    "Type": "Text, links to partner",
+    "Definition": "Source of the material, used for supplier quality scores.",
+    "Example": "SUP-01"
+  },
+  {
+    "sheet": "QC_Inspections",
+    "Table": "qc_inspection",
+    "Name": "Lot Size",
+    "Field": "lot_size",
+    "Type": "Integer",
+    "Definition": "Quantity in the lot.",
+    "Example": "10"
+  },
+  {
+    "sheet": "QC_Inspections",
+    "Table": "qc_inspection",
+    "Name": "Sample Size",
+    "Field": "sample_size",
+    "Type": "Integer",
+    "Definition": "Pieces actually inspected.",
+    "Example": "3"
+  },
+  {
+    "sheet": "QC_Inspections",
+    "Table": "qc_inspection",
+    "Name": "Sampled IDs",
+    "Field": "sampled_ids",
+    "Type": "Text",
+    "Definition": "Unique IDs of the inspected pieces. Others are covered by the lot decision.",
+    "Example": "CS-26-0004, CS-26-0009, CS-26-0002"
+  },
+  {
+    "sheet": "QC_Inspections",
+    "Table": "qc_inspection",
+    "Name": "Inspector",
+    "Field": "inspector",
+    "Type": "Text, user code",
+    "Definition": "Person who inspected.",
+    "Example": "U02"
+  },
+  {
+    "sheet": "QC_Inspections",
+    "Table": "qc_inspection",
+    "Name": "Accepted Qty (OKST)",
+    "Field": "okst_qty",
+    "Type": "Number",
+    "Definition": "Quantity accepted and released to stores as OKST.",
+    "Example": "9"
+  },
+  {
+    "sheet": "QC_Inspections",
+    "Table": "qc_inspection",
+    "Name": "Rejected Qty (RJST)",
+    "Field": "rjst_qty",
+    "Type": "Number",
+    "Definition": "Quantity rejected and moved to the red bin as RJST.",
+    "Example": "1"
+  },
+  {
+    "sheet": "QC_Inspections",
+    "Table": "qc_inspection",
+    "Name": "Lot Decision",
+    "Field": "lot_decision",
+    "Type": "List: Accepted, Rejected, Hold, Rework, Accepted with rejects",
+    "Definition": "Overall decision. Accepted with rejects means some pieces failed but the lot is usable.",
+    "Example": "Accepted with rejects"
+  },
+  {
+    "sheet": "QC_Inspections",
+    "Table": "qc_inspection",
+    "Name": "Status",
+    "Field": "status",
+    "Type": "List: Pending, In progress, Decided",
+    "Definition": "Workflow status. Pending items appear in the QC queue with their age.",
+    "Example": "Decided"
+  },
+  {
+    "sheet": "QC_Inspections",
+    "Table": "qc_inspection",
+    "Name": "Decided At",
+    "Field": "decided_at",
+    "Type": "Timestamp",
+    "Definition": "When the decision was saved.",
+    "Example": "2026-10-15 11:00:00"
+  },
+  {
+    "sheet": "QC_Inspections",
+    "Table": "qc_inspection",
+    "Name": "Created By",
+    "Field": "created_by",
+    "Type": "Text, user code",
+    "Definition": "User who created the record (the maker). Taken from the login and cannot be edited.",
+    "Example": "U01"
+  },
+  {
+    "sheet": "QC_Inspections",
+    "Table": "qc_inspection",
+    "Name": "Created At",
+    "Field": "created_at",
+    "Type": "Timestamp",
+    "Definition": "Date and time the record was created, to the second.",
+    "Example": "2026-11-13 10:15:22"
+  },
+  {
+    "sheet": "QC_Inspections",
+    "Table": "qc_inspection",
+    "Name": "Approved By",
+    "Field": "approved_by",
+    "Type": "Text, user code",
+    "Definition": "Manager who approved the record (the checker). Blank until approved; the maker cannot approve their own record.",
+    "Example": "U03"
+  },
+  {
+    "sheet": "QC_Inspections",
+    "Table": "qc_inspection",
+    "Name": "Approved At",
+    "Field": "approved_at",
+    "Type": "Timestamp",
+    "Definition": "Date and time of approval. Used for approval-delay reports.",
+    "Example": "2026-11-13 11:02:40"
+  },
+  {
+    "sheet": "QC_Inspections",
+    "Table": "qc_inspection",
+    "Name": "Modified By",
+    "Field": "modified_by",
+    "Type": "Text, user code",
+    "Definition": "Last user who changed the record. Every change is also written to the audit log.",
+    "Example": "U03"
+  },
+  {
+    "sheet": "QC_Inspections",
+    "Table": "qc_inspection",
+    "Name": "Modified At",
+    "Field": "modified_at",
+    "Type": "Timestamp",
+    "Definition": "Date and time of the last change.",
+    "Example": "2026-11-13 11:10:05"
+  },
+  {
+    "sheet": "QC_Inspections",
+    "Table": "qc_inspection",
+    "Name": "Remarks",
+    "Field": "remarks",
+    "Type": "Text",
+    "Definition": "Free note for the next person who opens the record.",
+    "Example": "Urgent for MO-26-0051"
+  },
+  {
+    "sheet": "QC_Inspections",
+    "Table": "qc_piece_result",
+    "Name": "QC No",
+    "Field": "qc_no",
+    "Type": "Text, links to QC",
+    "Definition": "Inspection the result belongs to.",
+    "Example": "QC-26-0503"
+  },
+  {
+    "sheet": "QC_Inspections",
+    "Table": "qc_piece_result",
+    "Name": "Piece ID",
+    "Field": "piece_id",
+    "Type": "Text",
+    "Definition": "Unique ID of the inspected piece, scanned by the inspector.",
+    "Example": "CS-26-0004"
+  },
+  {
+    "sheet": "QC_Inspections",
+    "Table": "qc_piece_result",
+    "Name": "Characteristic",
+    "Field": "characteristic",
+    "Type": "Text",
+    "Definition": "What was checked, such as bore diameter or porosity.",
+    "Example": "Porosity"
+  },
+  {
+    "sheet": "QC_Inspections",
+    "Table": "qc_piece_result",
+    "Name": "Measured Value",
+    "Field": "measured_value",
+    "Type": "Number",
+    "Definition": "Recorded measurement where one applies.",
+    "Example": "(visual)"
+  },
+  {
+    "sheet": "QC_Inspections",
+    "Table": "qc_piece_result",
+    "Name": "Specification",
+    "Field": "spec_range",
+    "Type": "Text",
+    "Definition": "Allowed range or condition.",
+    "Example": "No visible porosity"
+  },
+  {
+    "sheet": "QC_Inspections",
+    "Table": "qc_piece_result",
+    "Name": "Result",
+    "Field": "result",
+    "Type": "List: OK, Reject",
+    "Definition": "Result for that piece.",
+    "Example": "Reject"
+  },
+  {
+    "sheet": "QC_Inspections",
+    "Table": "qc_piece_result",
+    "Name": "Defect Code",
+    "Field": "defect_code",
+    "Type": "Text",
+    "Definition": "Standard defect code used for Pareto analysis.",
+    "Example": "POR"
+  },
+  {
+    "sheet": "QC_Inspections",
+    "Table": "qc_piece_result",
+    "Name": "Remarks",
+    "Field": "remarks",
+    "Type": "Text",
+    "Definition": "Inspector's note.",
+    "Example": "Pinholes near flange"
+  },
+  {
+    "sheet": "OKST_RJST",
+    "Table": "okst_release",
+    "Name": "OKST No",
+    "Field": "okst_no",
+    "Type": "Text, unique",
+    "Definition": "Number of the release that moves accepted stock from quarantine to stores.",
+    "Example": "OKST-26-0112"
+  },
+  {
+    "sheet": "OKST_RJST",
+    "Table": "okst_release",
+    "Name": "QC No",
+    "Field": "qc_no",
+    "Type": "Text, links to QC",
+    "Definition": "Inspection that allowed the release.",
+    "Example": "QC-26-0503"
+  },
+  {
+    "sheet": "OKST_RJST",
+    "Table": "okst_release",
+    "Name": "Item Code",
+    "Field": "item_code",
+    "Type": "Text, links to item",
+    "Definition": "Item released.",
+    "Example": "CS-100"
+  },
+  {
+    "sheet": "OKST_RJST",
+    "Table": "okst_release",
+    "Name": "Lot or Serial Range",
+    "Field": "lot_serial_range",
+    "Type": "Text",
+    "Definition": "IDs released as accepted stock.",
+    "Example": "CS-26-0001..0010 except 0004"
+  },
+  {
+    "sheet": "OKST_RJST",
+    "Table": "okst_release",
+    "Name": "Quantity",
+    "Field": "qty",
+    "Type": "Number",
+    "Definition": "Quantity released.",
+    "Example": "9"
+  },
+  {
+    "sheet": "OKST_RJST",
+    "Table": "okst_release",
+    "Name": "From Zone",
+    "Field": "from_zone",
+    "Type": "Text",
+    "Definition": "Always QUARANTINE.",
+    "Example": "QUARANTINE"
+  },
+  {
+    "sheet": "OKST_RJST",
+    "Table": "okst_release",
+    "Name": "To Zone",
+    "Field": "to_zone",
+    "Type": "Text",
+    "Definition": "Always STORES. Only OKST stock can be issued.",
+    "Example": "STORES"
+  },
+  {
+    "sheet": "OKST_RJST",
+    "Table": "okst_release",
+    "Name": "Released By",
+    "Field": "released_by",
+    "Type": "Text, user code",
+    "Definition": "QC person who accepted it.",
+    "Example": "U02"
+  },
+  {
+    "sheet": "OKST_RJST",
+    "Table": "okst_release",
+    "Name": "Released At",
+    "Field": "released_at",
+    "Type": "Timestamp",
+    "Definition": "Release time.",
+    "Example": "2026-10-15 11:10:00"
+  },
+  {
+    "sheet": "OKST_RJST",
+    "Table": "okst_release",
+    "Name": "Ledger Transaction",
+    "Field": "ledger_txn_id",
+    "Type": "Text, links to ledger",
+    "Definition": "Ledger row that moved the stock.",
+    "Example": "TX-0011"
+  },
+  {
+    "sheet": "OKST_RJST",
+    "Table": "rjst_record",
+    "Name": "RJST No",
+    "Field": "rjst_no",
+    "Type": "Text, unique",
+    "Definition": "Number of the rejected stock record.",
+    "Example": "RJST-26-0007"
+  },
+  {
+    "sheet": "OKST_RJST",
+    "Table": "rjst_record",
+    "Name": "QC No",
+    "Field": "qc_no",
+    "Type": "Text, links to QC",
+    "Definition": "Inspection that rejected the material.",
+    "Example": "QC-26-0503"
+  },
+  {
+    "sheet": "OKST_RJST",
+    "Table": "rjst_record",
+    "Name": "Item Code",
+    "Field": "item_code",
+    "Type": "Text, links to item",
+    "Definition": "Rejected item.",
+    "Example": "CS-100"
+  },
+  {
+    "sheet": "OKST_RJST",
+    "Table": "rjst_record",
+    "Name": "Serial or Lot",
+    "Field": "serial_or_lot",
+    "Type": "Text",
+    "Definition": "Unique ID of the rejected piece or lot.",
+    "Example": "CS-26-0004"
+  },
+  {
+    "sheet": "OKST_RJST",
+    "Table": "rjst_record",
+    "Name": "Quantity",
+    "Field": "qty",
+    "Type": "Number",
+    "Definition": "Rejected quantity.",
+    "Example": "1"
+  },
+  {
+    "sheet": "OKST_RJST",
+    "Table": "rjst_record",
+    "Name": "Defect Code",
+    "Field": "defect_code",
+    "Type": "Text",
+    "Definition": "Reason for rejection.",
+    "Example": "POR"
+  },
+  {
+    "sheet": "OKST_RJST",
+    "Table": "rjst_record",
+    "Name": "Source Partner",
+    "Field": "partner_code",
+    "Type": "Text, links to partner",
+    "Definition": "Supplier or subcontractor responsible.",
+    "Example": "SUP-01"
+  },
+  {
+    "sheet": "OKST_RJST",
+    "Table": "rjst_record",
+    "Name": "Location",
+    "Field": "location",
+    "Type": "Text, links to rack",
+    "Definition": "Red bin rack where the piece is held.",
+    "Example": "RED-01"
+  },
+  {
+    "sheet": "OKST_RJST",
+    "Table": "rjst_record",
+    "Name": "Blocked",
+    "Field": "is_blocked",
+    "Type": "Yes or no",
+    "Definition": "If yes, the piece cannot be issued, assembled or dispatched. This is the stop control.",
+    "Example": "Yes"
+  },
+  {
+    "sheet": "OKST_RJST",
+    "Table": "rjst_record",
+    "Name": "Disposition",
+    "Field": "disposition",
+    "Type": "List: Return to supplier, Rework, Scrap, Use as is (concession)",
+    "Definition": "Decision on what happens to the piece. Scrap and concession need manager approval.",
+    "Example": "Return to supplier"
+  },
+  {
+    "sheet": "OKST_RJST",
+    "Table": "rjst_record",
+    "Name": "Debit Note No",
+    "Field": "debit_note_no",
+    "Type": "Text",
+    "Definition": "Debit note raised when the piece is returned to the supplier.",
+    "Example": "DN-26-0031"
+  },
+  {
+    "sheet": "OKST_RJST",
+    "Table": "rjst_record",
+    "Name": "Disposition Approved By",
+    "Field": "approved_by",
+    "Type": "Text, user code",
+    "Definition": "Manager who approved scrap or concession.",
+    "Example": "U03"
+  },
+  {
+    "sheet": "OKST_RJST",
+    "Table": "rjst_record",
+    "Name": "Status",
+    "Field": "status",
+    "Type": "List: Open, Disposition set, Closed",
+    "Definition": "Closed once the piece left the red bin.",
+    "Example": "Open"
+  },
+  {
+    "sheet": "OKST_RJST",
+    "Table": "rjst_record",
+    "Name": "Closed At",
+    "Field": "closed_at",
+    "Type": "Timestamp",
+    "Definition": "When the record was closed.",
+    "Example": "(blank)"
+  },
+  {
+    "sheet": "OKST_RJST",
+    "Table": "rjst_record",
+    "Name": "Created By",
+    "Field": "created_by",
+    "Type": "Text, user code",
+    "Definition": "User who created the record (the maker). Taken from the login and cannot be edited.",
+    "Example": "U01"
+  },
+  {
+    "sheet": "OKST_RJST",
+    "Table": "rjst_record",
+    "Name": "Created At",
+    "Field": "created_at",
+    "Type": "Timestamp",
+    "Definition": "Date and time the record was created, to the second.",
+    "Example": "2026-11-13 10:15:22"
+  },
+  {
+    "sheet": "OKST_RJST",
+    "Table": "rjst_record",
+    "Name": "Approved By",
+    "Field": "approved_by",
+    "Type": "Text, user code",
+    "Definition": "Manager who approved the record (the checker). Blank until approved; the maker cannot approve their own record.",
+    "Example": "U03"
+  },
+  {
+    "sheet": "OKST_RJST",
+    "Table": "rjst_record",
+    "Name": "Approved At",
+    "Field": "approved_at",
+    "Type": "Timestamp",
+    "Definition": "Date and time of approval. Used for approval-delay reports.",
+    "Example": "2026-11-13 11:02:40"
+  },
+  {
+    "sheet": "OKST_RJST",
+    "Table": "rjst_record",
+    "Name": "Modified By",
+    "Field": "modified_by",
+    "Type": "Text, user code",
+    "Definition": "Last user who changed the record. Every change is also written to the audit log.",
+    "Example": "U03"
+  },
+  {
+    "sheet": "OKST_RJST",
+    "Table": "rjst_record",
+    "Name": "Modified At",
+    "Field": "modified_at",
+    "Type": "Timestamp",
+    "Definition": "Date and time of the last change.",
+    "Example": "2026-11-13 11:10:05"
+  },
+  {
+    "sheet": "OKST_RJST",
+    "Table": "rjst_record",
+    "Name": "Remarks",
+    "Field": "remarks",
+    "Type": "Text",
+    "Definition": "Free note for the next person who opens the record.",
+    "Example": "Urgent for MO-26-0051"
+  },
+  {
+    "sheet": "Serial_Register",
+    "Table": "serial_register",
+    "Name": "Serial ID",
+    "Field": "serial_id",
+    "Type": "Text, unique",
+    "Definition": "System-generated identity of one piece. Never reused.",
+    "Example": "CS-26-0004"
+  },
+  {
+    "sheet": "Serial_Register",
+    "Table": "serial_register",
+    "Name": "Item Code",
+    "Field": "item_code",
+    "Type": "Text, links to item",
+    "Definition": "Item the piece is.",
+    "Example": "CS-100"
+  },
+  {
+    "sheet": "Serial_Register",
+    "Table": "serial_register",
+    "Name": "Source Document",
+    "Field": "source_doc",
+    "Type": "Text",
+    "Definition": "GRN or job-work return where the piece first entered.",
+    "Example": "GRN-26-0103"
+  },
+  {
+    "sheet": "Serial_Register",
+    "Table": "serial_register",
+    "Name": "Supplier or Source",
+    "Field": "partner_code",
+    "Type": "Text, links to partner",
+    "Definition": "Who supplied or processed it.",
+    "Example": "SUP-01"
+  },
+  {
+    "sheet": "Serial_Register",
+    "Table": "serial_register",
+    "Name": "Supplier Lot",
+    "Field": "supplier_lot",
+    "Type": "Text",
+    "Definition": "Supplier batch for recall tracing.",
+    "Example": "SLF-C-088"
+  },
+  {
+    "sheet": "Serial_Register",
+    "Table": "serial_register",
+    "Name": "QC Reference",
+    "Field": "qc_no",
+    "Type": "Text, links to QC",
+    "Definition": "Inspection record that covers the piece.",
+    "Example": "QC-26-0503"
+  },
+  {
+    "sheet": "Serial_Register",
+    "Table": "serial_register",
+    "Name": "Inspected Individually",
+    "Field": "inspected_individually",
+    "Type": "Yes or no",
+    "Definition": "Yes only if the piece itself was sampled. Others carry the lot decision.",
+    "Example": "Yes"
+  },
+  {
+    "sheet": "Serial_Register",
+    "Table": "serial_register",
+    "Name": "QC Status",
+    "Field": "qc_status",
+    "Type": "List: Pending, OKST, RJST, Rework",
+    "Definition": "Current quality status.",
+    "Example": "RJST"
+  },
+  {
+    "sheet": "Serial_Register",
+    "Table": "serial_register",
+    "Name": "Current Zone",
+    "Field": "current_zone",
+    "Type": "List of zones",
+    "Definition": "Zone where the piece is now.",
+    "Example": "REDBIN"
+  },
+  {
+    "sheet": "Serial_Register",
+    "Table": "serial_register",
+    "Name": "Current Location",
+    "Field": "current_location",
+    "Type": "Text",
+    "Definition": "Rack, vendor or pump the piece is in.",
+    "Example": "RED-01"
+  },
+  {
+    "sheet": "Serial_Register",
+    "Table": "serial_register",
+    "Name": "Sub-status",
+    "Field": "sub_status",
+    "Type": "Text",
+    "Definition": "Detail such as Pending return, Rework at vendor, Consumed in pump.",
+    "Example": "Rejected, awaiting return"
+  },
+  {
+    "sheet": "Serial_Register",
+    "Table": "serial_register",
+    "Name": "Parent or Pump",
+    "Field": "parent_or_pump",
+    "Type": "Text",
+    "Definition": "Sub-assembly or pump the piece now belongs to.",
+    "Example": "(none)"
+  },
+  {
+    "sheet": "Serial_Register",
+    "Table": "serial_register",
+    "Name": "Received Date",
+    "Field": "received_date",
+    "Type": "Date",
+    "Definition": "Date of first receipt.",
+    "Example": "2026-10-14"
+  },
+  {
+    "sheet": "Serial_Register",
+    "Table": "serial_register",
+    "Name": "Last Movement",
+    "Field": "last_movement_at",
+    "Type": "Timestamp",
+    "Definition": "Time of the last ledger movement.",
+    "Example": "2026-10-15 11:00:00"
+  },
+  {
+    "sheet": "Manufacturing_Orders",
+    "Table": "manufacturing_order",
+    "Name": "MO No",
+    "Field": "mo_no",
+    "Type": "Text, unique",
+    "Definition": "Manufacturing order number. One order builds a planned quantity of a product.",
+    "Example": "MO-26-0050"
+  },
+  {
+    "sheet": "Manufacturing_Orders",
+    "Table": "manufacturing_order",
+    "Name": "MO Date",
+    "Field": "mo_date",
+    "Type": "Date",
+    "Definition": "Date the order was created.",
+    "Example": "2026-11-02"
+  },
+  {
+    "sheet": "Manufacturing_Orders",
+    "Table": "manufacturing_order",
+    "Name": "Product",
+    "Field": "item_code",
+    "Type": "Text, links to item",
+    "Definition": "Finished product or sub-assembly to build.",
+    "Example": "FT-CP-100"
+  },
+  {
+    "sheet": "Manufacturing_Orders",
+    "Table": "manufacturing_order",
+    "Name": "BOM",
+    "Field": "bom_code",
+    "Type": "Text, links to BOM",
+    "Definition": "Approved BOM version used. It is stored so history keeps the recipe used.",
+    "Example": "BOM-FTCP100-V1"
+  },
+  {
+    "sheet": "Manufacturing_Orders",
+    "Table": "manufacturing_order",
+    "Name": "Planned Quantity",
+    "Field": "planned_qty",
+    "Type": "Number",
+    "Definition": "Quantity to build.",
+    "Example": "20"
+  },
+  {
+    "sheet": "Manufacturing_Orders",
+    "Table": "manufacturing_order",
+    "Name": "Completed Quantity",
+    "Field": "completed_qty",
+    "Type": "Number, derived",
+    "Definition": "Quantity completed and tested so far.",
+    "Example": "8"
+  },
+  {
+    "sheet": "Manufacturing_Orders",
+    "Table": "manufacturing_order",
+    "Name": "Start Date",
+    "Field": "start_date",
+    "Type": "Date",
+    "Definition": "Planned start.",
+    "Example": "2026-11-04"
+  },
+  {
+    "sheet": "Manufacturing_Orders",
+    "Table": "manufacturing_order",
+    "Name": "Due Date",
+    "Field": "due_date",
+    "Type": "Date",
+    "Definition": "Promised completion date.",
+    "Example": "2026-11-20"
+  },
+  {
+    "sheet": "Manufacturing_Orders",
+    "Table": "manufacturing_order",
+    "Name": "Completed Date",
+    "Field": "completed_date",
+    "Type": "Date",
+    "Definition": "Actual completion date.",
+    "Example": "(blank)"
+  },
+  {
+    "sheet": "Manufacturing_Orders",
+    "Table": "manufacturing_order",
+    "Name": "Sales Order",
+    "Field": "so_no",
+    "Type": "Text, links to sales order",
+    "Definition": "Customer order the build is for, if any.",
+    "Example": "SO-26-0088"
+  },
+  {
+    "sheet": "Manufacturing_Orders",
+    "Table": "manufacturing_order",
+    "Name": "Priority",
+    "Field": "priority",
+    "Type": "List: Normal, Urgent, Critical",
+    "Definition": "Sequence and alert level.",
+    "Example": "Normal"
+  },
+  {
+    "sheet": "Manufacturing_Orders",
+    "Table": "manufacturing_order",
+    "Name": "Material Readiness",
+    "Field": "readiness",
+    "Type": "List: Green, Amber, Red",
+    "Definition": "Green means all material is available, amber some is pending, red production cannot proceed.",
+    "Example": "Amber"
+  },
+  {
+    "sheet": "Manufacturing_Orders",
+    "Table": "manufacturing_order",
+    "Name": "Delay Days",
+    "Field": "delay_days",
+    "Type": "Integer, derived",
+    "Definition": "Days past due date while not completed.",
+    "Example": "0"
+  },
+  {
+    "sheet": "Manufacturing_Orders",
+    "Table": "manufacturing_order",
+    "Name": "WIP Value",
+    "Field": "wip_value",
+    "Type": "Number, derived",
+    "Definition": "Value of material issued but not yet finished.",
+    "Example": "1,86,400"
+  },
+  {
+    "sheet": "Manufacturing_Orders",
+    "Table": "manufacturing_order",
+    "Name": "Status",
+    "Field": "status",
+    "Type": "List: Draft, Pending approval, Released, In progress, Completed, Closed, Cancelled",
+    "Definition": "Workflow status. Only Released orders can raise material requisition slips.",
+    "Example": "In progress"
+  },
+  {
+    "sheet": "Manufacturing_Orders",
+    "Table": "manufacturing_order",
+    "Name": "Created By",
+    "Field": "created_by",
+    "Type": "Text, user code",
+    "Definition": "User who created the record (the maker). Taken from the login and cannot be edited.",
+    "Example": "U01"
+  },
+  {
+    "sheet": "Manufacturing_Orders",
+    "Table": "manufacturing_order",
+    "Name": "Created At",
+    "Field": "created_at",
+    "Type": "Timestamp",
+    "Definition": "Date and time the record was created, to the second.",
+    "Example": "2026-11-13 10:15:22"
+  },
+  {
+    "sheet": "Manufacturing_Orders",
+    "Table": "manufacturing_order",
+    "Name": "Approved By",
+    "Field": "approved_by",
+    "Type": "Text, user code",
+    "Definition": "Manager who approved the record (the checker). Blank until approved; the maker cannot approve their own record.",
+    "Example": "U03"
+  },
+  {
+    "sheet": "Manufacturing_Orders",
+    "Table": "manufacturing_order",
+    "Name": "Approved At",
+    "Field": "approved_at",
+    "Type": "Timestamp",
+    "Definition": "Date and time of approval. Used for approval-delay reports.",
+    "Example": "2026-11-13 11:02:40"
+  },
+  {
+    "sheet": "Manufacturing_Orders",
+    "Table": "manufacturing_order",
+    "Name": "Modified By",
+    "Field": "modified_by",
+    "Type": "Text, user code",
+    "Definition": "Last user who changed the record. Every change is also written to the audit log.",
+    "Example": "U03"
+  },
+  {
+    "sheet": "Manufacturing_Orders",
+    "Table": "manufacturing_order",
+    "Name": "Modified At",
+    "Field": "modified_at",
+    "Type": "Timestamp",
+    "Definition": "Date and time of the last change.",
+    "Example": "2026-11-13 11:10:05"
+  },
+  {
+    "sheet": "Manufacturing_Orders",
+    "Table": "manufacturing_order",
+    "Name": "Remarks",
+    "Field": "remarks",
+    "Type": "Text",
+    "Definition": "Free note for the next person who opens the record.",
+    "Example": "Urgent for MO-26-0051"
+  },
+  {
+    "sheet": "Manufacturing_Orders",
+    "Table": "manufacturing_order_line",
+    "Name": "MO No",
+    "Field": "mo_no",
+    "Type": "Text, links to MO",
+    "Definition": "Order that owns the line.",
+    "Example": "MO-26-0050"
+  },
+  {
+    "sheet": "Manufacturing_Orders",
+    "Table": "manufacturing_order_line",
+    "Name": "Line No",
+    "Field": "line_no",
+    "Type": "Integer",
+    "Definition": "Position of the component.",
+    "Example": "3"
+  },
+  {
+    "sheet": "Manufacturing_Orders",
+    "Table": "manufacturing_order_line",
+    "Name": "Component",
+    "Field": "component_item_code",
+    "Type": "Text, links to item",
+    "Definition": "Part required, from the exploded BOM.",
+    "Example": "IM-100"
+  },
+  {
+    "sheet": "Manufacturing_Orders",
+    "Table": "manufacturing_order_line",
+    "Name": "Required Qty",
+    "Field": "required_qty",
+    "Type": "Number, derived",
+    "Definition": "BOM quantity times planned quantity plus scrap.",
+    "Example": "20.4"
+  },
+  {
+    "sheet": "Manufacturing_Orders",
+    "Table": "manufacturing_order_line",
+    "Name": "Reserved Qty",
+    "Field": "reserved_qty",
+    "Type": "Number",
+    "Definition": "Quantity held for this order. Reserved stock is not available to others.",
+    "Example": "20"
+  },
+  {
+    "sheet": "Manufacturing_Orders",
+    "Table": "manufacturing_order_line",
+    "Name": "Issued Qty",
+    "Field": "issued_qty",
+    "Type": "Number, derived",
+    "Definition": "Quantity issued through material requisition slips.",
+    "Example": "8"
+  },
+  {
+    "sheet": "Manufacturing_Orders",
+    "Table": "manufacturing_order_line",
+    "Name": "Shortage Qty",
+    "Field": "shortage_qty",
+    "Type": "Number, derived",
+    "Definition": "Required minus available. Creates a purchase requisition suggestion.",
+    "Example": "0"
+  },
+  {
+    "sheet": "Manufacturing_Orders",
+    "Table": "manufacturing_order_line",
+    "Name": "Source",
+    "Field": "source",
+    "Type": "List: Purchased, In-house, Job work",
+    "Definition": "Where the component comes from.",
+    "Example": "Purchased"
+  },
+  {
+    "sheet": "Manufacturing_Orders",
+    "Table": "manufacturing_order_line",
+    "Name": "Line Status",
+    "Field": "line_status",
+    "Type": "List: Available, Short, Issued",
+    "Definition": "Readiness of the line.",
+    "Example": "Available"
+  },
+  {
+    "sheet": "Material_Requisition_Slips",
+    "Table": "material_requisition_slip",
+    "Name": "MRS No",
+    "Field": "mrs_no",
+    "Type": "Text, unique",
+    "Definition": "Material requisition slip number. It is the request to stores to issue material to a manufacturing order.",
+    "Example": "MRS-26-0112"
+  },
+  {
+    "sheet": "Material_Requisition_Slips",
+    "Table": "material_requisition_slip",
+    "Name": "MRS Date",
+    "Field": "mrs_date",
+    "Type": "Date",
+    "Definition": "Date of the slip.",
+    "Example": "2026-11-04"
+  },
+  {
+    "sheet": "Material_Requisition_Slips",
+    "Table": "material_requisition_slip",
+    "Name": "MO No",
+    "Field": "mo_no",
+    "Type": "Text, links to MO",
+    "Definition": "Order the material is for. Issues are only allowed against a document.",
+    "Example": "MO-26-0050"
+  },
+  {
+    "sheet": "Material_Requisition_Slips",
+    "Table": "material_requisition_slip",
+    "Name": "Department",
+    "Field": "department",
+    "Type": "Text",
+    "Definition": "Requesting department.",
+    "Example": "Assembly"
+  },
+  {
+    "sheet": "Material_Requisition_Slips",
+    "Table": "material_requisition_slip",
+    "Name": "Required By",
+    "Field": "required_by",
+    "Type": "Date",
+    "Definition": "When the material is needed on the floor.",
+    "Example": "2026-11-04"
+  },
+  {
+    "sheet": "Material_Requisition_Slips",
+    "Table": "material_requisition_slip",
+    "Name": "Requested By",
+    "Field": "requested_by",
+    "Type": "Text, user code",
+    "Definition": "Person who raised the slip. Cannot approve it.",
+    "Example": "U04"
+  },
+  {
+    "sheet": "Material_Requisition_Slips",
+    "Table": "material_requisition_slip",
+    "Name": "Issued By",
+    "Field": "issued_by",
+    "Type": "Text, user code",
+    "Definition": "Stores person who scanned the issue.",
+    "Example": "U01"
+  },
+  {
+    "sheet": "Material_Requisition_Slips",
+    "Table": "material_requisition_slip",
+    "Name": "Issued At",
+    "Field": "issued_at",
+    "Type": "Timestamp",
+    "Definition": "Time of the issue.",
+    "Example": "2026-11-04 09:15:00"
+  },
+  {
+    "sheet": "Material_Requisition_Slips",
+    "Table": "material_requisition_slip",
+    "Name": "Status",
+    "Field": "status",
+    "Type": "List: Draft, Approved, Partly issued, Issued, Closed, Cancelled",
+    "Definition": "Workflow status. Issue is allowed only after approval.",
+    "Example": "Issued"
+  },
+  {
+    "sheet": "Material_Requisition_Slips",
+    "Table": "material_requisition_slip",
+    "Name": "Created By",
+    "Field": "created_by",
+    "Type": "Text, user code",
+    "Definition": "User who created the record (the maker). Taken from the login and cannot be edited.",
+    "Example": "U01"
+  },
+  {
+    "sheet": "Material_Requisition_Slips",
+    "Table": "material_requisition_slip",
+    "Name": "Created At",
+    "Field": "created_at",
+    "Type": "Timestamp",
+    "Definition": "Date and time the record was created, to the second.",
+    "Example": "2026-11-13 10:15:22"
+  },
+  {
+    "sheet": "Material_Requisition_Slips",
+    "Table": "material_requisition_slip",
+    "Name": "Approved By",
+    "Field": "approved_by",
+    "Type": "Text, user code",
+    "Definition": "Manager who approved the record (the checker). Blank until approved; the maker cannot approve their own record.",
+    "Example": "U03"
+  },
+  {
+    "sheet": "Material_Requisition_Slips",
+    "Table": "material_requisition_slip",
+    "Name": "Approved At",
+    "Field": "approved_at",
+    "Type": "Timestamp",
+    "Definition": "Date and time of approval. Used for approval-delay reports.",
+    "Example": "2026-11-13 11:02:40"
+  },
+  {
+    "sheet": "Material_Requisition_Slips",
+    "Table": "material_requisition_slip",
+    "Name": "Modified By",
+    "Field": "modified_by",
+    "Type": "Text, user code",
+    "Definition": "Last user who changed the record. Every change is also written to the audit log.",
+    "Example": "U03"
+  },
+  {
+    "sheet": "Material_Requisition_Slips",
+    "Table": "material_requisition_slip",
+    "Name": "Modified At",
+    "Field": "modified_at",
+    "Type": "Timestamp",
+    "Definition": "Date and time of the last change.",
+    "Example": "2026-11-13 11:10:05"
+  },
+  {
+    "sheet": "Material_Requisition_Slips",
+    "Table": "material_requisition_slip",
+    "Name": "Remarks",
+    "Field": "remarks",
+    "Type": "Text",
+    "Definition": "Free note for the next person who opens the record.",
+    "Example": "Urgent for MO-26-0051"
+  },
+  {
+    "sheet": "Material_Requisition_Slips",
+    "Table": "material_requisition_slip_line",
+    "Name": "MRS No",
+    "Field": "mrs_no",
+    "Type": "Text, links to MRS",
+    "Definition": "Slip that owns the line.",
+    "Example": "MRS-26-0112"
+  },
+  {
+    "sheet": "Material_Requisition_Slips",
+    "Table": "material_requisition_slip_line",
+    "Name": "Line No",
+    "Field": "line_no",
+    "Type": "Integer",
+    "Definition": "Position of the line.",
+    "Example": "1"
+  },
+  {
+    "sheet": "Material_Requisition_Slips",
+    "Table": "material_requisition_slip_line",
+    "Name": "Item Code",
+    "Field": "item_code",
+    "Type": "Text, links to item",
+    "Definition": "Item requested.",
+    "Example": "IM-100"
+  },
+  {
+    "sheet": "Material_Requisition_Slips",
+    "Table": "material_requisition_slip_line",
+    "Name": "Requested Qty",
+    "Field": "requested_qty",
+    "Type": "Number",
+    "Definition": "Quantity asked for.",
+    "Example": "4"
+  },
+  {
+    "sheet": "Material_Requisition_Slips",
+    "Table": "material_requisition_slip_line",
+    "Name": "Issued Qty",
+    "Field": "issued_qty",
+    "Type": "Number",
+    "Definition": "Quantity actually issued.",
+    "Example": "4"
+  },
+  {
+    "sheet": "Material_Requisition_Slips",
+    "Table": "material_requisition_slip_line",
+    "Name": "Issued Lot or Serial",
+    "Field": "issued_ids",
+    "Type": "Text",
+    "Definition": "Unique IDs or lots scanned out. Gives the pump its parts history.",
+    "Example": "IM-26-0001..0004"
+  },
+  {
+    "sheet": "Material_Requisition_Slips",
+    "Table": "material_requisition_slip_line",
+    "Name": "From Rack",
+    "Field": "from_rack",
+    "Type": "Text, links to rack",
+    "Definition": "Rack the stock was picked from.",
+    "Example": "B-02"
+  },
+  {
+    "sheet": "Material_Requisition_Slips",
+    "Table": "material_requisition_slip_line",
+    "Name": "Line Status",
+    "Field": "line_status",
+    "Type": "List: Open, Issued, Short",
+    "Definition": "Status of the line.",
+    "Example": "Issued"
+  },
+  {
+    "sheet": "JW_Manufacturing_Orders",
+    "Table": "jw_manufacturing_order",
+    "Name": "JW MO No",
+    "Field": "jwmo_no",
+    "Type": "Text, unique",
+    "Definition": "Job-work manufacturing order. It tells the subcontractor which process to perform on which material for which parent order.",
+    "Example": "JWMO-26-0015"
+  },
+  {
+    "sheet": "JW_Manufacturing_Orders",
+    "Table": "jw_manufacturing_order",
+    "Name": "JW MO Date",
+    "Field": "jwmo_date",
+    "Type": "Date",
+    "Definition": "Date the order was created.",
+    "Example": "2026-10-18"
+  },
+  {
+    "sheet": "JW_Manufacturing_Orders",
+    "Table": "jw_manufacturing_order",
+    "Name": "Parent MO",
+    "Field": "mo_no",
+    "Type": "Text, links to MO",
+    "Definition": "Manufacturing order that needs the processed part.",
+    "Example": "MO-26-0050"
+  },
+  {
+    "sheet": "JW_Manufacturing_Orders",
+    "Table": "jw_manufacturing_order",
+    "Name": "Output Item",
+    "Field": "output_item_code",
+    "Type": "Text, links to item",
+    "Definition": "Item produced by the process.",
+    "Example": "SA-100"
+  },
+  {
+    "sheet": "JW_Manufacturing_Orders",
+    "Table": "jw_manufacturing_order",
+    "Name": "Job-work BOM",
+    "Field": "bom_code",
+    "Type": "Text, links to BOM",
+    "Definition": "Job-work BOM that defines inputs and output (for example shaft plus rotor gives shaft-with-rotor).",
+    "Example": "BOM-SA100-V1"
+  },
+  {
+    "sheet": "JW_Manufacturing_Orders",
+    "Table": "jw_manufacturing_order",
+    "Name": "Process",
+    "Field": "process",
+    "Type": "Text",
+    "Definition": "Operation the vendor performs.",
+    "Example": "Rotor die-cast on shaft"
+  },
+  {
+    "sheet": "JW_Manufacturing_Orders",
+    "Table": "jw_manufacturing_order",
+    "Name": "Subcontractor",
+    "Field": "partner_code",
+    "Type": "Text, links to partner",
+    "Definition": "Vendor who performs the work.",
+    "Example": "JW-01"
+  },
+  {
+    "sheet": "JW_Manufacturing_Orders",
+    "Table": "jw_manufacturing_order",
+    "Name": "Planned Quantity",
+    "Field": "planned_qty",
+    "Type": "Number",
+    "Definition": "Quantity of output expected.",
+    "Example": "10"
+  },
+  {
+    "sheet": "JW_Manufacturing_Orders",
+    "Table": "jw_manufacturing_order",
+    "Name": "Completed Quantity",
+    "Field": "completed_qty",
+    "Type": "Number, derived",
+    "Definition": "Output returned and accepted.",
+    "Example": "8"
+  },
+  {
+    "sheet": "JW_Manufacturing_Orders",
+    "Table": "jw_manufacturing_order",
+    "Name": "Expected Return",
+    "Field": "expected_return_date",
+    "Type": "Date",
+    "Definition": "Committed return date. Used for the committed versus actual chart.",
+    "Example": "2026-10-30"
+  },
+  {
+    "sheet": "JW_Manufacturing_Orders",
+    "Table": "jw_manufacturing_order",
+    "Name": "Loss Tolerance (%)",
+    "Field": "loss_tolerance_pct",
+    "Type": "Number",
+    "Definition": "Allowed loss before a return is flagged.",
+    "Example": "1"
+  },
+  {
+    "sheet": "JW_Manufacturing_Orders",
+    "Table": "jw_manufacturing_order",
+    "Name": "Status",
+    "Field": "status",
+    "Type": "List: Draft, Approved, Material issued, In progress, Returned, Closed, Stopped",
+    "Definition": "Workflow status. Stopped means rejected output blocked the order.",
+    "Example": "In progress"
+  },
+  {
+    "sheet": "JW_Manufacturing_Orders",
+    "Table": "jw_manufacturing_order",
+    "Name": "Created By",
+    "Field": "created_by",
+    "Type": "Text, user code",
+    "Definition": "User who created the record (the maker). Taken from the login and cannot be edited.",
+    "Example": "U01"
+  },
+  {
+    "sheet": "JW_Manufacturing_Orders",
+    "Table": "jw_manufacturing_order",
+    "Name": "Created At",
+    "Field": "created_at",
+    "Type": "Timestamp",
+    "Definition": "Date and time the record was created, to the second.",
+    "Example": "2026-11-13 10:15:22"
+  },
+  {
+    "sheet": "JW_Manufacturing_Orders",
+    "Table": "jw_manufacturing_order",
+    "Name": "Approved By",
+    "Field": "approved_by",
+    "Type": "Text, user code",
+    "Definition": "Manager who approved the record (the checker). Blank until approved; the maker cannot approve their own record.",
+    "Example": "U03"
+  },
+  {
+    "sheet": "JW_Manufacturing_Orders",
+    "Table": "jw_manufacturing_order",
+    "Name": "Approved At",
+    "Field": "approved_at",
+    "Type": "Timestamp",
+    "Definition": "Date and time of approval. Used for approval-delay reports.",
+    "Example": "2026-11-13 11:02:40"
+  },
+  {
+    "sheet": "JW_Manufacturing_Orders",
+    "Table": "jw_manufacturing_order",
+    "Name": "Modified By",
+    "Field": "modified_by",
+    "Type": "Text, user code",
+    "Definition": "Last user who changed the record. Every change is also written to the audit log.",
+    "Example": "U03"
+  },
+  {
+    "sheet": "JW_Manufacturing_Orders",
+    "Table": "jw_manufacturing_order",
+    "Name": "Modified At",
+    "Field": "modified_at",
+    "Type": "Timestamp",
+    "Definition": "Date and time of the last change.",
+    "Example": "2026-11-13 11:10:05"
+  },
+  {
+    "sheet": "JW_Manufacturing_Orders",
+    "Table": "jw_manufacturing_order",
+    "Name": "Remarks",
+    "Field": "remarks",
+    "Type": "Text",
+    "Definition": "Free note for the next person who opens the record.",
+    "Example": "Urgent for MO-26-0051"
+  },
+  {
+    "sheet": "JW_Material_Slips",
+    "Table": "jw_material_slip",
+    "Name": "JW Slip No",
+    "Field": "jwms_no",
+    "Type": "Text, unique",
+    "Definition": "Job-work material request slip. It asks stores to release material to the subcontractor against a JW order.",
+    "Example": "JWMS-26-0015-01"
+  },
+  {
+    "sheet": "JW_Material_Slips",
+    "Table": "jw_material_slip",
+    "Name": "Slip Date",
+    "Field": "jwms_date",
+    "Type": "Date",
+    "Definition": "Date of the slip.",
+    "Example": "2026-10-20"
+  },
+  {
+    "sheet": "JW_Material_Slips",
+    "Table": "jw_material_slip",
+    "Name": "JW MO",
+    "Field": "jwmo_no",
+    "Type": "Text, links to JW MO",
+    "Definition": "Order the material is for.",
+    "Example": "JWMO-26-0015"
+  },
+  {
+    "sheet": "JW_Material_Slips",
+    "Table": "jw_material_slip",
+    "Name": "Subcontractor",
+    "Field": "partner_code",
+    "Type": "Text, links to partner",
+    "Definition": "Vendor receiving the material.",
+    "Example": "JW-01"
+  },
+  {
+    "sheet": "JW_Material_Slips",
+    "Table": "jw_material_slip",
+    "Name": "Requested By",
+    "Field": "requested_by",
+    "Type": "Text, user code",
+    "Definition": "Person who raised the slip.",
+    "Example": "U04"
+  },
+  {
+    "sheet": "JW_Material_Slips",
+    "Table": "jw_material_slip",
+    "Name": "Status",
+    "Field": "status",
+    "Type": "List: Draft, Approved, Issued, Closed",
+    "Definition": "Material is issued to the vendor only after approval.",
+    "Example": "Issued"
+  },
+  {
+    "sheet": "JW_Material_Slips",
+    "Table": "jw_material_slip",
+    "Name": "Created By",
+    "Field": "created_by",
+    "Type": "Text, user code",
+    "Definition": "User who created the record (the maker). Taken from the login and cannot be edited.",
+    "Example": "U01"
+  },
+  {
+    "sheet": "JW_Material_Slips",
+    "Table": "jw_material_slip",
+    "Name": "Created At",
+    "Field": "created_at",
+    "Type": "Timestamp",
+    "Definition": "Date and time the record was created, to the second.",
+    "Example": "2026-11-13 10:15:22"
+  },
+  {
+    "sheet": "JW_Material_Slips",
+    "Table": "jw_material_slip",
+    "Name": "Approved By",
+    "Field": "approved_by",
+    "Type": "Text, user code",
+    "Definition": "Manager who approved the record (the checker). Blank until approved; the maker cannot approve their own record.",
+    "Example": "U03"
+  },
+  {
+    "sheet": "JW_Material_Slips",
+    "Table": "jw_material_slip",
+    "Name": "Approved At",
+    "Field": "approved_at",
+    "Type": "Timestamp",
+    "Definition": "Date and time of approval. Used for approval-delay reports.",
+    "Example": "2026-11-13 11:02:40"
+  },
+  {
+    "sheet": "JW_Material_Slips",
+    "Table": "jw_material_slip",
+    "Name": "Modified By",
+    "Field": "modified_by",
+    "Type": "Text, user code",
+    "Definition": "Last user who changed the record. Every change is also written to the audit log.",
+    "Example": "U03"
+  },
+  {
+    "sheet": "JW_Material_Slips",
+    "Table": "jw_material_slip",
+    "Name": "Modified At",
+    "Field": "modified_at",
+    "Type": "Timestamp",
+    "Definition": "Date and time of the last change.",
+    "Example": "2026-11-13 11:10:05"
+  },
+  {
+    "sheet": "JW_Material_Slips",
+    "Table": "jw_material_slip",
+    "Name": "Remarks",
+    "Field": "remarks",
+    "Type": "Text",
+    "Definition": "Free note for the next person who opens the record.",
+    "Example": "Urgent for MO-26-0051"
+  },
+  {
+    "sheet": "JW_Material_Slips",
+    "Table": "jw_material_slip_line",
+    "Name": "JW Slip No",
+    "Field": "jwms_no",
+    "Type": "Text, links to slip",
+    "Definition": "Slip that owns the line.",
+    "Example": "JWMS-26-0015-01"
+  },
+  {
+    "sheet": "JW_Material_Slips",
+    "Table": "jw_material_slip_line",
+    "Name": "Item Code",
+    "Field": "item_code",
+    "Type": "Text, links to item",
+    "Definition": "Input item to send.",
+    "Example": "SH-100"
+  },
+  {
+    "sheet": "JW_Material_Slips",
+    "Table": "jw_material_slip_line",
+    "Name": "Requested Qty",
+    "Field": "requested_qty",
+    "Type": "Number",
+    "Definition": "Quantity to send.",
+    "Example": "10"
+  },
+  {
+    "sheet": "JW_Material_Slips",
+    "Table": "jw_material_slip_line",
+    "Name": "Issued Qty",
+    "Field": "issued_qty",
+    "Type": "Number",
+    "Definition": "Quantity actually issued.",
+    "Example": "10"
+  },
+  {
+    "sheet": "JW_Material_Slips",
+    "Table": "jw_material_slip_line",
+    "Name": "Lot or Serial Range",
+    "Field": "lot_serial_range",
+    "Type": "Text",
+    "Definition": "IDs sent to the vendor.",
+    "Example": "SH-26-0001..0010"
+  },
+  {
+    "sheet": "JW_Material_Slips",
+    "Table": "jw_material_slip_line",
+    "Name": "From Rack",
+    "Field": "from_rack",
+    "Type": "Text, links to rack",
+    "Definition": "Rack picked from.",
+    "Example": "A-03"
+  },
+  {
+    "sheet": "Job_Work_POs",
+    "Table": "jobwork_po",
+    "Name": "JW PO No",
+    "Field": "jw_po_no",
+    "Type": "Text, unique",
+    "Definition": "Purchase order for the job-work service, with its own rate and value.",
+    "Example": "JW-26-0015"
+  },
+  {
+    "sheet": "Job_Work_POs",
+    "Table": "jobwork_po",
+    "Name": "PO Date",
+    "Field": "po_date",
+    "Type": "Date",
+    "Definition": "Date the PO was created.",
+    "Example": "2026-10-18"
+  },
+  {
+    "sheet": "Job_Work_POs",
+    "Table": "jobwork_po",
+    "Name": "Subcontractor",
+    "Field": "partner_code",
+    "Type": "Text, links to partner",
+    "Definition": "Vendor.",
+    "Example": "JW-01"
+  },
+  {
+    "sheet": "Job_Work_POs",
+    "Table": "jobwork_po",
+    "Name": "JW MO",
+    "Field": "jwmo_no",
+    "Type": "Text, links to JW MO",
+    "Definition": "Manufacturing order it covers.",
+    "Example": "JWMO-26-0015"
+  },
+  {
+    "sheet": "Job_Work_POs",
+    "Table": "jobwork_po",
+    "Name": "Process",
+    "Field": "process",
+    "Type": "Text",
+    "Definition": "Work to be done.",
+    "Example": "Rotor die-cast on shaft"
+  },
+  {
+    "sheet": "Job_Work_POs",
+    "Table": "jobwork_po",
+    "Name": "Output Item",
+    "Field": "output_item_code",
+    "Type": "Text, links to item",
+    "Definition": "Item produced.",
+    "Example": "SA-100"
+  },
+  {
+    "sheet": "Job_Work_POs",
+    "Table": "jobwork_po",
+    "Name": "Quantity",
+    "Field": "qty",
+    "Type": "Number",
+    "Definition": "Quantity of output ordered.",
+    "Example": "10"
+  },
+  {
+    "sheet": "Job_Work_POs",
+    "Table": "jobwork_po",
+    "Name": "Rate",
+    "Field": "rate",
+    "Type": "Number",
+    "Definition": "Charge per piece.",
+    "Example": "150"
+  },
+  {
+    "sheet": "Job_Work_POs",
+    "Table": "jobwork_po",
+    "Name": "Value",
+    "Field": "value",
+    "Type": "Number, derived",
+    "Definition": "Quantity times rate.",
+    "Example": "1,500"
+  },
+  {
+    "sheet": "Job_Work_POs",
+    "Table": "jobwork_po",
+    "Name": "Expected Delivery",
+    "Field": "expected_delivery_date",
+    "Type": "Date",
+    "Definition": "Committed completion date.",
+    "Example": "2026-10-30"
+  },
+  {
+    "sheet": "Job_Work_POs",
+    "Table": "jobwork_po",
+    "Name": "Payment Terms",
+    "Field": "payment_terms",
+    "Type": "Text",
+    "Definition": "When the vendor is paid.",
+    "Example": "30 days from invoice"
+  },
+  {
+    "sheet": "Job_Work_POs",
+    "Table": "jobwork_po",
+    "Name": "Status",
+    "Field": "status",
+    "Type": "List: Draft, Pending approval, Approved, Partial, Closed, Cancelled",
+    "Definition": "Workflow status.",
+    "Example": "Partial"
+  },
+  {
+    "sheet": "Job_Work_POs",
+    "Table": "jobwork_po",
+    "Name": "Created By",
+    "Field": "created_by",
+    "Type": "Text, user code",
+    "Definition": "User who created the record (the maker). Taken from the login and cannot be edited.",
+    "Example": "U01"
+  },
+  {
+    "sheet": "Job_Work_POs",
+    "Table": "jobwork_po",
+    "Name": "Created At",
+    "Field": "created_at",
+    "Type": "Timestamp",
+    "Definition": "Date and time the record was created, to the second.",
+    "Example": "2026-11-13 10:15:22"
+  },
+  {
+    "sheet": "Job_Work_POs",
+    "Table": "jobwork_po",
+    "Name": "Approved By",
+    "Field": "approved_by",
+    "Type": "Text, user code",
+    "Definition": "Manager who approved the record (the checker). Blank until approved; the maker cannot approve their own record.",
+    "Example": "U03"
+  },
+  {
+    "sheet": "Job_Work_POs",
+    "Table": "jobwork_po",
+    "Name": "Approved At",
+    "Field": "approved_at",
+    "Type": "Timestamp",
+    "Definition": "Date and time of approval. Used for approval-delay reports.",
+    "Example": "2026-11-13 11:02:40"
+  },
+  {
+    "sheet": "Job_Work_POs",
+    "Table": "jobwork_po",
+    "Name": "Modified By",
+    "Field": "modified_by",
+    "Type": "Text, user code",
+    "Definition": "Last user who changed the record. Every change is also written to the audit log.",
+    "Example": "U03"
+  },
+  {
+    "sheet": "Job_Work_POs",
+    "Table": "jobwork_po",
+    "Name": "Modified At",
+    "Field": "modified_at",
+    "Type": "Timestamp",
+    "Definition": "Date and time of the last change.",
+    "Example": "2026-11-13 11:10:05"
+  },
+  {
+    "sheet": "Job_Work_POs",
+    "Table": "jobwork_po",
+    "Name": "Remarks",
+    "Field": "remarks",
+    "Type": "Text",
+    "Definition": "Free note for the next person who opens the record.",
+    "Example": "Urgent for MO-26-0051"
+  },
+  {
+    "sheet": "Job_Work_DCs",
+    "Table": "jobwork_dc",
+    "Name": "DC Out No",
+    "Field": "dc_out_no",
+    "Type": "Text, unique",
+    "Definition": "Outward delivery challan for material sent to the vendor.",
+    "Example": "DC-26-0301"
+  },
+  {
+    "sheet": "Job_Work_DCs",
+    "Table": "jobwork_dc",
+    "Name": "JW PO",
+    "Field": "jw_po_no",
+    "Type": "Text, links to JW PO",
+    "Definition": "PO the challan is against.",
+    "Example": "JW-26-0015"
+  },
+  {
+    "sheet": "Job_Work_DCs",
+    "Table": "jobwork_dc",
+    "Name": "JW MO",
+    "Field": "jwmo_no",
+    "Type": "Text, links to JW MO",
+    "Definition": "Order the challan is for.",
+    "Example": "JWMO-26-0015"
+  },
+  {
+    "sheet": "Job_Work_DCs",
+    "Table": "jobwork_dc",
+    "Name": "Subcontractor",
+    "Field": "partner_code",
+    "Type": "Text, links to partner",
+    "Definition": "Vendor receiving the material.",
+    "Example": "JW-01"
+  },
+  {
+    "sheet": "Job_Work_DCs",
+    "Table": "jobwork_dc",
+    "Name": "Date Out",
+    "Field": "date_out",
+    "Type": "Date",
+    "Definition": "Dispatch date.",
+    "Example": "2026-10-20"
+  },
+  {
+    "sheet": "Job_Work_DCs",
+    "Table": "jobwork_dc",
+    "Name": "Expected Return",
+    "Field": "expected_return_date",
+    "Type": "Date",
+    "Definition": "Committed return date. Overdue alerts start after it.",
+    "Example": "2026-10-30"
+  },
+  {
+    "sheet": "Job_Work_DCs",
+    "Table": "jobwork_dc",
+    "Name": "Vehicle No",
+    "Field": "vehicle_no",
+    "Type": "Text",
+    "Definition": "Vehicle that carried the material.",
+    "Example": "KA-01-CD-5678"
+  },
+  {
+    "sheet": "Job_Work_DCs",
+    "Table": "jobwork_dc",
+    "Name": "E-way Bill No",
+    "Field": "eway_bill_no",
+    "Type": "Text",
+    "Definition": "E-way bill where required.",
+    "Example": "(if applicable)"
+  },
+  {
+    "sheet": "Job_Work_DCs",
+    "Table": "jobwork_dc",
+    "Name": "Total Sent",
+    "Field": "qty_sent_total",
+    "Type": "Number, derived",
+    "Definition": "Sum of quantities sent.",
+    "Example": "20"
+  },
+  {
+    "sheet": "Job_Work_DCs",
+    "Table": "jobwork_dc",
+    "Name": "Status",
+    "Field": "status",
+    "Type": "List: Sent, Partly returned, Returned, Reconciled, Overdue",
+    "Definition": "Reconciled only when sent equals accepted plus rejected plus rework plus pending.",
+    "Example": "Overdue"
+  },
+  {
+    "sheet": "Job_Work_DCs",
+    "Table": "jobwork_dc",
+    "Name": "Days Overdue",
+    "Field": "days_overdue",
+    "Type": "Integer, derived",
+    "Definition": "Days past the expected return while material is still out.",
+    "Example": "6"
+  },
+  {
+    "sheet": "Job_Work_DCs",
+    "Table": "jobwork_dc",
+    "Name": "Created By",
+    "Field": "created_by",
+    "Type": "Text, user code",
+    "Definition": "User who created the record (the maker). Taken from the login and cannot be edited.",
+    "Example": "U01"
+  },
+  {
+    "sheet": "Job_Work_DCs",
+    "Table": "jobwork_dc",
+    "Name": "Created At",
+    "Field": "created_at",
+    "Type": "Timestamp",
+    "Definition": "Date and time the record was created, to the second.",
+    "Example": "2026-11-13 10:15:22"
+  },
+  {
+    "sheet": "Job_Work_DCs",
+    "Table": "jobwork_dc",
+    "Name": "Approved By",
+    "Field": "approved_by",
+    "Type": "Text, user code",
+    "Definition": "Manager who approved the record (the checker). Blank until approved; the maker cannot approve their own record.",
+    "Example": "U03"
+  },
+  {
+    "sheet": "Job_Work_DCs",
+    "Table": "jobwork_dc",
+    "Name": "Approved At",
+    "Field": "approved_at",
+    "Type": "Timestamp",
+    "Definition": "Date and time of approval. Used for approval-delay reports.",
+    "Example": "2026-11-13 11:02:40"
+  },
+  {
+    "sheet": "Job_Work_DCs",
+    "Table": "jobwork_dc",
+    "Name": "Modified By",
+    "Field": "modified_by",
+    "Type": "Text, user code",
+    "Definition": "Last user who changed the record. Every change is also written to the audit log.",
+    "Example": "U03"
+  },
+  {
+    "sheet": "Job_Work_DCs",
+    "Table": "jobwork_dc",
+    "Name": "Modified At",
+    "Field": "modified_at",
+    "Type": "Timestamp",
+    "Definition": "Date and time of the last change.",
+    "Example": "2026-11-13 11:10:05"
+  },
+  {
+    "sheet": "Job_Work_DCs",
+    "Table": "jobwork_dc",
+    "Name": "Remarks",
+    "Field": "remarks",
+    "Type": "Text",
+    "Definition": "Free note for the next person who opens the record.",
+    "Example": "Urgent for MO-26-0051"
+  },
+  {
+    "sheet": "Job_Work_DCs",
+    "Table": "jobwork_dc_line",
+    "Name": "DC Out No",
+    "Field": "dc_out_no",
+    "Type": "Text, links to DC",
+    "Definition": "Challan that owns the line.",
+    "Example": "DC-26-0301"
+  },
+  {
+    "sheet": "Job_Work_DCs",
+    "Table": "jobwork_dc_line",
+    "Name": "Item Code",
+    "Field": "item_code",
+    "Type": "Text, links to item",
+    "Definition": "Item sent.",
+    "Example": "SH-100"
+  },
+  {
+    "sheet": "Job_Work_DCs",
+    "Table": "jobwork_dc_line",
+    "Name": "Lot or Serial Range",
+    "Field": "lot_serial_range",
+    "Type": "Text",
+    "Definition": "IDs sent.",
+    "Example": "SH-26-0001..0010"
+  },
+  {
+    "sheet": "Job_Work_DCs",
+    "Table": "jobwork_dc_line",
+    "Name": "Qty Sent",
+    "Field": "qty_sent",
+    "Type": "Number",
+    "Definition": "Quantity sent.",
+    "Example": "10"
+  },
+  {
+    "sheet": "Job_Work_DCs",
+    "Table": "jobwork_dc_line",
+    "Name": "Qty Accepted",
+    "Field": "qty_accepted",
+    "Type": "Number",
+    "Definition": "Returned and accepted (OKST).",
+    "Example": "8"
+  },
+  {
+    "sheet": "Job_Work_DCs",
+    "Table": "jobwork_dc_line",
+    "Name": "Qty Rejected or Scrap",
+    "Field": "qty_rejected_scrap",
+    "Type": "Number",
+    "Definition": "Rejected (RJST) or scrapped at the vendor.",
+    "Example": "1"
+  },
+  {
+    "sheet": "Job_Work_DCs",
+    "Table": "jobwork_dc_line",
+    "Name": "Qty Rework",
+    "Field": "qty_rework",
+    "Type": "Number",
+    "Definition": "Returned or kept at the vendor for rework.",
+    "Example": "0"
+  },
+  {
+    "sheet": "Job_Work_DCs",
+    "Table": "jobwork_dc_line",
+    "Name": "Qty Pending",
+    "Field": "qty_pending",
+    "Type": "Number",
+    "Definition": "Still at the vendor and not yet returned.",
+    "Example": "1"
+  },
+  {
+    "sheet": "JW_Returns",
+    "Table": "jobwork_return",
+    "Name": "JW Return No",
+    "Field": "jwr_no",
+    "Type": "Text, unique",
+    "Definition": "Record of material received back from the subcontractor.",
+    "Example": "JWR-26-0401"
+  },
+  {
+    "sheet": "JW_Returns",
+    "Table": "jobwork_return",
+    "Name": "DC In No",
+    "Field": "dc_in_no",
+    "Type": "Text",
+    "Definition": "Vendor's return challan number.",
+    "Example": "DC-IN-26-0401"
+  },
+  {
+    "sheet": "JW_Returns",
+    "Table": "jobwork_return",
+    "Name": "DC Out No",
+    "Field": "dc_out_no",
+    "Type": "Text, links to DC",
+    "Definition": "Outward challan being closed.",
+    "Example": "DC-26-0301"
+  },
+  {
+    "sheet": "JW_Returns",
+    "Table": "jobwork_return",
+    "Name": "JW PO",
+    "Field": "jw_po_no",
+    "Type": "Text, links to JW PO",
+    "Definition": "PO the return is against.",
+    "Example": "JW-26-0015"
+  },
+  {
+    "sheet": "JW_Returns",
+    "Table": "jobwork_return",
+    "Name": "Subcontractor",
+    "Field": "partner_code",
+    "Type": "Text, links to partner",
+    "Definition": "Vendor who returned it.",
+    "Example": "JW-01"
+  },
+  {
+    "sheet": "JW_Returns",
+    "Table": "jobwork_return",
+    "Name": "Return Date",
+    "Field": "return_date",
+    "Type": "Date",
+    "Definition": "Date received.",
+    "Example": "2026-11-02"
+  },
+  {
+    "sheet": "JW_Returns",
+    "Table": "jobwork_return",
+    "Name": "Received By",
+    "Field": "received_by",
+    "Type": "Text, user code",
+    "Definition": "Person who scanned the return.",
+    "Example": "U01"
+  },
+  {
+    "sheet": "JW_Returns",
+    "Table": "jobwork_return",
+    "Name": "QC Reference",
+    "Field": "qc_no",
+    "Type": "Text, links to QC",
+    "Definition": "Inspection of the returned goods. Returned output goes through QC like any receipt.",
+    "Example": "QC-26-0514"
+  },
+  {
+    "sheet": "JW_Returns",
+    "Table": "jobwork_return",
+    "Name": "JW Invoice No",
+    "Field": "invoice_no",
+    "Type": "Text",
+    "Definition": "Vendor's job-work invoice, matched to the PO.",
+    "Example": "JWI-1180"
+  },
+  {
+    "sheet": "JW_Returns",
+    "Table": "jobwork_return",
+    "Name": "Status",
+    "Field": "status",
+    "Type": "List: Received, In QC, OKST, RJST stopped, Reconciled",
+    "Definition": "RJST stopped means rejected output is blocked until a disposition is set.",
+    "Example": "In QC"
+  },
+  {
+    "sheet": "JW_Returns",
+    "Table": "jobwork_return",
+    "Name": "Created By",
+    "Field": "created_by",
+    "Type": "Text, user code",
+    "Definition": "User who created the record (the maker). Taken from the login and cannot be edited.",
+    "Example": "U01"
+  },
+  {
+    "sheet": "JW_Returns",
+    "Table": "jobwork_return",
+    "Name": "Created At",
+    "Field": "created_at",
+    "Type": "Timestamp",
+    "Definition": "Date and time the record was created, to the second.",
+    "Example": "2026-11-13 10:15:22"
+  },
+  {
+    "sheet": "JW_Returns",
+    "Table": "jobwork_return",
+    "Name": "Approved By",
+    "Field": "approved_by",
+    "Type": "Text, user code",
+    "Definition": "Manager who approved the record (the checker). Blank until approved; the maker cannot approve their own record.",
+    "Example": "U03"
+  },
+  {
+    "sheet": "JW_Returns",
+    "Table": "jobwork_return",
+    "Name": "Approved At",
+    "Field": "approved_at",
+    "Type": "Timestamp",
+    "Definition": "Date and time of approval. Used for approval-delay reports.",
+    "Example": "2026-11-13 11:02:40"
+  },
+  {
+    "sheet": "JW_Returns",
+    "Table": "jobwork_return",
+    "Name": "Modified By",
+    "Field": "modified_by",
+    "Type": "Text, user code",
+    "Definition": "Last user who changed the record. Every change is also written to the audit log.",
+    "Example": "U03"
+  },
+  {
+    "sheet": "JW_Returns",
+    "Table": "jobwork_return",
+    "Name": "Modified At",
+    "Field": "modified_at",
+    "Type": "Timestamp",
+    "Definition": "Date and time of the last change.",
+    "Example": "2026-11-13 11:10:05"
+  },
+  {
+    "sheet": "JW_Returns",
+    "Table": "jobwork_return",
+    "Name": "Remarks",
+    "Field": "remarks",
+    "Type": "Text",
+    "Definition": "Free note for the next person who opens the record.",
+    "Example": "Urgent for MO-26-0051"
+  },
+  {
+    "sheet": "JW_Returns",
+    "Table": "jobwork_return_line",
+    "Name": "JW Return No",
+    "Field": "jwr_no",
+    "Type": "Text, links to return",
+    "Definition": "Return that owns the line.",
+    "Example": "JWR-26-0401"
+  },
+  {
+    "sheet": "JW_Returns",
+    "Table": "jobwork_return_line",
+    "Name": "Output ID",
+    "Field": "output_id",
+    "Type": "Text",
+    "Definition": "Serial ID given to the returned output.",
+    "Example": "SA-26-0001"
+  },
+  {
+    "sheet": "JW_Returns",
+    "Table": "jobwork_return_line",
+    "Name": "Item Code",
+    "Field": "item_code",
+    "Type": "Text, links to item",
+    "Definition": "Item returned.",
+    "Example": "SA-100"
+  },
+  {
+    "sheet": "JW_Returns",
+    "Table": "jobwork_return_line",
+    "Name": "Qty Received",
+    "Field": "qty_received",
+    "Type": "Number",
+    "Definition": "Quantity that came back.",
+    "Example": "8"
+  },
+  {
+    "sheet": "JW_Returns",
+    "Table": "jobwork_return_line",
+    "Name": "Qty OKST",
+    "Field": "qty_okst",
+    "Type": "Number",
+    "Definition": "Accepted after QC; moves to stores.",
+    "Example": "8"
+  },
+  {
+    "sheet": "JW_Returns",
+    "Table": "jobwork_return_line",
+    "Name": "Qty RJST",
+    "Field": "qty_rjst",
+    "Type": "Number",
+    "Definition": "Rejected after QC; moves to the red bin and is blocked.",
+    "Example": "0"
+  },
+  {
+    "sheet": "JW_Returns",
+    "Table": "jobwork_return_line",
+    "Name": "Qty Rework",
+    "Field": "qty_rework",
+    "Type": "Number",
+    "Definition": "Sent back for rework.",
+    "Example": "0"
+  },
+  {
+    "sheet": "JW_Returns",
+    "Table": "jobwork_return_line",
+    "Name": "Qty Scrap",
+    "Field": "qty_scrap",
+    "Type": "Number",
+    "Definition": "Scrapped, with manager approval.",
+    "Example": "1"
+  },
+  {
+    "sheet": "JW_Returns",
+    "Table": "jobwork_return_line",
+    "Name": "Loss (%)",
+    "Field": "loss_pct",
+    "Type": "Number, derived",
+    "Definition": "Loss against the sent quantity. Above tolerance it is flagged.",
+    "Example": "10"
+  },
+  {
+    "sheet": "JW_Returns",
+    "Table": "jobwork_return_line",
+    "Name": "Stop Flag",
+    "Field": "stop_flag",
+    "Type": "Yes or no",
+    "Definition": "If yes, this lot cannot proceed to stores or assembly until a disposition is approved.",
+    "Example": "No"
+  },
+  {
+    "sheet": "JW_Returns",
+    "Table": "jobwork_return_line",
+    "Name": "Stop Reason",
+    "Field": "stop_reason",
+    "Type": "Text",
+    "Definition": "Why it was stopped.",
+    "Example": "(blank)"
+  },
+  {
+    "sheet": "Genealogy",
+    "Table": "genealogy",
+    "Name": "Output ID",
+    "Field": "output_id",
+    "Type": "Text, unique",
+    "Definition": "Serial ID of the sub-assembly created by the job-work process.",
+    "Example": "SA-26-0001"
+  },
+  {
+    "sheet": "Genealogy",
+    "Table": "genealogy",
+    "Name": "Output Item",
+    "Field": "output_item_code",
+    "Type": "Text, links to item",
+    "Definition": "Item that was created.",
+    "Example": "SA-100"
+  },
+  {
+    "sheet": "Genealogy",
+    "Table": "genealogy",
+    "Name": "Shaft ID",
+    "Field": "shaft_id",
+    "Type": "Text, links to serial",
+    "Definition": "Input shaft that went into it.",
+    "Example": "SH-26-0001"
+  },
+  {
+    "sheet": "Genealogy",
+    "Table": "genealogy",
+    "Name": "Rotor ID",
+    "Field": "rotor_id",
+    "Type": "Text, links to serial",
+    "Definition": "Input rotor that went into it.",
+    "Example": "RT-26-0001"
+  },
+  {
+    "sheet": "Genealogy",
+    "Table": "genealogy",
+    "Name": "JW PO",
+    "Field": "jw_po_no",
+    "Type": "Text, links to JW PO",
+    "Definition": "Order that created it.",
+    "Example": "JW-26-0015"
+  },
+  {
+    "sheet": "Genealogy",
+    "Table": "genealogy",
+    "Name": "Subcontractor",
+    "Field": "partner_code",
+    "Type": "Text, links to partner",
+    "Definition": "Vendor who combined the parts.",
+    "Example": "JW-01"
+  },
+  {
+    "sheet": "Genealogy",
+    "Table": "genealogy",
+    "Name": "DC Out No",
+    "Field": "dc_out_no",
+    "Type": "Text",
+    "Definition": "Challan that sent the inputs.",
+    "Example": "DC-26-0301"
+  },
+  {
+    "sheet": "Genealogy",
+    "Table": "genealogy",
+    "Name": "DC In No",
+    "Field": "dc_in_no",
+    "Type": "Text",
+    "Definition": "Challan that brought the output back.",
+    "Example": "DC-IN-26-0401"
+  },
+  {
+    "sheet": "Genealogy",
+    "Table": "genealogy",
+    "Name": "Return Date",
+    "Field": "return_date",
+    "Type": "Date",
+    "Definition": "Date the output was received.",
+    "Example": "2026-11-02"
+  },
+  {
+    "sheet": "Genealogy",
+    "Table": "genealogy",
+    "Name": "Pairing Basis",
+    "Field": "pairing_basis",
+    "Type": "List: Scanned pair, Lot only, Transformation batch",
+    "Definition": "How the link was known. If pairs cannot be scanned, only lots are recorded and no pairing is invented.",
+    "Example": "Scanned pair"
+  },
+  {
+    "sheet": "Genealogy",
+    "Table": "genealogy",
+    "Name": "QC Reference",
+    "Field": "qc_no",
+    "Type": "Text, links to QC",
+    "Definition": "Inspection of the output.",
+    "Example": "QC-26-0514"
+  },
+  {
+    "sheet": "Pump_Assembly",
+    "Table": "pump_assembly",
+    "Name": "Assembly No",
+    "Field": "assembly_no",
+    "Type": "Text, unique",
+    "Definition": "Build record for one finished pump.",
+    "Example": "ASM-26-0125"
+  },
+  {
+    "sheet": "Pump_Assembly",
+    "Table": "pump_assembly",
+    "Name": "Pump Serial",
+    "Field": "pump_serial",
+    "Type": "Text, unique",
+    "Definition": "Serial number given to the finished pump.",
+    "Example": "PUMP-26-00125"
+  },
+  {
+    "sheet": "Pump_Assembly",
+    "Table": "pump_assembly",
+    "Name": "Pump Model",
+    "Field": "pump_model",
+    "Type": "Text, links to item",
+    "Definition": "Model built.",
+    "Example": "FT-CP-100"
+  },
+  {
+    "sheet": "Pump_Assembly",
+    "Table": "pump_assembly",
+    "Name": "MO No",
+    "Field": "mo_no",
+    "Type": "Text, links to MO",
+    "Definition": "Manufacturing order it belongs to.",
+    "Example": "MO-26-0050"
+  },
+  {
+    "sheet": "Pump_Assembly",
+    "Table": "pump_assembly",
+    "Name": "BOM Version",
+    "Field": "bom_code",
+    "Type": "Text, links to BOM",
+    "Definition": "BOM the checks use.",
+    "Example": "BOM-FTCP100-V1"
+  },
+  {
+    "sheet": "Pump_Assembly",
+    "Table": "pump_assembly",
+    "Name": "Assembly Date",
+    "Field": "assembly_date",
+    "Type": "Date",
+    "Definition": "Date of assembly.",
+    "Example": "2026-11-04"
+  },
+  {
+    "sheet": "Pump_Assembly",
+    "Table": "pump_assembly",
+    "Name": "Station",
+    "Field": "station",
+    "Type": "Text",
+    "Definition": "Assembly station or line.",
+    "Example": "Line 1"
+  },
+  {
+    "sheet": "Pump_Assembly",
+    "Table": "pump_assembly",
+    "Name": "Assembled By",
+    "Field": "assembled_by",
+    "Type": "Text, user code",
+    "Definition": "Operator who scanned the parts.",
+    "Example": "U04"
+  },
+  {
+    "sheet": "Pump_Assembly",
+    "Table": "pump_assembly",
+    "Name": "Status",
+    "Field": "status",
+    "Type": "List: Open, Completed, Blocked",
+    "Definition": "The record cannot close until every required component is scanned.",
+    "Example": "Completed"
+  },
+  {
+    "sheet": "Pump_Assembly",
+    "Table": "pump_assembly",
+    "Name": "Completed At",
+    "Field": "completed_at",
+    "Type": "Timestamp",
+    "Definition": "Time the build was completed.",
+    "Example": "2026-11-04 16:20:00"
+  },
+  {
+    "sheet": "Pump_Assembly",
+    "Table": "pump_assembly",
+    "Name": "Created By",
+    "Field": "created_by",
+    "Type": "Text, user code",
+    "Definition": "User who created the record (the maker). Taken from the login and cannot be edited.",
+    "Example": "U01"
+  },
+  {
+    "sheet": "Pump_Assembly",
+    "Table": "pump_assembly",
+    "Name": "Created At",
+    "Field": "created_at",
+    "Type": "Timestamp",
+    "Definition": "Date and time the record was created, to the second.",
+    "Example": "2026-11-13 10:15:22"
+  },
+  {
+    "sheet": "Pump_Assembly",
+    "Table": "pump_assembly",
+    "Name": "Approved By",
+    "Field": "approved_by",
+    "Type": "Text, user code",
+    "Definition": "Manager who approved the record (the checker). Blank until approved; the maker cannot approve their own record.",
+    "Example": "U03"
+  },
+  {
+    "sheet": "Pump_Assembly",
+    "Table": "pump_assembly",
+    "Name": "Approved At",
+    "Field": "approved_at",
+    "Type": "Timestamp",
+    "Definition": "Date and time of approval. Used for approval-delay reports.",
+    "Example": "2026-11-13 11:02:40"
+  },
+  {
+    "sheet": "Pump_Assembly",
+    "Table": "pump_assembly",
+    "Name": "Modified By",
+    "Field": "modified_by",
+    "Type": "Text, user code",
+    "Definition": "Last user who changed the record. Every change is also written to the audit log.",
+    "Example": "U03"
+  },
+  {
+    "sheet": "Pump_Assembly",
+    "Table": "pump_assembly",
+    "Name": "Modified At",
+    "Field": "modified_at",
+    "Type": "Timestamp",
+    "Definition": "Date and time of the last change.",
+    "Example": "2026-11-13 11:10:05"
+  },
+  {
+    "sheet": "Pump_Assembly",
+    "Table": "pump_assembly",
+    "Name": "Remarks",
+    "Field": "remarks",
+    "Type": "Text",
+    "Definition": "Free note for the next person who opens the record.",
+    "Example": "Urgent for MO-26-0051"
+  },
+  {
+    "sheet": "Pump_Assembly",
+    "Table": "pump_assembly_component",
+    "Name": "Assembly No",
+    "Field": "assembly_no",
+    "Type": "Text, links to assembly",
+    "Definition": "Build the component belongs to.",
+    "Example": "ASM-26-0125"
+  },
+  {
+    "sheet": "Pump_Assembly",
+    "Table": "pump_assembly_component",
+    "Name": "BOM Line",
+    "Field": "bom_line_no",
+    "Type": "Integer",
+    "Definition": "BOM line this scan satisfies.",
+    "Example": "3"
+  },
+  {
+    "sheet": "Pump_Assembly",
+    "Table": "pump_assembly_component",
+    "Name": "Item Code",
+    "Field": "item_code",
+    "Type": "Text, links to item",
+    "Definition": "Component fitted.",
+    "Example": "IM-100"
+  },
+  {
+    "sheet": "Pump_Assembly",
+    "Table": "pump_assembly_component",
+    "Name": "Identity",
+    "Field": "identity",
+    "Type": "Text",
+    "Definition": "Serial ID or lot scanned.",
+    "Example": "IM-26-0001"
+  },
+  {
+    "sheet": "Pump_Assembly",
+    "Table": "pump_assembly_component",
+    "Name": "Quantity",
+    "Field": "qty",
+    "Type": "Number",
+    "Definition": "Quantity fitted.",
+    "Example": "1"
+  },
+  {
+    "sheet": "Pump_Assembly",
+    "Table": "pump_assembly_component",
+    "Name": "QC Status at Scan",
+    "Field": "qc_status",
+    "Type": "Text",
+    "Definition": "Status when scanned. Rejected or quarantined parts are refused.",
+    "Example": "OKST"
+  },
+  {
+    "sheet": "Pump_Assembly",
+    "Table": "pump_assembly_component",
+    "Name": "Scanned By",
+    "Field": "scanned_by",
+    "Type": "Text, user code",
+    "Definition": "Operator.",
+    "Example": "U04"
+  },
+  {
+    "sheet": "Pump_Assembly",
+    "Table": "pump_assembly_component",
+    "Name": "Scanned At",
+    "Field": "scanned_at",
+    "Type": "Timestamp",
+    "Definition": "Time of the scan.",
+    "Example": "2026-11-04 10:12:31"
+  },
+  {
+    "sheet": "Pump_Assembly",
+    "Table": "pump_assembly_component",
+    "Name": "Result",
+    "Field": "result",
+    "Type": "List: Accepted, Refused",
+    "Definition": "Refused when the part is wrong, rejected or already used elsewhere.",
+    "Example": "Accepted"
+  },
+  {
+    "sheet": "Pump_Tests",
+    "Table": "pump_test",
+    "Name": "Test No",
+    "Field": "test_no",
+    "Type": "Text, unique",
+    "Definition": "Number of the test record. A retest creates a new record.",
+    "Example": "TST-26-0127"
+  },
+  {
+    "sheet": "Pump_Tests",
+    "Table": "pump_test",
+    "Name": "Pump Serial",
+    "Field": "pump_serial",
+    "Type": "Text, links to assembly",
+    "Definition": "Pump tested.",
+    "Example": "PUMP-26-00127"
+  },
+  {
+    "sheet": "Pump_Tests",
+    "Table": "pump_test",
+    "Name": "Test Date",
+    "Field": "test_date",
+    "Type": "Date",
+    "Definition": "Date of the test.",
+    "Example": "2026-11-05"
+  },
+  {
+    "sheet": "Pump_Tests",
+    "Table": "pump_test",
+    "Name": "Test Bench",
+    "Field": "test_bench",
+    "Type": "Text",
+    "Definition": "Bench or rig used.",
+    "Example": "Bench 2"
+  },
+  {
+    "sheet": "Pump_Tests",
+    "Table": "pump_test",
+    "Name": "Rated Flow (m3/h)",
+    "Field": "rated_flow",
+    "Type": "Number",
+    "Definition": "Flow the pump should deliver.",
+    "Example": "12.0"
+  },
+  {
+    "sheet": "Pump_Tests",
+    "Table": "pump_test",
+    "Name": "Measured Flow (m3/h)",
+    "Field": "measured_flow",
+    "Type": "Number",
+    "Definition": "Flow measured.",
+    "Example": "11.1"
+  },
+  {
+    "sheet": "Pump_Tests",
+    "Table": "pump_test",
+    "Name": "Rated Head (m)",
+    "Field": "rated_head",
+    "Type": "Number",
+    "Definition": "Head the pump should reach.",
+    "Example": "28.0"
+  },
+  {
+    "sheet": "Pump_Tests",
+    "Table": "pump_test",
+    "Name": "Measured Head (m)",
+    "Field": "measured_head",
+    "Type": "Number",
+    "Definition": "Head measured.",
+    "Example": "27.9"
+  },
+  {
+    "sheet": "Pump_Tests",
+    "Table": "pump_test",
+    "Name": "Rated Current (A)",
+    "Field": "rated_current",
+    "Type": "Number",
+    "Definition": "Motor current at rating.",
+    "Example": "4.6"
+  },
+  {
+    "sheet": "Pump_Tests",
+    "Table": "pump_test",
+    "Name": "Measured Current (A)",
+    "Field": "measured_current",
+    "Type": "Number",
+    "Definition": "Current measured.",
+    "Example": "4.7"
+  },
+  {
+    "sheet": "Pump_Tests",
+    "Table": "pump_test",
+    "Name": "Result",
+    "Field": "result",
+    "Type": "List: PASS, FAIL",
+    "Definition": "PASS needs flow and head at least 95 percent of rated and current within 110 percent.",
+    "Example": "FAIL"
+  },
+  {
+    "sheet": "Pump_Tests",
+    "Table": "pump_test",
+    "Name": "Dispatch Status",
+    "Field": "dispatch_status",
+    "Type": "List: Ready, HOLD",
+    "Definition": "HOLD blocks packing and dispatch until a passing retest.",
+    "Example": "HOLD"
+  },
+  {
+    "sheet": "Pump_Tests",
+    "Table": "pump_test",
+    "Name": "Retest Of",
+    "Field": "retest_of",
+    "Type": "Text, links to test",
+    "Definition": "Earlier test this one repeats.",
+    "Example": "(blank)"
+  },
+  {
+    "sheet": "Pump_Tests",
+    "Table": "pump_test",
+    "Name": "Tested By",
+    "Field": "tested_by",
+    "Type": "Text, user code",
+    "Definition": "Tester.",
+    "Example": "U04"
+  },
+  {
+    "sheet": "Pump_Tests",
+    "Table": "pump_test",
+    "Name": "Remarks",
+    "Field": "remarks",
+    "Type": "Text",
+    "Definition": "Findings and action.",
+    "Example": "Check gasket seating and retest"
+  },
+  {
+    "sheet": "Fastener_Counts",
+    "Table": "fastener_count",
+    "Name": "Count No",
+    "Field": "count_no",
+    "Type": "Text, unique",
+    "Definition": "Number of the weight-based count.",
+    "Example": "FC-26-0007"
+  },
+  {
+    "sheet": "Fastener_Counts",
+    "Table": "fastener_count",
+    "Name": "Item Code",
+    "Field": "item_code",
+    "Type": "Text, links to item",
+    "Definition": "Fastener or small part counted.",
+    "Example": "FS-WSH-M8"
+  },
+  {
+    "sheet": "Fastener_Counts",
+    "Table": "fastener_count",
+    "Name": "Count Date",
+    "Field": "count_date",
+    "Type": "Date",
+    "Definition": "Date counted.",
+    "Example": "2026-11-05"
+  },
+  {
+    "sheet": "Fastener_Counts",
+    "Table": "fastener_count",
+    "Name": "Rack",
+    "Field": "rack_code",
+    "Type": "Text, links to rack",
+    "Definition": "Location counted.",
+    "Example": "D-03"
+  },
+  {
+    "sheet": "Fastener_Counts",
+    "Table": "fastener_count",
+    "Name": "Sample Qty",
+    "Field": "sample_qty",
+    "Type": "Integer",
+    "Definition": "Pieces weighed to find unit weight.",
+    "Example": "100"
+  },
+  {
+    "sheet": "Fastener_Counts",
+    "Table": "fastener_count",
+    "Name": "Sample Weight (g)",
+    "Field": "sample_weight_g",
+    "Type": "Number",
+    "Definition": "Weight of the sample.",
+    "Example": "160"
+  },
+  {
+    "sheet": "Fastener_Counts",
+    "Table": "fastener_count",
+    "Name": "Unit Weight (g)",
+    "Field": "unit_weight_g",
+    "Type": "Number, derived",
+    "Definition": "Sample weight divided by sample quantity.",
+    "Example": "1.6"
+  },
+  {
+    "sheet": "Fastener_Counts",
+    "Table": "fastener_count",
+    "Name": "Container Tare (g)",
+    "Field": "tare_g",
+    "Type": "Number",
+    "Definition": "Weight of the empty container.",
+    "Example": "500"
+  },
+  {
+    "sheet": "Fastener_Counts",
+    "Table": "fastener_count",
+    "Name": "Gross Weight (g)",
+    "Field": "gross_weight_g",
+    "Type": "Number",
+    "Definition": "Weight of container plus stock.",
+    "Example": "7,800"
+  },
+  {
+    "sheet": "Fastener_Counts",
+    "Table": "fastener_count",
+    "Name": "Net Weight (g)",
+    "Field": "net_weight_g",
+    "Type": "Number, derived",
+    "Definition": "Gross minus tare.",
+    "Example": "7,300"
+  },
+  {
+    "sheet": "Fastener_Counts",
+    "Table": "fastener_count",
+    "Name": "Counted Qty",
+    "Field": "counted_qty",
+    "Type": "Integer, derived",
+    "Definition": "Net weight divided by unit weight.",
+    "Example": "4,563"
+  },
+  {
+    "sheet": "Fastener_Counts",
+    "Table": "fastener_count",
+    "Name": "System Balance",
+    "Field": "system_balance",
+    "Type": "Integer",
+    "Definition": "Quantity the ledger shows in stores.",
+    "Example": "4,968"
+  },
+  {
+    "sheet": "Fastener_Counts",
+    "Table": "fastener_count",
+    "Name": "Variance (pcs)",
+    "Field": "variance_pcs",
+    "Type": "Integer, derived",
+    "Definition": "Counted minus system.",
+    "Example": "-405"
+  },
+  {
+    "sheet": "Fastener_Counts",
+    "Table": "fastener_count",
+    "Name": "Variance (%)",
+    "Field": "variance_pct",
+    "Type": "Number, derived",
+    "Definition": "Variance divided by system balance.",
+    "Example": "-8.2"
+  },
+  {
+    "sheet": "Fastener_Counts",
+    "Table": "fastener_count",
+    "Name": "Tolerance (%)",
+    "Field": "tolerance_pct",
+    "Type": "Number",
+    "Definition": "Allowed variation before a recount is required.",
+    "Example": "2"
+  },
+  {
+    "sheet": "Fastener_Counts",
+    "Table": "fastener_count",
+    "Name": "Action",
+    "Field": "action",
+    "Type": "List: OK, Recount",
+    "Definition": "Recount means do not adjust until verified.",
+    "Example": "Recount"
+  },
+  {
+    "sheet": "Fastener_Counts",
+    "Table": "fastener_count",
+    "Name": "Counted By",
+    "Field": "counted_by",
+    "Type": "Text, user code",
+    "Definition": "Person who counted.",
+    "Example": "U01"
+  },
+  {
+    "sheet": "Fastener_Counts",
+    "Table": "fastener_count",
+    "Name": "Adjustment No",
+    "Field": "adj_no",
+    "Type": "Text, links to adjustment",
+    "Definition": "Adjustment raised after verification.",
+    "Example": "(blank)"
+  },
+  {
+    "sheet": "Customers",
+    "Table": "customer",
+    "Name": "Customer Code",
+    "Field": "customer_code",
+    "Type": "Text, unique",
+    "Definition": "Unique code of the customer.",
+    "Example": "CUST-001"
+  },
+  {
+    "sheet": "Customers",
+    "Table": "customer",
+    "Name": "Name",
+    "Field": "name",
+    "Type": "Text",
+    "Definition": "Customer name shown on orders and documents.",
+    "Example": "Greenfield Irrigation"
+  },
+  {
+    "sheet": "Customers",
+    "Table": "customer",
+    "Name": "Contact Person",
+    "Field": "contact_person",
+    "Type": "Text",
+    "Definition": "Main contact for orders.",
+    "Example": "S. Gowda"
+  },
+  {
+    "sheet": "Customers",
+    "Table": "customer",
+    "Name": "Phone",
+    "Field": "phone",
+    "Type": "Text",
+    "Definition": "Contact number.",
+    "Example": "+91 90000 00000"
+  },
+  {
+    "sheet": "Customers",
+    "Table": "customer",
+    "Name": "Email",
+    "Field": "email",
+    "Type": "Text",
+    "Definition": "Email for order and dispatch notices.",
+    "Example": "purchase@example.com"
+  },
+  {
+    "sheet": "Customers",
+    "Table": "customer",
+    "Name": "GSTIN",
+    "Field": "gstin",
+    "Type": "Text",
+    "Definition": "GST registration for invoices and e-way bills.",
+    "Example": "29ABCDE1234F1Z5"
+  },
+  {
+    "sheet": "Customers",
+    "Table": "customer",
+    "Name": "Billing Address",
+    "Field": "billing_address",
+    "Type": "Text",
+    "Definition": "Address for invoices.",
+    "Example": "Mandya, Karnataka"
+  },
+  {
+    "sheet": "Customers",
+    "Table": "customer",
+    "Name": "Shipping Address",
+    "Field": "shipping_address",
+    "Type": "Text",
+    "Definition": "Default delivery address.",
+    "Example": "Mandya, Karnataka"
+  },
+  {
+    "sheet": "Customers",
+    "Table": "customer",
+    "Name": "City",
+    "Field": "city",
+    "Type": "Text",
+    "Definition": "Used for logistics and reports.",
+    "Example": "Mandya"
+  },
+  {
+    "sheet": "Customers",
+    "Table": "customer",
+    "Name": "State",
+    "Field": "state",
+    "Type": "Text",
+    "Definition": "Decides GST type.",
+    "Example": "Karnataka"
+  },
+  {
+    "sheet": "Customers",
+    "Table": "customer",
+    "Name": "Credit Limit",
+    "Field": "credit_limit",
+    "Type": "Number",
+    "Definition": "Maximum outstanding value. Checked when a sales order is approved.",
+    "Example": "5,00,000"
+  },
+  {
+    "sheet": "Customers",
+    "Table": "customer",
+    "Name": "Credit Days",
+    "Field": "credit_days",
+    "Type": "Integer",
+    "Definition": "Payment period allowed.",
+    "Example": "30"
+  },
+  {
+    "sheet": "Customers",
+    "Table": "customer",
+    "Name": "Salesperson",
+    "Field": "salesperson",
+    "Type": "Text, user code",
+    "Definition": "Person responsible for the account.",
+    "Example": "U06"
+  },
+  {
+    "sheet": "Customers",
+    "Table": "customer",
+    "Name": "Status",
+    "Field": "status",
+    "Type": "List: Active, On hold, Blocked",
+    "Definition": "Blocked customers cannot get new orders.",
+    "Example": "Active"
+  },
+  {
+    "sheet": "Customers",
+    "Table": "customer",
+    "Name": "Created By",
+    "Field": "created_by",
+    "Type": "Text, user code",
+    "Definition": "User who created the record (the maker). Taken from the login and cannot be edited.",
+    "Example": "U01"
+  },
+  {
+    "sheet": "Customers",
+    "Table": "customer",
+    "Name": "Created At",
+    "Field": "created_at",
+    "Type": "Timestamp",
+    "Definition": "Date and time the record was created, to the second.",
+    "Example": "2026-11-13 10:15:22"
+  },
+  {
+    "sheet": "Customers",
+    "Table": "customer",
+    "Name": "Approved By",
+    "Field": "approved_by",
+    "Type": "Text, user code",
+    "Definition": "Manager who approved the record (the checker). Blank until approved; the maker cannot approve their own record.",
+    "Example": "U03"
+  },
+  {
+    "sheet": "Customers",
+    "Table": "customer",
+    "Name": "Approved At",
+    "Field": "approved_at",
+    "Type": "Timestamp",
+    "Definition": "Date and time of approval. Used for approval-delay reports.",
+    "Example": "2026-11-13 11:02:40"
+  },
+  {
+    "sheet": "Customers",
+    "Table": "customer",
+    "Name": "Modified By",
+    "Field": "modified_by",
+    "Type": "Text, user code",
+    "Definition": "Last user who changed the record. Every change is also written to the audit log.",
+    "Example": "U03"
+  },
+  {
+    "sheet": "Customers",
+    "Table": "customer",
+    "Name": "Modified At",
+    "Field": "modified_at",
+    "Type": "Timestamp",
+    "Definition": "Date and time of the last change.",
+    "Example": "2026-11-13 11:10:05"
+  },
+  {
+    "sheet": "Customers",
+    "Table": "customer",
+    "Name": "Remarks",
+    "Field": "remarks",
+    "Type": "Text",
+    "Definition": "Free note for the next person who opens the record.",
+    "Example": "Urgent for MO-26-0051"
+  },
+  {
+    "sheet": "Sales_Orders",
+    "Table": "sales_order",
+    "Name": "SO No",
+    "Field": "so_no",
+    "Type": "Text, unique",
+    "Definition": "System-generated sales order number.",
+    "Example": "SO-26-0088"
+  },
+  {
+    "sheet": "Sales_Orders",
+    "Table": "sales_order",
+    "Name": "SO Date",
+    "Field": "so_date",
+    "Type": "Date",
+    "Definition": "Date the order was entered.",
+    "Example": "2026-11-02"
+  },
+  {
+    "sheet": "Sales_Orders",
+    "Table": "sales_order",
+    "Name": "Customer",
+    "Field": "customer_code",
+    "Type": "Text, links to customer",
+    "Definition": "Customer who ordered.",
+    "Example": "CUST-001"
+  },
+  {
+    "sheet": "Sales_Orders",
+    "Table": "sales_order",
+    "Name": "Customer PO No",
+    "Field": "customer_po_no",
+    "Type": "Text",
+    "Definition": "Customer's own order number.",
+    "Example": "GI/PO/2211"
+  },
+  {
+    "sheet": "Sales_Orders",
+    "Table": "sales_order",
+    "Name": "Customer PO Date",
+    "Field": "customer_po_date",
+    "Type": "Date",
+    "Definition": "Date of the customer's order.",
+    "Example": "2026-11-01"
+  },
+  {
+    "sheet": "Sales_Orders",
+    "Table": "sales_order",
+    "Name": "Requested Delivery",
+    "Field": "delivery_date",
+    "Type": "Date",
+    "Definition": "Date the customer wants delivery.",
+    "Example": "2026-11-20"
+  },
+  {
+    "sheet": "Sales_Orders",
+    "Table": "sales_order",
+    "Name": "Payment Terms",
+    "Field": "payment_terms",
+    "Type": "Text",
+    "Definition": "Terms agreed with the customer.",
+    "Example": "30 days"
+  },
+  {
+    "sheet": "Sales_Orders",
+    "Table": "sales_order",
+    "Name": "Delivery Terms",
+    "Field": "delivery_terms",
+    "Type": "Text",
+    "Definition": "Who arranges delivery and where.",
+    "Example": "Delivered to site"
+  },
+  {
+    "sheet": "Sales_Orders",
+    "Table": "sales_order",
+    "Name": "Total Value",
+    "Field": "total_value",
+    "Type": "Number, derived",
+    "Definition": "Sum of line values before tax.",
+    "Example": "1,80,000"
+  },
+  {
+    "sheet": "Sales_Orders",
+    "Table": "sales_order",
+    "Name": "Tax Amount",
+    "Field": "tax_amount",
+    "Type": "Number, derived",
+    "Definition": "GST on the order.",
+    "Example": "32,400"
+  },
+  {
+    "sheet": "Sales_Orders",
+    "Table": "sales_order",
+    "Name": "Grand Total",
+    "Field": "grand_total",
+    "Type": "Number, derived",
+    "Definition": "Total including tax. It decides the approval level.",
+    "Example": "2,12,400"
+  },
+  {
+    "sheet": "Sales_Orders",
+    "Table": "sales_order",
+    "Name": "Credit Check",
+    "Field": "credit_check",
+    "Type": "List: OK, Over limit",
+    "Definition": "Result of comparing outstanding value with the credit limit.",
+    "Example": "OK"
+  },
+  {
+    "sheet": "Sales_Orders",
+    "Table": "sales_order",
+    "Name": "Allocation Status",
+    "Field": "allocation_status",
+    "Type": "List: Not allocated, Partly allocated, Allocated, Short",
+    "Definition": "Whether finished pumps are reserved for this order.",
+    "Example": "Partly allocated"
+  },
+  {
+    "sheet": "Sales_Orders",
+    "Table": "sales_order",
+    "Name": "Status",
+    "Field": "status",
+    "Type": "List: Draft, Pending approval, Approved, Partly dispatched, Dispatched, Closed, Cancelled",
+    "Definition": "Only Approved orders can be allocated and dispatched. Closed once everything is delivered or manually closed.",
+    "Example": "Approved"
+  },
+  {
+    "sheet": "Sales_Orders",
+    "Table": "sales_order",
+    "Name": "Closed At",
+    "Field": "closed_at",
+    "Type": "Timestamp",
+    "Definition": "When the order was closed.",
+    "Example": "(blank)"
+  },
+  {
+    "sheet": "Sales_Orders",
+    "Table": "sales_order",
+    "Name": "Close Reason",
+    "Field": "close_reason",
+    "Type": "List: Fully delivered, Customer cancelled, Short closed",
+    "Definition": "Required when closed before full delivery.",
+    "Example": "(blank)"
+  },
+  {
+    "sheet": "Sales_Orders",
+    "Table": "sales_order",
+    "Name": "Created By",
+    "Field": "created_by",
+    "Type": "Text, user code",
+    "Definition": "User who created the record (the maker). Taken from the login and cannot be edited.",
+    "Example": "U01"
+  },
+  {
+    "sheet": "Sales_Orders",
+    "Table": "sales_order",
+    "Name": "Created At",
+    "Field": "created_at",
+    "Type": "Timestamp",
+    "Definition": "Date and time the record was created, to the second.",
+    "Example": "2026-11-13 10:15:22"
+  },
+  {
+    "sheet": "Sales_Orders",
+    "Table": "sales_order",
+    "Name": "Approved By",
+    "Field": "approved_by",
+    "Type": "Text, user code",
+    "Definition": "Manager who approved the record (the checker). Blank until approved; the maker cannot approve their own record.",
+    "Example": "U03"
+  },
+  {
+    "sheet": "Sales_Orders",
+    "Table": "sales_order",
+    "Name": "Approved At",
+    "Field": "approved_at",
+    "Type": "Timestamp",
+    "Definition": "Date and time of approval. Used for approval-delay reports.",
+    "Example": "2026-11-13 11:02:40"
+  },
+  {
+    "sheet": "Sales_Orders",
+    "Table": "sales_order",
+    "Name": "Modified By",
+    "Field": "modified_by",
+    "Type": "Text, user code",
+    "Definition": "Last user who changed the record. Every change is also written to the audit log.",
+    "Example": "U03"
+  },
+  {
+    "sheet": "Sales_Orders",
+    "Table": "sales_order",
+    "Name": "Modified At",
+    "Field": "modified_at",
+    "Type": "Timestamp",
+    "Definition": "Date and time of the last change.",
+    "Example": "2026-11-13 11:10:05"
+  },
+  {
+    "sheet": "Sales_Orders",
+    "Table": "sales_order",
+    "Name": "Remarks",
+    "Field": "remarks",
+    "Type": "Text",
+    "Definition": "Free note for the next person who opens the record.",
+    "Example": "Urgent for MO-26-0051"
+  },
+  {
+    "sheet": "Sales_Orders",
+    "Table": "sales_order_line",
+    "Name": "SO No",
+    "Field": "so_no",
+    "Type": "Text, links to sales order",
+    "Definition": "Order that owns the line.",
+    "Example": "SO-26-0088"
+  },
+  {
+    "sheet": "Sales_Orders",
+    "Table": "sales_order_line",
+    "Name": "Line No",
+    "Field": "line_no",
+    "Type": "Integer",
+    "Definition": "Position of the line.",
+    "Example": "1"
+  },
+  {
+    "sheet": "Sales_Orders",
+    "Table": "sales_order_line",
+    "Name": "Item Code",
+    "Field": "item_code",
+    "Type": "Text, links to item",
+    "Definition": "Pump or product ordered.",
+    "Example": "FT-CP-100"
+  },
+  {
+    "sheet": "Sales_Orders",
+    "Table": "sales_order_line",
+    "Name": "Quantity",
+    "Field": "qty",
+    "Type": "Number",
+    "Definition": "Quantity ordered.",
+    "Example": "10"
+  },
+  {
+    "sheet": "Sales_Orders",
+    "Table": "sales_order_line",
+    "Name": "Unit",
+    "Field": "uom",
+    "Type": "Text",
+    "Definition": "Unit of sale.",
+    "Example": "Nos"
+  },
+  {
+    "sheet": "Sales_Orders",
+    "Table": "sales_order_line",
+    "Name": "Rate",
+    "Field": "rate",
+    "Type": "Number",
+    "Definition": "Price per unit.",
+    "Example": "18,000"
+  },
+  {
+    "sheet": "Sales_Orders",
+    "Table": "sales_order_line",
+    "Name": "Discount (%)",
+    "Field": "discount_pct",
+    "Type": "Number",
+    "Definition": "Discount on the line.",
+    "Example": "0"
+  },
+  {
+    "sheet": "Sales_Orders",
+    "Table": "sales_order_line",
+    "Name": "Line Value",
+    "Field": "line_value",
+    "Type": "Number, derived",
+    "Definition": "Quantity times rate after discount.",
+    "Example": "1,80,000"
+  },
+  {
+    "sheet": "Sales_Orders",
+    "Table": "sales_order_line",
+    "Name": "Delivery Date",
+    "Field": "delivery_date",
+    "Type": "Date",
+    "Definition": "Line delivery date.",
+    "Example": "2026-11-20"
+  },
+  {
+    "sheet": "Sales_Orders",
+    "Table": "sales_order_line",
+    "Name": "Allocated Qty",
+    "Field": "allocated_qty",
+    "Type": "Number, derived",
+    "Definition": "Released pumps reserved for the line.",
+    "Example": "6"
+  },
+  {
+    "sheet": "Sales_Orders",
+    "Table": "sales_order_line",
+    "Name": "Dispatched Qty",
+    "Field": "dispatched_qty",
+    "Type": "Number, derived",
+    "Definition": "Pumps already dispatched.",
+    "Example": "0"
+  },
+  {
+    "sheet": "Sales_Orders",
+    "Table": "sales_order_line",
+    "Name": "Pending Qty",
+    "Field": "pending_qty",
+    "Type": "Number, derived",
+    "Definition": "Ordered minus dispatched.",
+    "Example": "10"
+  },
+  {
+    "sheet": "Dispatches",
+    "Table": "dispatch",
+    "Name": "Dispatch No",
+    "Field": "dispatch_no",
+    "Type": "Text, unique",
+    "Definition": "Number of the dispatch.",
+    "Example": "DSP-26-0031"
+  },
+  {
+    "sheet": "Dispatches",
+    "Table": "dispatch",
+    "Name": "Dispatch Date",
+    "Field": "dispatch_date",
+    "Type": "Date",
+    "Definition": "Date the goods left.",
+    "Example": "2026-11-06"
+  },
+  {
+    "sheet": "Dispatches",
+    "Table": "dispatch",
+    "Name": "SO No",
+    "Field": "so_no",
+    "Type": "Text, links to sales order",
+    "Definition": "Approved order the dispatch fulfils.",
+    "Example": "SO-26-0088"
+  },
+  {
+    "sheet": "Dispatches",
+    "Table": "dispatch",
+    "Name": "Customer",
+    "Field": "customer_code",
+    "Type": "Text, links to customer",
+    "Definition": "Customer receiving the goods.",
+    "Example": "CUST-001"
+  },
+  {
+    "sheet": "Dispatches",
+    "Table": "dispatch",
+    "Name": "Shipping Address",
+    "Field": "shipping_address",
+    "Type": "Text",
+    "Definition": "Delivery address for this dispatch.",
+    "Example": "Mandya, Karnataka"
+  },
+  {
+    "sheet": "Dispatches",
+    "Table": "dispatch",
+    "Name": "Transporter",
+    "Field": "transporter",
+    "Type": "Text",
+    "Definition": "Carrier name.",
+    "Example": "VRL Logistics"
+  },
+  {
+    "sheet": "Dispatches",
+    "Table": "dispatch",
+    "Name": "Vehicle No",
+    "Field": "vehicle_no",
+    "Type": "Text",
+    "Definition": "Vehicle number.",
+    "Example": "KA-05-AB-1234"
+  },
+  {
+    "sheet": "Dispatches",
+    "Table": "dispatch",
+    "Name": "Driver",
+    "Field": "driver",
+    "Type": "Text",
+    "Definition": "Driver name and phone.",
+    "Example": "Ramesh, 90000 00000"
+  },
+  {
+    "sheet": "Dispatches",
+    "Table": "dispatch",
+    "Name": "E-way Bill No",
+    "Field": "eway_bill_no",
+    "Type": "Text",
+    "Definition": "E-way bill where required.",
+    "Example": "(if applicable)"
+  },
+  {
+    "sheet": "Dispatches",
+    "Table": "dispatch",
+    "Name": "LR No",
+    "Field": "lr_no",
+    "Type": "Text",
+    "Definition": "Lorry receipt number from the transporter.",
+    "Example": "LR-77812"
+  },
+  {
+    "sheet": "Dispatches",
+    "Table": "dispatch",
+    "Name": "Invoice No",
+    "Field": "invoice_no",
+    "Type": "Text",
+    "Definition": "Sales invoice number.",
+    "Example": "SI-26-0301"
+  },
+  {
+    "sheet": "Dispatches",
+    "Table": "dispatch",
+    "Name": "Status",
+    "Field": "status",
+    "Type": "List: Packed, Dispatched, In transit, Delivered",
+    "Definition": "Each change is timestamped and shown on the tracking timeline.",
+    "Example": "Delivered"
+  },
+  {
+    "sheet": "Dispatches",
+    "Table": "dispatch",
+    "Name": "Delivered Date",
+    "Field": "delivered_date",
+    "Type": "Date",
+    "Definition": "Date the customer received it. Warranty starts here.",
+    "Example": "2026-11-08"
+  },
+  {
+    "sheet": "Dispatches",
+    "Table": "dispatch",
+    "Name": "POD Reference",
+    "Field": "pod_ref",
+    "Type": "Text",
+    "Definition": "Proof of delivery file or signed copy.",
+    "Example": "POD-DSP-0031.pdf"
+  },
+  {
+    "sheet": "Dispatches",
+    "Table": "dispatch",
+    "Name": "Location Note",
+    "Field": "location_note",
+    "Type": "Text",
+    "Definition": "Latest transit location text for the timeline.",
+    "Example": "Reached Mandya hub"
+  },
+  {
+    "sheet": "Dispatches",
+    "Table": "dispatch",
+    "Name": "Created By",
+    "Field": "created_by",
+    "Type": "Text, user code",
+    "Definition": "User who created the record (the maker). Taken from the login and cannot be edited.",
+    "Example": "U01"
+  },
+  {
+    "sheet": "Dispatches",
+    "Table": "dispatch",
+    "Name": "Created At",
+    "Field": "created_at",
+    "Type": "Timestamp",
+    "Definition": "Date and time the record was created, to the second.",
+    "Example": "2026-11-13 10:15:22"
+  },
+  {
+    "sheet": "Dispatches",
+    "Table": "dispatch",
+    "Name": "Approved By",
+    "Field": "approved_by",
+    "Type": "Text, user code",
+    "Definition": "Manager who approved the record (the checker). Blank until approved; the maker cannot approve their own record.",
+    "Example": "U03"
+  },
+  {
+    "sheet": "Dispatches",
+    "Table": "dispatch",
+    "Name": "Approved At",
+    "Field": "approved_at",
+    "Type": "Timestamp",
+    "Definition": "Date and time of approval. Used for approval-delay reports.",
+    "Example": "2026-11-13 11:02:40"
+  },
+  {
+    "sheet": "Dispatches",
+    "Table": "dispatch",
+    "Name": "Modified By",
+    "Field": "modified_by",
+    "Type": "Text, user code",
+    "Definition": "Last user who changed the record. Every change is also written to the audit log.",
+    "Example": "U03"
+  },
+  {
+    "sheet": "Dispatches",
+    "Table": "dispatch",
+    "Name": "Modified At",
+    "Field": "modified_at",
+    "Type": "Timestamp",
+    "Definition": "Date and time of the last change.",
+    "Example": "2026-11-13 11:10:05"
+  },
+  {
+    "sheet": "Dispatches",
+    "Table": "dispatch",
+    "Name": "Remarks",
+    "Field": "remarks",
+    "Type": "Text",
+    "Definition": "Free note for the next person who opens the record.",
+    "Example": "Urgent for MO-26-0051"
+  },
+  {
+    "sheet": "Dispatches",
+    "Table": "dispatch_line",
+    "Name": "Dispatch No",
+    "Field": "dispatch_no",
+    "Type": "Text, links to dispatch",
+    "Definition": "Dispatch that owns the line.",
+    "Example": "DSP-26-0031"
+  },
+  {
+    "sheet": "Dispatches",
+    "Table": "dispatch_line",
+    "Name": "Line No",
+    "Field": "line_no",
+    "Type": "Integer",
+    "Definition": "Position of the line.",
+    "Example": "1"
+  },
+  {
+    "sheet": "Dispatches",
+    "Table": "dispatch_line",
+    "Name": "SO Line",
+    "Field": "so_line_no",
+    "Type": "Integer, links to SO line",
+    "Definition": "Order line fulfilled.",
+    "Example": "1"
+  },
+  {
+    "sheet": "Dispatches",
+    "Table": "dispatch_line",
+    "Name": "Item Code",
+    "Field": "item_code",
+    "Type": "Text, links to item",
+    "Definition": "Pump dispatched.",
+    "Example": "FT-CP-100"
+  },
+  {
+    "sheet": "Dispatches",
+    "Table": "dispatch_line",
+    "Name": "Pump Serial",
+    "Field": "pump_serial",
+    "Type": "Text, links to assembly",
+    "Definition": "Serial of the pump. Only serials with a PASS test and Ready status can be packed.",
+    "Example": "PUMP-26-00125"
+  },
+  {
+    "sheet": "Dispatches",
+    "Table": "dispatch_line",
+    "Name": "Quantity",
+    "Field": "qty",
+    "Type": "Number",
+    "Definition": "Quantity (1 for serial items).",
+    "Example": "1"
+  },
+  {
+    "sheet": "Dispatches",
+    "Table": "dispatch_line",
+    "Name": "Package No",
+    "Field": "package_no",
+    "Type": "Text",
+    "Definition": "Carton or crate number.",
+    "Example": "PKG-0031-1"
+  },
+  {
+    "sheet": "Dispatches",
+    "Table": "dispatch_line",
+    "Name": "Test Check",
+    "Field": "test_check",
+    "Type": "List: PASS, Not tested, FAIL",
+    "Definition": "System check at packing. Only PASS is allowed.",
+    "Example": "PASS"
+  }
+]
