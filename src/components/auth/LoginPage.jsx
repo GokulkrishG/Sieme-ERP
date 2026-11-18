@@ -180,7 +180,7 @@ export const LoginPage = () => {
               </span>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
               <button
                 type="button"
                 onClick={() => handleQuickFill('admin@sieme.com', 'Sieme@123')}
@@ -231,19 +231,6 @@ export const LoginPage = () => {
                 </div>
                 <span className="text-[10px] text-gray-500 font-mono block truncate mt-0.5">vikram.m@sieme.com</span>
                 <span className="text-[9px] text-gray-400 font-mono block">Pass: Sieme@123</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleQuickFill('siemeerp@gmail.com', 'SiemeErp@korva')}
-                className="p-2.5 rounded-xl bg-white border border-gray-200 hover:border-indigo-500 hover:bg-indigo-50/40 text-left transition-all active:scale-95 group shadow-2xs sm:col-span-2 lg:col-span-1"
-              >
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-bold text-gray-800 group-hover:text-indigo-900 block truncate">Developer Admin</span>
-                  <span className="text-[9px] text-indigo-600 font-bold bg-indigo-50 px-1 rounded">Root</span>
-                </div>
-                <span className="text-[10px] text-gray-500 font-mono block truncate mt-0.5">siemeerp@gmail.com</span>
-                <span className="text-[9px] text-gray-400 font-mono block">Pass: SiemeErp@korva</span>
               </button>
             </div>
           </div>

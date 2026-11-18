@@ -129,7 +129,7 @@ export const FinseraHeader = ({
       return allNavItems.filter(item => item.id === 'engineering');
     }
     if (activeRole === 'PURCHASE_CREATOR' || activeRole === 'PURCHASE_MANAGER') {
-      return allNavItems.filter(item => item.id === 'procurement' || item.id === 'quality');
+      return allNavItems.filter(item => item.id === 'procurement');
     }
     if (activeRole === 'STORES_INWARD' || activeRole === 'STORES_MANAGER') {
       return allNavItems.filter(item => item.id === 'inventory' || item.id === 'procurement');

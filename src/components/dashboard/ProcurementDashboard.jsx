@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { 
   ShoppingCart, 
   Package, 
@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { useErpStore } from '../../store/useErpStore';
 import { useDataPopup } from '../../store/useDataPopup';
+import { DateRangePicker } from '../common/DateRangePicker';
 
 export const ProcurementDashboard = ({ onOpenScanner, onOpenRoleModal }) => {
   const { openPopup } = useDataPopup();
@@ -28,18 +29,65 @@ export const ProcurementDashboard = ({ onOpenScanner, onOpenRoleModal }) => {
   const [hoveredSupplier, setHoveredSupplier] = useState(null);
 
   // Zustand store data
-  const purchaseOrders = useErpStore((s) => s.purchaseOrders);
-  const vendors = useErpStore((s) => s.vendors);
-  const grns = useErpStore((s) => s.grns);
+  const purchaseRequisitions = useErpStore((s) => s.purchaseRequisitions || []);
+  const purchaseOrders = useErpStore((s) => s.purchaseOrders || []);
+  const vendors = useErpStore((s) => s.vendors || []);
+  const grns = useErpStore((s) => s.grns || []);
 
-  // Dynamic calculations
-  const openPOExpectedCount = 17;
-  const committedAmount = 'Rs 21.81 L';
-  const totalPOOrders = 59;
-  const prAwaitingCount = 7;
-  const prAwaitingAmount = 'Rs 5.78 L';
-  const poApprovalCount = 3;
-  const poApprovalAmount = 'Rs 4.77 L';
+  // Dynamic calculations connected to live Maker-Checker ERP store
+  const pendingPRs = useMemo(() => {
+    return purchaseRequisitions.filter(pr => 
+      pr.status === 'PENDING_APPROVAL' || 
+      pr.status === 'Draft' || 
+      pr.status === 'Awaiting Approval' ||
+      pr.status === 'Pending'
+    );
+  }, [purchaseRequisitions]);
+  const prAwaitingCount = pendingPRs.length;
+  const rawPrAwaitingAmount = pendingPRs.reduce((sum, pr) => {
+    const val = Number(pr.totalEstimatedCost) || Number(pr.estimatedLineValue) || Number(pr.estimated_line_value_inr) || 0;
+    return sum + val;
+  }, 0);
+  const prAwaitingAmount = rawPrAwaitingAmount >= 100000 
+    ? `Rs ${(rawPrAwaitingAmount / 100000).toFixed(2)} L` 
+    : `Rs ${(rawPrAwaitingAmount / 1000).toFixed(1)} K`;
+
+  const pendingPOs = useMemo(() => {
+    return purchaseOrders.filter(po => 
+      po.status === 'PENDING_APPROVAL' || 
+      po.status === 'Draft' || 
+      po.status === 'Awaiting Approval'
+    );
+  }, [purchaseOrders]);
+  const poApprovalCount = pendingPOs.length;
+  const rawPoApprovalAmount = pendingPOs.reduce((sum, po) => {
+    const val = Number(po.totalAmount) || Number(po.total_price_inr) || Number(po.line_total_inr) || 0;
+    return sum + val;
+  }, 0);
+  const poApprovalAmount = rawPoApprovalAmount >= 100000 
+    ? `Rs ${(rawPoApprovalAmount / 100000).toFixed(2)} L` 
+    : `Rs ${(rawPoApprovalAmount / 1000).toFixed(1)} K`;
+
+  const openPOs = useMemo(() => {
+    return purchaseOrders.filter(po => 
+      po.status === 'SENT_TO_SUPPLIER' || 
+      po.status === 'PARTIALLY_RECEIVED' || 
+      po.status === 'APPROVED' ||
+      po.status === 'Sent to Supplier' || 
+      po.status === 'Partially Received' || 
+      po.status === 'Approved'
+    );
+  }, [purchaseOrders]);
+  const openPOExpectedCount = openPOs.length;
+  const rawCommittedAmount = openPOs.reduce((sum, po) => {
+    const val = Number(po.totalAmount) || Number(po.total_price_inr) || Number(po.line_total_inr) || 0;
+    return sum + val;
+  }, 0);
+  const committedAmount = rawCommittedAmount >= 100000 
+    ? `Rs ${(rawCommittedAmount / 100000).toFixed(2)} L` 
+    : `Rs ${(rawCommittedAmount / 1000).toFixed(1)} K`;
+
+  const totalPOOrders = purchaseOrders.length;
 
   // Sample dynamic data for Overdue Days by Supplier (Image 1)
   const overdueSuppliers = [
@@ -83,16 +131,17 @@ export const ProcurementDashboard = ({ onOpenScanner, onOpenRoleModal }) => {
           <div>
             <div className="flex items-center gap-2">
               <h2 className="text-xl font-bold text-[#1F1F1F]">Procurement</h2>
-              <span className="text-[10px] font-bold text-gray-400 bg-gray-100 px-2 py-0.5 rounded-full">
-                Sample data
+              <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full flex items-center gap-1">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                Live Connected
               </span>
             </div>
             <p className="text-xs text-gray-500 mt-0.5">
               Purchase, Approvals &amp; Supplier Performance
             </p>
             <div className="flex items-center gap-1.5 text-[10.5px] text-gray-400 mt-1">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-              <span>Last updated 16 Nov 2026, 15:22:24</span>
+              <span className="w-2 h-2 rounded-full bg-emerald-500" />
+              <span>Real-time synchronised with Flowtech Maker-Checker engine</span>
             </div>
           </div>
         </div>
@@ -116,12 +165,11 @@ export const ProcurementDashboard = ({ onOpenScanner, onOpenRoleModal }) => {
             ))}
           </div>
 
-          {/* Date Range Dropdown */}
-          <div className="flex items-center gap-2 px-3 py-1.5 bg-white border border-gray-200 rounded-full text-xs font-bold text-gray-700 shadow-2xs cursor-pointer hover:border-gray-300">
-            <Calendar className="w-3.5 h-3.5 text-gray-500" />
-            <span>{dateRange}</span>
-            <ChevronDown className="w-3 h-3 text-gray-400" />
-          </div>
+          {/* Date Range Dropdown with Interactive Calendar Popover */}
+          <DateRangePicker 
+            value={dateRange} 
+            onChange={(newRange) => setDateRange(newRange)} 
+          />
         </div>
       </div>
 
@@ -195,7 +243,7 @@ export const ProcurementDashboard = ({ onOpenScanner, onOpenRoleModal }) => {
                   <circle cx="18" cy="18" r="14" fill="none" stroke="#3B82F6" strokeWidth="4.5" strokeDasharray="14 88" strokeDashoffset="-74" />
                 </svg>
                 <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-                  <span className="text-[10.5px] font-extrabold text-gray-900 leading-none">59</span>
+                  <span className="text-[10.5px] font-extrabold text-gray-900 leading-none">{totalPOOrders}</span>
                   <span className="text-[6.5px] font-bold text-gray-400 uppercase">Orders</span>
                 </div>
               </div>

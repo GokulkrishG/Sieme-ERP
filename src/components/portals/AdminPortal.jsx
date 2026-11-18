@@ -60,6 +60,7 @@ export const AdminPortal = ({
   const items = useErpStore((s) => s.items || []);
   const vendors = useErpStore((s) => s.vendors || []);
   const purchaseOrders = useErpStore((s) => s.purchaseOrders || []);
+  const purchaseRequisitions = useErpStore((s) => s.purchaseRequisitions || []);
   const grns = useErpStore((s) => s.grns || []);
   const qcInspections = useErpStore((s) => s.qcInspections || []);
   const manufacturingOrders = useErpStore((s) => s.manufacturingOrders || []);
@@ -147,11 +148,12 @@ export const AdminPortal = ({
   // Pending approval counts
   const pendingVendors = vendors.filter((v) => v.status === 'PENDING_APPROVAL');
   const pendingPOs = purchaseOrders.filter((p) => p.status === 'PENDING_APPROVAL');
+  const pendingPRs = purchaseRequisitions.filter((pr) => pr.status === 'PENDING_APPROVAL' || pr.status === 'Pending' || pr.status === 'Awaiting Approval');
   const pendingQC = qcInspections.filter((q) => q.status === 'QC_PENDING');
-  const totalPending = pendingVendors.length + pendingPOs.length + pendingQC.length;
+  const totalPending = pendingVendors.length + pendingPOs.length + pendingPRs.length + pendingQC.length;
 
   const totalPOValue = purchaseOrders.reduce((acc, p) => acc + (p.totalAmount || 0), 0);
-  const openPOs = purchaseOrders.filter(p => p.status !== 'FULLY_RECEIVED' && p.status !== 'CANCELLED');
+  const openPOs = purchaseOrders.filter(p => p.status !== 'FULLY_RECEIVED' && p.status !== 'CANCELLED' && p.status !== 'Closed');
   const approvedVendors = vendors.filter(v => v.status === 'APPROVED' || v.status === 'Active');
 
   // Available roles for assignment by Admin (Excluding SUPER_ADMIN developer role)
@@ -400,9 +402,9 @@ export const AdminPortal = ({
                   <span className="text-2xl font-bold text-[#1F1F1F]">₹ {totalPOValue.toLocaleString('en-IN')}</span>
                   <div className="flex items-center gap-1.5 mt-1">
                     <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-bold text-[10px]">
-                      +12.4% MoM
+                      {purchaseOrders.length} POs
                     </span>
-                    <span className="text-[11px] text-[#888888]">{purchaseOrders.length} Purchase Orders</span>
+                    <span className="text-[11px] text-[#888888]">{purchaseRequisitions.length} Requisitions ({pendingPRs.length} pending)</span>
                   </div>
                 </div>
                 <p className="text-[11px] text-[#888888] mt-2 border-t border-gray-100 pt-2 flex items-center justify-between">

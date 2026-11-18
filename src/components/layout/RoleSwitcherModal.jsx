@@ -363,22 +363,6 @@ export const RoleSwitcherModal = ({ isOpen, onClose, initialTab = 'simulate' }) 
                           ? '✎ Creator (Drafts only)' 
                           : '👁 Operations & View'}
                       </span>
-
-                      <button
-                        type="button"
-                        onClick={() => {
-                          simulateRole(role.id);
-                          setMessage({ type: 'success', text: `Switched active role to ${role.name} (${role.department})` });
-                        }}
-                        className={`w-full py-1.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 shadow-2xs ${
-                          activeRole === role.id 
-                            ? 'bg-emerald-600 text-white cursor-default' 
-                            : 'bg-[#272727] hover:bg-black text-white active:scale-95'
-                        }`}
-                      >
-                        <UserCheck className="w-3.5 h-3.5" />
-                        <span>{activeRole === role.id ? 'Current Active Role' : 'Switch to this Role'}</span>
-                      </button>
                     </div>
                   </div>
                 ))}
@@ -618,13 +602,14 @@ export const RoleSwitcherModal = ({ isOpen, onClose, initialTab = 'simulate' }) 
                         <th className="px-4 py-3">Password</th>
                         <th className="px-4 py-3">Department</th>
                         <th className="px-4 py-3">Role &amp; Privilege</th>
+                        <th className="px-3 py-3 text-center">Session Switch</th>
                         <th className="px-4 py-3 text-right">Actions</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-gray-100 font-medium text-gray-700">
                       {filteredEmployees.length === 0 ? (
                         <tr>
-                          <td colSpan={6} className="px-4 py-8 text-center text-gray-400">
+                          <td colSpan={7} className="px-4 py-8 text-center text-gray-400">
                             No employee credentials found matching "{searchQuery}".
                           </td>
                         </tr>
@@ -701,6 +686,26 @@ export const RoleSwitcherModal = ({ isOpen, onClose, initialTab = 'simulate' }) 
                                 </span>
                               </td>
 
+                              {/* Session Switch */}
+                              <td className="px-3 py-3 text-center">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    simulateRole(emp.role, emp);
+                                    setMessage({ type: 'success', text: `Switched session to ${emp.name} (${roleObj?.name || emp.role})` });
+                                  }}
+                                  className={`px-2.5 py-1 rounded-lg text-[10.5px] font-bold inline-flex items-center gap-1 transition-all ${
+                                    isSelf
+                                      ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                      : 'bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 shadow-2xs'
+                                  }`}
+                                  title={isSelf ? "Active User" : `Switch session to ${emp.name}`}
+                                >
+                                  <UserCheck className="w-3 h-3" />
+                                  <span>{isSelf ? 'Active' : 'Switch'}</span>
+                                </button>
+                              </td>
+
                               {/* Actions: Copy, Edit, Delete */}
                               <td className="px-4 py-3 text-right">
                                 {isConfirming ? (
@@ -721,23 +726,6 @@ export const RoleSwitcherModal = ({ isOpen, onClose, initialTab = 'simulate' }) 
                                   </div>
                                 ) : (
                                   <div className="inline-flex items-center gap-1">
-                                    {/* Switch to this Employee's Session */}
-                                    <button
-                                      onClick={() => {
-                                        simulateRole(emp.role, emp);
-                                        setMessage({ type: 'success', text: `Switched session to ${emp.name} (${roleObj?.name || emp.role})` });
-                                      }}
-                                      className={`px-2 py-1 rounded-lg text-[10.5px] font-bold flex items-center gap-1 transition-all ${
-                                        isSelf
-                                          ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                                          : 'bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 shadow-2xs'
-                                      }`}
-                                      title={isSelf ? "Active User" : `Switch session to ${emp.name}`}
-                                    >
-                                      <UserCheck className="w-3 h-3" />
-                                      <span>{isSelf ? 'Active' : 'Switch'}</span>
-                                    </button>
-
                                     {/* Copy All Credentials */}
                                     <button
                                       onClick={() => handleCopyAll({ ...emp, password: defaultPass, roleName: roleObj?.name })}

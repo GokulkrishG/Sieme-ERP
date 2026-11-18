@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { useErpStore } from '../../store/useErpStore';
 import { useDataPopup } from '../../store/useDataPopup';
+import { DateRangePicker } from '../common/DateRangePicker';
 
 export const InventoryAnalyticsDashboard = () => {
   const { openPopup } = useDataPopup();
@@ -65,11 +66,10 @@ export const InventoryAnalyticsDashboard = () => {
 
         {/* Controls: Date Range + Refresh + Filters */}
         <div className="flex flex-wrap items-center gap-2.5">
-          <div className="flex items-center gap-2 px-3 py-1.5 bg-white border border-gray-200 rounded-full text-xs font-bold text-gray-700 shadow-2xs cursor-pointer hover:border-gray-300">
-            <Calendar className="w-3.5 h-3.5 text-gray-500" />
-            <span>{dateRange}</span>
-            <ChevronDown className="w-3 h-3 text-gray-400" />
-          </div>
+          <DateRangePicker 
+            value={dateRange} 
+            onChange={(newRange) => setDateRange(newRange)} 
+          />
 
           <button
             onClick={handleRefresh}
