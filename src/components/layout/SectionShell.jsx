@@ -230,25 +230,11 @@ export const SectionShell = ({
 }) => {
   const activeRole = useErpStore((s) => s.activeRole);
   const [searchParams, setSearchParams] = useSearchParams();
-  const rawTabs = SECTION_TABS[sectionKey] || [];
+  const tabs = SECTION_TABS[sectionKey] || [];
   
-  // For purchase creator: remove procurement dashboard tab per instruction
-  const isPurchaseCreator = activeRole === 'PURCHASE_CREATOR';
-  const tabs = (sectionKey === 'procurement' && isPurchaseCreator)
-    ? rawTabs.filter(t => t.id !== 'dashboard')
-    : rawTabs;
-  
-  // Default to first tab or query param; if purchase creator lands on dashboard, redirect to requisitions
+  // Default to first tab or query param
   const urlTab = searchParams.get('tab');
-  const activeTab = (sectionKey === 'procurement' && isPurchaseCreator && (!urlTab || urlTab === 'dashboard'))
-    ? 'requisitions'
-    : (urlTab || tabs[0]?.id || 'dashboard');
-
-  React.useEffect(() => {
-    if (sectionKey === 'procurement' && isPurchaseCreator && (!urlTab || urlTab === 'dashboard')) {
-      setSearchParams({ tab: 'requisitions' }, { replace: true });
-    }
-  }, [sectionKey, isPurchaseCreator, urlTab, setSearchParams]);
+  const activeTab = urlTab || tabs[0]?.id || 'grn';
 
   const handleTabChange = (tabId) => {
     setSearchParams({ tab: tabId });
