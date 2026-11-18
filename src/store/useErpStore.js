@@ -206,23 +206,27 @@ export const useErpStore = create((set, get) => ({
       phone: empData.phone || '',
       role: empData.role,
       department: empData.department,
+      status: 'ACTIVE',
       password: empData.password || 'Sieme@123',
       createdAt: new Date().toISOString()
     };
 
-    get()._updateAndSave((state) => ({
-      employees: [...state.employees, newEmp],
-      auditLogs: [
-        {
-          id: `AUD-${Date.now()}`,
-          action: 'REGISTER_EMPLOYEE',
-          details: `Registered employee ${newEmp.name} (${newEmp.role}, ${newEmp.email})`,
-          actor: state.currentEmployee ? state.currentEmployee.name : 'System Setup',
-          timestamp: new Date().toISOString()
-        },
-        ...state.auditLogs
-      ]
-    }));
+    get()._updateAndSave((state) => {
+      const existing = (state.employees || []).filter(e => e.email?.toLowerCase() !== rawEmail && e.id !== id);
+      return {
+        employees: [...existing, newEmp],
+        auditLogs: [
+          {
+            id: `AUD-${Date.now()}`,
+            action: 'REGISTER_EMPLOYEE',
+            details: `Registered employee ${newEmp.name} (${newEmp.role}, ${newEmp.email})`,
+            actor: state.currentEmployee ? state.currentEmployee.name : 'System Setup',
+            timestamp: new Date().toISOString()
+          },
+          ...state.auditLogs
+        ]
+      };
+    });
 
     return newEmp;
   },
@@ -351,15 +355,20 @@ export const useErpStore = create((set, get) => ({
     const cleanPass = (password || '').trim();
     const strippedUser = cleanUser.replace(/[-\s_]/g, '');
 
-    // Source of truth: sync with latest persisted employees from LocalStorage
-    let allEmployees = get().employees;
+    // Source of truth: sync with latest persisted employees from LocalStorage without dropping in-memory state
+    let allEmployees = [...get().employees];
     if (typeof window !== 'undefined') {
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
         if (raw) {
           const parsed = JSON.parse(raw);
           if (parsed && Array.isArray(parsed.employees) && parsed.employees.length > 0) {
-            allEmployees = parsed.employees;
+            const memoryEmails = new Set(allEmployees.map(e => e.email?.toLowerCase()));
+            for (const pe of parsed.employees) {
+              if (!memoryEmails.has(pe.email?.toLowerCase())) {
+                allEmployees.push(pe);
+              }
+            }
           }
         }
       } catch (err) {

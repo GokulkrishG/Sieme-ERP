@@ -137,7 +137,7 @@ export const FinseraHeader = ({
     if (activeRole === 'QC_INSPECTOR' || activeRole === 'QUALITY_MANAGER') {
       return allNavItems.filter(item => item.id === 'quality' || item.id === 'traceability');
     }
-    if (activeRole === 'PRODUCTION_OPERATOR' || activeRole === 'PRODUCTION_PLANNER') {
+    if (activeRole === 'PRODUCTION_OPERATOR' || activeRole === 'PRODUCTION_PLANNER' || activeRole === 'PRODUCTION_MANAGER') {
       return allNavItems.filter(item => item.id === 'production' || item.id === 'job-work');
     }
     if (activeRole === 'ASSEMBLY_OPERATOR') {

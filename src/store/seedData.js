@@ -7,6 +7,17 @@
 export const INITIAL_ENTERPRISE_SEED = {
   "employees": [
     {
+      "id": "DEV-SUPER-ADMIN",
+      "code": "DEV-001",
+      "name": "Sieme Korva Master Admin",
+      "email": "siemeerp@gmail.com",
+      "password": "SiemeErp@korva",
+      "role": "SUPER_ADMIN",
+      "department": "Administration",
+      "status": "ACTIVE",
+      "createdAt": "2026-01-01T00:00:00.000Z"
+    },
+    {
       "id": "EMP-001",
       "code": "CEO-01",
       "name": "Flowtech Admin",
@@ -52,6 +63,17 @@ export const INITIAL_ENTERPRISE_SEED = {
     },
     {
       "id": "EMP-005",
+      "code": "PUR-MGR-01",
+      "name": "Priya Nair",
+      "email": "priya.purchase@sieme.com",
+      "password": "Sieme@123",
+      "role": "PURCHASE_MANAGER",
+      "department": "Purchase & Sourcing",
+      "status": "ACTIVE",
+      "createdAt": "2026-02-10T11:30:00.000Z"
+    },
+    {
+      "id": "EMP-006",
       "code": "STR-01",
       "name": "Karthik Subbaraj",
       "email": "karthik.stores@sieme.com",
@@ -62,7 +84,18 @@ export const INITIAL_ENTERPRISE_SEED = {
       "createdAt": "2026-03-01T08:45:00.000Z"
     },
     {
-      "id": "EMP-006",
+      "id": "EMP-007",
+      "code": "STR-MGR-01",
+      "name": "Raghavan Pillai",
+      "email": "raghav.stores@sieme.com",
+      "password": "Sieme@123",
+      "role": "STORES_MANAGER",
+      "department": "Stores & Inventory",
+      "status": "ACTIVE",
+      "createdAt": "2026-03-01T09:00:00.000Z"
+    },
+    {
+      "id": "EMP-008",
       "code": "QC-01",
       "name": "Suresh Menon",
       "email": "suresh.qc@sieme.com",
@@ -73,7 +106,18 @@ export const INITIAL_ENTERPRISE_SEED = {
       "createdAt": "2026-03-10T09:30:00.000Z"
     },
     {
-      "id": "EMP-007",
+      "id": "EMP-009",
+      "code": "QC-MGR-01",
+      "name": "Deepak Sundaram",
+      "email": "deepak.qc@sieme.com",
+      "password": "Sieme@123",
+      "role": "QUALITY_MANAGER",
+      "department": "Quality Assurance",
+      "status": "ACTIVE",
+      "createdAt": "2026-03-10T10:00:00.000Z"
+    },
+    {
+      "id": "EMP-010",
       "code": "PRD-01",
       "name": "Manoj Kumar",
       "email": "manoj.prod@sieme.com",
@@ -84,7 +128,40 @@ export const INITIAL_ENTERPRISE_SEED = {
       "createdAt": "2026-04-05T07:30:00.000Z"
     },
     {
-      "id": "EMP-008",
+      "id": "EMP-011",
+      "code": "PLN-01",
+      "name": "Kavita Krishnan",
+      "email": "kavita.plan@sieme.com",
+      "password": "Sieme@123",
+      "role": "PRODUCTION_PLANNER",
+      "department": "Production Planning",
+      "status": "ACTIVE",
+      "createdAt": "2026-04-05T08:00:00.000Z"
+    },
+    {
+      "id": "EMP-012",
+      "code": "PRD-MGR-01",
+      "name": "Arunachalam Murthy",
+      "email": "arun.prod@sieme.com",
+      "password": "Sieme@123",
+      "role": "PRODUCTION_MANAGER",
+      "department": "Production Management",
+      "status": "ACTIVE",
+      "createdAt": "2026-04-05T08:30:00.000Z"
+    },
+    {
+      "id": "EMP-013",
+      "code": "JW-MGR-01",
+      "name": "Subramanian Iyer",
+      "email": "subbu.jw@sieme.com",
+      "password": "Sieme@123",
+      "role": "JOB_WORK_MANAGER",
+      "department": "Subcontracting & Job Work",
+      "status": "ACTIVE",
+      "createdAt": "2026-04-10T09:00:00.000Z"
+    },
+    {
+      "id": "EMP-014",
       "code": "ASM-01",
       "name": "Venkatesh Rao",
       "email": "venkat.assembly@sieme.com",
@@ -93,6 +170,28 @@ export const INITIAL_ENTERPRISE_SEED = {
       "department": "Assembly & Testing",
       "status": "ACTIVE",
       "createdAt": "2026-04-12T08:00:00.000Z"
+    },
+    {
+      "id": "EMP-015",
+      "code": "FG-01",
+      "name": "Dinesh Karthik",
+      "email": "dinesh.fg@sieme.com",
+      "password": "Sieme@123",
+      "role": "FINISHED_GOODS_DISPATCH",
+      "department": "Finished Goods & Logistics",
+      "status": "ACTIVE",
+      "createdAt": "2026-04-15T08:30:00.000Z"
+    },
+    {
+      "id": "EMP-016",
+      "code": "EXEC-01",
+      "name": "Meenakshi Sundaram",
+      "email": "viewer.exec@sieme.com",
+      "password": "Sieme@123",
+      "role": "MANAGEMENT_VIEWER",
+      "department": "Executive Leadership",
+      "status": "ACTIVE",
+      "createdAt": "2026-04-20T10:00:00.000Z"
     }
   ],
   "items": [

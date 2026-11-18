@@ -40,6 +40,27 @@ export const LoginPage = () => {
   const [isSuccess, setIsSuccess] = useState(false);
   const [shakeKey, setShakeKey] = useState(0);
   const [showForgotModal, setShowForgotModal] = useState(false);
+  const [demoDeptFilter, setDemoDeptFilter] = useState('ALL');
+
+  // Comprehensive Demo Credentials Roster for Every Module
+  const DEMO_CREDENTIALS = [
+    { title: 'Operations Admin', email: 'admin@sieme.com', pass: 'Sieme@123', role: 'Administrator', dept: 'ADMIN', badge: 'Primary' },
+    { title: 'Developer Admin', email: 'siemeerp@gmail.com', pass: 'SiemeErp@korva', role: 'Super Administrator', dept: 'ADMIN', badge: 'Root' },
+    { title: 'Production Manager', email: 'arun.prod@sieme.com', pass: 'Sieme@123', role: 'MO Approvals & Schedule', dept: 'PRODUCTION', badge: 'Manager' },
+    { title: 'Production Operator', email: 'manoj.prod@sieme.com', pass: 'Sieme@123', role: 'Barcodes & Loading', dept: 'PRODUCTION', badge: 'Operator' },
+    { title: 'Purchase Manager', email: 'priya.purchase@sieme.com', pass: 'Sieme@123', role: 'PR & PO Sign-off', dept: 'PROCUREMENT', badge: 'Manager' },
+    { title: 'Purchase Creator', email: 'anand.purchase@sieme.com', pass: 'Sieme@123', role: 'Drafts PR & PO', dept: 'PROCUREMENT', badge: 'Procurement' },
+    { title: 'Stores Manager', email: 'raghav.stores@sieme.com', pass: 'Sieme@123', role: 'Inventory & Racks', dept: 'STORES', badge: 'Manager' },
+    { title: 'Stores Inward', email: 'karthik.stores@sieme.com', pass: 'Sieme@123', role: 'GRN & Barcode Print', dept: 'STORES', badge: 'Inward' },
+    { title: 'Quality Manager', email: 'deepak.qc@sieme.com', pass: 'Sieme@123', role: 'OKST/RJST Disposition', dept: 'QUALITY', badge: 'Manager' },
+    { title: 'QC Inspector', email: 'suresh.qc@sieme.com', pass: 'Sieme@123', role: 'Dimensional Inspections', dept: 'QUALITY', badge: 'Inspector' },
+    { title: 'Engineering Manager', email: 'vikram.m@sieme.com', pass: 'Sieme@123', role: 'Item & BOM Sign-off', dept: 'ENGINEERING', badge: 'Technical' },
+    { title: 'Engineering Creator', email: 'rajesh.eng@sieme.com', pass: 'Sieme@123', role: 'Drafts Item & BOM', dept: 'ENGINEERING', badge: 'Design' },
+    { title: 'Assembly Operator', email: 'venkat.assembly@sieme.com', pass: 'Sieme@123', role: 'Pump Assembly & Tests', dept: 'PRODUCTION', badge: 'Assembly' },
+    { title: 'Job Work Manager', email: 'subbu.jw@sieme.com', pass: 'Sieme@123', role: 'Subcontracting & DCs', dept: 'PROCUREMENT', badge: 'Subcon' }
+  ];
+
+  const filteredDemoCredentials = DEMO_CREDENTIALS.filter(c => demoDeptFilter === 'ALL' || c.dept === demoDeptFilter);
 
   // Quick fill helper
   const handleQuickFill = (email, pass) => {
@@ -169,69 +190,60 @@ export const LoginPage = () => {
           </div>
 
           {/* Quick Credential Fill Helper Chips */}
-          <div className="mb-6 p-3.5 rounded-2xl bg-[#F8FAFC] border border-[#E2E8F0] space-y-2 shadow-2xs">
-            <div className="flex items-center justify-between text-[10.5px] font-bold text-gray-600 uppercase tracking-wider">
+          <div className="mb-6 p-3.5 rounded-2xl bg-[#F8FAFC] border border-[#E2E8F0] space-y-2.5 shadow-2xs">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[10.5px] font-bold text-gray-600 uppercase tracking-wider">
               <span className="flex items-center gap-1.5">
                 <KeyRound className="w-3.5 h-3.5 text-[#0066FF]" />
                 Demo Credentials (Click to Auto-Fill)
               </span>
-              <span className="text-[9.5px] text-emerald-600 font-semibold bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
-                Live Ready
-              </span>
+              
+              {/* Department Selector Pills */}
+              <div className="flex items-center gap-1 overflow-x-auto pb-1 sm:pb-0">
+                {[
+                  { id: 'ALL', label: 'All Roles' },
+                  { id: 'ADMIN', label: 'Admin' },
+                  { id: 'PRODUCTION', label: 'Production' },
+                  { id: 'PROCUREMENT', label: 'Purchase' },
+                  { id: 'STORES', label: 'Stores' },
+                  { id: 'QUALITY', label: 'Quality' },
+                  { id: 'ENGINEERING', label: 'Engineering' }
+                ].map(dept => (
+                  <button
+                    key={dept.id}
+                    type="button"
+                    onClick={() => setDemoDeptFilter(dept.id)}
+                    className={`px-2 py-0.5 rounded-full text-[9px] font-bold transition-all ${
+                      demoDeptFilter === dept.id
+                        ? 'bg-[#272727] text-white shadow-2xs'
+                        : 'bg-white text-gray-600 border border-gray-200 hover:bg-gray-100'
+                    }`}
+                  >
+                    {dept.label}
+                  </button>
+                ))}
+              </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
-              <button
-                type="button"
-                onClick={() => handleQuickFill('admin@sieme.com', 'Sieme@123')}
-                className="p-2.5 rounded-xl bg-white border border-gray-200 hover:border-emerald-500 hover:bg-emerald-50/40 text-left transition-all active:scale-95 group shadow-2xs"
-              >
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-bold text-gray-800 group-hover:text-emerald-900 block truncate">Operations Admin</span>
-                  <span className="text-[9px] text-emerald-600 font-bold bg-emerald-50 px-1 rounded">Primary</span>
-                </div>
-                <span className="text-[10px] text-gray-500 font-mono block truncate mt-0.5">admin@sieme.com</span>
-                <span className="text-[9px] text-gray-400 font-mono block">Pass: Sieme@123</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleQuickFill('anand.purchase@sieme.com', 'Sieme@123')}
-                className="p-2.5 rounded-xl bg-white border border-gray-200 hover:border-blue-500 hover:bg-blue-50/40 text-left transition-all active:scale-95 group shadow-2xs"
-              >
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-bold text-gray-800 group-hover:text-blue-900 block truncate">Purchase Creator</span>
-                  <span className="text-[9px] text-blue-700 font-bold bg-blue-50 px-1 rounded">Procurement</span>
-                </div>
-                <span className="text-[10px] text-gray-500 font-mono block truncate mt-0.5">anand.purchase@sieme.com</span>
-                <span className="text-[9px] text-gray-400 font-mono block">Pass: Sieme@123</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleQuickFill('rajesh.eng@sieme.com', 'Sieme@123')}
-                className="p-2.5 rounded-xl bg-white border border-gray-200 hover:border-amber-500 hover:bg-amber-50/40 text-left transition-all active:scale-95 group shadow-2xs"
-              >
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-bold text-gray-800 group-hover:text-amber-900 block truncate">Engineering Creator</span>
-                  <span className="text-[9px] text-amber-700 font-bold bg-amber-50 px-1 rounded">Maker</span>
-                </div>
-                <span className="text-[10px] text-gray-500 font-mono block truncate mt-0.5">rajesh.eng@sieme.com</span>
-                <span className="text-[9px] text-gray-400 font-mono block">Pass: Sieme@123</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleQuickFill('vikram.m@sieme.com', 'Sieme@123')}
-                className="p-2.5 rounded-xl bg-white border border-gray-200 hover:border-purple-500 hover:bg-purple-50/40 text-left transition-all active:scale-95 group shadow-2xs"
-              >
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-bold text-gray-800 group-hover:text-purple-900 block truncate">Engineering Manager</span>
-                  <span className="text-[9px] text-purple-700 font-bold bg-purple-50 px-1 rounded">Checker</span>
-                </div>
-                <span className="text-[10px] text-gray-500 font-mono block truncate mt-0.5">vikram.m@sieme.com</span>
-                <span className="text-[9px] text-gray-400 font-mono block">Pass: Sieme@123</span>
-              </button>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2 max-h-[170px] overflow-y-auto pr-1">
+              {filteredDemoCredentials.map((cred) => (
+                <button
+                  key={cred.email}
+                  type="button"
+                  onClick={() => handleQuickFill(cred.email, cred.pass)}
+                  className="p-2 rounded-xl bg-white border border-gray-200 hover:border-indigo-500 hover:bg-indigo-50/40 text-left transition-all active:scale-95 group shadow-2xs flex flex-col justify-between"
+                  title={`Click to fill ${cred.title} credentials`}
+                >
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="text-[11px] font-bold text-gray-800 group-hover:text-indigo-900 block truncate">{cred.title}</span>
+                    <span className="text-[8.5px] text-indigo-700 font-bold bg-indigo-50 px-1 py-0.2 rounded border border-indigo-100 flex-shrink-0">{cred.badge}</span>
+                  </div>
+                  <span className="text-[10px] text-gray-500 font-mono block truncate mt-0.5">{cred.email}</span>
+                  <div className="flex items-center justify-between text-[8.5px] text-gray-400 font-mono mt-0.5">
+                    <span>Pass: {cred.pass}</span>
+                    <span className="text-[8px] text-gray-500 font-sans uppercase font-semibold">{cred.role}</span>
+                  </div>
+                </button>
+              ))}
             </div>
           </div>
 
