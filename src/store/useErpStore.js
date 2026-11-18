@@ -54,9 +54,7 @@ const hydratePO = (po) => {
   const matchedVendor = INITIAL_PARTNERS.find(p => 
     (p.code || p.id)?.toUpperCase() === (po.partnerId || po.vendorCode || po.supplierId)?.toUpperCase()
   );
-  const vendorName = (po.vendorName && po.vendorName !== 'Lakshmi Precision Castings & Forgings')
-    ? po.vendorName 
-    : (matchedVendor?.partner_name || matchedVendor?.name || po.supplierName || 'Apex Mechanical Works');
+  const vendorName = matchedVendor?.partner_name || matchedVendor?.name || po.vendorName || po.supplierName || 'Apex Mechanical Works';
   const vendorCode = po.vendorCode || po.supplierId || po.partnerId || matchedVendor?.code || 'VEN002';
 
   return {
@@ -151,7 +149,7 @@ const loadInitialState = () => {
     const missingSeedVendors = INITIAL_PARTNERS.filter(v => !existingVendorCodes.has((v.code || v.partner_code || v.id)?.toUpperCase()));
     const reconciledVendors = [...parsedVendors, ...missingSeedVendors].map(v => {
       const master = INITIAL_PARTNERS.find(p => (p.code || p.id)?.toUpperCase() === (v.code || v.id)?.toUpperCase());
-      return master ? { ...master, ...v } : v;
+      return master ? { ...v, ...master, partner_name: master.partner_name, name: master.name } : v;
     });
 
     // Reconcile Stock Adjustments (SA0001 - SA0009)
@@ -1517,7 +1515,7 @@ export const useErpStore = create((set, get) => ({
     const itemCode = po.itemCode || po.primaryCode || firstLine?.itemCode || 'FT-1530-CAS';
     const itemName = po.itemName || po.primaryItem || firstLine?.itemName || 'Industrial Pump Component';
     const uom = po.uom || firstLine?.uom || 'NOS';
-    const vendorName = po.vendorName || po.supplierName || 'Lakshmi Precision Castings & Forgings';
+    const vendorName = po.vendorName || po.supplierName || 'Apex Mechanical Works';
     const vendorCode = po.vendorCode || po.supplierId || po.partnerId || 'VEN002';
 
     const currentEmp = get().currentEmployee;

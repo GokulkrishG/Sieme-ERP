@@ -123,21 +123,20 @@ export const StoresPortal = ({
     if (!po) return { ordered: 0, received: 0, outstanding: 0, itemCode: 'FT-1530-CAS', itemName: 'Pump Casing', uom: 'NOS', vendor: 'Apex Mechanical Works', vendorCode: 'VEN002' };
     const lineSum = po.lines?.reduce((sum, l) => sum + (Number(l.orderedQty || l.quantity) || 0), 0);
     const ordered = Number(po.quantity) || Number(po.totalQuantity) || lineSum || 10;
+    const grnSum = grns.filter(g => g.poId === po.id || g.poNumber === po.poNumber).reduce((sum, g) => sum + (Number(g.receivedQuantity) || 0), 0);
     const lineRec = po.lines?.reduce((sum, l) => sum + (Number(l.receivedQty || l.receivedQuantity) || 0), 0) || 0;
-    const received = po.receivedQuantity !== undefined ? Number(po.receivedQuantity) : lineRec;
+    const received = Math.max(po.receivedQuantity !== undefined ? Number(po.receivedQuantity) : 0, grnSum, lineRec);
     const outstanding = po.outstandingQuantity !== undefined ? Number(po.outstandingQuantity) : Math.max(0, ordered - received);
     
     const firstLine = po.lines?.[0];
     const itemCode = po.itemCode || po.primaryCode || firstLine?.itemCode || 'FT-1530-CAS';
-    const itemName = po.itemName || po.primaryItem || (po.lines?.length > 1 ? `${firstLine?.itemName} (+${po.lines.length - 1} items)` : firstLine?.itemName) || 'Pump Component';
+    const itemName = po.itemName || po.primaryItem || (po.lines?.length > 1 ? `${firstLine?.itemName} (+${po.lines.length - 1} items)` : firstLine?.itemName) || 'Pump Casing';
     const uom = po.uom || firstLine?.uom || 'NOS';
     
     const matchedVendor = vendors.find(p => 
       (p.code || p.id)?.toUpperCase() === (po.partnerId || po.vendorCode || po.supplierId)?.toUpperCase()
     );
-    const vendor = (po.vendorName && po.vendorName !== 'Lakshmi Precision Castings & Forgings') 
-      ? po.vendorName 
-      : (matchedVendor?.partner_name || matchedVendor?.name || po.supplierName || 'Apex Mechanical Works');
+    const vendor = matchedVendor?.partner_name || matchedVendor?.name || po.vendorName || po.supplierName || 'Apex Mechanical Works';
     const vendorCode = po.vendorCode || po.supplierId || po.partnerId || matchedVendor?.code || 'VEN002';
 
     return { ordered, received, outstanding, itemCode, itemName, uom, vendor, vendorCode };

@@ -234,7 +234,9 @@ export const SectionShell = ({
   
   // Default to first tab or query param
   const urlTab = searchParams.get('tab');
-  const activeTab = urlTab || tabs[0]?.id || 'grn';
+  const activeTab = (urlTab && (tabs.some(t => t.id === urlTab) || urlTab === 'dashboard')) 
+    ? urlTab 
+    : (tabs[0]?.id || 'grn');
 
   const handleTabChange = (tabId) => {
     setSearchParams({ tab: tabId });

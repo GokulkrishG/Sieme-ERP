@@ -10,7 +10,7 @@ export const SECTIONS = [
   { id: 'financial', name: 'Financial Exposure', path: '/financial', defaultTab: 'ppv', icon: 'IndianRupee' },
   { id: 'alerts', name: 'Open Alerts', path: '/alerts', defaultTab: 'shortages', icon: 'Bell' },
   { id: 'accountability', name: 'Accountability', path: '/accountability', defaultTab: 'approvals', icon: 'Layers' },
-  { id: 'settings', name: 'Settings', path: '/settings', defaultTab: 'general', icon: 'Settings' }
+  { id: 'settings', name: 'Settings', path: '/settings', defaultTab: 'overview', icon: 'Settings' }
 ];
 
 export const SECTION_TABS = {
@@ -59,6 +59,6 @@ export const SECTION_TABS = {
   accountability: [
     { id: 'approvals', label: 'Maker-Checker Approval Queue' },
     { id: 'audit', label: 'Immutable Audit Log' },
-    { id: 'roles', label: 'Roles & User Governance' }
+    { id: 'roles', label: 'Roles & Responsibilities' }
   ]
 };
