@@ -50,8 +50,9 @@ export const QualityPortal = ({
   const createScrapRecord = useErpStore((s) => s.createScrapRecord);
   const activeRole = useErpStore((s) => s.activeRole);
 
-  const isAdmin = activeRole === 'SUPER_ADMIN' || activeRole === 'ADMIN' || activeRole === 'CEO' || activeRole === 'MANAGEMENT_VIEWER';
-  const canInspect = !isAdmin && (activeRole === 'QUALITY_OPERATOR' || activeRole === 'QUALITY_MANAGER' || activeRole === 'QUALITY_HEAD');
+  const isAdmin = activeRole === 'SUPER_ADMIN' || activeRole === 'ADMIN' || activeRole === 'CEO';
+  const isViewer = activeRole === 'MANAGEMENT_VIEWER';
+  const canInspect = !isViewer && (isAdmin || activeRole === 'QC_INSPECTOR' || activeRole === 'QUALITY_OPERATOR' || activeRole === 'QUALITY_MANAGER' || activeRole === 'QUALITY_HEAD');
 
   const pendingQC = componentIdentities.filter(c => c.qualityStatus === 'QC_PENDING');
   const rjstMaterials = componentIdentities.filter(c => c.qualityStatus === 'RJST');

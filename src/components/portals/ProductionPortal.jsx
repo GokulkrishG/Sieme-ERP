@@ -46,8 +46,9 @@ export const ProductionPortal = ({
   const issueMaterialToProduction = useErpStore((s) => s.issueMaterialToProduction);
   const activeRole = useErpStore((s) => s.activeRole);
 
-  const isAdmin = activeRole === 'SUPER_ADMIN' || activeRole === 'ADMIN' || activeRole === 'MANAGEMENT_VIEWER';
-  const canCreate = !isAdmin && (activeRole === 'PRODUCTION_OPERATOR' || activeRole === 'PRODUCTION_MANAGER' || activeRole === 'PRODUCTION_HEAD');
+  const isAdmin = activeRole === 'SUPER_ADMIN' || activeRole === 'ADMIN' || activeRole === 'CEO';
+  const isViewer = activeRole === 'MANAGEMENT_VIEWER';
+  const canCreate = !isViewer && (isAdmin || activeRole === 'PRODUCTION_PLANNER' || activeRole === 'PRODUCTION_OPERATOR' || activeRole === 'PRODUCTION_MANAGER' || activeRole === 'PRODUCTION_HEAD');
 
   const okstAvailableComps = componentIdentities.filter(
     (c) => c.qualityStatus === 'OKST' && c.lifecycleStatus !== 'CONSUMED' && c.lifecycleStatus !== 'WIP' && c.lifecycleStatus !== 'JOB_WORK'

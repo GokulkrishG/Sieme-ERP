@@ -45,8 +45,9 @@ export const AssemblyPortal = ({
   const manufacturingOrders = useErpStore((s) => s.manufacturingOrders);
   const activeRole = useErpStore((s) => s.activeRole);
 
-  const isAdmin = activeRole === 'SUPER_ADMIN' || activeRole === 'ADMIN' || activeRole === 'CEO' || activeRole === 'MANAGEMENT_VIEWER';
-  const canBuild = !isAdmin && (activeRole === 'ASSEMBLY_OPERATOR' || activeRole === 'ASSEMBLY_MANAGER' || activeRole === 'ASSEMBLY_HEAD');
+  const isAdmin = activeRole === 'SUPER_ADMIN' || activeRole === 'ADMIN' || activeRole === 'CEO';
+  const isViewer = activeRole === 'MANAGEMENT_VIEWER';
+  const canBuild = !isViewer && (isAdmin || activeRole === 'ASSEMBLY_OPERATOR' || activeRole === 'ASSEMBLY_MANAGER' || activeRole === 'ASSEMBLY_HEAD');
 
   const createAssembly = useErpStore((s) => s.createAssembly);
   const recordPumpTest = useErpStore((s) => s.recordPumpTest);

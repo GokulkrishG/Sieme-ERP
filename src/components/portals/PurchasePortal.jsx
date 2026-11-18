@@ -53,11 +53,12 @@ export const PurchasePortal = ({
   const approvedItems = items.filter(i => i.status === 'APPROVED');
   const approvedVendors = vendors.filter(v => v.status === 'APPROVED');
 
-  // Executive Admin / CEO Mode: Verification & Overview only (No operator entry forms)
-  const isAdmin = activeRole === 'SUPER_ADMIN' || activeRole === 'ADMIN' || activeRole === 'CEO' || activeRole === 'MANAGEMENT_VIEWER';
-  const canCreate = !isAdmin && (activeRole === 'PURCHASE_CREATOR' || activeRole === 'PURCHASE_MANAGER' || activeRole === 'PURCHASE_HEAD');
-  const canApprove = activeRole === 'PURCHASE_MANAGER' || activeRole === 'PURCHASE_HEAD' || activeRole === 'SUPER_ADMIN';
-  const isManager = activeRole === 'PURCHASE_MANAGER' || activeRole === 'PURCHASE_HEAD' || activeRole === 'SUPER_ADMIN';
+  // Executive Admin & Role Permissions
+  const isAdmin = activeRole === 'SUPER_ADMIN' || activeRole === 'ADMIN' || activeRole === 'CEO';
+  const isViewer = activeRole === 'MANAGEMENT_VIEWER';
+  const canCreate = !isViewer && (isAdmin || activeRole === 'PURCHASE_CREATOR' || activeRole === 'PURCHASE_MANAGER' || activeRole === 'PURCHASE_HEAD');
+  const canApprove = !isViewer && (isAdmin || activeRole === 'PURCHASE_MANAGER' || activeRole === 'PURCHASE_HEAD');
+  const isManager = isAdmin || activeRole === 'PURCHASE_MANAGER' || activeRole === 'PURCHASE_HEAD';
 
   // Realistic enterprise seed records for overview verification
   const demoPOs = purchaseOrders.length > 0 ? purchaseOrders : [

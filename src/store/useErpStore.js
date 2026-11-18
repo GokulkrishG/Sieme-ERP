@@ -150,12 +150,25 @@ export const useErpStore = create((set, get) => ({
   // AUTHENTICATION & EMPLOYEES
   // ---------------------------------------------
   registerEmployee: (empData) => {
+    const rawEmail = (empData.email || '').trim().toLowerCase();
+    if (!rawEmail) {
+      throw new Error('Corporate email is required for employee registration.');
+    }
+
+    // Strict Uniqueness Check: Ensure no existing employee shares this email address
+    const duplicate = get().employees.find(
+      (e) => (e.email || '').trim().toLowerCase() === rawEmail
+    );
+    if (duplicate) {
+      throw new Error(`An employee with email "${empData.email.trim()}" is already registered (Employee: ${duplicate.name}, ID: ${duplicate.id || duplicate.code}). Email must be unique.`);
+    }
+
     const id = `EMP-${String(get().employees.length + 1).padStart(3, '0')}`;
     const newEmp = {
       id,
       code: empData.code || id,
       name: empData.name,
-      email: empData.email,
+      email: empData.email.trim(),
       phone: empData.phone || '',
       role: empData.role,
       department: empData.department,
@@ -169,7 +182,7 @@ export const useErpStore = create((set, get) => ({
         {
           id: `AUD-${Date.now()}`,
           action: 'REGISTER_EMPLOYEE',
-          details: `Registered employee ${newEmp.name} (${newEmp.role})`,
+          details: `Registered employee ${newEmp.name} (${newEmp.role}, ${newEmp.email})`,
           actor: state.currentEmployee ? state.currentEmployee.name : 'System Setup',
           timestamp: new Date().toISOString()
         },
@@ -209,6 +222,16 @@ export const useErpStore = create((set, get) => ({
   updateEmployee: (employeeId, updatedData) => {
     const emp = get().employees.find((e) => e.id === employeeId || e.code === employeeId);
     if (!emp) throw new Error("Employee not found.");
+
+    if (updatedData.email) {
+      const targetEmail = updatedData.email.trim().toLowerCase();
+      const duplicate = get().employees.find(
+        (e) => (e.id !== employeeId && e.code !== employeeId) && (e.email || '').trim().toLowerCase() === targetEmail
+      );
+      if (duplicate) {
+        throw new Error(`Email "${updatedData.email.trim()}" is already registered to another employee (${duplicate.name}).`);
+      }
+    }
 
     get()._updateAndSave((state) => {
       const updatedEmployees = state.employees.map((e) => {

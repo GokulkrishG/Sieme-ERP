@@ -13,12 +13,18 @@ export const RegisterEmployeeModal = ({ isOpen, onClose }) => {
   const [copied, setCopied] = useState(false);
 
   const activeRole = useErpStore((s) => s.activeRole);
+  const employees = useErpStore((s) => s.employees || []);
   const registerEmployee = useErpStore((s) => s.registerEmployee);
 
   if (!isOpen) return null;
 
-  const isAdmin = activeRole === 'SUPER_ADMIN' || activeRole === 'ADMIN' || activeRole === 'MANAGEMENT_VIEWER';
+  const isAdmin = activeRole === 'SUPER_ADMIN' || activeRole === 'ADMIN' || activeRole === 'CEO';
   const operationalRoles = Object.values(ROLES).filter((r) => r.id !== 'SUPER_ADMIN');
+
+  const normalizedInputEmail = regEmail.trim().toLowerCase();
+  const duplicateExistingEmp = normalizedInputEmail
+    ? employees.find((e) => (e.email || '').trim().toLowerCase() === normalizedInputEmail)
+    : null;
 
   const handleCopy = (cred) => {
     const text = `SIEME KORVA CREDENTIALS\nName: ${cred.name}\nEmployee ID: ${cred.id}\nEmail: ${cred.email}\nPassword: ${cred.password}\nRole: ${cred.roleName}\nDepartment: ${cred.department}\nPortal: http://localhost:3000/login`;
@@ -36,6 +42,14 @@ export const RegisterEmployeeModal = ({ isOpen, onClose }) => {
 
     if (!regName.trim() || !regEmail.trim()) {
       setMessage({ type: 'error', text: 'Full Name and Corporate Email are required.' });
+      return;
+    }
+
+    if (duplicateExistingEmp) {
+      setMessage({
+        type: 'error',
+        text: `Cannot register: Email "${regEmail.trim()}" is already assigned to ${duplicateExistingEmp.name} (${duplicateExistingEmp.id || duplicateExistingEmp.code}). Emails must be unique.`
+      });
       return;
     }
 
@@ -165,15 +179,26 @@ export const RegisterEmployeeModal = ({ isOpen, onClose }) => {
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-[#272727] mb-1">Corporate Work Email</label>
+              <div className="flex items-center justify-between mb-1">
+                <label className="block text-xs font-bold text-[#272727]">Corporate Work Email</label>
+                {duplicateExistingEmp && (
+                  <span className="text-[10px] font-bold text-rose-600 animate-pulse">
+                    ⚠ Email already taken by {duplicateExistingEmp.name}
+                  </span>
+                )}
+              </div>
               <div className="relative">
-                <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                <Mail className={`absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 ${duplicateExistingEmp ? 'text-rose-500' : 'text-gray-400'}`} />
                 <input
                   type="email"
                   value={regEmail}
                   onChange={(e) => setRegEmail(e.target.value)}
                   placeholder="anand@sieme.com"
-                  className="w-full pl-9 pr-3 py-2 rounded-xl border border-gray-200 text-xs focus:outline-none focus:ring-2 focus:ring-[#272727] bg-[#FAFAFA] font-medium"
+                  className={`w-full pl-9 pr-3 py-2 rounded-xl border text-xs focus:outline-none transition-colors font-medium ${
+                    duplicateExistingEmp
+                      ? 'border-rose-400 bg-rose-50/50 text-rose-900 focus:ring-2 focus:ring-rose-500'
+                      : 'border-gray-200 bg-[#FAFAFA] focus:ring-2 focus:ring-[#272727]'
+                  }`}
                   required
                 />
               </div>

@@ -54,8 +54,9 @@ export const StoresPortal = ({
   const createRack = useErpStore((s) => s.createRack);
   const activeRole = useErpStore((s) => s.activeRole);
 
-  const isAdmin = activeRole === 'SUPER_ADMIN' || activeRole === 'ADMIN' || activeRole === 'CEO' || activeRole === 'MANAGEMENT_VIEWER';
-  const canReceive = !isAdmin && (activeRole === 'STORES_OPERATOR' || activeRole === 'STORES_MANAGER' || activeRole === 'STORES_HEAD');
+  const isAdmin = activeRole === 'SUPER_ADMIN' || activeRole === 'ADMIN' || activeRole === 'CEO';
+  const isViewer = activeRole === 'MANAGEMENT_VIEWER';
+  const canReceive = !isViewer && (isAdmin || activeRole === 'STORES_OPERATOR' || activeRole === 'STORES_INWARD' || activeRole === 'STORES_MANAGER' || activeRole === 'STORES_HEAD');
 
   const approvedPOs = purchaseOrders.filter(
     (p) => (p.status === 'APPROVED' || p.status === 'PARTIALLY_RECEIVED') && p.outstandingQuantity > 0

@@ -45,8 +45,9 @@ export const JobWorkPortal = ({
   const componentIdentities = useErpStore((s) => s.componentIdentities);
   const activeRole = useErpStore((s) => s.activeRole);
 
-  const isAdmin = activeRole === 'SUPER_ADMIN' || activeRole === 'ADMIN' || activeRole === 'MANAGEMENT_VIEWER';
-  const canCreate = !isAdmin && (activeRole === 'JOBWORK_OPERATOR' || activeRole === 'JOBWORK_MANAGER' || activeRole === 'JOBWORK_HEAD');
+  const isAdmin = activeRole === 'SUPER_ADMIN' || activeRole === 'ADMIN' || activeRole === 'CEO';
+  const isViewer = activeRole === 'MANAGEMENT_VIEWER';
+  const canCreate = !isViewer && (isAdmin || activeRole === 'JOB_WORK_MANAGER' || activeRole === 'JOBWORK_OPERATOR' || activeRole === 'JOBWORK_MANAGER' || activeRole === 'JOBWORK_HEAD');
 
   const createJobWorkPO = useErpStore((s) => s.createJobWorkPO);
   const dispatchJobWork = useErpStore((s) => s.dispatchJobWork);

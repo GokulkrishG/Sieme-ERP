@@ -218,7 +218,7 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
   // User Permission Checks
   const effectiveRole = activeRole || currentEmployee?.role || 'ENGINEERING_CREATOR';
   const isManager = effectiveRole === 'ENGINEERING_MANAGER' || effectiveRole === 'ENGINEERING_HEAD' || effectiveRole === 'ADMIN' || effectiveRole === 'SUPER_ADMIN' || effectiveRole === 'CEO';
-  const isCreator = effectiveRole === 'ENGINEERING_CREATOR';
+  const isCreator = effectiveRole === 'ENGINEERING_CREATOR' || isManager;
 
   // Navigation & Filter state
   const [activeTab, setActiveTab] = useState('items'); // 'items' | 'boms'
@@ -309,7 +309,9 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
       { itemId: 'ITM002', itemCode: 'FT-1530-CAS', itemName: 'Pump Casing', quantity: 1, uom: 'Nos', scrapPercentage: 0, remarks: 'Cast Iron' },
       { itemId: 'ITM003', itemCode: 'FT-1530-IMP', itemName: 'Pump Impeller', quantity: 1, uom: 'Nos', scrapPercentage: 0, remarks: 'Bronze' }
     ],
-    optionalValues: {}
+    optionalValues: {
+      effectiveFrom: todayIso
+    }
   };
   const [bomForm, setBomForm] = useState(initialBomState);
   const [editBomForm, setEditBomForm] = useState(initialBomState);
@@ -464,7 +466,9 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
       setBomForm({
         ...initialBomState,
         bomNumber: generatedBomCode,
-        optionalValues: {}
+        optionalValues: {
+          effectiveFrom: todayIso
+        }
       });
       setSelectedBomOptionalFieldIds(rememberedBom);
       setBomDraftSavedTime(null);
@@ -629,7 +633,22 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
       return;
     }
 
+    const effFrom = bomForm.optionalValues?.effectiveFrom || todayIso;
+    const effTo = bomForm.optionalValues?.effectiveTo;
+    if (effTo && effFrom && effTo < effFrom) {
+      setFeedback({
+        type: 'error',
+        message: `BOM Effective To date (${effTo}) cannot be earlier than Effective From date (${effFrom}).`
+      });
+      return;
+    }
+
     try {
+      const mergedOptional = {
+        ...(bomForm.optionalValues || {}),
+        effectiveFrom: effFrom
+      };
+
       const payload = {
         bomNumber: bomForm.bomNumber,
         productModel: bomForm.productModel,
@@ -639,8 +658,8 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
         revision: bomForm.revision,
         components: bomForm.components,
         status: isDraft ? 'DRAFT' : 'PENDING_APPROVAL',
-        optionalValues: bomForm.optionalValues || {},
-        ...(bomForm.optionalValues || {})
+        optionalValues: mergedOptional,
+        ...mergedOptional
       };
 
       createBOM(payload);
@@ -2420,7 +2439,7 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
                               <input
                                 type="date"
                                 min={todayIso}
-                                value={bomForm.optionalValues?.effectiveFrom || ''}
+                                value={bomForm.optionalValues?.effectiveFrom || todayIso}
                                 onChange={(e) => {
                                   const newFrom = e.target.value;
                                   const currentTo = bomForm.optionalValues?.effectiveTo;
