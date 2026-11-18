@@ -188,6 +188,7 @@ const OPTIONAL_BOM_FIELDS_CONFIG = {
 };
 
 export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackupModal, onOpenTestGuide }) => {
+  const todayIso = new Date().toISOString().split('T')[0];
   // Global ERP Store state
   const items = useErpStore((s) => s.items || []);
   const boms = useErpStore((s) => s.boms || []);
@@ -1922,15 +1923,62 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
                                 ...itemForm,
                                 optionalValues: { ...itemForm.optionalValues, [fId]: e.target.value }
                               })}
-                              className="w-full px-2.5 py-1.5 bg-white rounded-lg text-xs border border-gray-200"
+                              className="w-full px-2.5 py-1.5 bg-white rounded-lg text-xs border border-gray-200 focus:ring-1 focus:ring-purple-500"
                             >
                               {fieldMeta.options.map(opt => (
                                 <option key={opt} value={opt}>{opt}</option>
                               ))}
                             </select>
+                          ) : fieldMeta.id === 'revisionDate' ? (
+                            <div className="space-y-1">
+                              <input
+                                type="date"
+                                max={todayIso}
+                                value={itemForm.optionalValues[fId] || ''}
+                                onChange={(e) => setItemForm({
+                                  ...itemForm,
+                                  optionalValues: { ...itemForm.optionalValues, [fId]: e.target.value }
+                                })}
+                                className="w-full px-2.5 py-1.5 bg-white rounded-lg text-xs border border-gray-200 focus:outline-none focus:ring-1 focus:ring-purple-500"
+                              />
+                              <span className="block text-[10px] text-gray-500">Signoff date (Today or past)</span>
+                            </div>
+                          ) : fieldMeta.id === 'leadTimeDays' ? (
+                            <div className="space-y-1">
+                              <input
+                                type="number"
+                                min="1"
+                                step="1"
+                                value={itemForm.optionalValues[fId] || ''}
+                                onChange={(e) => setItemForm({
+                                  ...itemForm,
+                                  optionalValues: { ...itemForm.optionalValues, [fId]: e.target.value }
+                                })}
+                                placeholder="e.g. 15"
+                                className="w-full px-2.5 py-1.5 bg-white rounded-lg text-xs border border-gray-200 focus:outline-none focus:ring-1 focus:ring-purple-500"
+                              />
+                              <span className="block text-[10px] text-gray-500">Minimum 1 day</span>
+                            </div>
+                          ) : fieldMeta.id === 'gstRate' ? (
+                            <div className="space-y-1">
+                              <select
+                                value={itemForm.optionalValues[fId] || 18}
+                                onChange={(e) => setItemForm({
+                                  ...itemForm,
+                                  optionalValues: { ...itemForm.optionalValues, [fId]: Number(e.target.value) }
+                                })}
+                                className="w-full px-2.5 py-1.5 bg-white rounded-lg text-xs border border-gray-200 focus:ring-1 focus:ring-purple-500"
+                              >
+                                {[0, 5, 12, 18, 28].map(r => (
+                                  <option key={r} value={r}>{r}% GST</option>
+                                ))}
+                              </select>
+                              <span className="block text-[10px] text-gray-500">Standard statutory rate</span>
+                            </div>
                           ) : (
                             <input
                               type={fieldMeta.type}
+                              min={fieldMeta.type === 'number' ? '0' : undefined}
                               value={itemForm.optionalValues[fId] || ''}
                               onChange={(e) => setItemForm({
                                 ...itemForm,
@@ -1984,7 +2032,7 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
       {/* MODAL 2: ADD FIELD – OPTIONAL DETAILS (Matching Screenshot 3)       */}
       {/* =================================================================== */}
       {isAddFieldsModalOpen && (
-        <div onClick={() => setIsAddFieldsModalOpen(false)} className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-y-auto animate-backdrop">
+        <div onClick={() => setIsAddFieldsModalOpen(false)} className="fixed inset-0 z-[75] bg-black/70 backdrop-blur-md flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-y-auto animate-backdrop">
           <div onClick={(e) => e.stopPropagation()} className="bg-white rounded-t-3xl sm:rounded-3xl w-full max-w-full sm:max-w-2xl lg:max-w-4xl shadow-2xl border border-gray-100 overflow-hidden flex flex-col my-auto max-h-[92vh] sm:max-h-[88vh] animate-modal-pop">
             
             {/* Modal Header */}
@@ -2088,133 +2136,6 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
       )}
 
       
-      {/* =================================================================== */}
-      {/* MODAL: ADD BOM FIELD – OPTIONAL DETAILS (Matching Screenshot 5)     */}
-      {/* =================================================================== */}
-      {isAddBomFieldsModalOpen && (
-        <div onClick={() => setIsAddBomFieldsModalOpen(false)} className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-y-auto animate-backdrop">
-          <div onClick={(e) => e.stopPropagation()} className="bg-white rounded-t-3xl sm:rounded-3xl w-full max-w-full sm:max-w-2xl lg:max-w-4xl shadow-2xl border border-gray-100 overflow-hidden flex flex-col my-auto max-h-[92vh] sm:max-h-[88vh] animate-modal-pop">
-            
-            {/* Modal Header */}
-            <div className="px-6 py-5 border-b border-gray-100 flex items-center justify-between bg-white sticky top-0 z-10">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-2xl bg-purple-50 text-purple-700 flex items-center justify-center border border-purple-100">
-                  <Plus className="w-5 h-5" />
-                </div>
-                <div>
-                  <h2 className="text-base font-bold text-gray-900">Add Field – Optional Details</h2>
-                  <p className="text-xs text-gray-500">Select the additional fields you want to include in this BOM.</p>
-                </div>
-              </div>
-
-              <button
-                onClick={() => setIsAddBomFieldsModalOpen(false)}
-                className="w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 flex items-center justify-center text-gray-500 transition-colors cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            {/* Modal Body */}
-            <div className="p-6 space-y-6 max-h-[75vh] overflow-y-auto">
-              
-              {/* Search Bar for BOM fields */}
-              <div className="relative">
-                <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
-                <input
-                  type="text"
-                  value={bomFieldSearchQuery}
-                  onChange={(e) => setBomFieldSearchQuery(e.target.value)}
-                  placeholder="Search fields..."
-                  className="w-full pl-9 pr-4 py-2 bg-gray-50 rounded-xl text-xs border border-gray-200 focus:outline-none focus:ring-2 focus:ring-purple-500/20"
-                />
-              </div>
-
-              {/* 4 Categorized Columns / Cards Grid (Matching Screenshot 5) */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {Object.entries(OPTIONAL_BOM_FIELDS_CONFIG).map(([catKey, cat]) => {
-                  const Icon = cat.icon;
-                  const filteredFields = cat.fields.filter(f => 
-                    !bomFieldSearchQuery || 
-                    f.label.toLowerCase().includes(bomFieldSearchQuery.toLowerCase())
-                  );
-
-                  if (filteredFields.length === 0) return null;
-
-                  return (
-                    <div key={catKey} className="p-4 rounded-2xl bg-gray-50/70 border border-gray-200/70 flex flex-col justify-between">
-                      <div>
-                        <div className="flex items-center gap-2 pb-2 border-b border-gray-200/50">
-                          <div className="w-7 h-7 rounded-lg bg-white shadow-2xs flex items-center justify-center text-purple-700">
-                            <Icon className="w-3.5 h-3.5" />
-                          </div>
-                          <div>
-                            <h4 className="text-xs font-bold text-gray-800">{cat.title}</h4>
-                            <p className="text-[10px] text-gray-400">{cat.subtitle}</p>
-                          </div>
-                        </div>
-
-                        <div className="mt-3 space-y-2">
-                          {filteredFields.map(field => {
-                            const isChecked = tempSelectedBomFieldIds.includes(field.id);
-                            return (
-                              <label
-                                key={field.id}
-                                className="flex items-center gap-2 text-xs text-gray-700 hover:text-gray-900 cursor-pointer select-none"
-                              >
-                                <input
-                                  type="checkbox"
-                                  checked={isChecked}
-                                  onChange={() => handleToggleBomOptionalField(field.id)}
-                                  className="w-4 h-4 rounded text-purple-600 focus:ring-purple-500 border-gray-300 cursor-pointer"
-                                />
-                                <span>{field.label}</span>
-                              </label>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-
-            </div>
-
-            {/* Modal Footer with Select All & Actions */}
-            <div className="px-6 py-4 border-t border-gray-100 flex items-center justify-between bg-gray-50/50">
-              <label className="flex items-center gap-2 text-xs font-semibold text-gray-700 cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  onChange={handleSelectAllBomOptionalFields}
-                  checked={tempSelectedBomFieldIds.length > 15}
-                  className="w-4 h-4 rounded text-purple-600 focus:ring-purple-500 border-gray-300 cursor-pointer"
-                />
-                <span>Select All</span>
-              </label>
-
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setIsAddBomFieldsModalOpen(false)}
-                  className="px-4 py-2 rounded-xl text-xs font-semibold text-gray-600 hover:bg-gray-100 transition-colors cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  onClick={handleApplyBomOptionalFields}
-                  className="px-5 py-2 rounded-xl text-xs font-bold text-white bg-purple-600 hover:bg-purple-700 shadow-md shadow-purple-500/20 active:scale-95 transition-all cursor-pointer"
-                >
-                  Add Selected Fields ({tempSelectedBomFieldIds.length})
-                </button>
-              </div>
-            </div>
-
-          </div>
-        </div>
-      )}
-
       {/* =================================================================== */}
       {/* MODAL 3: CREATE NEW BOM MODAL                                       */}
       {/* =================================================================== */}
@@ -2369,10 +2290,12 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
                         <label className="text-[10px] text-gray-400 font-bold block">Qty</label>
                         <input
                           type="number"
+                          min="0.001"
+                          step="any"
                           value={comp.quantity}
                           onChange={(e) => {
                             const updated = [...bomForm.components];
-                            updated[idx].quantity = Number(e.target.value);
+                            updated[idx].quantity = Math.max(0.001, parseFloat(e.target.value) || 0.001);
                             setBomForm({ ...bomForm, components: updated });
                           }}
                           className="w-full px-2 py-1 bg-white rounded text-xs border border-gray-200"
@@ -2393,10 +2316,13 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
                         <label className="text-[10px] text-gray-400 font-bold block">Scrap %</label>
                         <input
                           type="number"
+                          min="0"
+                          max="100"
+                          step="0.1"
                           value={comp.scrapPercentage}
                           onChange={(e) => {
                             const updated = [...bomForm.components];
-                            updated[idx].scrapPercentage = Number(e.target.value);
+                            updated[idx].scrapPercentage = Math.min(100, Math.max(0, parseFloat(e.target.value) || 0));
                             setBomForm({ ...bomForm, components: updated });
                           }}
                           className="w-full px-2 py-1 bg-white rounded text-xs border border-gray-200"
@@ -2483,15 +2409,69 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
                                 ...bomForm,
                                 optionalValues: { ...(bomForm.optionalValues || {}), [fId]: e.target.value }
                               })}
-                              className="w-full px-2.5 py-1.5 bg-white rounded-lg text-xs border border-gray-200"
+                              className="w-full px-2.5 py-1.5 bg-white rounded-lg text-xs border border-gray-200 focus:ring-1 focus:ring-purple-500"
                             >
                               {fieldMeta.options.map(opt => (
                                 <option key={opt} value={opt}>{opt}</option>
                               ))}
                             </select>
+                          ) : fieldMeta.id === 'effectiveFrom' ? (
+                            <div className="space-y-1">
+                              <input
+                                type="date"
+                                min={todayIso}
+                                value={bomForm.optionalValues?.effectiveFrom || ''}
+                                onChange={(e) => {
+                                  const newFrom = e.target.value;
+                                  const currentTo = bomForm.optionalValues?.effectiveTo;
+                                  const updated = { ...(bomForm.optionalValues || {}), effectiveFrom: newFrom };
+                                  if (currentTo && newFrom && currentTo < newFrom) {
+                                    updated.effectiveTo = newFrom;
+                                  }
+                                  setBomForm({ ...bomForm, optionalValues: updated });
+                                }}
+                                className="w-full px-2.5 py-1.5 bg-white rounded-lg text-xs border border-gray-200 focus:outline-none focus:ring-1 focus:ring-purple-500"
+                              />
+                              <span className="block text-[10px] text-purple-700 font-medium">✓ Past dates disabled (Must be today or future)</span>
+                            </div>
+                          ) : fieldMeta.id === 'effectiveTo' ? (
+                            <div className="space-y-1">
+                              <input
+                                type="date"
+                                min={bomForm.optionalValues?.effectiveFrom || todayIso}
+                                value={bomForm.optionalValues?.effectiveTo || ''}
+                                onChange={(e) => setBomForm({
+                                  ...bomForm,
+                                  optionalValues: { ...(bomForm.optionalValues || {}), effectiveTo: e.target.value }
+                                })}
+                                className="w-full px-2.5 py-1.5 bg-white rounded-lg text-xs border border-gray-200 focus:outline-none focus:ring-1 focus:ring-purple-500"
+                              />
+                              <span className="block text-[10px] text-purple-700 font-medium">✓ Must be on or after Effective From</span>
+                            </div>
+                          ) : fieldMeta.id === 'scrapPercentage' || fieldMeta.id === 'lossTolerance' ? (
+                            <div className="space-y-1">
+                              <input
+                                type="number"
+                                min="0"
+                                max="100"
+                                step="0.1"
+                                value={bomForm.optionalValues?.[fId] ?? ''}
+                                onChange={(e) => {
+                                  const val = Math.min(100, Math.max(0, parseFloat(e.target.value) || 0));
+                                  setBomForm({
+                                    ...bomForm,
+                                    optionalValues: { ...(bomForm.optionalValues || {}), [fId]: val }
+                                  });
+                                }}
+                                placeholder="0 to 100%"
+                                className="w-full px-2.5 py-1.5 bg-white rounded-lg text-xs border border-gray-200 focus:outline-none focus:ring-1 focus:ring-purple-500"
+                              />
+                              <span className="block text-[10px] text-gray-500">Allowed range: 0% – 100%</span>
+                            </div>
                           ) : (
                             <input
                               type={fieldMeta.type}
+                              min={fieldMeta.type === 'number' ? (fieldMeta.id === 'leadTimeDays' || fieldMeta.id === 'sequence' || fieldMeta.id === 'operationTime' ? '1' : '0') : undefined}
                               value={bomForm.optionalValues?.[fId] || ''}
                               onChange={(e) => setBomForm({
                                 ...bomForm,
@@ -2539,6 +2519,134 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
           </div>
         </div>
       )}
+
+      {/* =================================================================== */}
+      {/* MODAL: ADD BOM FIELD – OPTIONAL DETAILS (Matching Screenshot 5)     */}
+      {/* =================================================================== */}
+      {isAddBomFieldsModalOpen && (
+        <div onClick={() => setIsAddBomFieldsModalOpen(false)} className="fixed inset-0 z-[75] bg-black/70 backdrop-blur-md flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-y-auto animate-backdrop">
+          <div onClick={(e) => e.stopPropagation()} className="bg-white rounded-t-3xl sm:rounded-3xl w-full max-w-full sm:max-w-2xl lg:max-w-4xl shadow-2xl border border-gray-100 overflow-hidden flex flex-col my-auto max-h-[92vh] sm:max-h-[88vh] animate-modal-pop">
+            
+            {/* Modal Header */}
+            <div className="px-6 py-5 border-b border-gray-100 flex items-center justify-between bg-white sticky top-0 z-10">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-purple-50 text-purple-700 flex items-center justify-center border border-purple-100">
+                  <Plus className="w-5 h-5" />
+                </div>
+                <div>
+                  <h2 className="text-base font-bold text-gray-900">Add Field – Optional Details</h2>
+                  <p className="text-xs text-gray-500">Select the additional fields you want to include in this BOM.</p>
+                </div>
+              </div>
+
+              <button
+                onClick={() => setIsAddBomFieldsModalOpen(false)}
+                className="w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 flex items-center justify-center text-gray-500 transition-colors cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Modal Body */}
+            <div className="p-6 space-y-6 max-h-[75vh] overflow-y-auto">
+              
+              {/* Search Bar for BOM fields */}
+              <div className="relative">
+                <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
+                <input
+                  type="text"
+                  value={bomFieldSearchQuery}
+                  onChange={(e) => setBomFieldSearchQuery(e.target.value)}
+                  placeholder="Search fields..."
+                  className="w-full pl-9 pr-4 py-2 bg-gray-50 rounded-xl text-xs border border-gray-200 focus:outline-none focus:ring-2 focus:ring-purple-500/20"
+                />
+              </div>
+
+              {/* 4 Categorized Columns / Cards Grid (Matching Screenshot 5) */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {Object.entries(OPTIONAL_BOM_FIELDS_CONFIG).map(([catKey, cat]) => {
+                  const Icon = cat.icon;
+                  const filteredFields = cat.fields.filter(f => 
+                    !bomFieldSearchQuery || 
+                    f.label.toLowerCase().includes(bomFieldSearchQuery.toLowerCase())
+                  );
+
+                  if (filteredFields.length === 0) return null;
+
+                  return (
+                    <div key={catKey} className="p-4 rounded-2xl bg-gray-50/70 border border-gray-200/70 flex flex-col justify-between">
+                      <div>
+                        <div className="flex items-center gap-2 pb-2 border-b border-gray-200/50">
+                          <div className="w-7 h-7 rounded-lg bg-white shadow-2xs flex items-center justify-center text-purple-700">
+                            <Icon className="w-3.5 h-3.5" />
+                          </div>
+                          <div>
+                            <h4 className="text-xs font-bold text-gray-800">{cat.title}</h4>
+                            <p className="text-[10px] text-gray-400">{cat.subtitle}</p>
+                          </div>
+                        </div>
+
+                        <div className="mt-3 space-y-2">
+                          {filteredFields.map(field => {
+                            const isChecked = tempSelectedBomFieldIds.includes(field.id);
+                            return (
+                              <label
+                                key={field.id}
+                                className="flex items-center gap-2 text-xs text-gray-700 hover:text-gray-900 cursor-pointer select-none"
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={isChecked}
+                                  onChange={() => handleToggleBomOptionalField(field.id)}
+                                  className="w-4 h-4 rounded text-purple-600 focus:ring-purple-500 border-gray-300 cursor-pointer"
+                                />
+                                <span>{field.label}</span>
+                              </label>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+            </div>
+
+            {/* Modal Footer with Select All & Actions */}
+            <div className="px-6 py-4 border-t border-gray-100 flex items-center justify-between bg-gray-50/50">
+              <label className="flex items-center gap-2 text-xs font-semibold text-gray-700 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  onChange={handleSelectAllBomOptionalFields}
+                  checked={tempSelectedBomFieldIds.length > 15}
+                  className="w-4 h-4 rounded text-purple-600 focus:ring-purple-500 border-gray-300 cursor-pointer"
+                />
+                <span>Select All</span>
+              </label>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIsAddBomFieldsModalOpen(false)}
+                  className="px-4 py-2 rounded-xl text-xs font-semibold text-gray-600 hover:bg-gray-100 transition-colors cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleApplyBomOptionalFields}
+                  className="px-5 py-2 rounded-xl text-xs font-bold text-white bg-purple-600 hover:bg-purple-700 shadow-md shadow-purple-500/20 active:scale-95 transition-all cursor-pointer"
+                >
+                  Add Selected Fields ({tempSelectedBomFieldIds.length})
+                </button>
+              </div>
+            </div>
+
+          </div>
+        </div>
+      )}
+
 
       {/* =================================================================== */}
       {/* MODAL 4: REJECTION REASON MODAL                                     */}
