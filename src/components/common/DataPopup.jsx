@@ -128,12 +128,11 @@ export const DataPopup = () => {
 
   return (
     <div 
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) closePopup();
-      }}
+      onClick={closePopup} 
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs animate-backdrop overflow-y-auto"
     >
       <div 
+        onClick={(e) => e.stopPropagation()}
         ref={modalRef}
         style={{
           width: isWide ? 'min(980px, calc(100vw - 32px))' : 'min(760px, calc(100vw - 32px))',

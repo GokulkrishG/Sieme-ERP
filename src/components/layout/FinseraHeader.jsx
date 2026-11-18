@@ -51,6 +51,7 @@ export const FinseraHeader = ({
 
   // Notifications State
   const [showNotifDropdown, setShowNotifDropdown] = useState(false);
+  const notifContainerRef = useRef(null);
   const markNotificationRead = useErpStore((s) => s.markNotificationRead);
   const clearAllNotifications = useErpStore((s) => s.clearAllNotifications);
 
@@ -61,15 +62,30 @@ export const FinseraHeader = ({
     }
   }, [isSearchExpanded]);
 
-  // Click outside to collapse search pill
+  // Click outside & Escape key to collapse search pill & notifications dropdown (Mutual Exclusivity)
   useEffect(() => {
     const handleClickOutside = (e) => {
       if (searchContainerRef.current && !searchContainerRef.current.contains(e.target)) {
         setIsSearchExpanded(false);
+        setSearchQuery('');
+      }
+      if (notifContainerRef.current && !notifContainerRef.current.contains(e.target)) {
+        setShowNotifDropdown(false);
+      }
+    };
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setIsSearchExpanded(false);
+        setSearchQuery('');
+        setShowNotifDropdown(false);
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
   }, []);
 
   const handleLogout = () => {
@@ -173,7 +189,7 @@ export const FinseraHeader = ({
               <span className="font-extrabold text-sm tracking-tight text-[#222222] leading-none">
                 SIEME KORVA
               </span>
-              <span className="text-[8.5px] font-bold text-[#888888] tracking-widest uppercase mt-0.5 leading-none">
+              <span className="hidden sm:block text-[8.5px] font-bold text-[#888888] tracking-widest uppercase mt-0.5 leading-none">
                 MANUFACTURING TRACEABILITY
               </span>
             </div>
@@ -181,7 +197,7 @@ export const FinseraHeader = ({
         </div>
 
         {/* 2. CENTER: KPI Module Navigation Icons (Centered In-Between Brand and Search) */}
-        <div className="flex-1 flex justify-center items-center px-2 min-w-0">
+        <div className="hidden lg:flex flex-1 justify-center items-center px-2 min-w-0">
           <nav className="flex items-center gap-1 bg-[#ECEAE6]/70 backdrop-blur-md p-1 rounded-full border border-white/60 shadow-[0_2px_8px_rgba(0,0,0,0.02)] overflow-x-auto no-scrollbar max-w-full">
             {navItems.map((item) => {
               const Icon = item.icon;
@@ -212,13 +228,13 @@ export const FinseraHeader = ({
           {/* INLINE EXPANDING SEARCH (Expands like KPI nav pill, no popup modal) */}
           <div ref={searchContainerRef} className="relative flex items-center">
             {isSearchExpanded ? (
-              <div className="flex items-center gap-2 bg-white rounded-full shadow-md border border-gray-200 pl-3 pr-2 py-1 transition-all duration-200 w-56 sm:w-72">
+              <div className="flex items-center gap-2 bg-white rounded-full shadow-md border border-gray-200 pl-3 pr-2 py-1 transition-all duration-200 w-44 sm:w-72">
                 <Search className="w-3.5 h-3.5 text-gray-500 flex-shrink-0 stroke-[2.2]" />
                 <input
                   ref={searchInputRef}
                   type="text"
                   value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
+                  onChange={(e) => { setShowNotifDropdown(false); setSearchQuery(e.target.value); }}
                   placeholder="Search code, PO, serial..."
                   className="w-full text-xs bg-transparent focus:outline-none text-[#1F1F1F] font-semibold placeholder:text-gray-400"
                 />
@@ -302,7 +318,7 @@ export const FinseraHeader = ({
               </div>
             ) : (
               <button
-                onClick={() => setIsSearchExpanded(true)}
+                onClick={() => { setShowNotifDropdown(false); setIsSearchExpanded(true); }}
                 title="Search Enterprise Records"
                 className="w-9 h-9 rounded-full bg-white/75 hover:bg-white text-[#4A4541] hover:text-black shadow-sm border border-white/80 flex items-center justify-center transition-all active:scale-95"
               >
@@ -321,9 +337,15 @@ export const FinseraHeader = ({
           </button>
 
           {/* Notifications Dropdown */}
-          <div className="relative">
+          <div ref={notifContainerRef} className="relative">
             <button
-              onClick={() => setShowNotifDropdown(!showNotifDropdown)}
+              onClick={() => {
+                if (!showNotifDropdown) {
+                  setIsSearchExpanded(false);
+                  setSearchQuery('');
+                }
+                setShowNotifDropdown(!showNotifDropdown);
+              }}
               title="Notifications & Maker-Checker Queue"
               className="w-9 h-9 rounded-full bg-white/75 hover:bg-white text-[#4A4541] hover:text-black shadow-sm border border-white/80 flex items-center justify-center transition-all relative active:scale-95"
             >
@@ -334,7 +356,7 @@ export const FinseraHeader = ({
             </button>
 
             {showNotifDropdown && (
-              <div className="absolute right-0 mt-2 w-80 bg-white rounded-2xl shadow-xl border border-gray-100 p-3 z-50 animate-in fade-in slide-in-from-top-2">
+              <div className="absolute right-0 mt-2 w-72 sm:w-80 max-w-[calc(100vw-24px)] bg-white rounded-2xl shadow-xl border border-gray-100 p-3 z-50 animate-modal-pop">
                 <div className="flex items-center justify-between pb-2 mb-2 border-b border-gray-100">
                   <span className="text-xs font-bold text-gray-800">Pending Approvals &amp; Notifications</span>
                   {notifications.length > 0 && (
@@ -413,7 +435,7 @@ export const FinseraHeader = ({
             <div className="w-7 h-7 rounded-full bg-[#E85A2D] text-white font-bold text-[11px] flex items-center justify-center flex-shrink-0 shadow-inner">
               {displayInitials}
             </div>
-            <div className="flex flex-col text-left">
+            <div className="hidden sm:flex flex-col text-left">
               <div className="flex items-center gap-1 leading-none">
                 <span className="text-xs font-bold text-[#222222]">
                   {displayName}

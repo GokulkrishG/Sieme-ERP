@@ -916,7 +916,7 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
   }, [boms, deletedBoms, statusFilter, searchQuery]);
 
   return (
-    <div className="p-4 sm:p-6 lg:p-8 max-w-[1600px] mx-auto space-y-6">
+    <div className="px-3 sm:px-6 py-4 pb-28 lg:pb-12 max-w-[1600px] mx-auto space-y-4 sm:space-y-6">
       
       {/* Top Breadcrumb & Clean Header (Unified & free of duplicate titles/pills matching user pic) */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">

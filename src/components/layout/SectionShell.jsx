@@ -257,7 +257,7 @@ export const SectionShell = ({
         onOpenBackupModal={onOpenBackupModal}
       />
 
-      <div className="max-w-[1720px] mx-auto px-4 sm:px-8 space-y-6">
+      <div className="max-w-[1720px] mx-auto px-3 sm:px-6 space-y-4 sm:space-y-6 pb-28">
         
         {/* Tab Navigation Pill Bar */}
         {tabs.length > 0 && (

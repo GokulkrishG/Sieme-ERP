@@ -1,3 +1,4 @@
+import { useErpStore } from '../../store/useErpStore';
 import React from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { LayoutGrid, Cpu, ShoppingCart, PackageCheck, ShieldCheck, Factory, QrCode, GitMerge } from 'lucide-react';
@@ -5,15 +6,26 @@ import { LayoutGrid, Cpu, ShoppingCart, PackageCheck, ShieldCheck, Factory, QrCo
 export const MobileNavigation = ({ onOpenScanner }) => {
   const location = useLocation();
 
-  const navItems = [
-    { path: '/', icon: LayoutGrid, label: 'Home' },
+  const activeRole = useErpStore((s) => s.activeRole);
+  const baseNavItems = [
+    { path: '/overview', icon: LayoutGrid, label: 'Home' },
     { path: '/engineering', icon: Cpu, label: 'Eng' },
-    { path: '/purchase', icon: ShoppingCart, label: 'Purch' },
-    { path: '/stores', icon: PackageCheck, label: 'Stores' },
+    { path: '/procurement', icon: ShoppingCart, label: 'Purch' },
+    { path: '/inventory', icon: PackageCheck, label: 'Stores' },
     { path: '/quality', icon: ShieldCheck, label: 'QC' },
     { path: '/production', icon: Factory, label: 'Prod' },
     { path: '/traceability', icon: GitMerge, label: 'Trace' }
   ];
+
+  const navItems = (() => {
+    if (activeRole === 'SUPER_ADMIN' || activeRole === 'ADMIN' || activeRole === 'CEO') {
+      return baseNavItems.filter(i => i.path !== '/engineering');
+    }
+    if (activeRole === 'ENGINEERING_CREATOR' || activeRole === 'ENGINEERING_MANAGER' || activeRole === 'ENGINEERING_HEAD') {
+      return baseNavItems.filter(i => i.path === '/engineering');
+    }
+    return baseNavItems;
+  })();
 
   return (
     <div className="fixed bottom-3 left-1/2 -translate-x-1/2 z-40 xl:hidden w-[95%] max-w-md">
