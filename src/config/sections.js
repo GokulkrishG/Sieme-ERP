@@ -18,11 +18,11 @@ export const SECTION_TABS = {
     { id: 'dashboard', label: 'Procurement Dashboard' },
     { id: 'requisitions', label: 'Purchase Requisitions (PR)' },
     { id: 'orders', label: 'Purchase Orders (PO)' },
-    { id: 'grn', label: 'Goods Receipt Notes (GRN)' },
     { id: 'suppliers', label: 'Suppliers & Partners' }
   ],
   inventory: [
     { id: 'dashboard', label: 'Inventory Dashboard' },
+    { id: 'grn', label: 'Goods Receipt Notes (GRN)' },
     { id: 'stock', label: 'Stock Valuation & Levels' },
     { id: 'ledger', label: 'Immutable Stock Ledger' },
     { id: 'putaway', label: 'Racks & Putaway Tasks' },

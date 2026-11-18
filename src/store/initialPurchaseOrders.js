@@ -1,6 +1,6 @@
 // Enterprise Seed Dataset: 43 Comprehensive Purchase Orders (PO) & 172 Lines
 // Linked with BOM Requisitions (PR0001 - PR0011) and Quality Inward QC
-export const INITIAL_PURCHASE_ORDERS = [
+const RAW_INITIAL_PURCHASE_ORDERS = [
   {
     "id": "PO0001",
     "poNumber": "PO-2026-0001",
@@ -4480,3 +4480,28 @@ export const INITIAL_PURCHASE_ORDERS = [
     "totalQuantity": 6
   }
 ];
+
+export const INITIAL_PURCHASE_ORDERS = RAW_INITIAL_PURCHASE_ORDERS.map(po => {
+  const lineQty = po.lines?.reduce((s, l) => s + (Number(l.orderedQty) || 0), 0) || 6;
+  const totalQty = po.totalQuantity || lineQty;
+  const isPartiallyReceived = po.status === 'PARTIALLY_RECEIVED';
+  const isClosed = po.status === 'CLOSED' || po.status === 'FULLY_RECEIVED';
+  const receivedQty = po.receivedQuantity !== undefined 
+    ? po.receivedQuantity 
+    : (isClosed ? totalQty : (isPartiallyReceived ? Math.floor(totalQty * 0.5) : 0));
+  const outstandingQty = po.outstandingQuantity !== undefined 
+    ? po.outstandingQuantity 
+    : Math.max(0, totalQty - receivedQty);
+
+  return {
+    ...po,
+    quantity: totalQty,
+    totalQuantity: totalQty,
+    receivedQuantity: receivedQty,
+    outstandingQuantity: outstandingQty,
+    itemId: po.itemId || po.lines?.[0]?.itemId || 'ITM002',
+    itemCode: po.itemCode || po.primaryCode || po.lines?.[0]?.itemCode || 'FT-1530-CAS',
+    itemName: po.itemName || po.primaryItem || po.lines?.[0]?.itemName || 'Pump Component',
+    uom: po.uom || po.lines?.[0]?.uom || 'NOS'
+  };
+});

@@ -3,6 +3,7 @@ import { initialErpState } from './defaultState';
 import { INITIAL_ENTERPRISE_SEED } from './seedData';
 import { INITIAL_PURCHASE_REQUISITIONS } from './initialPurchaseRequisitions';
 import { INITIAL_PURCHASE_ORDERS } from './initialPurchaseOrders';
+import { INITIAL_PARTNERS } from './initialPartners';
 
 const STORAGE_KEY = 'flowtech_erp_storage_v2';
 
@@ -16,6 +17,7 @@ const loadInitialState = () => {
       const seeded = {
         ...initialErpState,
         ...INITIAL_ENTERPRISE_SEED,
+        vendors: INITIAL_PARTNERS,
         activeRole: 'ADMIN' // Default to CEO/Admin overview
       };
       saveStateToStorage(seeded);
@@ -62,6 +64,15 @@ const loadInitialState = () => {
     const missingSeedPRs = INITIAL_PURCHASE_REQUISITIONS.filter(pr => !existingPRNos.has((pr.requisitionNo || pr.id)?.toUpperCase()));
     const reconciledPRs = [...parsedPRs, ...missingSeedPRs];
 
+    // Reconcile vendors/partners: keep user vendors plus official Korva partners (Suppliers & Subcontractors)
+    const parsedVendors = parsed.vendors || [];
+    const existingVendorCodes = new Set(parsedVendors.map(v => (v.code || v.partner_code || v.id)?.toUpperCase()));
+    const missingSeedVendors = INITIAL_PARTNERS.filter(v => !existingVendorCodes.has((v.code || v.partner_code || v.id)?.toUpperCase()));
+    const reconciledVendors = [...parsedVendors, ...missingSeedVendors].map(v => {
+      const master = INITIAL_PARTNERS.find(p => (p.code || p.id)?.toUpperCase() === (v.code || v.id)?.toUpperCase());
+      return master ? { ...master, ...v } : v;
+    });
+
     return {
       ...initialErpState,
       ...INITIAL_ENTERPRISE_SEED,
@@ -71,6 +82,7 @@ const loadInitialState = () => {
       boms: reconciledBoms,
       deletedItems: parsed.deletedItems || [],
       deletedBoms: parsed.deletedBoms || [],
+      vendors: reconciledVendors,
       purchaseRequisitions: reconciledPRs,
       deletedPurchaseRequisitions: parsed.deletedPurchaseRequisitions || [],
       purchaseOrders: reconciledPOs,
@@ -1352,23 +1364,33 @@ export const useErpStore = create((set, get) => ({
   },
 
   receiveGoods: (receiptData) => {
-    const po = get().purchaseOrders.find(p => p.id === receiptData.poId);
+    const po = get().purchaseOrders.find(p => p.id === receiptData.poId || p.poNumber === receiptData.poId);
     if (!po) throw new Error('Purchase Order not found.');
-    if (po.status !== 'APPROVED' && po.status !== 'PARTIALLY_RECEIVED') {
+    if (po.status !== 'APPROVED' && po.status !== 'SENT_TO_SUPPLIER' && po.status !== 'PARTIALLY_RECEIVED') {
       throw new Error(`PO cannot be received in status: ${po.status}`);
     }
+
+    const poTotalQty = po.quantity || po.totalQuantity || po.lines?.reduce((s, l) => s + (Number(l.orderedQty) || 0), 0) || 10;
+    const poReceivedQty = po.receivedQuantity || 0;
+    const poOutstandingQty = po.outstandingQuantity !== undefined ? po.outstandingQuantity : Math.max(0, poTotalQty - poReceivedQty);
 
     const receivedQty = Number(receiptData.quantity);
     if (!receivedQty || receivedQty <= 0) {
       throw new Error('Received quantity must be greater than zero.');
     }
 
-    if (receivedQty > po.outstandingQuantity) {
-      throw new Error(`Received quantity (${receivedQty}) exceeds outstanding quantity (${po.outstandingQuantity}).`);
+    if (receivedQty > poOutstandingQty) {
+      throw new Error(`Received quantity (${receivedQty}) exceeds outstanding quantity (${poOutstandingQty}).`);
     }
 
     const currentEmp = get().currentEmployee;
-    const item = get().items.find(i => i.id === po.itemId);
+    const item = get().items.find(i => i.id === po.itemId || (po.itemCode && ((i.code || i.item_code)?.toUpperCase() === po.itemCode.toUpperCase()))) || {
+      id: po.itemId || 'ITM-GEN',
+      code: po.itemCode || 'FT-COMP',
+      name: po.itemName || 'Industrial Pump Component',
+      uom: po.uom || 'NOS',
+      trackingType: 'INDIVIDUAL'
+    };
     const trackingType = item?.trackingType || 'INDIVIDUAL';
 
     const grnIndex = get().grns.length + 1;

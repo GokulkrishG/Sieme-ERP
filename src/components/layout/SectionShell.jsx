@@ -44,10 +44,6 @@ export const SECTION_METADATA = {
       title: 'Purchase Orders & Commitments',
       subtitle: 'Active purchase contracts, supplier delivery commitments & value exposure'
     },
-    grn: {
-      title: 'Goods Receipt & Inward Verification',
-      subtitle: 'Physical consignment inspection, DC reconciliation & automated OKST/RJST routing'
-    },
     suppliers: {
       title: 'Supplier Directory & Rating Matrix',
       subtitle: 'Approved vendor register, quality compliance ratings & lead time performance'
@@ -61,6 +57,10 @@ export const SECTION_METADATA = {
     dashboard: {
       title: 'Zonal Inventory & Material Custody',
       subtitle: 'Real-time stores ledger, valuation tracking & putaway management'
+    },
+    grn: {
+      title: 'Goods Receipt Notes & Inward Verification (GRN)',
+      subtitle: 'Physical consignment inspection, DC reconciliation, batch generation & automated OKST/RJST routing'
     },
     stock: {
       title: 'Perpetual Stock Valuation & Zonal Levels',

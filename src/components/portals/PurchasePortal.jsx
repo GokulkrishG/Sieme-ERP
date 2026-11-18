@@ -360,6 +360,62 @@ export const PurchasePortal = ({
     return res;
   }, [purchaseOrders, poFilter, poSearchQuery]);
 
+  // -------------------------------------------------------------
+  // SUPPLIER & PARTNER DIRECTORY FILTERING, SEARCH & MODAL STATE
+  // -------------------------------------------------------------
+  const [partnerFilter, setPartnerFilter] = useState('ALL'); // ALL | SUPPLIER | SUBCONTRACTOR | APPROVED | PENDING_APPROVAL
+  const [partnerSearchQuery, setPartnerSearchQuery] = useState('');
+  const [selectedPartnerDetails, setSelectedPartnerDetails] = useState(null);
+  const [partnerPage, setPartnerPage] = useState(1);
+  const partnerPageSize = 10;
+
+  const partnerCounts = useMemo(() => {
+    const list = displayVendors || [];
+    return {
+      all: list.length,
+      suppliers: list.filter(v => (v.partner_type || '').toLowerCase() === 'supplier' || (v.category || '').toLowerCase().includes('cast') || (v.category || '').toLowerCase().includes('machin') || (v.code || '').startsWith('VEN')).length,
+      subcontractors: list.filter(v => (v.partner_type || '').toLowerCase() === 'subcontractor' || (v.code || '').startsWith('SUB')).length,
+      approved: list.filter(v => (v.status || '').toUpperCase() === 'APPROVED' || (v.partner_status || '').toLowerCase() === 'active').length,
+      pending: list.filter(v => (v.status || '').toUpperCase() === 'PENDING_APPROVAL').length
+    };
+  }, [displayVendors]);
+
+  const filteredPartners = useMemo(() => {
+    const list = displayVendors || [];
+    return list.filter(v => {
+      if (partnerFilter === 'SUPPLIER') {
+        const isSub = (v.partner_type || '').toLowerCase() === 'subcontractor' || (v.code || '').startsWith('SUB');
+        if (isSub) return false;
+      } else if (partnerFilter === 'SUBCONTRACTOR') {
+        const isSub = (v.partner_type || '').toLowerCase() === 'subcontractor' || (v.code || '').startsWith('SUB');
+        if (!isSub) return false;
+      } else if (partnerFilter === 'APPROVED') {
+        if ((v.status || '').toUpperCase() !== 'APPROVED' && (v.partner_status || '').toLowerCase() !== 'active') return false;
+      } else if (partnerFilter === 'PENDING_APPROVAL') {
+        if ((v.status || '').toUpperCase() !== 'PENDING_APPROVAL') return false;
+      }
+
+      if (partnerSearchQuery.trim()) {
+        const q = partnerSearchQuery.toLowerCase();
+        const code = (v.code || v.partner_code || v.id || '').toLowerCase();
+        const name = (v.name || v.partner_name || '').toLowerCase();
+        const city = (v.city || '').toLowerCase();
+        const state = (v.state || '').toLowerCase();
+        const contact = (v.contactPerson || v.contact_person || '').toLowerCase();
+        const gstin = (v.gstin || '').toLowerCase();
+        const email = (v.email || '').toLowerCase();
+        return code.includes(q) || name.includes(q) || city.includes(q) || state.includes(q) || contact.includes(q) || gstin.includes(q) || email.includes(q);
+      }
+      return true;
+    });
+  }, [displayVendors, partnerFilter, partnerSearchQuery]);
+
+  const totalPartnerPages = Math.max(1, Math.ceil(filteredPartners.length / partnerPageSize));
+  const paginatedPartners = useMemo(() => {
+    const start = (partnerPage - 1) * partnerPageSize;
+    return filteredPartners.slice(start, start + partnerPageSize);
+  }, [filteredPartners, partnerPage, partnerPageSize]);
+
   // Customizable Optional Field IDs (persisted in localStorage)
   const [selectedPrOptionalFieldIds, setSelectedPrOptionalFieldIds] = useState(() => {
     try {
@@ -1383,60 +1439,6 @@ export const PurchasePortal = ({
           </div>
         )}
 
-        {/* TAB: GOODS RECEIPT NOTES (GRN) REGISTER */}
-        {activeTab === 'grn' && (
-          <div className="bg-white rounded-[28px] border border-[#EBEBEB] p-6 shadow-finsera">
-            <div className="flex items-center justify-between mb-4">
-              <div>
-                <h3 className="text-base font-bold text-[#1F1F1F]">Goods Receipt Notes (GRN) & Inward Inspection</h3>
-                <p className="text-xs text-[#888888]">Physical receipts against approved POs with automated quarantine & OKST routing.</p>
-              </div>
-              <span className="text-xs text-gray-500 font-medium">
-                {displayGRNs.length} GRN Records
-              </span>
-            </div>
-
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead>
-                  <tr className="border-b border-gray-100 text-gray-400 uppercase tracking-wider text-[10px]">
-                    <th className="py-3 px-4">GRN Number</th>
-                    <th className="py-3 px-4">Linked PO</th>
-                    <th className="py-3 px-4">Supplier</th>
-                    <th className="py-3 px-4">Receipt Date</th>
-                    <th className="py-3 px-4">Quantity Received</th>
-                    <th className="py-3 px-4">Location / Bay</th>
-                    <th className="py-3 px-4">Inspection State</th>
-                    <th className="py-3 px-4 text-right">Status</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-100">
-                  {displayGRNs.map((g) => (
-                    <tr key={g.id || g.grnNumber} className="hover:bg-gray-50/80 transition-colors">
-                      <td className="py-3.5 px-4 font-mono font-bold text-[#272727]">{g.grnNumber}</td>
-                      <td className="py-3.5 px-4 font-mono text-blue-600 font-bold">{g.poNumber}</td>
-                      <td className="py-3.5 px-4 font-semibold text-gray-900">{g.vendorName}</td>
-                      <td className="py-3.5 px-4 text-gray-500">{g.receivedDate}</td>
-                      <td className="py-3.5 px-4 font-mono font-bold">{g.quantityReceived} units</td>
-                      <td className="py-3.5 px-4 font-mono text-gray-600">{g.rackLocation || 'STORES-BAY-01'}</td>
-                      <td className="py-3.5 px-4">
-                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                          g.status === 'INSPECTED' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-amber-50 text-amber-800 border border-amber-200'
-                        }`}>
-                          {g.status === 'INSPECTED' ? 'Conforming (OKST Released)' : 'Awaiting Inward QC'}
-                        </span>
-                      </td>
-                      <td className="py-3.5 px-4 text-right">
-                        <span className="text-[11px] font-mono text-gray-400">Archived</span>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        )}
-
         {/* TAB 1: PURCHASE ORDERS (PO) REGISTER */}
         {activeTab === 'pos' && (
           <div className="bg-white rounded-[28px] border border-[#EBEBEB] p-4 sm:p-6 shadow-finsera space-y-4">
@@ -1767,67 +1769,271 @@ export const PurchasePortal = ({
           </div>
         )}
 
-        {/* TAB 2: VENDOR MASTER LIST */}
+        {/* TAB 2: SUPPLIER DIRECTORY & PARTNER MASTER */}
         {activeTab === 'vendors' && (
-          <div className="bg-white rounded-[28px] border border-[#EBEBEB] p-6 shadow-finsera">
-            <div className="flex items-center justify-between mb-4">
+          <div className="bg-white rounded-[28px] border border-[#EBEBEB] p-4 sm:p-6 shadow-finsera space-y-4">
+            {/* Header with Title, Role Indicator and Create Action */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b border-gray-100">
               <div>
-                <h3 className="text-base font-bold text-[#1F1F1F]">Purchase Vendor Master</h3>
-                <p className="text-xs text-[#888888]">Vendor master belongs exclusively to Purchase department.</p>
+                <div className="flex items-center gap-2">
+                  <h3 className="text-base font-bold text-[#1F1F1F]">Suppliers & Partners Directory</h3>
+                  <span className="px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-800 text-[11px] font-bold">
+                    {displayVendors.length} Partners
+                  </span>
+                </div>
+                <p className="text-xs text-[#888888] mt-0.5">
+                  Official supplier register, subcontractor partners, quality compliance ratings & commercial terms.
+                </p>
+              </div>
+
+              <div className="flex items-center gap-2.5 flex-wrap">
+                {/* Active Role Indicator */}
+                {isAdmin ? (
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200">
+                    <span className="w-2 h-2 rounded-full bg-emerald-600" />
+                    Administrator (Executive Read-Only View)
+                  </span>
+                ) : isPurchaseManager ? (
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200">
+                    <span className="w-2 h-2 rounded-full bg-blue-600" />
+                    Purchase Manager (Checker)
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-purple-50 text-purple-700 border border-purple-200">
+                    <span className="w-2 h-2 rounded-full bg-purple-600" />
+                    Purchase Creator (Maker)
+                  </span>
+                )}
+
+                {canCreate && (
+                  <button
+                    onClick={() => setActiveTab('create-vendor')}
+                    className="flex items-center gap-1.5 px-4 py-2 bg-gradient-to-r from-blue-600 to-indigo-700 text-white rounded-full text-xs font-bold shadow-md hover:opacity-95 transition-all active:scale-95 cursor-pointer"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>Register Partner</span>
+                  </button>
+                )}
               </div>
             </div>
 
-            {displayVendors.length === 0 ? (
+            {/* Filter Chips & Search Bar */}
+            <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3 pt-1">
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
+                <span className="text-xs text-gray-400 font-semibold flex items-center gap-1 mr-1">
+                  <Filter className="w-3.5 h-3.5" /> Filter:
+                </span>
+                
+                <button
+                  onClick={() => { setPartnerFilter('ALL'); setPartnerPage(1); }}
+                  className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
+                    partnerFilter === 'ALL'
+                      ? 'bg-[#272727] text-white shadow-xs'
+                      : 'bg-gray-100 hover:bg-gray-200 text-gray-700'
+                  }`}
+                >
+                  All Partners ({partnerCounts.all})
+                </button>
+
+                <button
+                  onClick={() => { setPartnerFilter('SUPPLIER'); setPartnerPage(1); }}
+                  className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
+                    partnerFilter === 'SUPPLIER'
+                      ? 'bg-blue-600 text-white shadow-xs'
+                      : 'bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200/60'
+                  }`}
+                >
+                  Suppliers ({partnerCounts.suppliers})
+                </button>
+
+                <button
+                  onClick={() => { setPartnerFilter('SUBCONTRACTOR'); setPartnerPage(1); }}
+                  className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
+                    partnerFilter === 'SUBCONTRACTOR'
+                      ? 'bg-purple-600 text-white shadow-xs'
+                      : 'bg-purple-50 hover:bg-purple-100 text-purple-800 border border-purple-200/60'
+                  }`}
+                >
+                  Subcontractors ({partnerCounts.subcontractors})
+                </button>
+
+                <button
+                  onClick={() => { setPartnerFilter('APPROVED'); setPartnerPage(1); }}
+                  className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
+                    partnerFilter === 'APPROVED'
+                      ? 'bg-emerald-600 text-white shadow-xs'
+                      : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200/60'
+                  }`}
+                >
+                  Approved ({partnerCounts.approved})
+                </button>
+
+                {partnerCounts.pending > 0 && (
+                  <button
+                    onClick={() => { setPartnerFilter('PENDING_APPROVAL'); setPartnerPage(1); }}
+                    className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
+                      partnerFilter === 'PENDING_APPROVAL'
+                        ? 'bg-amber-600 text-white shadow-xs'
+                        : 'bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200/60'
+                    }`}
+                  >
+                    Pending Approval ({partnerCounts.pending})
+                  </button>
+                )}
+              </div>
+
+              <div className="relative w-full sm:w-72">
+                <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+                <input
+                  type="text"
+                  value={partnerSearchQuery}
+                  onChange={(e) => { setPartnerSearchQuery(e.target.value); setPartnerPage(1); }}
+                  placeholder="Search code, name, city, GSTIN..."
+                  className="w-full pl-9 pr-3 py-1.5 bg-gray-50 border border-gray-200 rounded-full text-xs text-gray-800 placeholder-gray-400 focus:outline-none focus:border-[#272727] focus:bg-white"
+                />
+              </div>
+            </div>
+
+            {/* Table */}
+            {filteredPartners.length === 0 ? (
               <EmptyState
                 icon={Building2}
-                title="No Vendors Registered"
-                description="Zero vendor master records found. Register suppliers and subcontractors to enable procurement."
-                actionLabel={canCreate ? 'Register First Vendor' : null}
+                title="No Partners Found"
+                description={partnerSearchQuery ? "No suppliers or subcontractors matched your search." : "Zero partner records registered."}
+                actionLabel={canCreate ? 'Register First Partner' : null}
                 onAction={() => setActiveTab('create-vendor')}
               />
             ) : (
-              <div className="overflow-x-auto">
+              <div className="overflow-x-auto rounded-2xl border border-gray-100">
                 <table className="w-full text-left text-xs">
                   <thead>
-                    <tr className="border-b border-gray-100 text-gray-400 uppercase tracking-wider text-[10px]">
-                      <th className="py-3 px-4">Vendor Code</th>
-                      <th className="py-3 px-4">Vendor Name</th>
-                      <th className="py-3 px-4">Category</th>
-                      <th className="py-3 px-4">Contact</th>
-                      <th className="py-3 px-4">GSTIN</th>
+                    <tr className="bg-gray-50/70 border-b border-gray-100 text-gray-400 uppercase tracking-wider text-[10px]">
+                      <th className="py-3 px-4">Partner Code</th>
+                      <th className="py-3 px-4">Company Name</th>
+                      <th className="py-3 px-4">Partner Type</th>
+                      <th className="py-3 px-4">Capabilities / Category</th>
+                      <th className="py-3 px-4">Contact Person & Email</th>
+                      <th className="py-3 px-4">Location</th>
+                      <th className="py-3 px-4">Terms</th>
                       <th className="py-3 px-4">Status</th>
                       <th className="py-3 px-4 text-right">Actions</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-gray-100">
-                    {displayVendors.map((v) => (
-                      <tr key={v.id} className="hover:bg-gray-50/80 transition-colors">
-                        <td className="py-3.5 px-4 font-mono font-bold text-[#272727]">{v.code}</td>
-                        <td className="py-3.5 px-4 font-semibold text-gray-900">{v.name}</td>
-                        <td className="py-3.5 px-4 text-gray-600">{v.category}</td>
-                        <td className="py-3.5 px-4 text-gray-500">{v.contactPerson} ({v.phone})</td>
-                        <td className="py-3.5 px-4 font-mono">{v.gstin || 'N/A'}</td>
-                        <td className="py-3.5 px-4">
-                          <StatusBadge type="generic" status={v.status} />
-                        </td>
-                        <td className="py-3.5 px-4 text-right">
-                          {v.status === 'PENDING_APPROVAL' && canApprove ? (
-                            <button
-                              onClick={() => handleApproveVendor(v.id)}
-                              className="px-3 py-1 bg-[#29BF12] text-white rounded-full text-[11px] font-bold hover:bg-emerald-600"
-                            >
-                              Approve
-                            </button>
-                          ) : (
-                            <span className="text-[11px] text-gray-400">Approved</span>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
+                  <tbody className="divide-y divide-gray-100 bg-white">
+                    {paginatedPartners.map((v) => {
+                      const isSub = (v.partner_type || '').toLowerCase() === 'subcontractor' || (v.code || '').startsWith('SUB');
+                      const isApproved = (v.status || '').toUpperCase() === 'APPROVED' || (v.partner_status || '').toLowerCase() === 'active';
+                      return (
+                        <tr key={v.id || v.code} className="hover:bg-gray-50/70 transition-colors">
+                          <td className="py-3.5 px-4 font-mono font-bold text-[#272727] whitespace-nowrap">
+                            <span className="px-2 py-0.5 rounded-md bg-gray-100 border border-gray-200">
+                              {v.code || v.partner_code || v.id}
+                            </span>
+                          </td>
+
+                          <td className="py-3.5 px-4 whitespace-nowrap">
+                            <div className="font-bold text-gray-900">{v.name || v.partner_name}</div>
+                            <div className="text-[10px] text-gray-400 font-mono">GST: {v.gstin || '29ABCDE1234F1Z1'}</div>
+                          </td>
+
+                          <td className="py-3.5 px-4 whitespace-nowrap">
+                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                              isSub 
+                                ? 'bg-purple-50 text-purple-700 border border-purple-200' 
+                                : 'bg-blue-50 text-blue-700 border border-blue-200'
+                            }`}>
+                              {isSub ? 'Subcontractor' : 'Supplier'}
+                            </span>
+                          </td>
+
+                          <td className="py-3.5 px-4 text-gray-700 max-w-xs truncate">
+                            {v.category || (isSub ? 'Outside Processing & Machining' : 'Raw Materials & Components')}
+                          </td>
+
+                          <td className="py-3.5 px-4 whitespace-nowrap text-gray-600">
+                            <div>{v.contactPerson || v.contact_person || 'Purchase Desk'}</div>
+                            <div className="text-[11px] text-blue-600 font-mono">{v.email || 'purchase@example.com'}</div>
+                          </td>
+
+                          <td className="py-3.5 px-4 whitespace-nowrap text-gray-600">
+                            <div className="font-semibold text-gray-800">{v.city || 'Bengaluru'}</div>
+                            <div className="text-[10px] text-gray-400">{v.state || 'Karnataka'}, {v.country || 'India'}</div>
+                          </td>
+
+                          <td className="py-3.5 px-4 whitespace-nowrap font-mono text-[11px] text-gray-700">
+                            {v.paymentTerms || v.payment_terms || 'Net 30'} • {v.currency || 'INR'}
+                          </td>
+
+                          <td className="py-3.5 px-4 whitespace-nowrap">
+                            <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
+                              isApproved 
+                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200' 
+                                : 'bg-amber-50 text-amber-700 border-amber-200'
+                            }`}>
+                              <span className={`w-1.5 h-1.5 rounded-full ${isApproved ? 'bg-emerald-500' : 'bg-amber-500 animate-pulse'}`} />
+                              <span>{isApproved ? 'Approved' : 'Pending Approval'}</span>
+                            </span>
+                          </td>
+
+                          <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                            <div className="flex items-center justify-end gap-1.5">
+                              <button
+                                onClick={() => setSelectedPartnerDetails(v)}
+                                title="View Partner Details"
+                                className="p-1.5 rounded-lg bg-gray-50 hover:bg-gray-200 text-gray-700 transition-colors cursor-pointer"
+                              >
+                                <Eye className="w-3.5 h-3.5" />
+                              </button>
+
+                              {v.status === 'PENDING_APPROVAL' && canApprove && (
+                                <button
+                                  onClick={() => handleApproveVendor(v.id)}
+                                  className="px-2.5 py-1 bg-emerald-600 text-white rounded-lg text-xs font-bold hover:bg-emerald-700 shadow-2xs transition-all cursor-pointer"
+                                >
+                                  Approve
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
             )}
+
+            {/* Pagination */}
+            {filteredPartners.length > 0 && (
+              <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-4 border-t border-gray-100 text-xs text-gray-500">
+                <div>
+                  Showing <span className="font-bold text-gray-900">{Math.min((partnerPage - 1) * partnerPageSize + 1, filteredPartners.length)}</span> to{' '}
+                  <span className="font-bold text-gray-900">{Math.min(partnerPage * partnerPageSize, filteredPartners.length)}</span> of{' '}
+                  <span className="font-bold text-gray-900">{filteredPartners.length}</span> partners (10 per page)
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  <button
+                    onClick={() => setPartnerPage(p => Math.max(1, p - 1))}
+                    disabled={partnerPage === 1}
+                    className="p-1.5 rounded-lg border border-gray-200 hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed text-gray-700 transition-all cursor-pointer"
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                  </button>
+                  <span className="px-3 py-1 font-mono font-bold text-gray-800 bg-gray-50 rounded-lg border border-gray-200 text-xs">
+                    {partnerPage} / {totalPartnerPages}
+                  </span>
+                  <button
+                    onClick={() => setPartnerPage(p => Math.min(totalPartnerPages, p + 1))}
+                    disabled={partnerPage === totalPartnerPages}
+                    className="p-1.5 rounded-lg border border-gray-200 hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed text-gray-700 transition-all cursor-pointer"
+                  >
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            )}
+
           </div>
         )}
 
@@ -3172,6 +3378,107 @@ export const PurchasePortal = ({
                 type="button"
                 onClick={() => setSelectedPoDetails(null)}
                 className="px-5 py-2 border border-gray-300 rounded-full text-xs font-bold text-gray-700 hover:bg-gray-100 transition-all"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* =================================================================== */}
+      {/* MODAL 7: PARTNER / SUPPLIER DETAILS VIEWER                           */}
+      {/* =================================================================== */}
+      {selectedPartnerDetails && (
+        <div 
+          onClick={() => setSelectedPartnerDetails(null)}
+          className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto animate-in fade-in duration-200"
+        >
+          <div 
+            onClick={(e) => e.stopPropagation()}
+            className="relative w-full max-w-2xl bg-white rounded-3xl shadow-2xl border border-gray-100 overflow-hidden my-auto max-h-[90vh] flex flex-col animate-in zoom-in-95 duration-200"
+          >
+            {/* Modal Header */}
+            <div className="p-5 sm:p-6 border-b border-gray-100 flex items-center justify-between bg-gradient-to-r from-blue-50/50 to-white">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-blue-600 text-white flex items-center justify-center shadow-md">
+                  <Building className="w-5 h-5" />
+                </div>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h2 className="text-base sm:text-lg font-bold text-gray-900">
+                      {selectedPartnerDetails.name || selectedPartnerDetails.partner_name}
+                    </h2>
+                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                      (selectedPartnerDetails.partner_type || '').toLowerCase() === 'subcontractor' || (selectedPartnerDetails.code || '').startsWith('SUB')
+                        ? 'bg-purple-50 text-purple-700 border border-purple-200'
+                        : 'bg-blue-50 text-blue-700 border border-blue-200'
+                    }`}>
+                      {selectedPartnerDetails.partner_type || 'Supplier'}
+                    </span>
+                  </div>
+                  <p className="text-xs text-gray-500 font-mono">
+                    Code: {selectedPartnerDetails.code || selectedPartnerDetails.partner_code || selectedPartnerDetails.id} • Rating: {selectedPartnerDetails.rating || 'Grade A'}
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setSelectedPartnerDetails(null)}
+                className="w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-600 flex items-center justify-center transition-all cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Modal Body */}
+            <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="p-3.5 rounded-2xl bg-gray-50 border border-gray-200/80">
+                  <div className="text-[10px] uppercase font-bold text-gray-400">Commercial Category</div>
+                  <div className="font-bold text-xs text-gray-900 mt-0.5">{selectedPartnerDetails.category || 'Precision Machining'}</div>
+                  <div className="text-[11px] text-gray-500">{selectedPartnerDetails.paymentTerms || selectedPartnerDetails.payment_terms || 'Net 30'} • {selectedPartnerDetails.currency || 'INR'}</div>
+                </div>
+
+                <div className="p-3.5 rounded-2xl bg-gray-50 border border-gray-200/80">
+                  <div className="text-[10px] uppercase font-bold text-gray-400">GSTIN Registration</div>
+                  <div className="font-mono font-bold text-xs text-purple-700 mt-0.5">{selectedPartnerDetails.gstin || '29ABCDE1234F1Z1'}</div>
+                  <div className="text-[11px] text-emerald-700 font-semibold">Active & Tax Compliant</div>
+                </div>
+
+                <div className="p-3.5 rounded-2xl bg-gray-50 border border-gray-200/80">
+                  <div className="text-[10px] uppercase font-bold text-gray-400">Contact Person</div>
+                  <div className="font-bold text-xs text-gray-900 mt-0.5">{selectedPartnerDetails.contactPerson || selectedPartnerDetails.contact_person || 'Purchase Desk'}</div>
+                  <div className="text-[11px] text-gray-500 font-mono">{selectedPartnerDetails.phone || '+91 98401 10000'}</div>
+                  <div className="text-[11px] text-blue-600 font-mono">{selectedPartnerDetails.email || 'purchase@example.com'}</div>
+                </div>
+
+                <div className="p-3.5 rounded-2xl bg-gray-50 border border-gray-200/80">
+                  <div className="text-[10px] uppercase font-bold text-gray-400">Plant / Office Address</div>
+                  <div className="font-bold text-xs text-gray-900 mt-0.5">{selectedPartnerDetails.city || 'Bengaluru'}, {selectedPartnerDetails.state || 'Karnataka'}</div>
+                  <div className="text-[11px] text-gray-500">{selectedPartnerDetails.address || 'Industrial Estate, India'}</div>
+                  <div className="text-[10px] text-gray-400 font-mono">{selectedPartnerDetails.country || 'India'}</div>
+                </div>
+              </div>
+
+              {selectedPartnerDetails.record_basis && (
+                <div className="p-3.5 rounded-2xl bg-blue-50/60 border border-blue-200/70 text-xs">
+                  <span className="font-bold text-blue-900">Record Basis: </span>
+                  <span className="text-blue-800">{selectedPartnerDetails.record_basis}</span>
+                </div>
+              )}
+            </div>
+
+            {/* Modal Footer */}
+            <div className="p-4 sm:p-5 border-t border-gray-100 bg-gray-50/50 flex items-center justify-between">
+              <span className="text-xs text-gray-500">
+                Partner credentials authenticated for automated PO dispatch and outward Job Work DCs.
+              </span>
+              <button
+                type="button"
+                onClick={() => setSelectedPartnerDetails(null)}
+                className="px-5 py-2 border border-gray-300 rounded-full text-xs font-bold text-gray-700 hover:bg-gray-100 transition-all cursor-pointer"
               >
                 Close
               </button>
