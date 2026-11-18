@@ -24,7 +24,11 @@ import {
   RotateCw,
   ShieldCheck,
   ShieldAlert,
-  Lock
+  Lock,
+  Scale,
+  TrendingUp,
+  TrendingDown,
+  History
 } from 'lucide-react';
 import { useErpStore } from '../../store/useErpStore';
 import { StatusBadge } from '../common/StatusBadge';
@@ -44,7 +48,8 @@ export const StoresPortal = ({
     externalTab === 'stock' ? 'components' : 
     (externalTab === 'putaway' ? 'racks' : 
     (externalTab === 'grn' ? 'grns' : 
-    (externalTab === 'ledger' ? 'grns' : externalTab))) || 'grns'
+    (externalTab === 'ledger' ? 'ledger' : 
+    (externalTab === 'adjustments' ? 'adjustments' : externalTab)))) || 'grns'
   );
   const [selectedPoId, setSelectedPoId] = useState('');
   const [feedback, setFeedback] = useState(null);
@@ -66,7 +71,8 @@ export const StoresPortal = ({
       if (externalTab === 'stock') setActiveTab('components');
       else if (externalTab === 'putaway') setActiveTab('racks');
       else if (externalTab === 'grn') setActiveTab('grns');
-      else if (externalTab === 'ledger') setActiveTab('grns');
+      else if (externalTab === 'ledger') setActiveTab('ledger');
+      else if (externalTab === 'adjustments') setActiveTab('adjustments');
       else setActiveTab(externalTab);
     }
   }, [externalTab]);
@@ -79,6 +85,34 @@ export const StoresPortal = ({
   const qcInspectGRN = useErpStore((s) => s.qcInspectGRN);
   const createRack = useErpStore((s) => s.createRack);
   const activeRole = useErpStore((s) => s.activeRole);
+  const vendors = useErpStore((s) => s.vendors) || [];
+  const items = useErpStore((s) => s.items) || [];
+
+  // Stock Adjustments State
+  const stockAdjustments = useErpStore((s) => s.stockAdjustments) || [];
+  const createStockAdjustment = useErpStore((s) => s.createStockAdjustment);
+  const [saFilter, setSaFilter] = useState('ALL'); // 'ALL' | 'SURPLUS' | 'SHORTAGE' | 'APPROVED'
+  const [saSearch, setSaSearch] = useState('');
+  const [saPage, setSaPage] = useState(1);
+  const saPageSize = 10;
+  const [isCreateSaModalOpen, setIsCreateSaModalOpen] = useState(false);
+  const [selectedSaDetails, setSelectedSaDetails] = useState(null);
+  const [saForm, setSaForm] = useState({
+    itemCode: 'FT-1530-CAS',
+    itemName: 'Pump Casing',
+    rackLocation: 'RACK-01-A',
+    systemQuantity: 24,
+    physicalQuantity: 26,
+    reason: 'Physical cycle count variance',
+    remarks: ''
+  });
+
+  // Immutable Stock Ledger State
+  const stockLedger = useErpStore((s) => s.stockLedger) || [];
+  const [ledgerFilter, setLedgerFilter] = useState('ALL'); // 'ALL' | 'QC_RELEASE_OKST' | 'DEFECT_QUARANTINE_RJST' | 'STOCK_ADJUSTMENT' | 'INWARD_RECEIPT'
+  const [ledgerSearch, setLedgerSearch] = useState('');
+  const [ledgerPage, setLedgerPage] = useState(1);
+  const ledgerPageSize = 10;
 
   const isAdmin = activeRole === 'SUPER_ADMIN' || activeRole === 'ADMIN' || activeRole === 'CEO';
   const isViewer = activeRole === 'MANAGEMENT_VIEWER';
@@ -86,7 +120,7 @@ export const StoresPortal = ({
 
   // Defensive Dynamic Helper to resolve PO line details, quantities & vendor
   const getPoMetrics = (po) => {
-    if (!po) return { ordered: 0, received: 0, outstanding: 0, itemCode: 'FT-1530-CAS', itemName: 'Pump Casing', uom: 'NOS', vendor: 'Lakshmi Precision Castings', vendorCode: 'VEN002' };
+    if (!po) return { ordered: 0, received: 0, outstanding: 0, itemCode: 'FT-1530-CAS', itemName: 'Pump Casing', uom: 'NOS', vendor: 'Apex Mechanical Works', vendorCode: 'VEN002' };
     const lineSum = po.lines?.reduce((sum, l) => sum + (Number(l.orderedQty || l.quantity) || 0), 0);
     const ordered = Number(po.quantity) || Number(po.totalQuantity) || lineSum || 10;
     const lineRec = po.lines?.reduce((sum, l) => sum + (Number(l.receivedQty || l.receivedQuantity) || 0), 0) || 0;
@@ -97,8 +131,14 @@ export const StoresPortal = ({
     const itemCode = po.itemCode || po.primaryCode || firstLine?.itemCode || 'FT-1530-CAS';
     const itemName = po.itemName || po.primaryItem || (po.lines?.length > 1 ? `${firstLine?.itemName} (+${po.lines.length - 1} items)` : firstLine?.itemName) || 'Pump Component';
     const uom = po.uom || firstLine?.uom || 'NOS';
-    const vendor = po.vendorName || po.supplierName || 'Lakshmi Precision Castings & Forgings';
-    const vendorCode = po.vendorCode || po.supplierId || po.partnerId || 'VEN002';
+    
+    const matchedVendor = vendors.find(p => 
+      (p.code || p.id)?.toUpperCase() === (po.partnerId || po.vendorCode || po.supplierId)?.toUpperCase()
+    );
+    const vendor = (po.vendorName && po.vendorName !== 'Lakshmi Precision Castings & Forgings') 
+      ? po.vendorName 
+      : (matchedVendor?.partner_name || matchedVendor?.name || po.supplierName || 'Apex Mechanical Works');
+    const vendorCode = po.vendorCode || po.supplierId || po.partnerId || matchedVendor?.code || 'VEN002';
 
     return { ordered, received, outstanding, itemCode, itemName, uom, vendor, vendorCode };
   };
@@ -145,6 +185,84 @@ export const StoresPortal = ({
     const start = (grnPage - 1) * grnPageSize;
     return filteredGRNs.slice(start, start + grnPageSize);
   }, [filteredGRNs, grnPage, grnPageSize]);
+
+  // Stock Adjustments Filtering & Pagination
+  const filteredStockAdjustments = useMemo(() => {
+    return stockAdjustments.filter(sa => {
+      const v = Number(sa.variance_qty !== undefined ? sa.variance_qty : (Number(sa.physical_qty || sa.physicalQuantity || 0) - Number(sa.system_qty || sa.systemQuantity || 0)));
+      if (saFilter === 'SURPLUS' && v <= 0) return false;
+      if (saFilter === 'SHORTAGE' && v >= 0) return false;
+      if (saFilter === 'APPROVED' && (sa.status || '').toUpperCase() !== 'APPROVED') return false;
+
+      if (saSearch.trim()) {
+        const q = saSearch.toLowerCase();
+        const no = (sa.adjustment_no || sa.adjustmentNo || sa.adjustment_id || '').toLowerCase();
+        const code = (sa.item_code || sa.itemCode || '').toLowerCase();
+        const name = (sa.item_name || sa.itemName || '').toLowerCase();
+        const rack = (sa.rack_location || sa.rackLocation || '').toLowerCase();
+        const reason = (sa.reason || '').toLowerCase();
+        return no.includes(q) || code.includes(q) || name.includes(q) || rack.includes(q) || reason.includes(q);
+      }
+      return true;
+    });
+  }, [stockAdjustments, saFilter, saSearch]);
+
+  const totalSaPages = Math.max(1, Math.ceil(filteredStockAdjustments.length / saPageSize));
+  const paginatedStockAdjustments = useMemo(() => {
+    const start = (saPage - 1) * saPageSize;
+    return filteredStockAdjustments.slice(start, start + saPageSize);
+  }, [filteredStockAdjustments, saPage, saPageSize]);
+
+  // Immutable Stock Ledger Filtering & Pagination
+  const filteredStockLedger = useMemo(() => {
+    return stockLedger.filter(sl => {
+      if (ledgerFilter !== 'ALL') {
+        const t = (sl.transaction_type || '').toUpperCase();
+        if (t !== ledgerFilter.toUpperCase()) return false;
+      }
+      if (ledgerSearch.trim()) {
+        const q = ledgerSearch.toLowerCase();
+        const id = (sl.ledger_id || sl.id || '').toLowerCase();
+        const code = (sl.item_code || sl.itemCode || '').toLowerCase();
+        const name = (sl.item_name || sl.itemName || '').toLowerCase();
+        const doc = (sl.reference_doc || sl.referenceDoc || '').toLowerCase();
+        const from = (sl.from_location || '').toLowerCase();
+        const to = (sl.to_location || '').toLowerCase();
+        const by = (sl.recorded_by || '').toLowerCase();
+        return id.includes(q) || code.includes(q) || name.includes(q) || doc.includes(q) || from.includes(q) || to.includes(q) || by.includes(q);
+      }
+      return true;
+    });
+  }, [stockLedger, ledgerFilter, ledgerSearch]);
+
+  const totalLedgerPages = Math.max(1, Math.ceil(filteredStockLedger.length / ledgerPageSize));
+  const paginatedStockLedger = useMemo(() => {
+    const start = (ledgerPage - 1) * ledgerPageSize;
+    return filteredStockLedger.slice(start, start + ledgerPageSize);
+  }, [filteredStockLedger, ledgerPage, ledgerPageSize]);
+
+  const handleCreateSaSubmit = (e) => {
+    e.preventDefault();
+    try {
+      const res = createStockAdjustment(saForm);
+      setFeedback({
+        type: 'success',
+        text: `Stock Adjustment ${res.adjustment_no} recorded! Variance ${res.variance_qty >= 0 ? '+' : ''}${res.variance_qty} NOS posted to Stock Ledger & Rack ${res.rack_location}.`
+      });
+      setIsCreateSaModalOpen(false);
+      setSaForm({
+        itemCode: 'FT-1530-CAS',
+        itemName: 'Pump Casing',
+        rackLocation: 'RACK-01-A',
+        systemQuantity: 24,
+        physicalQuantity: 26,
+        reason: 'Physical cycle count variance',
+        remarks: ''
+      });
+    } catch (err) {
+      setFeedback({ type: 'error', text: err.message });
+    }
+  };
 
   // Inward Goods Receipt Form states
   const [receiveForm, setReceiveForm] = useState({
@@ -349,6 +467,26 @@ export const StoresPortal = ({
                 }`}
               >
                 Rack Putaway ({racks.length})
+              </button>
+              <button
+                onClick={() => setActiveTab('ledger')}
+                className={`px-4 py-2 rounded-full text-xs font-bold transition-all ${
+                  activeTab === 'ledger'
+                    ? 'bg-[#272727] text-white shadow-sm'
+                    : 'bg-white text-gray-700 hover:bg-gray-100'
+                }`}
+              >
+                Stock Ledger ({stockLedger.length})
+              </button>
+              <button
+                onClick={() => setActiveTab('adjustments')}
+                className={`px-4 py-2 rounded-full text-xs font-bold transition-all ${
+                  activeTab === 'adjustments'
+                    ? 'bg-[#272727] text-white shadow-sm'
+                    : 'bg-white text-gray-700 hover:bg-gray-100'
+                }`}
+              >
+                Stock Adjustments ({stockAdjustments.length})
               </button>
             </div>
 
@@ -1084,7 +1222,688 @@ export const StoresPortal = ({
           </div>
         )}
 
+        {/* TAB 6: IMMUTABLE STOCK MOVEMENT LEDGER */}
+        {activeTab === 'ledger' && (
+          <div className="bg-white rounded-[28px] border border-[#EBEBEB] p-6 shadow-finsera space-y-5">
+            {/* Header & Controls */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-gray-100">
+              <div>
+                <div className="flex items-center gap-2">
+                  <h3 className="text-base font-bold text-[#1F1F1F]">Immutable Stock Movement Ledger</h3>
+                  <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-bold">
+                    {stockLedger.length} Ledger Events
+                  </span>
+                </div>
+                <p className="text-xs text-[#888888] mt-0.5">
+                  Double-entry perpetual movements across Dock, Quarantine, Stores Racks & Shop Floor WIP.
+                </p>
+              </div>
+
+              {/* Search Bar */}
+              <div className="relative min-w-[260px]">
+                <Search className="w-3.5 h-3.5 absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
+                <input
+                  type="text"
+                  placeholder="Search ledger, doc, item or location..."
+                  value={ledgerSearch}
+                  onChange={(e) => {
+                    setLedgerSearch(e.target.value);
+                    setLedgerPage(1);
+                  }}
+                  className="w-full pl-9 pr-4 py-2 bg-gray-50 border border-gray-200 rounded-full text-xs text-gray-900 placeholder-gray-400 focus:outline-none focus:border-[#272727] focus:bg-white transition-all"
+                />
+                {ledgerSearch && (
+                  <button
+                    onClick={() => {
+                      setLedgerSearch('');
+                      setLedgerPage(1);
+                    }}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Filter Pills */}
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-semibold text-gray-400 mr-1 flex items-center gap-1">
+                <Filter className="w-3 h-3" /> Filter:
+              </span>
+              {[
+                { id: 'ALL', label: `All Events (${stockLedger.length})` },
+                { id: 'QC_RELEASE_OKST', label: 'QC Releases (OKST)' },
+                { id: 'DEFECT_QUARANTINE_RJST', label: 'Quarantine Red Bin (RJST)' },
+                { id: 'STOCK_ADJUSTMENT', label: 'Cycle Adjustments' },
+                { id: 'INWARD_RECEIPT', label: 'Dock Inward Receipts' },
+                { id: 'ISSUE_TO_MO', label: 'Shop Floor Issues' }
+              ].map((pill) => (
+                <button
+                  key={pill.id}
+                  onClick={() => {
+                    setLedgerFilter(pill.id);
+                    setLedgerPage(1);
+                  }}
+                  className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer ${
+                    ledgerFilter === pill.id
+                      ? 'bg-[#272727] text-white shadow-sm'
+                      : 'bg-gray-100 hover:bg-gray-200 text-gray-600'
+                  }`}
+                >
+                  {pill.label}
+                </button>
+              ))}
+            </div>
+
+            {/* Table */}
+            {filteredStockLedger.length === 0 ? (
+              <EmptyState
+                icon={History}
+                title="No Ledger Records Found"
+                description="Zero stock movements match your search query or filter criteria."
+              />
+            ) : (
+              <div className="overflow-x-auto rounded-2xl border border-gray-100">
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="bg-gray-50/70 border-b border-gray-100 text-gray-400 uppercase tracking-wider text-[10px]">
+                      <th className="py-3 px-4">Ledger ID & Timestamp</th>
+                      <th className="py-3 px-4">Item Details</th>
+                      <th className="py-3 px-4">Transaction Type</th>
+                      <th className="py-3 px-4">Reference Document</th>
+                      <th className="py-3 px-4">Custody Movement</th>
+                      <th className="py-3 px-4 text-center">Qty (In / Out)</th>
+                      <th className="py-3 px-4 text-center">Running Balance</th>
+                      <th className="py-3 px-4 text-right">Recorded By</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-100 bg-white">
+                    {paginatedStockLedger.map((sl) => {
+                      const isQtyIn = Number(sl.qty_in || 0) > 0;
+                      const isQtyOut = Number(sl.qty_out || 0) > 0;
+                      const isOkst = sl.transaction_type?.includes('OKST') || sl.transaction_type?.includes('RECEIPT');
+                      const isRjst = sl.transaction_type?.includes('RJST') || sl.transaction_type?.includes('QUARANTINE');
+                      const isSa = sl.transaction_type?.includes('ADJUSTMENT');
+
+                      return (
+                        <tr key={sl.id || sl.ledger_id} className="hover:bg-gray-50/80 transition-colors">
+                          <td className="py-3 px-4">
+                            <span className="font-mono font-bold text-[#272727] px-2 py-0.5 rounded bg-gray-100 border border-gray-200 text-[11px]">
+                              {sl.ledger_id || sl.id}
+                            </span>
+                            <div className="text-[10px] text-gray-400 mt-1 flex items-center gap-1">
+                              <Clock className="w-2.5 h-2.5" />
+                              {sl.date?.replace('T', ' ').slice(0, 16) || '2026-03-15'}
+                            </div>
+                          </td>
+                          <td className="py-3 px-4">
+                            <div className="font-mono font-semibold text-gray-900">{sl.item_code}</div>
+                            <div className="text-[11px] text-gray-500">{sl.item_name}</div>
+                          </td>
+                          <td className="py-3 px-4">
+                            <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider inline-flex items-center gap-1 ${
+                              isOkst
+                                ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                                : isRjst
+                                ? 'bg-rose-50 text-rose-800 border border-rose-200'
+                                : isSa
+                                ? 'bg-blue-50 text-blue-800 border border-blue-200'
+                                : 'bg-gray-100 text-gray-800'
+                            }`}>
+                              {sl.transaction_type}
+                            </span>
+                          </td>
+                          <td className="py-3 px-4 font-mono text-gray-700 font-semibold text-[11px]">
+                            {sl.reference_doc}
+                          </td>
+                          <td className="py-3 px-4">
+                            <div className="flex items-center gap-1.5 font-mono text-xs">
+                              <span className="px-1.5 py-0.5 bg-gray-100 rounded text-gray-700 text-[10px]">
+                                {sl.from_location || 'DOCK'}
+                              </span>
+                              <ArrowRight className="w-3 h-3 text-gray-400" />
+                              <span className="px-1.5 py-0.5 bg-blue-50 text-blue-700 rounded font-semibold text-[10px]">
+                                {sl.to_location || 'STORES'}
+                              </span>
+                            </div>
+                          </td>
+                          <td className="py-3 px-4 text-center font-mono font-bold">
+                            {isQtyIn && (
+                              <span className="text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full text-[11px]">
+                                +{sl.qty_in} NOS
+                              </span>
+                            )}
+                            {isQtyOut && (
+                              <span className="text-rose-600 bg-rose-50 px-2 py-0.5 rounded-full text-[11px]">
+                                -{sl.qty_out} NOS
+                              </span>
+                            )}
+                            {!isQtyIn && !isQtyOut && (
+                              <span className="text-gray-400">0 NOS</span>
+                            )}
+                          </td>
+                          <td className="py-3 px-4 text-center font-mono font-bold text-gray-900">
+                            {sl.balance_qty !== undefined ? `${sl.balance_qty} NOS` : '—'}
+                          </td>
+                          <td className="py-3 px-4 text-right">
+                            <span className="text-[11px] font-semibold text-gray-700">
+                              {sl.recorded_by || 'Stores Lead'}
+                            </span>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            {/* Pagination Controls */}
+            {filteredStockLedger.length > 0 && (
+              <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-4 border-t border-gray-100 text-xs text-gray-500">
+                <div>
+                  Showing <span className="font-bold text-gray-900">{Math.min((ledgerPage - 1) * ledgerPageSize + 1, filteredStockLedger.length)}</span> to{' '}
+                  <span className="font-bold text-gray-900">{Math.min(ledgerPage * ledgerPageSize, filteredStockLedger.length)}</span> of{' '}
+                  <span className="font-bold text-gray-900">{filteredStockLedger.length}</span> movements (10 per page)
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    onClick={() => setLedgerPage(p => Math.max(1, p - 1))}
+                    disabled={ledgerPage === 1}
+                    className="p-1.5 rounded-lg border border-gray-200 hover:bg-gray-100 disabled:opacity-30 disabled:hover:bg-transparent cursor-pointer"
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                  </button>
+                  <span className="px-3 py-1 font-bold text-gray-800 text-xs">
+                    {ledgerPage} / {totalLedgerPages}
+                  </span>
+                  <button
+                    onClick={() => setLedgerPage(p => Math.min(totalLedgerPages, p + 1))}
+                    disabled={ledgerPage === totalLedgerPages}
+                    className="p-1.5 rounded-lg border border-gray-200 hover:bg-gray-100 disabled:opacity-30 disabled:hover:bg-transparent cursor-pointer"
+                  >
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* TAB 7: STOCK ADJUSTMENTS & RECONCILIATIONS */}
+        {activeTab === 'adjustments' && (
+          <div className="bg-white rounded-[28px] border border-[#EBEBEB] p-6 shadow-finsera space-y-6">
+            {/* Header with Title, Count & New Adjustment CTA */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-gray-100">
+              <div>
+                <div className="flex items-center gap-2">
+                  <h3 className="text-base font-bold text-[#1F1F1F]">Stock Reconciliation & Cycle Count Adjustments</h3>
+                  <span className="px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-800 text-[11px] font-bold">
+                    {stockAdjustments.length} Audited Records
+                  </span>
+                </div>
+                <p className="text-xs text-[#888888] mt-0.5">
+                  Physical count audits, cycle reconciliation, damaged write-offs & approved rack balances.
+                </p>
+              </div>
+
+              <div className="flex items-center gap-2.5">
+                <button
+                  onClick={() => setIsCreateSaModalOpen(true)}
+                  className="flex items-center gap-1.5 px-4 py-2 bg-[#272727] hover:bg-black text-white rounded-full text-xs font-bold transition-all shadow-sm active:scale-95 cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>+ Record Stock Adjustment</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Quick KPI Cards Bar */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div className="p-3.5 rounded-2xl bg-gray-50 border border-gray-200">
+                <span className="text-[10px] text-gray-500 font-semibold uppercase tracking-wider">Total Audits</span>
+                <div className="text-xl font-bold font-mono text-[#272727] mt-0.5">{stockAdjustments.length}</div>
+              </div>
+              <div className="p-3.5 rounded-2xl bg-emerald-50/60 border border-emerald-100">
+                <span className="text-[10px] text-emerald-800 font-semibold uppercase tracking-wider">Surplus Found (+)</span>
+                <div className="text-xl font-bold font-mono text-emerald-700 mt-0.5">
+                  +{stockAdjustments.filter(s => (Number(s.variance_qty || 0)) > 0).reduce((sum, s) => sum + Number(s.variance_qty || 0), 0)} NOS
+                </div>
+              </div>
+              <div className="p-3.5 rounded-2xl bg-rose-50/60 border border-rose-100">
+                <span className="text-[10px] text-rose-800 font-semibold uppercase tracking-wider">Shortage / Scrapped (-)</span>
+                <div className="text-xl font-bold font-mono text-rose-700 mt-0.5">
+                  {stockAdjustments.filter(s => (Number(s.variance_qty || 0)) < 0).reduce((sum, s) => sum + Number(s.variance_qty || 0), 0)} NOS
+                </div>
+              </div>
+              <div className="p-3.5 rounded-2xl bg-blue-50/60 border border-blue-100">
+                <span className="text-[10px] text-blue-800 font-semibold uppercase tracking-wider">Reconciled Racks</span>
+                <div className="text-xl font-bold font-mono text-blue-700 mt-0.5">3 Racks (100%)</div>
+              </div>
+            </div>
+
+            {/* Search and Filters */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              {/* Filter Pills */}
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-semibold text-gray-400 mr-1 flex items-center gap-1">
+                  <Filter className="w-3 h-3" /> Filter:
+                </span>
+                {[
+                  { id: 'ALL', label: `All (${stockAdjustments.length})` },
+                  { id: 'SURPLUS', label: 'Surplus (+)' },
+                  { id: 'SHORTAGE', label: 'Shortage (-)' },
+                  { id: 'APPROVED', label: 'Approved' }
+                ].map((pill) => (
+                  <button
+                    key={pill.id}
+                    onClick={() => {
+                      setSaFilter(pill.id);
+                      setSaPage(1);
+                    }}
+                    className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer ${
+                      saFilter === pill.id
+                        ? 'bg-[#272727] text-white shadow-sm'
+                        : 'bg-gray-100 hover:bg-gray-200 text-gray-600'
+                    }`}
+                  >
+                    {pill.label}
+                  </button>
+                ))}
+              </div>
+
+              {/* Search Bar */}
+              <div className="relative min-w-[240px]">
+                <Search className="w-3.5 h-3.5 absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
+                <input
+                  type="text"
+                  placeholder="Search adjustment no, item, rack..."
+                  value={saSearch}
+                  onChange={(e) => {
+                    setSaSearch(e.target.value);
+                    setSaPage(1);
+                  }}
+                  className="w-full pl-9 pr-4 py-2 bg-gray-50 border border-gray-200 rounded-full text-xs text-gray-900 placeholder-gray-400 focus:outline-none focus:border-[#272727] focus:bg-white transition-all"
+                />
+                {saSearch && (
+                  <button
+                    onClick={() => {
+                      setSaSearch('');
+                      setSaPage(1);
+                    }}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Table */}
+            {filteredStockAdjustments.length === 0 ? (
+              <EmptyState
+                icon={Scale}
+                title="No Stock Adjustments Found"
+                description="Zero cycle count adjustments match your filter or search criteria."
+              />
+            ) : (
+              <div className="overflow-x-auto rounded-2xl border border-gray-100">
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="bg-gray-50/70 border-b border-gray-100 text-gray-400 uppercase tracking-wider text-[10px]">
+                      <th className="py-3 px-4">Adjustment No & Date</th>
+                      <th className="py-3 px-4">Item Details</th>
+                      <th className="py-3 px-4">Rack Location</th>
+                      <th className="py-3 px-4 text-center">System Recorded</th>
+                      <th className="py-3 px-4 text-center">Physical Count</th>
+                      <th className="py-3 px-4 text-center">Variance</th>
+                      <th className="py-3 px-4">Audit Reason</th>
+                      <th className="py-3 px-4">Status & Sign-Off</th>
+                      <th className="py-3 px-4 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-100 bg-white">
+                    {paginatedStockAdjustments.map((sa) => {
+                      const v = Number(sa.variance_qty !== undefined ? sa.variance_qty : (Number(sa.physical_qty || 0) - Number(sa.system_qty || 0)));
+                      const isPositive = v > 0;
+                      const isZero = v === 0;
+
+                      return (
+                        <tr key={sa.id || sa.adjustment_id} className="hover:bg-gray-50/80 transition-colors">
+                          <td className="py-3.5 px-4 whitespace-nowrap">
+                            <span className="font-mono font-bold text-[#272727] px-2 py-0.5 rounded bg-gray-100 border border-gray-200">
+                              {sa.adjustment_no || sa.adjustmentNo || sa.adjustment_id}
+                            </span>
+                            <div className="text-[10px] text-gray-400 mt-1 flex items-center gap-1">
+                              <Clock className="w-2.5 h-2.5" />
+                              {sa.date}
+                            </div>
+                          </td>
+                          <td className="py-3.5 px-4">
+                            <div className="font-mono font-semibold text-gray-900">{sa.item_code || sa.itemCode}</div>
+                            <div className="text-[11px] text-gray-500">{sa.item_name || sa.itemName}</div>
+                          </td>
+                          <td className="py-3.5 px-4">
+                            <span className="font-mono font-semibold text-blue-800 bg-blue-50 px-2.5 py-1 rounded-full text-[11px] border border-blue-100">
+                              {sa.rack_location || sa.rackLocation}
+                            </span>
+                          </td>
+                          <td className="py-3.5 px-4 text-center font-mono font-bold text-gray-600">
+                            {sa.system_qty || sa.systemQuantity} NOS
+                          </td>
+                          <td className="py-3.5 px-4 text-center font-mono font-bold text-gray-900">
+                            {sa.physical_qty || sa.physicalQuantity} NOS
+                          </td>
+                          <td className="py-3.5 px-4 text-center">
+                            <span className={`px-2.5 py-1 rounded-full font-mono font-bold text-xs inline-flex items-center gap-1 ${
+                              isPositive
+                                ? 'bg-emerald-100 text-emerald-800'
+                                : isZero
+                                ? 'bg-gray-100 text-gray-700'
+                                : 'bg-rose-100 text-rose-800'
+                            }`}>
+                              {isPositive ? <TrendingUp className="w-3 h-3" /> : (isZero ? null : <TrendingDown className="w-3 h-3" />)}
+                              {isPositive ? `+${v}` : v} NOS
+                            </span>
+                          </td>
+                          <td className="py-3.5 px-4 text-gray-600 max-w-xs truncate" title={sa.reason}>
+                            {sa.reason || 'Cycle count reconciliation'}
+                          </td>
+                          <td className="py-3.5 px-4 whitespace-nowrap">
+                            <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-bold">
+                              {sa.status || 'APPROVED'}
+                            </span>
+                            <div className="text-[10px] text-gray-400 mt-0.5">{sa.approved_by || 'Raghavan Pillai'}</div>
+                          </td>
+                          <td className="py-3.5 px-4 text-right">
+                            <button
+                              onClick={() => setSelectedSaDetails(sa)}
+                              className="p-1.5 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-700 transition-colors cursor-pointer"
+                              title="View Adjustment Audit Voucher"
+                            >
+                              <Eye className="w-3.5 h-3.5" />
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            {/* Pagination */}
+            {filteredStockAdjustments.length > 0 && (
+              <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-4 border-t border-gray-100 text-xs text-gray-500">
+                <div>
+                  Showing <span className="font-bold text-gray-900">{Math.min((saPage - 1) * saPageSize + 1, filteredStockAdjustments.length)}</span> to{' '}
+                  <span className="font-bold text-gray-900">{Math.min(saPage * saPageSize, filteredStockAdjustments.length)}</span> of{' '}
+                  <span className="font-bold text-gray-900">{filteredStockAdjustments.length}</span> records (10 per page)
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    onClick={() => setSaPage(p => Math.max(1, p - 1))}
+                    disabled={saPage === 1}
+                    className="p-1.5 rounded-lg border border-gray-200 hover:bg-gray-100 disabled:opacity-30 disabled:hover:bg-transparent cursor-pointer"
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                  </button>
+                  <span className="px-3 py-1 font-bold text-gray-800 text-xs">
+                    {saPage} / {totalSaPages}
+                  </span>
+                  <button
+                    onClick={() => setSaPage(p => Math.min(totalSaPages, p + 1))}
+                    disabled={saPage === totalSaPages}
+                    className="p-1.5 rounded-lg border border-gray-200 hover:bg-gray-100 disabled:opacity-30 disabled:hover:bg-transparent cursor-pointer"
+                  >
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
       </div>
+
+      {/* RECORD STOCK ADJUSTMENT MODAL */}
+      {isCreateSaModalOpen && (
+        <div 
+          onClick={() => setIsCreateSaModalOpen(false)}
+          className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto animate-in fade-in duration-200"
+        >
+          <div 
+            onClick={(e) => e.stopPropagation()}
+            className="relative w-full max-w-xl bg-white rounded-3xl shadow-2xl border border-gray-100 overflow-hidden my-auto animate-in zoom-in-95 duration-200"
+          >
+            {/* Header */}
+            <div className="p-5 sm:p-6 border-b border-gray-100 flex items-center justify-between bg-gradient-to-r from-blue-50/50 to-white">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-blue-100 text-blue-800 flex items-center justify-center">
+                  <Scale className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-[#1F1F1F]">Record Physical Stock Adjustment</h3>
+                  <p className="text-xs text-gray-500">Post cycle count variances to Stores ledger & adjust rack balances</p>
+                </div>
+              </div>
+              <button
+                onClick={() => setIsCreateSaModalOpen(false)}
+                className="p-2 rounded-full hover:bg-gray-100 text-gray-400 hover:text-gray-700 transition-colors cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Form */}
+            <form onSubmit={handleCreateSaSubmit} className="p-6 space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {/* Item Code */}
+                <div>
+                  <label className="block text-xs font-semibold text-gray-700 mb-1">Item Code *</label>
+                  <select
+                    value={saForm.itemCode}
+                    onChange={(e) => {
+                      const selectedItem = items.find(i => (i.code || i.item_code) === e.target.value);
+                      setSaForm({
+                        ...saForm,
+                        itemCode: e.target.value,
+                        itemName: selectedItem ? (selectedItem.name || selectedItem.item_name) : saForm.itemName
+                      });
+                    }}
+                    className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-300 rounded-xl text-xs font-mono font-bold text-gray-900 focus:outline-none focus:border-[#272727]"
+                  >
+                    {items.map((it) => (
+                      <option key={it.id || it.code} value={it.code || it.item_code}>
+                        {it.code || it.item_code} - {it.name || it.item_name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {/* Rack Location */}
+                <div>
+                  <label className="block text-xs font-semibold text-gray-700 mb-1">Rack / Bin Location *</label>
+                  <select
+                    value={saForm.rackLocation}
+                    onChange={(e) => setSaForm({ ...saForm, rackLocation: e.target.value })}
+                    className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-300 rounded-xl text-xs font-mono font-bold text-gray-900 focus:outline-none focus:border-[#272727]"
+                  >
+                    {racks.map((r) => (
+                      <option key={r.id || r.code} value={r.code}>
+                        {r.code} ({r.zone})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {/* System Recorded Qty */}
+                <div>
+                  <label className="block text-xs font-semibold text-gray-700 mb-1">System Recorded Qty *</label>
+                  <input
+                    type="number"
+                    min="0"
+                    required
+                    value={saForm.systemQuantity}
+                    onChange={(e) => setSaForm({ ...saForm, systemQuantity: Number(e.target.value) })}
+                    className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-300 rounded-xl text-xs font-mono font-bold text-gray-900 focus:outline-none focus:border-[#272727]"
+                  />
+                </div>
+
+                {/* Physical Count Qty */}
+                <div>
+                  <label className="block text-xs font-semibold text-gray-700 mb-1">Physical Count Qty *</label>
+                  <input
+                    type="number"
+                    min="0"
+                    required
+                    value={saForm.physicalQuantity}
+                    onChange={(e) => setSaForm({ ...saForm, physicalQuantity: Number(e.target.value) })}
+                    className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-300 rounded-xl text-xs font-mono font-bold text-gray-900 focus:outline-none focus:border-[#272727]"
+                  />
+                </div>
+              </div>
+
+              {/* Live Variance Callout */}
+              {(() => {
+                const diff = Number(saForm.physicalQuantity || 0) - Number(saForm.systemQuantity || 0);
+                return (
+                  <div className={`p-3.5 rounded-2xl flex items-center justify-between border ${
+                    diff > 0 
+                      ? 'bg-emerald-50 text-emerald-900 border-emerald-200' 
+                      : diff < 0 
+                      ? 'bg-rose-50 text-rose-900 border-rose-200'
+                      : 'bg-gray-50 text-gray-700 border-gray-200'
+                  }`}>
+                    <div className="flex items-center gap-2">
+                      <Scale className="w-4 h-4" />
+                      <span className="text-xs font-semibold">Calculated Stock Variance:</span>
+                    </div>
+                    <span className="font-mono font-bold text-sm">
+                      {diff > 0 ? `+${diff}` : diff} NOS {diff > 0 ? '(Surplus Found)' : (diff < 0 ? '(Physical Shortage)' : '(Balanced)')}
+                    </span>
+                  </div>
+                );
+              })()}
+
+              {/* Reason */}
+              <div>
+                <label className="block text-xs font-semibold text-gray-700 mb-1">Adjustment Reason *</label>
+                <select
+                  value={saForm.reason}
+                  onChange={(e) => setSaForm({ ...saForm, reason: e.target.value })}
+                  className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-300 rounded-xl text-xs text-gray-900 focus:outline-none focus:border-[#272727]"
+                >
+                  <option value="Physical cycle count variance">Physical cycle count variance</option>
+                  <option value="Damaged / scrap write-off">Damaged / scrap write-off</option>
+                  <option value="Assembly line unrecorded return">Assembly line unrecorded return</option>
+                  <option value="Calibration & batch count reconciliation">Calibration & batch count reconciliation</option>
+                  <option value="Found surplus material">Found surplus material</option>
+                </select>
+              </div>
+
+              {/* Remarks */}
+              <div>
+                <label className="block text-xs font-semibold text-gray-700 mb-1">Auditor Remarks / Notes</label>
+                <input
+                  type="text"
+                  value={saForm.remarks}
+                  onChange={(e) => setSaForm({ ...saForm, remarks: e.target.value })}
+                  placeholder="e.g. Verified during Q1 physical audit with Stores Manager"
+                  className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-300 rounded-xl text-xs text-gray-900 focus:outline-none focus:border-[#272727]"
+                />
+              </div>
+
+              {/* CTA Buttons */}
+              <div className="flex items-center justify-between pt-4 border-t border-gray-100">
+                <button
+                  type="button"
+                  onClick={() => setIsCreateSaModalOpen(false)}
+                  className="px-4 py-2 bg-gray-100 text-gray-700 rounded-full text-xs font-semibold hover:bg-gray-200 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-6 py-2.5 bg-[#272727] hover:bg-black text-white rounded-full text-xs font-bold shadow-md active:scale-95 transition-all cursor-pointer"
+                >
+                  Post Adjustment & Reconcile Ledger →
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* VIEW STOCK ADJUSTMENT DETAILS MODAL */}
+      {selectedSaDetails && (
+        <div 
+          onClick={() => setSelectedSaDetails(null)}
+          className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto animate-in fade-in duration-200"
+        >
+          <div 
+            onClick={(e) => e.stopPropagation()}
+            className="relative w-full max-w-lg bg-white rounded-3xl shadow-2xl border border-gray-100 overflow-hidden my-auto animate-in zoom-in-95 duration-200"
+          >
+            <div className="p-5 border-b border-gray-100 flex items-center justify-between bg-gradient-to-r from-blue-50/50 to-white">
+              <div>
+                <span className="font-mono font-bold text-xs text-blue-700 bg-blue-100 px-2.5 py-0.5 rounded-full">
+                  {selectedSaDetails.adjustment_no || selectedSaDetails.adjustmentNo || selectedSaDetails.adjustment_id}
+                </span>
+                <h3 className="text-base font-bold text-[#1F1F1F] mt-1">Stock Adjustment Audit Voucher</h3>
+              </div>
+              <button
+                onClick={() => setSelectedSaDetails(null)}
+                className="p-2 rounded-full hover:bg-gray-100 text-gray-400 hover:text-gray-700 transition-colors cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-6 space-y-4 text-xs">
+              <div className="grid grid-cols-2 gap-3 p-4 rounded-2xl bg-gray-50 border border-gray-200">
+                <div>
+                  <span className="text-gray-500 font-semibold block text-[10px]">Item Code & Name</span>
+                  <span className="font-mono font-bold text-gray-900">{selectedSaDetails.item_code || selectedSaDetails.itemCode}</span>
+                  <div className="text-gray-600 text-[11px]">{selectedSaDetails.item_name || selectedSaDetails.itemName}</div>
+                </div>
+                <div>
+                  <span className="text-gray-500 font-semibold block text-[10px]">Rack Location</span>
+                  <span className="font-mono font-bold text-blue-800">{selectedSaDetails.rack_location || selectedSaDetails.rackLocation}</span>
+                </div>
+                <div>
+                  <span className="text-gray-500 font-semibold block text-[10px]">System Recorded</span>
+                  <span className="font-mono font-bold text-gray-800">{selectedSaDetails.system_qty || selectedSaDetails.systemQuantity} NOS</span>
+                </div>
+                <div>
+                  <span className="text-gray-500 font-semibold block text-[10px]">Physical Counted</span>
+                  <span className="font-mono font-bold text-gray-900">{selectedSaDetails.physical_qty || selectedSaDetails.physicalQuantity} NOS</span>
+                </div>
+              </div>
+
+              <div className="p-3.5 rounded-2xl bg-blue-50/60 border border-blue-100 flex items-center justify-between">
+                <span className="font-semibold text-gray-700">Variance Approved:</span>
+                <span className="font-mono font-bold text-sm text-blue-900">
+                  {Number(selectedSaDetails.variance_qty || 0) >= 0 ? `+${selectedSaDetails.variance_qty}` : selectedSaDetails.variance_qty} NOS
+                </span>
+              </div>
+
+              <div className="space-y-1">
+                <span className="text-gray-500 font-semibold block text-[10px]">Audit Reason & Remarks</span>
+                <p className="text-gray-800 bg-gray-50 p-3 rounded-xl border border-gray-200">
+                  {selectedSaDetails.reason || 'Cycle count reconciliation'}. {selectedSaDetails.remarks || ''}
+                </p>
+              </div>
+
+              <div className="flex items-center justify-between pt-3 border-t border-gray-100 text-[11px] text-gray-500">
+                <span>Audited by: <strong className="text-gray-900">{selectedSaDetails.approved_by || 'Raghavan Pillai'}</strong></span>
+                <span>Date: <strong className="text-gray-900">{selectedSaDetails.date}</strong></span>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* GRN DETAILS MODAL */}
       {selectedGrnDetails && (

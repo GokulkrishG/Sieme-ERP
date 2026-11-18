@@ -26,6 +26,10 @@ export const initialErpState = {
   receiptBatches: [], // Inward Batches (e.g., BATCH-001)
   componentIdentities: [], // Unique Component IDs (e.g. FT-SH-000001)
   racks: [], // Physical Rack -> Shelf -> Bin layout (configured manually)
+  okstReleases: [], // Accepted OKST releases into stores
+  rjstRecords: [], // Rejected RJST red-bin items
+  stockAdjustments: [], // Physical cycle count adjustments (SA0001-SA0009)
+  stockLedger: [], // Immutable stock ledger postings (SL0001-SL0013)
 
   // Department 4: Quality Control
   qcInspections: [], // Detailed inspection reports

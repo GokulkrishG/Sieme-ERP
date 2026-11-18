@@ -12,6 +12,7 @@ import {
   DollarSign
 } from 'lucide-react';
 import { useErpStore } from '../../store/useErpStore';
+import { INITIAL_PARTNERS } from '../../store/initialPartners';
 import {
   RotateCw,
   Filter,
@@ -285,12 +286,7 @@ export const PurchasePortal = ({
     }
   ];
 
-  const demoVendors = vendors.length > 0 ? vendors : [
-    { id: 'v1', code: 'VND-LAKSHMI-01', name: 'Lakshmi CNC Works', category: 'Subcontractor / Job Work', contactPerson: 'R. Sundaram', phone: '98401 23456', gstin: '33AABCL1234F1Z5', status: 'APPROVED' },
-    { id: 'v2', code: 'VND-SHAKTI-02', name: 'Shakti Steel Traders', category: 'Raw Materials', contactPerson: 'K. Patel', phone: '98402 34567', gstin: '33AAECS5678G2Z4', status: 'APPROVED' },
-    { id: 'v3', code: 'VND-AMBA-03', name: 'Amba Seals & Gaskets', category: 'Hardware', contactPerson: 'M. Mehta', phone: '98403 45678', gstin: '33AABCA9012H3Z3', status: 'APPROVED' },
-    { id: 'v4', code: 'VND-PREC-04', name: 'Precision Castings Pvt Ltd', category: 'Raw Materials', contactPerson: 'A. Sharma', phone: '98404 56789', gstin: '33AABCP3456J4Z2', status: 'PENDING_APPROVAL' }
-  ];
+  const demoVendors = vendors.length > 0 ? vendors : INITIAL_PARTNERS;
 
   const demoGRNs = grns.length > 0 ? grns : [
     { id: 'g1', grnNumber: 'GRN-308', poNumber: 'PO-2026-115', vendorName: 'Lakshmi CNC Works', receivedDate: '08 Sept 2026', quantityReceived: 45, status: 'INSPECTED', rackLocation: 'STORES-BAY-01' },

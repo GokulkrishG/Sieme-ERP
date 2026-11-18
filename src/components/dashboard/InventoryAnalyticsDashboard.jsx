@@ -29,6 +29,11 @@ export const InventoryAnalyticsDashboard = () => {
   const items = useErpStore((s) => s.items);
   const componentIdentities = useErpStore((s) => s.componentIdentities);
   const racks = useErpStore((s) => s.racks);
+  const stockAdjustments = useErpStore((s) => s.stockAdjustments) || [];
+  const okstReleases = useErpStore((s) => s.okstReleases) || [];
+
+  const totalAdjustments = stockAdjustments.length;
+  const netVariance = stockAdjustments.reduce((sum, s) => sum + (Number(s.variance_qty || 0)), 0);
 
   const handleRefresh = () => {
     setIsRefreshing(true);
@@ -158,7 +163,7 @@ export const InventoryAnalyticsDashboard = () => {
           </div>
 
           <div className="pt-2 border-t border-gray-100 flex items-center justify-between text-[10px] text-gray-500">
-            <span>STORES OKST + WIP + SUBCON</span>
+            <span>STORES OKST ({okstReleases.length} releases) + WIP + SUBCON</span>
             <span className="font-bold text-emerald-600">Reconciled</span>
           </div>
         </div>
@@ -319,7 +324,7 @@ export const InventoryAnalyticsDashboard = () => {
           </div>
 
           <div className="pt-2 border-t border-gray-100 flex items-center justify-between text-[10px] text-gray-500">
-            <span>Variance Rate: 1.2%</span>
+            <span>{totalAdjustments} Audits Reconciled (Net {netVariance >= 0 ? `+${netVariance}` : netVariance} NOS)</span>
             <span className="font-bold text-emerald-600">Within ±2% Tolerance</span>
           </div>
         </div>

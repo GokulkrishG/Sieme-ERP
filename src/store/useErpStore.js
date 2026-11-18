@@ -4,10 +4,25 @@ import { INITIAL_ENTERPRISE_SEED } from './seedData';
 import { INITIAL_PURCHASE_REQUISITIONS } from './initialPurchaseRequisitions';
 import { INITIAL_PURCHASE_ORDERS } from './initialPurchaseOrders';
 import { INITIAL_PARTNERS } from './initialPartners';
+import { 
+  INITIAL_ACCEPTED_MATERIALS, 
+  INITIAL_REJECTED_MATERIALS, 
+  INITIAL_STOCK_ADJUSTMENTS, 
+  INITIAL_STOCK_LEDGER, 
+  INITIAL_QC_INSPECTIONS,
+  INITIAL_CORP_PARTNERS 
+} from './initialSeedMaterials';
 
 const STORAGE_KEY = 'flowtech_erp_storage_v2';
 
 export const DEFAULT_RACKS = [
+  { id: 'RCK-01-A', code: 'RACK-01-A', zone: 'Stores Main Bay', shelf: 'S-1', bin: 'B-1', category: 'Pump Casings & Heavy Castings', barcode: 'LOC-RACK-01-A' },
+  { id: 'RCK-02-A', code: 'RACK-02-A', zone: 'Stores Precision Bay', shelf: 'S-1', bin: 'B-2', category: 'Impellers & Rotors', barcode: 'LOC-RACK-02-A' },
+  { id: 'RCK-03-A', code: 'RACK-03-A', zone: 'Stores Precision Bay', shelf: 'S-2', bin: 'B-1', category: 'Pump Shafts & Ground Rotors', barcode: 'LOC-RACK-03-A' },
+  { id: 'RECV-01', code: 'RECV-01', zone: 'Inward Staging Dock 1', shelf: 'D-1', bin: 'IN-1', category: 'Inward Consignment Staging', barcode: 'LOC-RECV-01' },
+  { id: 'RECV-02', code: 'RECV-02', zone: 'Inward Staging Dock 2', shelf: 'D-1', bin: 'IN-2', category: 'Inward Consignment Staging', barcode: 'LOC-RECV-02' },
+  { id: 'RECV-03', code: 'RECV-03', zone: 'Inward Staging Dock 3', shelf: 'D-1', bin: 'IN-3', category: 'Inward Consignment Staging', barcode: 'LOC-RECV-03' },
+  { id: 'Q01-R01-B01', code: 'Q01-R01-B01', zone: 'Quarantine Red Bin Area', shelf: 'QR-1', bin: 'QB-1', category: 'Rejected Inward Material (RJST)', barcode: 'LOC-Q01-R01-B01' },
   { id: 'RCK-01', code: 'RCK-A-01', zone: 'Stores Main Bay', shelf: 'S-1', bin: 'B-1', category: 'Mechanical Castings', barcode: 'LOC-RCK-A01' },
   { id: 'RCK-02', code: 'RCK-A-02', zone: 'Stores Main Bay', shelf: 'S-1', bin: 'B-2', category: 'Impellers & Rotors', barcode: 'LOC-RCK-A02' },
   { id: 'RCK-03', code: 'RCK-B-01', zone: 'Stores Precision Bay', shelf: 'S-2', bin: 'B-1', category: 'Ground Shafts', barcode: 'LOC-RCK-B01' },
@@ -34,8 +49,15 @@ const hydratePO = (po) => {
   const itemCode = po.itemCode || po.primaryCode || firstLine?.itemCode || 'FT-1530-CAS';
   const itemName = po.itemName || po.primaryItem || firstLine?.itemName || 'Pump Component';
   const uom = po.uom || firstLine?.uom || 'NOS';
-  const vendorName = po.vendorName || po.supplierName || 'Lakshmi Precision Castings & Forgings';
-  const vendorCode = po.vendorCode || po.supplierId || po.partnerId || 'VEN002';
+  
+  // Resolve official vendor from partner directory
+  const matchedVendor = INITIAL_PARTNERS.find(p => 
+    (p.code || p.id)?.toUpperCase() === (po.partnerId || po.vendorCode || po.supplierId)?.toUpperCase()
+  );
+  const vendorName = (po.vendorName && po.vendorName !== 'Lakshmi Precision Castings & Forgings')
+    ? po.vendorName 
+    : (matchedVendor?.partner_name || matchedVendor?.name || po.supplierName || 'Apex Mechanical Works');
+  const vendorCode = po.vendorCode || po.supplierId || po.partnerId || matchedVendor?.code || 'VEN002';
 
   return {
     ...po,
@@ -64,6 +86,11 @@ const loadInitialState = () => {
         vendors: INITIAL_PARTNERS,
         purchaseOrders: INITIAL_PURCHASE_ORDERS.map(hydratePO),
         racks: DEFAULT_RACKS,
+        stockAdjustments: INITIAL_STOCK_ADJUSTMENTS,
+        okstReleases: INITIAL_ACCEPTED_MATERIALS,
+        rjstRecords: INITIAL_REJECTED_MATERIALS,
+        stockLedger: INITIAL_STOCK_LEDGER,
+        qcInspections: INITIAL_QC_INSPECTIONS,
         activeRole: 'ADMIN' // Default to CEO/Admin overview
       };
       saveStateToStorage(seeded);
@@ -114,14 +141,48 @@ const loadInitialState = () => {
     const missingSeedPRs = INITIAL_PURCHASE_REQUISITIONS.filter(pr => !existingPRNos.has((pr.requisitionNo || pr.id)?.toUpperCase()));
     const reconciledPRs = [...parsedPRs, ...missingSeedPRs];
 
-    // Reconcile vendors/partners: keep user vendors plus official Korva partners (Suppliers & Subcontractors)
-    const parsedVendors = parsed.vendors || [];
+    // Reconcile vendors/partners: Strictly official Korva partners (24 partners: VEN001-VEN005 & SUB001-SUB019)
+    const mockVendorCodes = new Set(['V1', 'V2', 'V3', 'V4', 'VND-LAKSHMI-01', 'VND-SHAKTI-02', 'VND-AMBA-03', 'VND-PREC-04']);
+    const parsedVendors = (parsed.vendors || []).filter(v => {
+      const code = (v.code || v.partner_code || v.partnerId || v.id || '').toUpperCase();
+      return !mockVendorCodes.has(code);
+    });
     const existingVendorCodes = new Set(parsedVendors.map(v => (v.code || v.partner_code || v.id)?.toUpperCase()));
     const missingSeedVendors = INITIAL_PARTNERS.filter(v => !existingVendorCodes.has((v.code || v.partner_code || v.id)?.toUpperCase()));
     const reconciledVendors = [...parsedVendors, ...missingSeedVendors].map(v => {
       const master = INITIAL_PARTNERS.find(p => (p.code || p.id)?.toUpperCase() === (v.code || v.id)?.toUpperCase());
       return master ? { ...master, ...v } : v;
     });
+
+    // Reconcile Stock Adjustments (SA0001 - SA0009)
+    const parsedSAs = parsed.stockAdjustments || [];
+    const existingSAIds = new Set(parsedSAs.map(s => (s.adjustment_id || s.adjustmentNo || s.id)?.toUpperCase()));
+    const missingSeedSAs = INITIAL_STOCK_ADJUSTMENTS.filter(s => !existingSAIds.has((s.adjustment_id || s.adjustmentNo || s.id)?.toUpperCase()));
+    const reconciledSAs = [...parsedSAs, ...missingSeedSAs];
+
+    // Reconcile OKST Accepted Releases (OKST0001 - OKST0006)
+    const parsedOkst = parsed.okstReleases || [];
+    const existingOkstIds = new Set(parsedOkst.map(o => (o.okst_release_id || o.releaseNo || o.id)?.toUpperCase()));
+    const missingSeedOkst = INITIAL_ACCEPTED_MATERIALS.filter(o => !existingOkstIds.has((o.okst_release_id || o.releaseNo || o.id)?.toUpperCase()));
+    const reconciledOkst = [...parsedOkst, ...missingSeedOkst];
+
+    // Reconcile RJST Rejected Records (RJST0002, RJST0007, RJST0009)
+    const parsedRjst = parsed.rjstRecords || [];
+    const existingRjstIds = new Set(parsedRjst.map(r => (r.rjst_id || r.rjst_no || r.id)?.toUpperCase()));
+    const missingSeedRjst = INITIAL_REJECTED_MATERIALS.filter(r => !existingRjstIds.has((r.rjst_id || r.rjst_no || r.id)?.toUpperCase()));
+    const reconciledRjst = [...parsedRjst, ...missingSeedRjst];
+
+    // Reconcile Stock Ledger (SL0001 - SL0013)
+    const parsedLedger = parsed.stockLedger || [];
+    const existingLedgerIds = new Set(parsedLedger.map(l => (l.ledger_id || l.id)?.toUpperCase()));
+    const missingSeedLedger = INITIAL_STOCK_LEDGER.filter(l => !existingLedgerIds.has((l.ledger_id || l.id)?.toUpperCase()));
+    const reconciledLedger = [...parsedLedger, ...missingSeedLedger];
+
+    // Reconcile QC Inspections (QCI0001 - QCI0010)
+    const parsedQC = parsed.qcInspections || [];
+    const existingQCIds = new Set(parsedQC.map(q => (q.inspection_id || q.id)?.toUpperCase()));
+    const missingSeedQC = INITIAL_QC_INSPECTIONS.filter(q => !existingQCIds.has((q.inspection_id || q.id)?.toUpperCase()));
+    const reconciledQC = [...parsedQC, ...missingSeedQC];
 
     return {
       ...initialErpState,
@@ -138,6 +199,11 @@ const loadInitialState = () => {
       purchaseOrders: reconciledPOs,
       grns: reconciledGRNs,
       racks: reconciledRacks,
+      stockAdjustments: reconciledSAs,
+      okstReleases: reconciledOkst,
+      rjstRecords: reconciledRjst,
+      stockLedger: reconciledLedger,
+      qcInspections: reconciledQC,
       settings: { ...initialErpState.settings, ...(parsed.settings || {}) }
     };
   } catch (err) {
@@ -163,6 +229,10 @@ const saveStateToStorage = (state) => {
       receiptBatches: state.receiptBatches,
       componentIdentities: state.componentIdentities,
       racks: state.racks,
+      stockAdjustments: state.stockAdjustments,
+      okstReleases: state.okstReleases,
+      rjstRecords: state.rjstRecords,
+      stockLedger: state.stockLedger,
       qcInspections: state.qcInspections,
       vendorReturns: state.vendorReturns,
       scrapRecords: state.scrapRecords,
@@ -1704,11 +1774,79 @@ export const useErpStore = create((set, get) => ({
       return g;
     });
 
+    // 5. Create OKST Release or RJST Record
+    let newOkstRelease = null;
+    let newRjstRecord = null;
+    if (isOkst) {
+      newOkstRelease = {
+        id: `OKST-${Date.now()}`,
+        okst_release_id: `OKST-${Date.now()}`,
+        release_no: `OKST-2026-${String((get().okstReleases || []).length + 1).padStart(4, '0')}`,
+        releaseNo: `OKST-2026-${String((get().okstReleases || []).length + 1).padStart(4, '0')}`,
+        qc_inspection_id: newQcRecord.id,
+        grn_id: grn.id,
+        grn_no: grn.grnNumber,
+        item_id: grn.itemId || grn.itemCode,
+        item_code: grn.itemCode,
+        itemCode: grn.itemCode,
+        item_name: grn.itemName,
+        itemName: grn.itemName,
+        released_qty: grn.receivedQuantity,
+        releasedQuantity: grn.receivedQuantity,
+        uom: grn.uom || 'NOS',
+        release_location: assignedRack,
+        releaseLocation: assignedRack,
+        release_date: timestamp.split('T')[0],
+        released_by: inspector,
+        status: 'APPROVED',
+        release_status: 'Released'
+      };
+    } else {
+      newRjstRecord = {
+        id: `RJST-${Date.now()}`,
+        rjst_id: `RJST-${Date.now()}`,
+        rjst_no: `RJST-2026-${String((get().rjstRecords || []).length + 1).padStart(4, '0')}`,
+        qc_inspection_id: newQcRecord.id,
+        grn_id: grn.id,
+        grn_no: grn.grnNumber,
+        item_id: grn.itemId || grn.itemCode,
+        item_code: grn.itemCode,
+        item_name: grn.itemName,
+        rejected_qty: grn.receivedQuantity,
+        uom: grn.uom || 'NOS',
+        quarantine_rack: assignedRack,
+        defect_reason: defectReason || 'Dimensional out of tolerance',
+        status: 'QUARANTINE_REDBIN',
+        disposition: 'PENDING_VENDOR_RETURN'
+      };
+    }
+
+    // 6. Post Immutable Stock Ledger Entry
+    const currentBalance = (get().stockLedger?.length > 0 ? (get().stockLedger[0].balance_qty || 100) : 100);
+    const newStockLedgerEntry = {
+      ledger_id: `SL-${Date.now()}`,
+      id: `SL-${Date.now()}`,
+      date: timestamp,
+      item_code: grn.itemCode,
+      item_name: grn.itemName,
+      transaction_type: isOkst ? 'QC_RELEASE_OKST' : 'DEFECT_QUARANTINE_RJST',
+      reference_doc: `${grn.grnNumber} (PO: ${grn.poNumber})`,
+      from_location: 'QUARANTINE',
+      to_location: assignedRack,
+      qty_in: isOkst ? grn.receivedQuantity : 0,
+      qty_out: isOkst ? 0 : grn.receivedQuantity,
+      balance_qty: isOkst ? currentBalance + grn.receivedQuantity : currentBalance,
+      recorded_by: inspector
+    };
+
     get()._updateAndSave((state) => ({
       qcInspections: [newQcRecord, ...state.qcInspections],
       grns: updatedGrns,
       componentIdentities: updatedComponents,
       transactions: [newTx, ...state.transactions],
+      okstReleases: isOkst ? [newOkstRelease, ...(state.okstReleases || [])] : (state.okstReleases || []),
+      rjstRecords: !isOkst ? [newRjstRecord, ...(state.rjstRecords || [])] : (state.rjstRecords || []),
+      stockLedger: [newStockLedgerEntry, ...(state.stockLedger || [])],
       notifications: [
         {
           id: `NOTIF-${Date.now()}`,
@@ -1725,7 +1863,82 @@ export const useErpStore = create((set, get) => ({
       ]
     }));
 
-    return { qcRecord: newQcRecord, grn: updatedGrns.find(g => g.id === grn.id) };
+    return { qcRecord: newQcRecord, grn: updatedGrns.find(g => g.id === grn.id), okstRelease: newOkstRelease, rjstRecord: newRjstRecord };
+  },
+
+  createStockAdjustment: ({ itemCode, itemName, rackLocation, systemQuantity, physicalQuantity, reason, remarks }) => {
+    const timestamp = new Date().toISOString();
+    const currentEmp = get().currentEmployee;
+    const author = currentEmp ? currentEmp.name : 'Raghavan Pillai (Stores Manager)';
+    const sysQty = Number(systemQuantity) || 0;
+    const physQty = Number(physicalQuantity) || 0;
+    const variance = physQty - sysQty;
+
+    const newSA = {
+      id: `SA-${Date.now()}`,
+      adjustment_id: `SA${String((get().stockAdjustments || []).length + 1).padStart(4, '0')}`,
+      adjustment_no: `SA-2026-${String((get().stockAdjustments || []).length + 1).padStart(4, '0')}`,
+      adjustmentNo: `SA-2026-${String((get().stockAdjustments || []).length + 1).padStart(4, '0')}`,
+      date: timestamp.split('T')[0],
+      item_code: itemCode,
+      itemCode,
+      item_name: itemName,
+      itemName,
+      rack_location: rackLocation || 'RACK-01-A',
+      rackLocation: rackLocation || 'RACK-01-A',
+      system_qty: sysQty,
+      systemQuantity: sysQty,
+      physical_qty: physQty,
+      physicalQuantity: physQty,
+      variance_qty: variance,
+      varianceQuantity: variance,
+      reason: reason || 'Physical cycle count variance',
+      remarks: remarks || '',
+      status: 'APPROVED',
+      approved_by: author,
+      approvedAt: timestamp
+    };
+
+    const newTx = {
+      id: `TX-${Date.now()}`,
+      transactionId: `TX-SA-${Date.now()}`,
+      materialId: itemCode,
+      quantity: Math.abs(variance),
+      uom: 'NOS',
+      sourceLocation: variance < 0 ? (rackLocation || 'RACK-01-A') : 'ADJUSTMENT_ACCOUNT',
+      destinationLocation: variance > 0 ? (rackLocation || 'RACK-01-A') : 'ADJUSTMENT_ACCOUNT',
+      type: variance >= 0 ? 'STOCK_ADJUSTMENT_SURPLUS' : 'STOCK_ADJUSTMENT_SHORTAGE',
+      qualityState: 'OKST',
+      lifecycleState: 'STORED',
+      employee: author,
+      timestamp,
+      linkedDocument: newSA.adjustment_no,
+      remarks: `Cycle count adjustment: ${variance >= 0 ? '+' : ''}${variance} ${itemCode}`
+    };
+
+    const newLedgerEntry = {
+      ledger_id: `SL-${Date.now()}`,
+      id: `SL-${Date.now()}`,
+      date: timestamp,
+      item_code: itemCode,
+      item_name: itemName,
+      transaction_type: 'STOCK_ADJUSTMENT',
+      reference_doc: newSA.adjustment_no,
+      from_location: variance < 0 ? (rackLocation || 'RACK-01-A') : 'SYSTEM_RECONCILIATION',
+      to_location: variance > 0 ? (rackLocation || 'RACK-01-A') : 'SYSTEM_RECONCILIATION',
+      qty_in: variance > 0 ? variance : 0,
+      qty_out: variance < 0 ? Math.abs(variance) : 0,
+      balance_qty: physQty,
+      recorded_by: author
+    };
+
+    get()._updateAndSave((state) => ({
+      stockAdjustments: [newSA, ...(state.stockAdjustments || [])],
+      transactions: [newTx, ...state.transactions],
+      stockLedger: [newLedgerEntry, ...(state.stockLedger || [])]
+    }));
+
+    return newSA;
   },
 
   // ---------------------------------------------
