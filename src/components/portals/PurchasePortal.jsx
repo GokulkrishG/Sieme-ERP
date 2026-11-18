@@ -287,12 +287,15 @@ export const PurchasePortal = ({
   ];
 
   const demoVendors = vendors.length > 0 ? vendors : INITIAL_PARTNERS;
+  const displayVendors = demoVendors;
+  const displayPOs = purchaseOrders.length > 0 ? purchaseOrders : demoPOs;
 
   const demoGRNs = grns.length > 0 ? grns : [
-    { id: 'g1', grnNumber: 'GRN-308', poNumber: 'PO-2026-115', vendorName: 'Lakshmi CNC Works', receivedDate: '08 Sept 2026', quantityReceived: 45, status: 'INSPECTED', rackLocation: 'STORES-BAY-01' },
-    { id: 'g2', grnNumber: 'GRN-309', poNumber: 'PO-2026-0894', vendorName: 'Shakti Steel Traders', receivedDate: '18 Sept 2026', quantityReceived: 120, status: 'INSPECTED', rackLocation: 'RACK-B-02' },
-    { id: 'g3', grnNumber: 'GRN-310', poNumber: 'PO-2026-0902', vendorName: 'Amba Seals & Gaskets', receivedDate: '16 Nov 2026', quantityReceived: 80, status: 'QUARANTINE_PENDING_QC', rackLocation: 'RECEIVING-BAY-01' }
+    { id: 'g1', grnNumber: 'GRN-308', poNumber: 'PO-2026-115', vendorName: 'Apex Mechanical Works', receivedDate: '08 Sept 2026', quantityReceived: 45, status: 'INSPECTED', rackLocation: 'STORES-BAY-01' },
+    { id: 'g2', grnNumber: 'GRN-309', poNumber: 'PO-2026-0894', vendorName: 'Precision Pump Components', receivedDate: '18 Sept 2026', quantityReceived: 120, status: 'INSPECTED', rackLocation: 'RACK-B-02' },
+    { id: 'g3', grnNumber: 'GRN-310', poNumber: 'PO-2026-0902', vendorName: 'Core Foundry Solutions', receivedDate: '16 Nov 2026', quantityReceived: 80, status: 'QUARANTINE_PENDING_QC', rackLocation: 'RECEIVING-BAY-01' }
   ];
+  const displayGRNs = grns.length > 0 ? grns : demoGRNs;
 
   // -------------------------------------------------------------
   // PURCHASE REQUISITION (PR) MAKER-CHECKER & CUSTOMIZATION STATE
@@ -897,10 +900,6 @@ export const PurchasePortal = ({
       setFeedback({ type: 'error', text: err.message });
     }
   };
-
-  const displayPOs = purchaseOrders.length > 0 ? purchaseOrders : demoPOs;
-  const displayVendors = vendors.length > 0 ? vendors : demoVendors;
-  const displayGRNs = grns.length > 0 ? grns : demoGRNs;
 
   return (
     <div className={isEmbedded ? "space-y-6" : "min-h-screen bg-[#F4F4F4] pb-24"}>
