@@ -82,6 +82,26 @@ export const StatusBadge = ({ type, status, className = '' }) => {
     );
   }
 
+  // 4b2. SENT_TO_SUPPLIER
+  if (s === 'SENT_TO_SUPPLIER' || s === 'SENT TO SUPPLIER') {
+    return (
+      <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200/80 shadow-2xs ${className}`}>
+        <span className="w-1.5 h-1.5 rounded-full bg-indigo-500 flex-shrink-0" />
+        <span>SENT TO SUPPLIER</span>
+      </span>
+    );
+  }
+
+  // 4b3. PARTIALLY_RECEIVED
+  if (s === 'PARTIALLY_RECEIVED' || s === 'PARTIALLY RECEIVED') {
+    return (
+      <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-700 border border-amber-200/80 shadow-2xs ${className}`}>
+        <span className="w-1.5 h-1.5 rounded-full bg-amber-500 flex-shrink-0" />
+        <span>PARTIALLY RECEIVED</span>
+      </span>
+    );
+  }
+
   // 4c. CLOSED
   if (s === 'CLOSED') {
     return (

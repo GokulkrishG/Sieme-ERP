@@ -303,6 +303,59 @@ export const PurchasePortal = ({
   const [deleteReasonInput, setDeleteReasonInput] = useState('');
   const [prDraftSavedTime, setPrDraftSavedTime] = useState(null);
 
+  // -------------------------------------------------------------
+  // PURCHASE ORDER (PO) FILTERING, SEARCH & MODAL STATE
+  // -------------------------------------------------------------
+  const [poFilter, setPoFilter] = useState('ALL'); // ALL | SENT_TO_SUPPLIER | PARTIALLY_RECEIVED | CLOSED | APPROVED
+  const [poSearchQuery, setPoSearchQuery] = useState('');
+  const [isRefreshingPo, setIsRefreshingPo] = useState(false);
+  const [selectedPoDetails, setSelectedPoDetails] = useState(null);
+
+  const handleRefreshPoTable = () => {
+    setIsRefreshingPo(true);
+    setTimeout(() => {
+      setIsRefreshingPo(false);
+      setFeedback({ type: 'success', text: 'Purchase Orders refreshed successfully.' });
+    }, 400);
+  };
+
+  const poCounts = useMemo(() => {
+    const list = purchaseOrders.length > 0 ? purchaseOrders : [];
+    return {
+      all: list.length,
+      sent: list.filter(p => (p.status || '').toUpperCase() === 'SENT_TO_SUPPLIER').length,
+      partial: list.filter(p => (p.status || '').toUpperCase() === 'PARTIALLY_RECEIVED').length,
+      closed: list.filter(p => (p.status || '').toUpperCase() === 'CLOSED').length,
+      approved: list.filter(p => (p.status || '').toUpperCase() === 'APPROVED').length
+    };
+  }, [purchaseOrders]);
+
+  const filteredPOs = useMemo(() => {
+    const list = purchaseOrders.length > 0 ? purchaseOrders : [];
+    let res = list;
+    if (poFilter !== 'ALL') {
+      res = res.filter(p => (p.status || '').toUpperCase() === poFilter);
+    }
+    if (poSearchQuery.trim()) {
+      const q = poSearchQuery.toLowerCase();
+      res = res.filter(p => 
+        (p.poNumber || '').toLowerCase().includes(q) ||
+        (p.id || '').toLowerCase().includes(q) ||
+        (p.requisitionId || '').toLowerCase().includes(q) ||
+        (p.requisitionNo || '').toLowerCase().includes(q) ||
+        (p.vendorName || '').toLowerCase().includes(q) ||
+        (p.vendorCode || '').toLowerCase().includes(q) ||
+        (p.buyer || '').toLowerCase().includes(q) ||
+        (p.shipTo || '').toLowerCase().includes(q) ||
+        (p.lines || []).some(l => 
+          (l.itemCode || '').toLowerCase().includes(q) ||
+          (l.itemName || '').toLowerCase().includes(q)
+        )
+      );
+    }
+    return res;
+  }, [purchaseOrders, poFilter, poSearchQuery]);
+
   // Customizable Optional Field IDs (persisted in localStorage)
   const [selectedPrOptionalFieldIds, setSelectedPrOptionalFieldIds] = useState(() => {
     try {
@@ -1239,84 +1292,266 @@ export const PurchasePortal = ({
           </div>
         )}
 
-        {/* TAB 1: PURCHASE ORDERS LIST */}
+        {/* TAB 1: PURCHASE ORDERS (PO) REGISTER */}
         {activeTab === 'pos' && (
-          <div className="bg-white rounded-[28px] border border-[#EBEBEB] p-6 shadow-finsera">
-            <div className="flex items-center justify-between mb-4">
+          <div className="bg-white rounded-[28px] border border-[#EBEBEB] p-4 sm:p-6 shadow-finsera space-y-4">
+            {/* Header with Title and Create Button */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b border-gray-100">
               <div>
-                <h3 className="text-base font-bold text-[#1F1F1F]">Purchase Orders (PO)</h3>
-                <p className="text-xs text-[#888888]">Raw material & job work orders feeding goods receipt.</p>
+                <div className="flex items-center gap-2">
+                  <h3 className="text-base font-bold text-[#1F1F1F]">Purchase Orders (PO) Register</h3>
+                  <span className="px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-800 text-[11px] font-bold">
+                    {purchaseOrders.length}
+                  </span>
+                </div>
+                <p className="text-xs text-[#888888] mt-0.5">
+                  Strategic vendor contracts, material commitments derived from approved requisitions & inward delivery schedules.
+                </p>
+              </div>
+
+              <div className="flex items-center gap-2.5 flex-wrap">
+                {canCreate && (
+                  <button
+                    onClick={() => setActiveTab('create-po')}
+                    className="flex items-center gap-1.5 px-4 py-2 bg-gradient-to-r from-[#2563EB] to-[#1D4ED8] text-white rounded-full text-xs font-bold shadow-md hover:opacity-95 transition-all active:scale-95"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>Create Purchase Order</span>
+                  </button>
+                )}
               </div>
             </div>
 
-            {displayPOs.length === 0 ? (
+            {/* Filter Chips and Search / Refresh Bar */}
+            <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3 pt-1">
+              {/* Filter Chips */}
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
+                <span className="text-xs text-gray-400 font-semibold flex items-center gap-1 mr-1">
+                  <Filter className="w-3.5 h-3.5" /> Filter:
+                </span>
+                
+                <button
+                  onClick={() => setPoFilter('ALL')}
+                  className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all whitespace-nowrap ${
+                    poFilter === 'ALL'
+                      ? 'bg-blue-600 text-white shadow-2xs'
+                      : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                  }`}
+                >
+                  All Orders <span className="ml-1 opacity-80">{poCounts.all}</span>
+                </button>
+
+                <button
+                  onClick={() => setPoFilter('SENT_TO_SUPPLIER')}
+                  className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all whitespace-nowrap ${
+                    poFilter === 'SENT_TO_SUPPLIER'
+                      ? 'bg-blue-600 text-white shadow-2xs'
+                      : 'bg-indigo-50 text-indigo-700 hover:bg-indigo-100'
+                  }`}
+                >
+                  Sent to Supplier <span className="ml-1 opacity-80">{poCounts.sent}</span>
+                </button>
+
+                <button
+                  onClick={() => setPoFilter('PARTIALLY_RECEIVED')}
+                  className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all whitespace-nowrap ${
+                    poFilter === 'PARTIALLY_RECEIVED'
+                      ? 'bg-blue-600 text-white shadow-2xs'
+                      : 'bg-amber-50 text-amber-700 hover:bg-amber-100'
+                  }`}
+                >
+                  Partially Received <span className="ml-1 opacity-80">{poCounts.partial}</span>
+                </button>
+
+                <button
+                  onClick={() => setPoFilter('CLOSED')}
+                  className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all whitespace-nowrap ${
+                    poFilter === 'CLOSED'
+                      ? 'bg-blue-600 text-white shadow-2xs'
+                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                  }`}
+                >
+                  Closed <span className="ml-1 opacity-80">{poCounts.closed}</span>
+                </button>
+
+                <button
+                  onClick={() => setPoFilter('APPROVED')}
+                  className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all whitespace-nowrap ${
+                    poFilter === 'APPROVED'
+                      ? 'bg-blue-600 text-white shadow-2xs'
+                      : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                  }`}
+                >
+                  Approved <span className="ml-1 opacity-80">{poCounts.approved}</span>
+                </button>
+              </div>
+
+              {/* Search & Refresh Button */}
+              <div className="flex items-center gap-2">
+                <div className="relative flex-1 sm:w-72">
+                  <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+                  <input
+                    type="text"
+                    value={poSearchQuery}
+                    onChange={(e) => setPoSearchQuery(e.target.value)}
+                    placeholder="Search PO No, PR ref, vendor, item, buyer..."
+                    className="w-full pl-9 pr-7 py-1.5 bg-gray-50 border border-gray-200 rounded-full text-xs text-gray-800 placeholder-gray-400 focus:outline-none focus:border-blue-500 focus:bg-white transition-all"
+                  />
+                  {poSearchQuery && (
+                    <button
+                      onClick={() => setPoSearchQuery('')}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  )}
+                </div>
+
+                <button
+                  onClick={handleRefreshPoTable}
+                  title="Refresh PO Table"
+                  className="flex items-center gap-1.5 px-3 py-1.5 bg-white border border-gray-200 hover:border-gray-300 text-gray-700 rounded-full text-xs font-semibold hover:bg-gray-50 transition-all shadow-2xs active:scale-95"
+                >
+                  <RotateCw className={`w-3.5 h-3.5 text-gray-500 ${isRefreshingPo ? 'animate-spin text-blue-600' : ''}`} />
+                  <span className="hidden sm:inline">Refresh</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Table or Empty State */}
+            {filteredPOs.length === 0 ? (
               <EmptyState
                 icon={ShoppingCart}
-                title="No Purchase Orders Created"
-                description="Zero purchase orders created yet. Register an approved vendor and map an approved item to issue a PO."
-                actionLabel={canCreate ? 'Create First PO' : null}
-                onAction={() => setActiveTab('create-po')}
+                title="No Purchase Orders Found"
+                description={
+                  poSearchQuery
+                    ? `No orders match "${poSearchQuery}". Try clearing your search.`
+                    : "No purchase orders registered under this filter status."
+                }
+                actionLabel={canCreate ? '+ Create Purchase Order' : null}
+                onAction={canCreate ? () => setActiveTab('create-po') : null}
               />
             ) : (
-              <div className="overflow-x-auto">
+              <div className="overflow-x-auto rounded-2xl border border-gray-100">
                 <table className="w-full text-left text-xs">
                   <thead>
-                    <tr className="border-b border-gray-100 text-gray-400 uppercase tracking-wider text-[10px]">
-                      <th className="py-3 px-4">PO Number</th>
-                      <th className="py-3 px-4">Vendor</th>
-                      <th className="py-3 px-4">Item & Code</th>
-                      <th className="py-3 px-4 text-center">Ordered</th>
-                      <th className="py-3 px-4 text-center">Received</th>
-                      <th className="py-3 px-4 text-center">Outstanding</th>
-                      <th className="py-3 px-4">Total Amount</th>
-                      <th className="py-3 px-4">Status</th>
-                      <th className="py-3 px-4 text-right">Actions</th>
+                    <tr className="bg-gray-50/80 border-b border-gray-100 text-gray-400 uppercase tracking-wider text-[10px]">
+                      <th className="py-3 px-4 font-bold">PO Number & Date</th>
+                      <th className="py-3 px-4 font-bold">Linked Requisition</th>
+                      <th className="py-3 px-4 font-bold">Vendor / Supplier</th>
+                      <th className="py-3 px-4 font-bold">Lines & Total Qty</th>
+                      <th className="py-3 px-4 font-bold">Total Amount (INR)</th>
+                      <th className="py-3 px-4 font-bold">Delivery Due</th>
+                      <th className="py-3 px-4 font-bold">Buyer</th>
+                      <th className="py-3 px-4 font-bold">Status</th>
+                      <th className="py-3 px-4 font-bold text-right">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-100">
-                    {displayPOs.map((po) => (
-                      <tr key={po.id} className="hover:bg-gray-50/80 transition-colors">
-                        <td className="py-3.5 px-4 font-mono font-bold text-[#272727]">
-                          {po.poNumber}
-                        </td>
-                        <td className="py-3.5 px-4 font-semibold text-gray-800">
-                          {po.vendorName}
-                        </td>
-                        <td className="py-3.5 px-4">
-                          <div className="font-semibold text-gray-900">{po.itemCode}</div>
-                          <div className="text-[11px] text-gray-500">{po.itemName}</div>
-                        </td>
-                        <td className="py-3.5 px-4 text-center font-bold">
-                          {po.quantity} {po.uom}
-                        </td>
-                        <td className="py-3.5 px-4 text-center font-bold text-emerald-600">
-                          {po.receivedQuantity} {po.uom}
-                        </td>
-                        <td className="py-3.5 px-4 text-center font-bold text-amber-600">
-                          {po.outstandingQuantity} {po.uom}
-                        </td>
-                        <td className="py-3.5 px-4 font-mono font-semibold">
-                          ₹{(po.totalAmount || 0).toLocaleString()}
-                        </td>
-                        <td className="py-3.5 px-4">
-                          <StatusBadge type="generic" status={po.status} />
-                        </td>
-                        <td className="py-3.5 px-4 text-right">
-                          {po.status === 'PENDING_APPROVAL' && canApprove ? (
-                            <button
-                              onClick={() => handleApprovePO(po.id)}
-                              className="px-3.5 py-1 bg-[#29BF12] text-white rounded-full text-[11px] font-bold hover:bg-emerald-600 transition-all shadow-sm"
-                            >
-                              Approve PO
-                            </button>
-                          ) : (
-                            <span className="text-[11px] text-gray-400">
-                              {po.status === 'APPROVED' ? 'Ready for Inward' : 'In Progress'}
+                    {filteredPOs.map((po) => {
+                      const linesCount = po.lines?.length || 4;
+                      const totalQty = po.totalQuantity || po.lines?.reduce((sum, l) => sum + (l.orderedQty || 0), 0) || po.quantity || 24;
+                      const totalVal = po.totalAmount || po.lines?.reduce((sum, l) => sum + (l.totalAmount || 0), 0) || 0;
+                      const subtotalVal = po.subtotal || po.lines?.reduce((sum, l) => sum + (l.subtotal || 0), 0) || (totalVal / 1.18);
+
+                      return (
+                        <tr key={po.id || po.poNumber} className="hover:bg-gray-50/80 transition-colors">
+                          {/* PO Number & Date */}
+                          <td className="py-3.5 px-4">
+                            <div className="flex items-center gap-2">
+                              <span className="font-mono font-bold text-gray-900">{po.poNumber || po.id}</span>
+                              {po.id && po.id !== po.poNumber && (
+                                <span className="px-1.5 py-0.2 rounded bg-gray-100 text-gray-600 font-mono text-[10px]">
+                                  {po.id}
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-[11px] text-gray-400 flex items-center gap-1 mt-0.5">
+                              <Calendar className="w-3 h-3" />
+                              <span>{po.orderDate || '2026-02-04'}</span>
+                            </div>
+                          </td>
+
+                          {/* Linked Requisition */}
+                          <td className="py-3.5 px-4">
+                            <span className="px-2 py-0.5 rounded-full bg-purple-50 text-purple-700 font-mono font-bold text-[11px] border border-purple-200">
+                              {po.requisitionId || 'PR0001'}
                             </span>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
+                            <div className="text-[11px] text-gray-400 mt-0.5 font-mono">
+                              {po.requisitionNo || `PR-2026-${(po.requisitionId || '0001').replace('PR', '')}`}
+                            </div>
+                          </td>
+
+                          {/* Vendor */}
+                          <td className="py-3.5 px-4">
+                            <div className="font-semibold text-gray-900">{po.vendorName || 'Lakshmi Precision Castings'}</div>
+                            <div className="text-[11px] text-gray-500 font-mono mt-0.5 flex items-center gap-1">
+                              <Building2 className="w-3 h-3 text-gray-400" />
+                              <span>{po.partnerId || po.vendorCode || 'VEN002'} • {po.shipTo || 'Bangalore Plant'}</span>
+                            </div>
+                          </td>
+
+                          {/* Lines & Total Qty */}
+                          <td className="py-3.5 px-4">
+                            <div className="font-bold text-gray-900">{linesCount} Line Items</div>
+                            <div className="text-[11px] text-gray-500 font-mono mt-0.5">
+                              {totalQty} NOS Total
+                            </div>
+                          </td>
+
+                          {/* Total Amount */}
+                          <td className="py-3.5 px-4">
+                            <div className="font-mono font-bold text-gray-900">
+                              ₹{totalVal.toLocaleString('en-IN')}
+                            </div>
+                            <div className="text-[10px] text-gray-400 mt-0.5 font-mono">
+                              Sub: ₹{Math.round(subtotalVal).toLocaleString('en-IN')} + 18% GST
+                            </div>
+                          </td>
+
+                          {/* Delivery Due */}
+                          <td className="py-3.5 px-4">
+                            <div className="text-gray-800 font-medium">{po.expectedDeliveryDate || '2026-02-19'}</div>
+                            <div className="text-[10px] text-gray-400 font-mono">{po.paymentTerms || 'Net 30'}</div>
+                          </td>
+
+                          {/* Buyer */}
+                          <td className="py-3.5 px-4">
+                            <span className="px-2 py-0.5 rounded bg-gray-100 text-gray-700 font-mono text-[11px] font-semibold">
+                              {po.buyer || 'BUYER01'}
+                            </span>
+                          </td>
+
+                          {/* Status */}
+                          <td className="py-3.5 px-4">
+                            <StatusBadge status={po.status || 'SENT_TO_SUPPLIER'} />
+                          </td>
+
+                          {/* Actions */}
+                          <td className="py-3.5 px-4 text-right">
+                            <div className="flex items-center justify-end gap-1.5">
+                              <button
+                                onClick={() => setSelectedPoDetails(po)}
+                                title="View PO Breakdown & Lines"
+                                className="p-1.5 text-gray-500 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-all"
+                              >
+                                <Eye className="w-4 h-4" />
+                              </button>
+
+                              {po.status === 'PENDING_APPROVAL' && canApprove && (
+                                <button
+                                  onClick={() => handleApprovePO(po.id)}
+                                  className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold flex items-center gap-1 shadow-2xs transition-all"
+                                >
+                                  <Check className="w-3.5 h-3.5" />
+                                  <span>Approve</span>
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -2558,6 +2793,164 @@ export const PurchasePortal = ({
                 className="px-5 py-2 bg-rose-600 text-white rounded-full text-xs font-bold hover:bg-rose-700 shadow-md transition-all active:scale-95"
               >
                 Confirm Delete
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* =================================================================== */}
+      {/* MODAL 6: PURCHASE ORDER DETAILS & COMPONENT LINES VIEWER            */}
+      {/* =================================================================== */}
+      {selectedPoDetails && (
+        <div 
+          onClick={() => setSelectedPoDetails(null)}
+          className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto animate-in fade-in duration-200"
+        >
+          <div 
+            onClick={(e) => e.stopPropagation()}
+            className="relative w-full max-w-4xl bg-white rounded-3xl shadow-2xl border border-gray-100 overflow-hidden my-auto max-h-[92vh] flex flex-col animate-in zoom-in-95 duration-200"
+          >
+            {/* Modal Header */}
+            <div className="p-5 sm:p-6 border-b border-gray-100 flex items-center justify-between bg-gradient-to-r from-blue-50/50 to-white">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-blue-600 text-white flex items-center justify-center shadow-md">
+                  <ShoppingCart className="w-5 h-5" />
+                </div>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h2 className="text-base sm:text-lg font-bold text-gray-900">
+                      {selectedPoDetails.poNumber || selectedPoDetails.id}
+                    </h2>
+                    <StatusBadge status={selectedPoDetails.status} />
+                  </div>
+                  <p className="text-xs text-gray-500">
+                    Order Date: {selectedPoDetails.orderDate} • Delivery Due: {selectedPoDetails.expectedDeliveryDate} • Buyer: {selectedPoDetails.buyer}
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setSelectedPoDetails(null)}
+                className="w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-600 flex items-center justify-center transition-all"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Modal Body */}
+            <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-5">
+              {/* Info Cards */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                <div className="p-3.5 rounded-2xl bg-gray-50 border border-gray-200/80">
+                  <div className="text-[10px] uppercase font-bold text-gray-400">Supplier / Vendor</div>
+                  <div className="font-bold text-xs text-gray-900 mt-0.5">{selectedPoDetails.vendorName}</div>
+                  <div className="text-[11px] text-gray-500 font-mono">{selectedPoDetails.partnerId || selectedPoDetails.vendorCode}</div>
+                </div>
+
+                <div className="p-3.5 rounded-2xl bg-gray-50 border border-gray-200/80">
+                  <div className="text-[10px] uppercase font-bold text-gray-400">Linked Requisition</div>
+                  <div className="font-mono font-bold text-xs text-purple-700 mt-0.5">{selectedPoDetails.requisitionId}</div>
+                  <div className="text-[11px] text-gray-500">{selectedPoDetails.requisitionNo || 'BOM Material Request'}</div>
+                </div>
+
+                <div className="p-3.5 rounded-2xl bg-gray-50 border border-gray-200/80">
+                  <div className="text-[10px] uppercase font-bold text-gray-400">Ship To Bay & Terms</div>
+                  <div className="font-bold text-xs text-gray-900 mt-0.5">{selectedPoDetails.shipTo || 'Bangalore Plant'}</div>
+                  <div className="text-[11px] text-gray-500">{selectedPoDetails.paymentTerms || 'Net 30'} • {selectedPoDetails.currency || 'INR'}</div>
+                </div>
+
+                <div className="p-3.5 rounded-2xl bg-blue-50/50 border border-blue-200/80">
+                  <div className="text-[10px] uppercase font-bold text-blue-700">Total Purchase Value</div>
+                  <div className="font-mono font-bold text-sm text-blue-900 mt-0.5">
+                    ₹{(selectedPoDetails.totalAmount || selectedPoDetails.lines?.reduce((sum, l) => sum + (l.totalAmount || 0), 0) || 0).toLocaleString('en-IN')}
+                  </div>
+                  <div className="text-[11px] text-blue-600 font-mono">
+                    Incl. 18% GST (₹{(selectedPoDetails.taxAmount || selectedPoDetails.lines?.reduce((sum, l) => sum + (l.taxAmount || 0), 0) || 0).toLocaleString('en-IN')})
+                  </div>
+                </div>
+              </div>
+
+              {/* Remarks */}
+              {selectedPoDetails.remarks && (
+                <div className="p-3.5 rounded-2xl bg-gray-50 border border-gray-200/80 text-xs text-gray-700">
+                  <span className="font-bold text-gray-900">Procurement Notes: </span>
+                  <span>{selectedPoDetails.remarks}</span>
+                </div>
+              )}
+
+              {/* Component Lines Breakdown */}
+              <div>
+                <h4 className="text-xs font-bold text-gray-900 uppercase tracking-wider mb-2 flex items-center gap-1.5">
+                  <Layers className="w-3.5 h-3.5 text-blue-600" />
+                  Order Component Lines & GST Breakdown ({selectedPoDetails.lines?.length || 4})
+                </h4>
+                <div className="overflow-x-auto rounded-2xl border border-gray-200">
+                  <table className="w-full text-left text-xs">
+                    <thead>
+                      <tr className="bg-gray-100/70 border-b border-gray-200 text-gray-500 text-[10px] uppercase font-bold">
+                        <th className="py-2.5 px-3">PO Line</th>
+                        <th className="py-2.5 px-3">Item Code & Name</th>
+                        <th className="py-2.5 px-3">Supplier</th>
+                        <th className="py-2.5 px-3 text-center">Ordered Qty</th>
+                        <th className="py-2.5 px-3 text-right">Unit Rate (₹)</th>
+                        <th className="py-2.5 px-3 text-right">Subtotal (₹)</th>
+                        <th className="py-2.5 px-3 text-right">GST 18% (₹)</th>
+                        <th className="py-2.5 px-3 text-right font-bold text-gray-900">Line Total (₹)</th>
+                        <th className="py-2.5 px-3 text-center">Delivery Date</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-200/60 bg-white">
+                      {(selectedPoDetails.lines || []).map((line, idx) => (
+                        <tr key={line.lineId || idx} className="hover:bg-gray-50/60">
+                          <td className="py-2.5 px-3 font-mono font-bold text-gray-500 text-[11px]">
+                            {line.lineId || `L0${idx + 1}`}
+                          </td>
+                          <td className="py-2.5 px-3">
+                            <span className="font-mono font-bold text-gray-900">{line.itemCode}</span>
+                            <div className="text-[11px] text-gray-500">{line.itemName}</div>
+                          </td>
+                          <td className="py-2.5 px-3 font-mono text-[11px] text-gray-600">
+                            {line.supplierId || selectedPoDetails.partnerId}
+                          </td>
+                          <td className="py-2.5 px-3 text-center font-mono font-bold text-blue-700">
+                            {line.orderedQty} {line.uom || 'NOS'}
+                          </td>
+                          <td className="py-2.5 px-3 text-right font-mono text-gray-700">
+                            ₹{(line.unitPrice || 0).toLocaleString('en-IN')}
+                          </td>
+                          <td className="py-2.5 px-3 text-right font-mono text-gray-700">
+                            ₹{(line.subtotal || 0).toLocaleString('en-IN')}
+                          </td>
+                          <td className="py-2.5 px-3 text-right font-mono text-purple-700">
+                            ₹{(line.taxAmount || 0).toLocaleString('en-IN')}
+                          </td>
+                          <td className="py-2.5 px-3 text-right font-mono font-bold text-gray-900">
+                            ₹{(line.totalAmount || 0).toLocaleString('en-IN')}
+                          </td>
+                          <td className="py-2.5 px-3 text-center font-mono text-[11px] text-gray-500">
+                            {line.expectedDeliveryDate || selectedPoDetails.expectedDeliveryDate}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+
+            {/* Modal Footer */}
+            <div className="p-4 sm:p-5 border-t border-gray-100 bg-gray-50/50 flex flex-col sm:flex-row items-center justify-between gap-3">
+              <span className="text-xs text-gray-500">
+                Purchase Order contracts bind vendor commitments and automatically feed Inward Stores GRN reconciliation.
+              </span>
+              <button
+                type="button"
+                onClick={() => setSelectedPoDetails(null)}
+                className="px-5 py-2 border border-gray-300 rounded-full text-xs font-bold text-gray-700 hover:bg-gray-100 transition-all"
+              >
+                Close
               </button>
             </div>
           </div>

@@ -2159,8 +2159,16 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
       {/* MODAL 2: ADD FIELD – OPTIONAL DETAILS (Matching Screenshot 3)       */}
       {/* =================================================================== */}
       {isAddFieldsModalOpen && (
-        <div onClick={() => setIsAddFieldsModalOpen(false)} className="fixed inset-0 z-[75] bg-black/70 backdrop-blur-md flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-y-auto animate-backdrop">
-          <div onClick={(e) => e.stopPropagation()} className="bg-white rounded-t-3xl sm:rounded-3xl w-full max-w-full sm:max-w-2xl lg:max-w-4xl shadow-2xl border border-gray-100 overflow-hidden flex flex-col my-auto max-h-[92vh] sm:max-h-[88vh] animate-modal-pop">
+        <div 
+          onClick={() => setIsAddFieldsModalOpen(false)} 
+          className="fixed inset-0 z-[9999] bg-black/75 backdrop-blur-md flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-y-auto animate-backdrop"
+          style={{ zIndex: 9999 }}
+        >
+          <div 
+            onClick={(e) => e.stopPropagation()} 
+            className="bg-white rounded-t-3xl sm:rounded-3xl w-full max-w-full sm:max-w-2xl lg:max-w-4xl shadow-2xl border border-gray-100 overflow-hidden flex flex-col my-auto max-h-[92vh] sm:max-h-[88vh] animate-modal-pop relative"
+            style={{ zIndex: 10000 }}
+          >
             
             {/* Modal Header */}
             <div className="px-6 py-5 border-b border-gray-100 flex items-center justify-between bg-white">
@@ -2669,8 +2677,16 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
       {/* MODAL: ADD BOM FIELD – OPTIONAL DETAILS (Matching Screenshot 5)     */}
       {/* =================================================================== */}
       {isAddBomFieldsModalOpen && (
-        <div onClick={() => setIsAddBomFieldsModalOpen(false)} className="fixed inset-0 z-[75] bg-black/70 backdrop-blur-md flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-y-auto animate-backdrop">
-          <div onClick={(e) => e.stopPropagation()} className="bg-white rounded-t-3xl sm:rounded-3xl w-full max-w-full sm:max-w-2xl lg:max-w-4xl shadow-2xl border border-gray-100 overflow-hidden flex flex-col my-auto max-h-[92vh] sm:max-h-[88vh] animate-modal-pop">
+        <div 
+          onClick={() => setIsAddBomFieldsModalOpen(false)} 
+          className="fixed inset-0 z-[9999] bg-black/75 backdrop-blur-md flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-y-auto animate-backdrop"
+          style={{ zIndex: 9999 }}
+        >
+          <div 
+            onClick={(e) => e.stopPropagation()} 
+            className="bg-white rounded-t-3xl sm:rounded-3xl w-full max-w-full sm:max-w-2xl lg:max-w-4xl shadow-2xl border border-gray-100 overflow-hidden flex flex-col my-auto max-h-[92vh] sm:max-h-[88vh] animate-modal-pop relative"
+            style={{ zIndex: 10000 }}
+          >
             
             {/* Modal Header */}
             <div className="px-6 py-5 border-b border-gray-100 flex items-center justify-between bg-white sticky top-0 z-10">

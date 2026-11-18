@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { initialErpState } from './defaultState';
 import { INITIAL_ENTERPRISE_SEED } from './seedData';
 import { INITIAL_PURCHASE_REQUISITIONS } from './initialPurchaseRequisitions';
+import { INITIAL_PURCHASE_ORDERS } from './initialPurchaseOrders';
 
 const STORAGE_KEY = 'flowtech_erp_storage_v2';
 
@@ -43,10 +44,10 @@ const loadInitialState = () => {
     const missingSeedBoms = INITIAL_ENTERPRISE_SEED.boms.filter(b => !existingBomCodes.has((b.bomNumber || b.bomCode || b.bom_no || b.id)?.toUpperCase()));
     const reconciledBoms = [...parsedBoms, ...missingSeedBoms];
 
-    // Reconcile purchase orders: keep all user-added POs plus seed POs
+    // Reconcile purchase orders: keep all user-added POs plus 43 comprehensive enterprise seed POs
     const parsedPOs = parsed.purchaseOrders || [];
     const existingPONumbers = new Set(parsedPOs.map(p => (p.poNumber || p.id)?.toUpperCase()));
-    const missingSeedPOs = (INITIAL_ENTERPRISE_SEED.purchaseOrders || []).filter(p => !existingPONumbers.has((p.poNumber || p.id)?.toUpperCase()));
+    const missingSeedPOs = INITIAL_PURCHASE_ORDERS.filter(p => !existingPONumbers.has((p.poNumber || p.id)?.toUpperCase()));
     const reconciledPOs = [...parsedPOs, ...missingSeedPOs];
 
     // Reconcile grns: keep all user-added GRNs plus seed GRNs
