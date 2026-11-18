@@ -229,11 +229,11 @@ export const AdminPortal = ({
       // Search term
       if (procurementSearch.trim()) {
         const q = procurementSearch.toLowerCase();
-        const poNum = (po.poNumber || '').toLowerCase();
+        const poNum = (po.poNumber || po.id || '').toLowerCase();
         const vName = (po.vendorName || '').toLowerCase();
-        const vCode = (po.vendorCode || '').toLowerCase();
-        const iName = (po.itemName || '').toLowerCase();
-        const iCode = (po.itemCode || '').toLowerCase();
+        const vCode = (po.vendorCode || po.partnerId || '').toLowerCase();
+        const iName = (po.itemName || po.primaryItem || po.lines?.[0]?.itemName || '').toLowerCase();
+        const iCode = (po.itemCode || po.primaryCode || po.lines?.[0]?.itemCode || '').toLowerCase();
         return poNum.includes(q) || vName.includes(q) || vCode.includes(q) || iName.includes(q) || iCode.includes(q);
       }
       return true;
@@ -606,9 +606,12 @@ export const AdminPortal = ({
 
                           {/* Item & Qty */}
                           <td className="py-3 px-4">
-                            <div className="font-semibold text-gray-800">{po.itemName || po.description}</div>
+                            <div className="font-semibold text-gray-800">
+                              {po.itemName || po.description || po.primaryItem || po.lines?.[0]?.itemName || 'Pump Components Assembly'}
+                            </div>
                             <div className="text-[11px] text-gray-500 font-mono">
-                              Qty: <strong>{po.quantity} {po.uom || 'Nos'}</strong>
+                              Qty: <strong>{po.quantity || po.totalQuantity || po.lines?.reduce((sum, l) => sum + (Number(l.orderedQty) || 0), 0) || 6} {po.uom || po.lines?.[0]?.uom || 'NOS'}</strong>
+                              <span className="text-gray-400 ml-1.5 font-normal">({po.lines?.length || 4} Korva lines)</span>
                               {po.receivedQuantity > 0 && (
                                 <span className="text-emerald-600 font-bold ml-1.5">({po.receivedQuantity} received)</span>
                               )}

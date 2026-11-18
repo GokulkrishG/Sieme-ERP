@@ -218,11 +218,14 @@ export const PurchasePortal = ({
   const effectiveRole = activeRole || currentEmployee?.role || 'PURCHASE_CREATOR';
   const isAdmin = effectiveRole === 'SUPER_ADMIN' || effectiveRole === 'ADMIN' || effectiveRole === 'CEO';
   const isViewer = effectiveRole === 'MANAGEMENT_VIEWER';
-  const canCreate = !isViewer && (isAdmin || effectiveRole === 'PURCHASE_CREATOR' || effectiveRole === 'PURCHASE_MANAGER' || effectiveRole === 'PURCHASE_HEAD');
-  const canApprove = !isViewer && (isAdmin || effectiveRole === 'PURCHASE_MANAGER' || effectiveRole === 'PURCHASE_HEAD');
-  const isManager = isAdmin || effectiveRole === 'PURCHASE_MANAGER' || effectiveRole === 'PURCHASE_HEAD';
-  const isPurchaseCreator = !isViewer && (isAdmin || effectiveRole === 'PURCHASE_CREATOR' || effectiveRole === 'PURCHASE_MANAGER' || effectiveRole === 'PURCHASE_HEAD');
-  const isPurchaseManager = !isViewer && (isAdmin || effectiveRole === 'PURCHASE_MANAGER' || effectiveRole === 'PURCHASE_HEAD');
+  
+  // Separation of Duties: Admin has Executive Read-Only Telemetry across operational purchase flows.
+  // Purchase Creator creates & drafts; Purchase Manager reviews, approves or rejects.
+  const isPurchaseManager = !isViewer && !isAdmin && (effectiveRole === 'PURCHASE_MANAGER' || effectiveRole === 'PURCHASE_HEAD');
+  const isPurchaseCreator = !isViewer && !isAdmin && (effectiveRole === 'PURCHASE_CREATOR');
+  const canCreate = isPurchaseCreator;
+  const canApprove = isPurchaseManager;
+  const isManager = isPurchaseManager;
 
   // Realistic enterprise seed records for overview verification
   const demoPOs = purchaseOrders.length > 0 ? purchaseOrders : [
@@ -964,7 +967,12 @@ export const PurchasePortal = ({
 
               <div className="flex items-center gap-2.5 flex-wrap">
                 {/* Active Role Indicator */}
-                {isPurchaseManager ? (
+                {isAdmin ? (
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200">
+                    <span className="w-2 h-2 rounded-full bg-emerald-600" />
+                    Administrator (Executive Read-Only View)
+                  </span>
+                ) : isPurchaseManager ? (
                   <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200">
                     <span className="w-2 h-2 rounded-full bg-blue-600" />
                     Purchase Manager (Checker)
@@ -1447,6 +1455,24 @@ export const PurchasePortal = ({
               </div>
 
               <div className="flex items-center gap-2.5 flex-wrap">
+                {/* Active Role Indicator */}
+                {isAdmin ? (
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200">
+                    <span className="w-2 h-2 rounded-full bg-emerald-600" />
+                    Administrator (Executive Read-Only View)
+                  </span>
+                ) : isPurchaseManager ? (
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200">
+                    <span className="w-2 h-2 rounded-full bg-blue-600" />
+                    Purchase Manager (Checker)
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-purple-50 text-purple-700 border border-purple-200">
+                    <span className="w-2 h-2 rounded-full bg-purple-600" />
+                    Purchase Creator (Maker)
+                  </span>
+                )}
+
                 {canCreate && (
                   <button
                     onClick={() => setActiveTab('create-po')}
