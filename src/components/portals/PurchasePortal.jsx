@@ -674,6 +674,32 @@ export const PurchasePortal = ({
     return list;
   }, [purchaseRequisitions, deletedPurchaseRequisitions, prFilter, prSearchQuery]);
 
+  // 10-Row Pagination for PRs
+  const [prPage, setPrPage] = useState(1);
+  const prPageSize = 10;
+  const prTotalPages = Math.ceil(filteredPRs.length / prPageSize) || 1;
+  const paginatedPRs = useMemo(() => {
+    const start = (prPage - 1) * prPageSize;
+    return filteredPRs.slice(start, start + prPageSize);
+  }, [filteredPRs, prPage]);
+
+  useEffect(() => {
+    setPrPage(1);
+  }, [prFilter, prSearchQuery]);
+
+  // 10-Row Pagination for POs
+  const [poPage, setPoPage] = useState(1);
+  const poPageSize = 10;
+  const poTotalPages = Math.ceil(filteredPOs.length / poPageSize) || 1;
+  const paginatedPOs = useMemo(() => {
+    const start = (poPage - 1) * poPageSize;
+    return filteredPOs.slice(start, start + poPageSize);
+  }, [filteredPOs, poPage]);
+
+  useEffect(() => {
+    setPoPage(1);
+  }, [poFilter, poSearchQuery]);
+
   // Form states for Vendor Creation
   const [vendorForm, setVendorForm] = useState({
     code: '',
@@ -1109,7 +1135,8 @@ export const PurchasePortal = ({
                 onAction={canCreate ? handleOpenCreatePR : null}
               />
             ) : (
-              <div className="overflow-x-auto rounded-2xl border border-gray-100">
+              <>
+                <div className="overflow-x-auto rounded-2xl border border-gray-100">
                 <table className="w-full text-left text-xs">
                   <thead>
                     <tr className="bg-gray-50/80 border-b border-gray-100 text-gray-400 uppercase tracking-wider text-[10px]">
@@ -1124,7 +1151,7 @@ export const PurchasePortal = ({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-100">
-                    {filteredPRs.map((pr) => {
+                    {paginatedPRs.map((pr) => {
                       const linesCount = pr.lines?.length || 4;
                       const totalVal = pr.totalEstimatedValue || pr.lines?.reduce((sum, l) => sum + (Number(l.estimatedLineValue) || Number(l.estimated_line_value_inr) || 0), 0) || 0;
                       const priorityColor = 
@@ -1300,7 +1327,51 @@ export const PurchasePortal = ({
                   </tbody>
                 </table>
               </div>
-            )}
+
+              {/* 10-Row Pagination for PRs */}
+              {filteredPRs.length > 0 && (
+                <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-4 border-t border-gray-100 text-xs text-gray-500">
+                  <div>
+                    Showing <span className="font-bold text-gray-900">{Math.min((prPage - 1) * prPageSize + 1, filteredPRs.length)}</span> to{' '}
+                    <span className="font-bold text-gray-900">{Math.min(prPage * prPageSize, filteredPRs.length)}</span> of{' '}
+                    <span className="font-bold text-gray-900">{filteredPRs.length}</span> requisitions (10 per page)
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setPrPage(p => Math.max(p - 1, 1))}
+                      disabled={prPage === 1}
+                      className="px-3 py-1.5 rounded-xl border border-gray-200 bg-white hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed font-semibold text-gray-700 shadow-2xs transition-all cursor-pointer"
+                    >
+                      Previous
+                    </button>
+                    {Array.from({ length: prTotalPages }, (_, i) => i + 1).map((pageNum) => (
+                      <button
+                        key={pageNum}
+                        type="button"
+                        onClick={() => setPrPage(pageNum)}
+                        className={`w-8 h-8 rounded-xl font-bold text-xs transition-all cursor-pointer ${
+                          prPage === pageNum
+                            ? 'bg-[#272727] text-white shadow-xs'
+                            : 'border border-gray-200 bg-white hover:bg-gray-50 text-gray-700'
+                        }`}
+                      >
+                        {pageNum}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() => setPrPage(p => Math.min(p + 1, prTotalPages))}
+                      disabled={prPage === prTotalPages}
+                      className="px-3 py-1.5 rounded-xl border border-gray-200 bg-white hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed font-semibold text-gray-700 shadow-2xs transition-all cursor-pointer"
+                    >
+                      Next
+                    </button>
+                  </div>
+                </div>
+              )}
+            </>
+          )}
           </div>
         )}
 
@@ -1498,7 +1569,8 @@ export const PurchasePortal = ({
                 onAction={canCreate ? () => setActiveTab('create-po') : null}
               />
             ) : (
-              <div className="overflow-x-auto rounded-2xl border border-gray-100">
+              <>
+                <div className="overflow-x-auto rounded-2xl border border-gray-100">
                 <table className="w-full text-left text-xs">
                   <thead>
                     <tr className="bg-gray-50/80 border-b border-gray-100 text-gray-400 uppercase tracking-wider text-[10px]">
@@ -1514,7 +1586,7 @@ export const PurchasePortal = ({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-100">
-                    {filteredPOs.map((po) => {
+                    {paginatedPOs.map((po) => {
                       const linesCount = po.lines?.length || 4;
                       const totalQty = po.totalQuantity || po.lines?.reduce((sum, l) => sum + (l.orderedQty || 0), 0) || po.quantity || 24;
                       const totalVal = po.totalAmount || po.lines?.reduce((sum, l) => sum + (l.totalAmount || 0), 0) || 0;
@@ -1621,7 +1693,51 @@ export const PurchasePortal = ({
                   </tbody>
                 </table>
               </div>
-            )}
+
+              {/* 10-Row Pagination for POs */}
+              {filteredPOs.length > 0 && (
+                <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-4 border-t border-gray-100 text-xs text-gray-500">
+                  <div>
+                    Showing <span className="font-bold text-gray-900">{Math.min((poPage - 1) * poPageSize + 1, filteredPOs.length)}</span> to{' '}
+                    <span className="font-bold text-gray-900">{Math.min(poPage * poPageSize, filteredPOs.length)}</span> of{' '}
+                    <span className="font-bold text-gray-900">{filteredPOs.length}</span> purchase orders (10 per page)
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setPoPage(p => Math.max(p - 1, 1))}
+                      disabled={poPage === 1}
+                      className="px-3 py-1.5 rounded-xl border border-gray-200 bg-white hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed font-semibold text-gray-700 shadow-2xs transition-all cursor-pointer"
+                    >
+                      Previous
+                    </button>
+                    {Array.from({ length: poTotalPages }, (_, i) => i + 1).map((pageNum) => (
+                      <button
+                        key={pageNum}
+                        type="button"
+                        onClick={() => setPoPage(pageNum)}
+                        className={`w-8 h-8 rounded-xl font-bold text-xs transition-all cursor-pointer ${
+                          poPage === pageNum
+                            ? 'bg-[#272727] text-white shadow-xs'
+                            : 'border border-gray-200 bg-white hover:bg-gray-50 text-gray-700'
+                        }`}
+                      >
+                        {pageNum}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() => setPoPage(p => Math.min(p + 1, poTotalPages))}
+                      disabled={poPage === poTotalPages}
+                      className="px-3 py-1.5 rounded-xl border border-gray-200 bg-white hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed font-semibold text-gray-700 shadow-2xs transition-all cursor-pointer"
+                    >
+                      Next
+                    </button>
+                  </div>
+                </div>
+              )}
+            </>
+          )}
           </div>
         )}
 
