@@ -18,6 +18,7 @@ export const initialErpState = {
   vendorItemMappings: [], // Approved Vendor <-> Item mappings
   supplierQuotations: [], // Price quotations
   purchaseRequisitions: [], // Material requisitions
+  deletedPurchaseRequisitions: [], // Deleted purchase requisition tracking & audit
   purchaseOrders: [], // Purchase Orders (Raw Material & Job Work)
 
   // Department 3: Stores & Inward

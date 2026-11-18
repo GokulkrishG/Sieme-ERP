@@ -19,7 +19,8 @@ import {
   Users, 
   AlertTriangle,
   Plus,
-  Save
+  Save,
+  UserCheck
 } from 'lucide-react';
 import { useErpStore } from '../../store/useErpStore';
 import { ROLES } from '../../types/roles';
@@ -64,6 +65,7 @@ export const RoleSwitcherModal = ({ isOpen, onClose, initialTab = 'simulate' }) 
   const employees = useErpStore((s) => s.employees || []);
   const currentEmployee = useErpStore((s) => s.currentEmployee);
   const activeRole = useErpStore((s) => s.activeRole);
+  const simulateRole = useErpStore((s) => s.simulateRole);
   const registerEmployee = useErpStore((s) => s.registerEmployee);
   const updateEmployee = useErpStore((s) => s.updateEmployee);
   const deleteEmployee = useErpStore((s) => s.deleteEmployee);
@@ -197,7 +199,7 @@ export const RoleSwitcherModal = ({ isOpen, onClose, initialTab = 'simulate' }) 
 
   return (
     <div onClick={onClose} className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-backdrop overflow-y-auto">
-      <div className="bg-white rounded-[28px] border border-[#E0E0E0] shadow-2xl w-full max-w-4xl overflow-hidden flex flex-col max-h-[92vh]">
+      <div onClick={(e) => e.stopPropagation()} className="bg-white rounded-[28px] border border-[#E0E0E0] shadow-2xl w-full max-w-4xl overflow-hidden flex flex-col max-h-[92vh]">
         
         {/* Modal Top Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-[#F0F0F0] bg-[#FAFAFA]">
@@ -347,7 +349,7 @@ export const RoleSwitcherModal = ({ isOpen, onClose, initialTab = 'simulate' }) 
                       </p>
                     </div>
 
-                    <div className="mt-3 pt-2.5 border-t border-gray-100">
+                    <div className="mt-3 pt-2.5 border-t border-gray-100 space-y-2">
                       <span className={`text-[10px] font-bold px-2 py-0.5 rounded block text-center ${
                         role.isManager 
                           ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' 
@@ -361,6 +363,22 @@ export const RoleSwitcherModal = ({ isOpen, onClose, initialTab = 'simulate' }) 
                           ? '✎ Creator (Drafts only)' 
                           : '👁 Operations & View'}
                       </span>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          simulateRole(role.id);
+                          setMessage({ type: 'success', text: `Switched active role to ${role.name} (${role.department})` });
+                        }}
+                        className={`w-full py-1.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 shadow-2xs ${
+                          activeRole === role.id 
+                            ? 'bg-emerald-600 text-white cursor-default' 
+                            : 'bg-[#272727] hover:bg-black text-white active:scale-95'
+                        }`}
+                      >
+                        <UserCheck className="w-3.5 h-3.5" />
+                        <span>{activeRole === role.id ? 'Current Active Role' : 'Switch to this Role'}</span>
+                      </button>
                     </div>
                   </div>
                 ))}
@@ -703,6 +721,23 @@ export const RoleSwitcherModal = ({ isOpen, onClose, initialTab = 'simulate' }) 
                                   </div>
                                 ) : (
                                   <div className="inline-flex items-center gap-1">
+                                    {/* Switch to this Employee's Session */}
+                                    <button
+                                      onClick={() => {
+                                        simulateRole(emp.role, emp);
+                                        setMessage({ type: 'success', text: `Switched session to ${emp.name} (${roleObj?.name || emp.role})` });
+                                      }}
+                                      className={`px-2 py-1 rounded-lg text-[10.5px] font-bold flex items-center gap-1 transition-all ${
+                                        isSelf
+                                          ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                          : 'bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 shadow-2xs'
+                                      }`}
+                                      title={isSelf ? "Active User" : `Switch session to ${emp.name}`}
+                                    >
+                                      <UserCheck className="w-3 h-3" />
+                                      <span>{isSelf ? 'Active' : 'Switch'}</span>
+                                    </button>
+
                                     {/* Copy All Credentials */}
                                     <button
                                       onClick={() => handleCopyAll({ ...emp, password: defaultPass, roleName: roleObj?.name })}

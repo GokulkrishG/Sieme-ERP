@@ -72,6 +72,26 @@ export const StatusBadge = ({ type, status, className = '' }) => {
     );
   }
 
+  // 4b. ORDERED
+  if (s === 'ORDERED') {
+    return (
+      <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-blue-50 text-blue-700 border border-blue-200/80 shadow-2xs ${className}`}>
+        <span className="w-1.5 h-1.5 rounded-full bg-blue-500 flex-shrink-0" />
+        <span>ORDERED</span>
+      </span>
+    );
+  }
+
+  // 4c. CLOSED
+  if (s === 'CLOSED') {
+    return (
+      <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-700 border border-slate-300 shadow-2xs ${className}`}>
+        <span className="w-1.5 h-1.5 rounded-full bg-slate-500 flex-shrink-0" />
+        <span>CLOSED</span>
+      </span>
+    );
+  }
+
   // 5. DELETED
   if (s === 'DELETED') {
     return (

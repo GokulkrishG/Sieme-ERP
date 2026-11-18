@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { initialErpState } from './defaultState';
 import { INITIAL_ENTERPRISE_SEED } from './seedData';
+import { INITIAL_PURCHASE_REQUISITIONS } from './initialPurchaseRequisitions';
 
 const STORAGE_KEY = 'flowtech_erp_storage_v2';
 
@@ -54,6 +55,12 @@ const loadInitialState = () => {
     const missingSeedGRNs = (INITIAL_ENTERPRISE_SEED.grns || []).filter(g => !existingGRNNumbers.has((g.grnNumber || g.id)?.toUpperCase()));
     const reconciledGRNs = [...parsedGRNs, ...missingSeedGRNs];
 
+    // Reconcile purchase requisitions: keep user PRs plus 39 comprehensive enterprise seed PRs
+    const parsedPRs = parsed.purchaseRequisitions || [];
+    const existingPRNos = new Set(parsedPRs.map(pr => (pr.requisitionNo || pr.id)?.toUpperCase()));
+    const missingSeedPRs = INITIAL_PURCHASE_REQUISITIONS.filter(pr => !existingPRNos.has((pr.requisitionNo || pr.id)?.toUpperCase()));
+    const reconciledPRs = [...parsedPRs, ...missingSeedPRs];
+
     return {
       ...initialErpState,
       ...INITIAL_ENTERPRISE_SEED,
@@ -63,6 +70,8 @@ const loadInitialState = () => {
       boms: reconciledBoms,
       deletedItems: parsed.deletedItems || [],
       deletedBoms: parsed.deletedBoms || [],
+      purchaseRequisitions: reconciledPRs,
+      deletedPurchaseRequisitions: parsed.deletedPurchaseRequisitions || [],
       purchaseOrders: reconciledPOs,
       grns: reconciledGRNs,
       settings: { ...initialErpState.settings, ...(parsed.settings || {}) }
@@ -84,6 +93,7 @@ const saveStateToStorage = (state) => {
       vendorItemMappings: state.vendorItemMappings,
       supplierQuotations: state.supplierQuotations,
       purchaseRequisitions: state.purchaseRequisitions,
+      deletedPurchaseRequisitions: state.deletedPurchaseRequisitions || [],
       purchaseOrders: state.purchaseOrders,
       grns: state.grns,
       receiptBatches: state.receiptBatches,
@@ -138,6 +148,8 @@ export const useErpStore = create((set, get) => ({
       boms: refreshed.boms || state.boms,
       deletedItems: refreshed.deletedItems || state.deletedItems || [],
       deletedBoms: refreshed.deletedBoms || state.deletedBoms || [],
+      purchaseRequisitions: refreshed.purchaseRequisitions || state.purchaseRequisitions || [],
+      deletedPurchaseRequisitions: refreshed.deletedPurchaseRequisitions || state.deletedPurchaseRequisitions || [],
       purchaseOrders: refreshed.purchaseOrders || state.purchaseOrders,
       grns: refreshed.grns || state.grns,
       notifications: refreshed.notifications || state.notifications,
@@ -1026,6 +1038,147 @@ export const useErpStore = create((set, get) => ({
       vendorItemMappings: [newMapping, ...state.vendorItemMappings]
     }));
     return newMapping;
+  },
+
+  // ---------------------------------------------
+  // PURCHASE REQUISITIONS (PR) MAKER-CHECKER CRUD
+  // ---------------------------------------------
+  createPurchaseRequisition: (prData) => {
+    const currentEmp = get().currentEmployee;
+    const count = get().purchaseRequisitions.length + 1;
+    const reqId = prData.id || `PR${String(count).padStart(4, '0')}`;
+    const requisitionNo = prData.requisitionNo || `PR-${new Date().getFullYear()}-${String(count).padStart(4, '0')}`;
+
+    const lines = (prData.lines || []).map((line, idx) => ({
+      lineId: line.lineId || `${reqId}-L${String(idx + 1).padStart(2, '0')}`,
+      requisitionId: reqId,
+      bomId: line.bomId || prData.bomId || '',
+      bomLineId: line.bomLineId || '',
+      parentItemId: line.parentItemId || prData.parentItemId || '',
+      itemId: line.itemId || '',
+      itemCode: line.itemCode || '',
+      itemName: line.itemName || '',
+      productionQty: Number(line.productionQty) || 1,
+      qtyPerBom: Number(line.qtyPerBom) || 1,
+      requestedQty: Number(line.requestedQty) || 1,
+      uom: line.uom || 'NOS',
+      requiredDate: line.requiredDate || prData.requiredDate || '',
+      unitCostEstimate: Number(line.unitCostEstimate) || 0,
+      estimatedLineValue: (Number(line.requestedQty) || 1) * (Number(line.unitCostEstimate) || 0),
+      lineStatus: prData.status === 'DRAFT' ? 'DRAFT' : 'PENDING_APPROVAL'
+    }));
+
+    const totalEstimatedValue = lines.reduce((sum, l) => sum + (l.estimatedLineValue || 0), 0);
+    const totalQuantity = lines.reduce((sum, l) => sum + (l.requestedQty || 0), 0);
+
+    const newPR = {
+      id: reqId,
+      requisitionNo,
+      requisitionDate: prData.requisitionDate || new Date().toISOString().split('T')[0],
+      requestedBy: currentEmp ? currentEmp.id : (prData.requestedBy || 'EMP004'),
+      requestedByName: currentEmp ? currentEmp.name : 'Purchase Creator',
+      department: prData.department || 'Production',
+      plant: prData.plant || 'Bangalore Plant',
+      parentItemId: prData.parentItemId || '',
+      parentItemCode: prData.parentItemCode || '',
+      parentItemName: prData.parentItemName || '',
+      bomId: prData.bomId || '',
+      requiredDate: prData.requiredDate || '',
+      priority: (prData.priority || 'NORMAL').toUpperCase(),
+      status: prData.status || 'PENDING_APPROVAL',
+      remarks: prData.remarks || '',
+      lines,
+      totalEstimatedValue,
+      totalQuantity,
+      itemCount: lines.length,
+      optionalValues: prData.optionalValues || {},
+      ...prData.optionalValues,
+      createdAt: new Date().toISOString(),
+      createdBy: currentEmp ? currentEmp.name : 'Purchase Creator',
+      createdById: currentEmp ? currentEmp.id : null
+    };
+
+    get()._updateAndSave((state) => ({
+      purchaseRequisitions: [newPR, ...state.purchaseRequisitions]
+    }));
+    return newPR;
+  },
+
+  updatePurchaseRequisition: (prId, updates) => {
+    get()._updateAndSave((state) => ({
+      purchaseRequisitions: state.purchaseRequisitions.map(pr => 
+        (pr.id === prId || pr.requisitionNo === prId) ? { ...pr, ...updates, updatedAt: new Date().toISOString() } : pr
+      )
+    }));
+  },
+
+  approvePurchaseRequisition: (prId, approverEmp, remarks) => {
+    const approverName = approverEmp ? (approverEmp.name || approverEmp) : 'Purchase Manager';
+    get()._updateAndSave((state) => ({
+      purchaseRequisitions: state.purchaseRequisitions.map(pr => {
+        if (pr.id === prId || pr.requisitionNo === prId) {
+          return {
+            ...pr,
+            status: 'APPROVED',
+            approvedBy: approverName,
+            approvedAt: new Date().toISOString(),
+            approvalRemarks: remarks || 'Material requisition approved for PO conversion.',
+            lines: (pr.lines || []).map(l => ({ ...l, lineStatus: 'APPROVED' }))
+          };
+        }
+        return pr;
+      })
+    }));
+  },
+
+  rejectPurchaseRequisition: (prId, rejectorEmp, reason) => {
+    const rejectorName = rejectorEmp ? (rejectorEmp.name || rejectorEmp) : 'Purchase Manager';
+    get()._updateAndSave((state) => ({
+      purchaseRequisitions: state.purchaseRequisitions.map(pr => {
+        if (pr.id === prId || pr.requisitionNo === prId) {
+          return {
+            ...pr,
+            status: 'REJECTED',
+            rejectionReason: reason || 'Specifications or budget require revision.',
+            rejectedBy: rejectorName,
+            rejectedAt: new Date().toISOString(),
+            lines: (pr.lines || []).map(l => ({ ...l, lineStatus: 'REJECTED' }))
+          };
+        }
+        return pr;
+      })
+    }));
+  },
+
+  deletePurchaseRequisition: (prId, reason) => {
+    const prToDelete = get().purchaseRequisitions.find(pr => pr.id === prId || pr.requisitionNo === prId);
+    if (!prToDelete) return;
+    const currentEmp = get().currentEmployee;
+    const deletedRecord = {
+      ...prToDelete,
+      status: 'DELETED',
+      deletedAt: new Date().toISOString(),
+      deletedBy: currentEmp ? currentEmp.name : 'Purchase Manager',
+      deletionReason: reason || 'Cancelled / Archived Requisition'
+    };
+    get()._updateAndSave((state) => ({
+      purchaseRequisitions: state.purchaseRequisitions.filter(pr => pr.id !== prId && pr.requisitionNo !== prId),
+      deletedPurchaseRequisitions: [deletedRecord, ...(state.deletedPurchaseRequisitions || [])]
+    }));
+  },
+
+  restorePurchaseRequisition: (prId) => {
+    const prToRestore = (get().deletedPurchaseRequisitions || []).find(pr => pr.id === prId || pr.requisitionNo === prId);
+    if (!prToRestore) return;
+    const restoredRecord = {
+      ...prToRestore,
+      status: 'DRAFT',
+      restoredAt: new Date().toISOString()
+    };
+    get()._updateAndSave((state) => ({
+      deletedPurchaseRequisitions: (state.deletedPurchaseRequisitions || []).filter(pr => pr.id !== prId && pr.requisitionNo !== prId),
+      purchaseRequisitions: [restoredRecord, ...state.purchaseRequisitions]
+    }));
   },
 
   createPurchaseOrder: (poData) => {
