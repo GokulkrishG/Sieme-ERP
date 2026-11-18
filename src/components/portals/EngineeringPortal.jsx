@@ -637,7 +637,9 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
         uom: bomForm.uom,
         revision: bomForm.revision,
         components: bomForm.components,
-        status: isDraft ? 'DRAFT' : 'PENDING_APPROVAL'
+        status: isDraft ? 'DRAFT' : 'PENDING_APPROVAL',
+        optionalValues: bomForm.optionalValues || {},
+        ...(bomForm.optionalValues || {})
       };
 
       createBOM(payload);
@@ -3059,6 +3061,32 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
                   ))}
                 </div>
               </div>
+
+              {/* Section 2.5: Additional BOM Specifications (Configured Optional Fields) */}
+              {viewDetailBom.optionalValues && Object.keys(viewDetailBom.optionalValues).length > 0 && (
+                <div className="p-5 rounded-2xl bg-white border border-gray-200/80 space-y-3">
+                  <div className="flex items-center justify-between pb-1 border-b border-gray-100">
+                    <h4 className="text-xs font-bold text-gray-800">Additional BOM Specifications</h4>
+                    <span className="text-[10px] font-semibold text-purple-700 bg-purple-50 px-2 py-0.5 rounded-md">Configured</span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+                    {Object.entries(viewDetailBom.optionalValues).map(([key, val]) => {
+                      if (!val) return null;
+                      let label = key;
+                      Object.values(OPTIONAL_BOM_FIELDS_CONFIG).forEach(cat => {
+                        const f = cat.fields.find(field => field.id === key);
+                        if (f) label = f.label;
+                      });
+                      return (
+                        <div key={key} className="p-3 rounded-xl bg-gray-50 border border-gray-100">
+                          <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-wider">{label}</label>
+                          <div className="text-xs font-semibold text-gray-800 mt-0.5">{String(val)}</div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
 
               {/* Section 3: Governance & Audit */}
               <div className="p-4 rounded-2xl bg-gray-50 border border-gray-200 text-xs text-gray-600 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">

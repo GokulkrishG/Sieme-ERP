@@ -685,6 +685,7 @@ export const useErpStore = create((set, get) => ({
     const initialStatus = bomData.status || (bomData.isDraft ? 'DRAFT' : 'PENDING_APPROVAL');
 
     const newBOM = {
+      ...bomData,
       id: bomData.id || `BOM-${Date.now()}`,
       bomNumber: bomData.bomNumber || `BOM-${String(get().boms.length + 1).padStart(4, '0')}`,
       productModel: bomData.productModel || bomData.model || '',
@@ -696,6 +697,7 @@ export const useErpStore = create((set, get) => ({
       uom: bomData.uom || 'Nos',
       components: bomData.components || [], // [{ itemId, itemCode, itemName, quantity, uom, scrapPercentage, remarks }]
       operations: bomData.operations || [], // [{ seq, operationName, workCenter, cycleTimeMin }]
+      optionalValues: bomData.optionalValues || {},
       status: initialStatus, // 'DRAFT' | 'PENDING_APPROVAL' | 'APPROVED' | 'REJECTED'
       createdBy: currentEmp ? currentEmp.name : 'Engineering Creator',
       createdById: currentEmp ? currentEmp.id : 'EMP-002',
