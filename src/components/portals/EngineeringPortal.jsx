@@ -303,10 +303,78 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
   const [isAddBomFieldsModalOpen, setIsAddBomFieldsModalOpen] = useState(false);
   const [bomFieldSearchQuery, setBomFieldSearchQuery] = useState('');
 
+
+
+  // Auto-save Item Form Draft in Real-Time
+  const [itemDraftSavedTime, setItemDraftSavedTime] = useState(null);
+  React.useEffect(() => {
+    if (isItemModalOpen && itemForm.name?.trim()) {
+      const timer = setTimeout(() => {
+        try {
+          localStorage.setItem('flowtech_draft_item_form', JSON.stringify({
+            itemForm,
+            selectedOptionalFieldIds,
+            savedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+          }));
+          setItemDraftSavedTime(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
+        } catch (e) {
+          console.error('Draft auto-save error:', e);
+        }
+      }, 400);
+      return () => clearTimeout(timer);
+    }
+  }, [itemForm, selectedOptionalFieldIds, isItemModalOpen]);
+
+  // Auto-save BOM Form Draft in Real-Time
+  const [bomDraftSavedTime, setBomDraftSavedTime] = useState(null);
+  React.useEffect(() => {
+    if (isBomModalOpen && bomForm.productModel) {
+      const timer = setTimeout(() => {
+        try {
+          localStorage.setItem('flowtech_draft_bom_form', JSON.stringify({
+            bomForm,
+            selectedBomOptionalFieldIds,
+            savedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+          }));
+          setBomDraftSavedTime(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
+        } catch (e) {
+          console.error('BOM draft auto-save error:', e);
+        }
+      }, 400);
+      return () => clearTimeout(timer);
+    }
+  }, [bomForm, selectedBomOptionalFieldIds, isBomModalOpen]);
+
+  // Helper to reliably compute the next sequence for Items & BOMs
+  const generateNextItemCode = () => {
+    let maxNum = 60;
+    items.forEach(i => {
+      const c = i.code || i.item_code || '';
+      const match = c.match(/ITM-?(\d+)/i);
+      if (match) {
+        const n = parseInt(match[1], 10);
+        if (!isNaN(n) && n > maxNum) maxNum = n;
+      }
+    });
+    return `ITM-${String(maxNum + 1).padStart(6, '0')}`;
+  };
+
+  const generateNextBomCode = () => {
+    let maxNum = 70;
+    boms.forEach(b => {
+      const num = b.bomNumber || b.bomCode || b.bom_no || b.id || '';
+      const match = num.match(/BOM-?(\d+)/i);
+      if (match) {
+        const n = parseInt(match[1], 10);
+        if (!isNaN(n) && n > maxNum) maxNum = n;
+      }
+    });
+    return `BOM-${String(maxNum + 1).padStart(4, '0')}`;
+  };
+
   // Auto-generate Next Item Code when opening modal & PRESERVE customized fields
   const handleOpenCreateItem = () => {
-    const nextNum = items.length + 1;
-    const generatedCode = `ITM-${String(nextNum).padStart(6, '0')}`;
+    const generatedCode = generateNextItemCode();
     let remembered = selectedOptionalFieldIds;
     try {
       const saved = localStorage.getItem('flowtech_customized_item_fields');
@@ -315,17 +383,37 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
       console.error(e);
     }
 
-    setItemForm({
-      ...initialItemState,
-      code: generatedCode,
-      optionalValues: {}
-    });
-    setSelectedOptionalFieldIds(remembered);
+    // Check for auto-saved in-progress draft
+    let draftData = null;
+    try {
+      const rawDraft = localStorage.getItem('flowtech_draft_item_form');
+      if (rawDraft) draftData = JSON.parse(rawDraft);
+    } catch (e) {
+      console.error(e);
+    }
+
+    if (draftData?.itemForm?.name) {
+      setItemForm({
+        ...draftData.itemForm,
+        code: generatedCode
+      });
+      setSelectedOptionalFieldIds(draftData.selectedOptionalFieldIds || remembered);
+      setItemDraftSavedTime(draftData.savedAt || 'Just now');
+    } else {
+      setItemForm({
+        ...initialItemState,
+        code: generatedCode,
+        optionalValues: {}
+      });
+      setSelectedOptionalFieldIds(remembered);
+      setItemDraftSavedTime(null);
+    }
     setIsItemModalOpen(true);
   };
 
   // Open Create BOM Modal & PRESERVE customized BOM fields
   const handleOpenCreateBom = () => {
+    const generatedBomCode = generateNextBomCode();
     let rememberedBom = selectedBomOptionalFieldIds;
     try {
       const saved = localStorage.getItem('flowtech_customized_bom_fields');
@@ -333,12 +421,31 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
     } catch (e) {
       console.error(e);
     }
-    setBomForm({
-      ...initialBomState,
-      bomNumber: `BOM-${String(boms.length + 1).padStart(4, '0')}`,
-      optionalValues: {}
-    });
-    setSelectedBomOptionalFieldIds(rememberedBom);
+
+    let draftData = null;
+    try {
+      const rawDraft = localStorage.getItem('flowtech_draft_bom_form');
+      if (rawDraft) draftData = JSON.parse(rawDraft);
+    } catch (e) {
+      console.error(e);
+    }
+
+    if (draftData?.bomForm?.productModel) {
+      setBomForm({
+        ...draftData.bomForm,
+        bomNumber: generatedBomCode
+      });
+      setSelectedBomOptionalFieldIds(draftData.selectedBomOptionalFieldIds || rememberedBom);
+      setBomDraftSavedTime(draftData.savedAt || 'Just now');
+    } else {
+      setBomForm({
+        ...initialBomState,
+        bomNumber: generatedBomCode,
+        optionalValues: {}
+      });
+      setSelectedBomOptionalFieldIds(rememberedBom);
+      setBomDraftSavedTime(null);
+    }
     setIsBomModalOpen(true);
   };
 
@@ -466,6 +573,8 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
       };
 
       createItem(payload);
+      localStorage.removeItem('flowtech_draft_item_form');
+      setItemDraftSavedTime(null);
       setIsItemModalOpen(false);
       setFeedback({ 
         type: 'success', 
@@ -502,6 +611,8 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
       };
 
       createBOM(payload);
+      localStorage.removeItem('flowtech_draft_bom_form');
+      setBomDraftSavedTime(null);
       setIsBomModalOpen(false);
       setFeedback({ 
         type: 'success', 
@@ -1417,6 +1528,12 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
                     <span className="px-2 py-0.5 rounded-full bg-purple-100 text-purple-800 text-[10px] font-bold">
                       Draft
                     </span>
+                    {itemDraftSavedTime && (
+                      <span className="flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-bold border border-emerald-200">
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                        Draft Auto-Saved ({itemDraftSavedTime})
+                      </span>
+                    )}
                   </div>
                   <p className="text-xs text-gray-500">Engineering / Item Master</p>
                 </div>
@@ -1441,18 +1558,24 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  {/* Item Code */}
+                  {/* Item Code (Non-Editable & Auto-Generated matching Image 3) */}
                   <div>
-                    <label className="block text-[11px] font-bold text-gray-700 mb-1">
-                      Item Code <span className="text-red-500">*</span>
-                    </label>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="block text-[11px] font-bold text-gray-700">
+                        Item Code <span className="text-red-500">*</span>
+                      </label>
+                      <span className="text-[10px] font-bold text-purple-700 bg-purple-50 px-2 py-0.5 rounded-md border border-purple-100">
+                        Auto-Generated
+                      </span>
+                    </div>
                     <div className="relative">
                       <input
                         type="text"
+                        readOnly
+                        disabled
                         value={itemForm.code}
-                        onChange={(e) => setItemForm({ ...itemForm, code: e.target.value.toUpperCase() })}
-                        placeholder="Auto or enter item code"
-                        className="w-full px-3.5 py-2 bg-white rounded-xl text-xs border border-gray-200 focus:outline-none focus:ring-2 focus:ring-purple-500 font-mono font-bold"
+                        placeholder="Auto-generated item code"
+                        className="w-full px-3.5 py-2 bg-gray-100 text-gray-800 rounded-xl text-xs border border-gray-200 font-mono font-bold cursor-not-allowed select-none shadow-inner"
                       />
                       <Barcode className="w-4 h-4 absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
                     </div>
@@ -1991,12 +2114,18 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                   <div>
-                    <label className="block text-[11px] font-bold text-gray-700 mb-1">BOM Number *</label>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="block text-[11px] font-bold text-gray-700">BOM Number *</label>
+                      <span className="text-[10px] font-bold text-purple-700 bg-purple-50 px-2 py-0.5 rounded-md border border-purple-100">
+                        Auto-Generated
+                      </span>
+                    </div>
                     <input
                       type="text"
+                      readOnly
+                      disabled
                       value={bomForm.bomNumber}
-                      onChange={(e) => setBomForm({ ...bomForm, bomNumber: e.target.value })}
-                      className="w-full px-3 py-2 bg-white rounded-xl text-xs border border-gray-200 font-mono font-bold"
+                      className="w-full px-3 py-2 bg-gray-100 text-gray-800 rounded-xl text-xs border border-gray-200 font-mono font-bold cursor-not-allowed select-none shadow-inner"
                     />
                   </div>
 
@@ -2315,139 +2444,570 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
       )}
 
       {/* =================================================================== */}
-      {/* DRAWER / MODAL: VIEW ITEM DETAILS                                   */}
+      {/* DRAWER / MODAL: VIEW ITEM DETAILS (Form-Style Layout matching Image 2) */}
       {/* =================================================================== */}
       {viewDetailItem && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl w-full max-w-2xl p-6 shadow-2xl border border-gray-100 space-y-5">
-            <div className="flex items-center justify-between pb-3 border-b border-gray-100">
-              <div>
-                <div className="flex items-center gap-2">
-                  <h3 className="text-lg font-bold text-gray-900">{viewDetailItem.code || viewDetailItem.item_code}</h3>
-                  <StatusBadge status={viewDetailItem.status || 'APPROVED'} />
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto animate-in fade-in duration-150">
+          <div className="bg-white rounded-3xl w-full max-w-3xl shadow-2xl border border-gray-100 overflow-hidden flex flex-col my-8">
+            
+            {/* Modal Header */}
+            <div className="px-6 py-5 border-b border-gray-100 flex items-center justify-between bg-white sticky top-0 z-10">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-purple-50 text-purple-700 flex items-center justify-center border border-purple-100">
+                  <Boxes className="w-5 h-5" />
                 </div>
-                <p className="text-xs text-gray-500">{viewDetailItem.name || viewDetailItem.item_name}</p>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h2 className="text-lg font-bold text-gray-900">{viewDetailItem.code || viewDetailItem.item_code}</h2>
+                    <StatusBadge status={viewDetailItem.status || 'APPROVED'} />
+                  </div>
+                  <p className="text-xs text-gray-500">{viewDetailItem.name || viewDetailItem.item_name}</p>
+                </div>
               </div>
+
               <button
                 onClick={() => setViewDetailItem(null)}
-                className="w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 flex items-center justify-center text-gray-500"
+                className="w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 flex items-center justify-center text-gray-500 transition-colors cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            {viewDetailItem.status === 'REJECTED' && viewDetailItem.rejectionReason && (
-              <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-xs text-rose-900 flex items-start gap-2.5">
-                <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+            {/* Modal Body: Form-Style Layout */}
+            <div className="p-6 space-y-6 max-h-[75vh] overflow-y-auto">
+              
+              {/* Rejection Alert if Rejected */}
+              {viewDetailItem.status === 'REJECTED' && viewDetailItem.rejectionReason && (
+                <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-xs text-rose-900 flex items-start gap-2.5">
+                  <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                  <div>
+                    <span className="font-bold block">Rejection Feedback from Manager:</span>
+                    <p className="mt-0.5">{viewDetailItem.rejectionReason}</p>
+                  </div>
+                </div>
+              )}
+
+              {/* SECTION 1: Basic Information (Form Fields Layout) */}
+              <div className="p-5 rounded-2xl bg-purple-50/40 border border-purple-100/70 space-y-4">
+                <div className="flex items-center gap-2 text-purple-900 font-bold text-xs pb-1 border-b border-purple-200/50">
+                  <Info className="w-4 h-4 text-purple-600" />
+                  <span>Basic Information</span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-[11px] font-bold text-gray-500 mb-1">Item Code</label>
+                    <div className="p-2.5 rounded-xl bg-white border border-gray-200 font-mono font-bold text-xs text-purple-950 flex items-center justify-between">
+                      <span>{viewDetailItem.code || viewDetailItem.item_code}</span>
+                      <Barcode className="w-4 h-4 text-gray-400" />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-bold text-gray-500 mb-1">Item Name</label>
+                    <div className="p-2.5 rounded-xl bg-white border border-gray-200 font-semibold text-xs text-gray-900">
+                      {viewDetailItem.name || viewDetailItem.item_name}
+                    </div>
+                  </div>
+                </div>
+
                 <div>
-                  <span className="font-bold block">Rejection Feedback from Manager:</span>
-                  <p className="mt-0.5">{viewDetailItem.rejectionReason}</p>
+                  <label className="block text-[11px] font-bold text-gray-500 mb-1">Description</label>
+                  <div className="p-2.5 rounded-xl bg-white border border-gray-200 text-xs text-gray-700 min-h-[48px]">
+                    {viewDetailItem.description || 'No description provided.'}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-[11px] font-bold text-gray-500 mb-1">Item Type</label>
+                    <div className="p-2.5 rounded-xl bg-white border border-gray-200 text-xs font-medium text-gray-800">
+                      {viewDetailItem.type || viewDetailItem.item_type || 'Component'}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-bold text-gray-500 mb-1">Category</label>
+                    <div className="p-2.5 rounded-xl bg-white border border-gray-200 text-xs font-medium text-gray-800">
+                      {viewDetailItem.category || viewDetailItem.item_category || 'Mechanical'}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-[11px] font-bold text-gray-500 mb-1">Stock UOM</label>
+                    <div className="p-2.5 rounded-xl bg-white border border-gray-200 text-xs font-medium text-gray-800">
+                      {viewDetailItem.uom || viewDetailItem.stock_uom || 'Nos'}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-bold text-gray-500 mb-1">Tracking Level</label>
+                    <div className="p-2.5 rounded-xl bg-white border border-gray-200 text-xs font-medium text-gray-800">
+                      {viewDetailItem.trackingType || viewDetailItem.tracking_level || 'INDIVIDUAL'}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-[11px] font-bold text-gray-500 mb-1">Make or Buy</label>
+                    <div className="p-2.5 rounded-xl bg-white border border-gray-200 text-xs font-medium text-gray-800">
+                      {viewDetailItem.makeOrBuy || 'Buy'}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-bold text-gray-500 mb-1">QC Required</label>
+                    <div className="p-2.5 rounded-xl bg-white border border-gray-200 text-xs font-medium text-gray-800">
+                      {viewDetailItem.qcRequired !== false ? 'Yes (Mandatory Quality Inspection)' : 'No'}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div>
+                    <label className="block text-[11px] font-bold text-gray-500 mb-1">Standard Cost (₹)</label>
+                    <div className="p-2.5 rounded-xl bg-white border border-gray-200 font-mono font-bold text-xs text-gray-900">
+                      ₹ {(viewDetailItem.standardCost || viewDetailItem.purchase_price || 0).toLocaleString('en-IN')}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-bold text-gray-500 mb-1">Product Family</label>
+                    <div className="p-2.5 rounded-xl bg-white border border-gray-200 text-xs font-medium text-gray-800">
+                      {viewDetailItem.productFamily || viewDetailItem.product_family || 'Process Pump'}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-bold text-gray-500 mb-1">Product Model</label>
+                    <div className="p-2.5 rounded-xl bg-white border border-gray-200 text-xs font-mono font-bold text-purple-900">
+                      {viewDetailItem.productModel || viewDetailItem.product_model || 'FAPP'}
+                    </div>
+                  </div>
                 </div>
               </div>
-            )}
 
-            <div className="grid grid-cols-2 gap-4 text-xs">
-              <div className="p-3 rounded-xl bg-gray-50">
-                <span className="text-[10px] text-gray-400 font-bold block">Type & Category</span>
-                <span className="font-semibold text-gray-800">{viewDetailItem.type || 'Component'} / {viewDetailItem.category || 'Mechanical'}</span>
+              {/* SECTION 2: Configured Additional Information (Optional Form Fields) */}
+              <div className="p-5 rounded-2xl bg-white border border-gray-200/80 space-y-4">
+                <div className="flex items-center justify-between pb-1 border-b border-gray-100">
+                  <div className="flex items-center gap-2 text-gray-800 font-bold text-xs">
+                    <Layers className="w-4 h-4 text-purple-600" />
+                    <span>Configured Additional Details</span>
+                  </div>
+                  <span className="text-[10px] font-bold text-purple-700 bg-purple-50 px-2 py-0.5 rounded-md">
+                    Form Specifications
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {/* Drawing & Spec */}
+                  {(viewDetailItem.drawingNumber || viewDetailItem.drawing_no || viewDetailItem.optionalValues?.drawingNumber) && (
+                    <div className="p-3 rounded-xl bg-gray-50 border border-gray-200">
+                      <span className="text-[10px] text-gray-500 font-bold block">Drawing Number & Revision</span>
+                      <span className="font-mono font-bold text-xs text-gray-900">
+                        {viewDetailItem.drawingNumber || viewDetailItem.drawing_no || viewDetailItem.optionalValues?.drawingNumber}
+                        {(viewDetailItem.drawingRevision || viewDetailItem.optionalValues?.drawingRevision) && ` (${viewDetailItem.drawingRevision || viewDetailItem.optionalValues?.drawingRevision})`}
+                      </span>
+                    </div>
+                  )}
+
+                  {(viewDetailItem.technicalSpecification || viewDetailItem.specification || viewDetailItem.optionalValues?.technicalSpecification) && (
+                    <div className="p-3 rounded-xl bg-gray-50 border border-gray-200">
+                      <span className="text-[10px] text-gray-500 font-bold block">Technical Specification</span>
+                      <span className="text-xs font-medium text-gray-900">
+                        {viewDetailItem.technicalSpecification || viewDetailItem.specification || viewDetailItem.optionalValues?.technicalSpecification}
+                      </span>
+                    </div>
+                  )}
+
+                  {/* Purchase & Supplier */}
+                  {(viewDetailItem.hsnCode || viewDetailItem.hsn_code || viewDetailItem.optionalValues?.hsnCode) && (
+                    <div className="p-3 rounded-xl bg-gray-50 border border-gray-200">
+                      <span className="text-[10px] text-gray-500 font-bold block">HSN Code</span>
+                      <span className="font-mono text-xs font-bold text-gray-800">
+                        {viewDetailItem.hsnCode || viewDetailItem.hsn_code || viewDetailItem.optionalValues?.hsnCode}
+                      </span>
+                    </div>
+                  )}
+
+                  {(viewDetailItem.preferredSupplier || viewDetailItem.preferred_supplier || viewDetailItem.optionalValues?.preferredSupplier) && (
+                    <div className="p-3 rounded-xl bg-gray-50 border border-gray-200">
+                      <span className="text-[10px] text-gray-500 font-bold block">Preferred Supplier</span>
+                      <span className="text-xs font-bold text-gray-800">
+                        {viewDetailItem.preferredSupplier || viewDetailItem.preferred_supplier || viewDetailItem.optionalValues?.preferredSupplier}
+                      </span>
+                    </div>
+                  )}
+
+                  {(viewDetailItem.leadTimeDays || viewDetailItem.lead_time_days || viewDetailItem.optionalValues?.leadTimeDays) && (
+                    <div className="p-3 rounded-xl bg-gray-50 border border-gray-200">
+                      <span className="text-[10px] text-gray-500 font-bold block">Procurement Lead Time</span>
+                      <span className="text-xs font-bold text-gray-800">
+                        {viewDetailItem.leadTimeDays || viewDetailItem.lead_time_days || viewDetailItem.optionalValues?.leadTimeDays} Days
+                      </span>
+                    </div>
+                  )}
+
+                  {/* Stock & Storage */}
+                  {(viewDetailItem.minimumStock || viewDetailItem.optionalValues?.minimumStock) && (
+                    <div className="p-3 rounded-xl bg-gray-50 border border-gray-200">
+                      <span className="text-[10px] text-gray-500 font-bold block">Min / Max Stock Level</span>
+                      <span className="text-xs font-medium text-gray-800">
+                        Min: {viewDetailItem.minimumStock || viewDetailItem.optionalValues?.minimumStock} | Max: {viewDetailItem.maximumStock || viewDetailItem.optionalValues?.maximumStock || 100}
+                      </span>
+                    </div>
+                  )}
+
+                  {(viewDetailItem.defaultRack || viewDetailItem.optionalValues?.defaultRack) && (
+                    <div className="p-3 rounded-xl bg-gray-50 border border-gray-200">
+                      <span className="text-[10px] text-gray-500 font-bold block">Default Storage Location</span>
+                      <span className="text-xs font-medium text-gray-800">
+                        Rack: {viewDetailItem.defaultRack || viewDetailItem.optionalValues?.defaultRack} | Bin: {viewDetailItem.defaultBin || viewDetailItem.optionalValues?.defaultBin || 'BIN-01'}
+                      </span>
+                    </div>
+                  )}
+
+                  {/* Identification */}
+                  {(viewDetailItem.serialPrefix || viewDetailItem.optionalValues?.serialPrefix) && (
+                    <div className="p-3 rounded-xl bg-gray-50 border border-gray-200">
+                      <span className="text-[10px] text-gray-500 font-bold block">Serial Prefix & Marking</span>
+                      <span className="text-xs font-medium text-gray-800">
+                        Prefix: {viewDetailItem.serialPrefix || viewDetailItem.optionalValues?.serialPrefix} | Stage: {viewDetailItem.markingStage || viewDetailItem.optionalValues?.markingStage || 'Laser DPM'}
+                      </span>
+                    </div>
+                  )}
+
+                  {/* Quality Inspection */}
+                  {(viewDetailItem.inspectionType || viewDetailItem.optionalValues?.inspectionType) && (
+                    <div className="p-3 rounded-xl bg-gray-50 border border-gray-200">
+                      <span className="text-[10px] text-gray-500 font-bold block">Inspection Method & Plan</span>
+                      <span className="text-xs font-medium text-gray-800">
+                        {viewDetailItem.inspectionType || viewDetailItem.optionalValues?.inspectionType} ({viewDetailItem.samplingPlan || viewDetailItem.optionalValues?.samplingPlan || '100% CMM'})
+                      </span>
+                    </div>
+                  )}
+
+                  {/* Cost & Valuation */}
+                  {(viewDetailItem.valuationMethod || viewDetailItem.optionalValues?.valuationMethod) && (
+                    <div className="p-3 rounded-xl bg-gray-50 border border-gray-200">
+                      <span className="text-[10px] text-gray-500 font-bold block">Valuation & Shelf Life</span>
+                      <span className="text-xs font-medium text-gray-800">
+                        {viewDetailItem.valuationMethod || viewDetailItem.optionalValues?.valuationMethod} | {viewDetailItem.shelfLifeDays || viewDetailItem.optionalValues?.shelfLifeDays || 365} Days
+                      </span>
+                    </div>
+                  )}
+
+                  {/* Additional Remarks */}
+                  {(viewDetailItem.additionalRemarks || viewDetailItem.optionalValues?.additionalRemarks) && (
+                    <div className="col-span-1 sm:col-span-2 p-3 rounded-xl bg-gray-50 border border-gray-200">
+                      <span className="text-[10px] text-gray-500 font-bold block">Additional Technical Remarks</span>
+                      <span className="text-xs font-medium text-gray-800">
+                        {viewDetailItem.additionalRemarks || viewDetailItem.optionalValues?.additionalRemarks}
+                      </span>
+                    </div>
+                  )}
+                </div>
               </div>
-              <div className="p-3 rounded-xl bg-gray-50">
-                <span className="text-[10px] text-gray-400 font-bold block">Product Family & Model</span>
-                <span className="font-semibold text-gray-800">{viewDetailItem.productFamily || 'Process Pump'} - {viewDetailItem.productModel || 'FAPP'}</span>
+
+              {/* SECTION 3: Maker-Checker Governance & Audit */}
+              <div className="p-4 rounded-2xl bg-gray-50 border border-gray-200 text-xs text-gray-600 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+                <div>
+                  <span className="font-bold text-gray-800 block">Maker-Checker Audit Trail</span>
+                  <span>Created by: <strong>{viewDetailItem.createdBy || 'Engineering Creator'}</strong> on {viewDetailItem.createdAt ? new Date(viewDetailItem.createdAt).toLocaleDateString('en-IN') : '16 Nov 2026'}</span>
+                </div>
+                {viewDetailItem.approvedBy && (
+                  <div className="text-right">
+                    <span className="text-emerald-700 font-bold block">✓ Approved</span>
+                    <span className="text-[11px] text-gray-500">By {viewDetailItem.approvedBy} on {viewDetailItem.approvedAt ? new Date(viewDetailItem.approvedAt).toLocaleDateString('en-IN') : '16 Nov 2026'}</span>
+                  </div>
+                )}
               </div>
-              <div className="p-3 rounded-xl bg-gray-50">
-                <span className="text-[10px] text-gray-400 font-bold block">Standard Cost</span>
-                <span className="font-mono font-bold text-gray-900">₹ {(viewDetailItem.standardCost || viewDetailItem.purchase_price || 0).toLocaleString('en-IN')}</span>
-              </div>
-              <div className="p-3 rounded-xl bg-gray-50">
-                <span className="text-[10px] text-gray-400 font-bold block">Tracking Level & UOM</span>
-                <span className="font-semibold text-gray-800">{viewDetailItem.trackingType || 'INDIVIDUAL'} ({viewDetailItem.uom || 'Nos'})</span>
-              </div>
+
             </div>
 
-            {viewDetailItem.drawingNumber && (
-              <div className="p-3 rounded-xl bg-purple-50/50 border border-purple-100 text-xs">
-                <span className="text-[10px] text-purple-700 font-bold block">Engineering Specification</span>
-                <p className="font-medium text-purple-950 mt-0.5">
-                  Drawing: {viewDetailItem.drawingNumber} {viewDetailItem.drawingRevision && `(${viewDetailItem.drawingRevision})`} | Spec: {viewDetailItem.technicalSpecification || 'Standard'}
-                </p>
-              </div>
-            )}
+            {/* Modal Footer Actions */}
+            <div className="px-6 py-4 border-t border-gray-100 flex items-center justify-between bg-gray-50/50">
+              <div className="flex items-center gap-2">
+                {/* If DRAFT and Creator -> Can submit directly from view form */}
+                {viewDetailItem.status === 'DRAFT' && isCreator && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      submitItemForApproval(viewDetailItem.id);
+                      setViewDetailItem({ ...viewDetailItem, status: 'PENDING_APPROVAL' });
+                      setFeedback({ type: 'success', message: `Item ${viewDetailItem.code || viewDetailItem.item_code} submitted for Manager approval.` });
+                    }}
+                    className="px-4 py-2 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm active:scale-95 cursor-pointer"
+                  >
+                    <Send className="w-3.5 h-3.5" />
+                    <span>Submit for Approval</span>
+                  </button>
+                )}
 
-            <div className="flex justify-end pt-2">
+                {/* If PENDING and Manager -> Can Approve / Reject right from view form */}
+                {viewDetailItem.status === 'PENDING_APPROVAL' && isManager && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        handleApproveItem(viewDetailItem);
+                        setViewDetailItem({ ...viewDetailItem, status: 'APPROVED' });
+                      }}
+                      className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm active:scale-95 cursor-pointer"
+                    >
+                      <Check className="w-3.5 h-3.5" />
+                      <span>Approve Item</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        handleOpenRejectItem(viewDetailItem);
+                        setViewDetailItem(null);
+                      }}
+                      className="px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-xs flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                      <span>Reject Item</span>
+                    </button>
+                  </>
+                )}
+
+                {/* Manager Edit button */}
+                {isManager && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const itm = viewDetailItem;
+                      setViewDetailItem(null);
+                      handleOpenEditItem(itm);
+                    }}
+                    className="px-3 py-2 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold text-xs flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Edit3 className="w-3.5 h-3.5" />
+                    <span>Edit Specifications</span>
+                  </button>
+                )}
+              </div>
+
               <button
+                type="button"
                 onClick={() => setViewDetailItem(null)}
-                className="px-4 py-2 rounded-xl bg-gray-900 text-white font-bold text-xs"
+                className="px-5 py-2 rounded-xl bg-gray-900 text-white font-bold text-xs hover:bg-black transition-colors cursor-pointer"
               >
                 Close
               </button>
             </div>
+
           </div>
         </div>
       )}
 
       {/* =================================================================== */}
-      {/* DRAWER / MODAL: VIEW BOM COMPONENTS                                */}
+      {/* DRAWER / MODAL: VIEW BOM (Form-Style Layout matching Image 2)      */}
       {/* =================================================================== */}
       {viewDetailBom && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl w-full max-w-2xl p-6 shadow-2xl border border-gray-100 space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-gray-100">
-              <div>
-                <div className="flex items-center gap-2">
-                  <h3 className="text-lg font-bold text-gray-900">{viewDetailBom.bomNumber}</h3>
-                  <StatusBadge status={viewDetailBom.status || 'APPROVED'} />
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto animate-in fade-in duration-150">
+          <div className="bg-white rounded-3xl w-full max-w-3xl shadow-2xl border border-gray-100 overflow-hidden flex flex-col my-8">
+            
+            {/* Header */}
+            <div className="px-6 py-5 border-b border-gray-100 flex items-center justify-between bg-white sticky top-0 z-10">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-purple-50 text-purple-700 flex items-center justify-center border border-purple-100">
+                  <Layers className="w-5 h-5" />
                 </div>
-                <p className="text-xs text-gray-500">{viewDetailBom.productModel} - {viewDetailBom.description}</p>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h2 className="text-lg font-bold text-gray-900">{viewDetailBom.bomNumber}</h2>
+                    <StatusBadge status={viewDetailBom.status || 'APPROVED'} />
+                  </div>
+                  <p className="text-xs text-gray-500">{viewDetailBom.productModel} - {viewDetailBom.description}</p>
+                </div>
               </div>
+
               <button
                 onClick={() => setViewDetailBom(null)}
-                className="w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 flex items-center justify-center text-gray-500"
+                className="w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 flex items-center justify-center text-gray-500 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            {viewDetailBom.status === 'REJECTED' && viewDetailBom.rejectionReason && (
-              <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-xs text-rose-900 flex items-start gap-2.5">
-                <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
-                <div>
-                  <span className="font-bold block">Rejection Feedback from Manager:</span>
-                  <p className="mt-0.5">{viewDetailBom.rejectionReason}</p>
+            {/* Body */}
+            <div className="p-6 space-y-6 max-h-[75vh] overflow-y-auto">
+              
+              {viewDetailBom.status === 'REJECTED' && viewDetailBom.rejectionReason && (
+                <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-xs text-rose-900 flex items-start gap-2.5">
+                  <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                  <div>
+                    <span className="font-bold block">Rejection Feedback from Manager:</span>
+                    <p className="mt-0.5">{viewDetailBom.rejectionReason}</p>
+                  </div>
+                </div>
+              )}
+
+              {/* Section 1: BOM Header Information */}
+              <div className="p-5 rounded-2xl bg-purple-50/40 border border-purple-100/70 space-y-4">
+                <div className="flex items-center gap-2 text-purple-900 font-bold text-xs pb-1 border-b border-purple-200/50">
+                  <Info className="w-4 h-4 text-purple-600" />
+                  <span>BOM Header Information</span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div>
+                    <label className="block text-[11px] font-bold text-gray-500 mb-1">BOM Number</label>
+                    <div className="p-2.5 rounded-xl bg-white border border-gray-200 font-mono font-bold text-xs text-purple-900">
+                      {viewDetailBom.bomNumber}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-bold text-gray-500 mb-1">Product Model</label>
+                    <div className="p-2.5 rounded-xl bg-white border border-gray-200 font-bold text-xs text-gray-900">
+                      {viewDetailBom.productModel}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-bold text-gray-500 mb-1">Revision</label>
+                    <div className="p-2.5 rounded-xl bg-white border border-gray-200 text-xs text-gray-800">
+                      {viewDetailBom.revision || 'Rev 1.0'}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div className="sm:col-span-2">
+                    <label className="block text-[11px] font-bold text-gray-500 mb-1">BOM Description</label>
+                    <div className="p-2.5 rounded-xl bg-white border border-gray-200 text-xs text-gray-800">
+                      {viewDetailBom.description || 'Full Assembly BOM'}
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-gray-500 mb-1">Base Quantity & Unit</label>
+                    <div className="p-2.5 rounded-xl bg-white border border-gray-200 text-xs font-semibold text-gray-800">
+                      {viewDetailBom.baseQuantity || 1} {viewDetailBom.uom || 'Nos'}
+                    </div>
+                  </div>
                 </div>
               </div>
-            )}
 
-            <div className="space-y-2 max-h-80 overflow-y-auto">
-              <h4 className="text-xs font-bold text-gray-800">Components List ({viewDetailBom.components?.length || 0}):</h4>
-              {viewDetailBom.components?.map((c, i) => (
-                <div key={i} className="p-3 rounded-xl bg-gray-50 border border-gray-200 flex items-center justify-between text-xs">
-                  <div>
-                    <span className="font-mono font-bold text-purple-900">{c.itemCode}</span>
-                    <p className="text-gray-600 font-medium">{c.itemName}</p>
-                  </div>
-                  <div className="text-right">
-                    <span className="font-bold text-gray-900">{c.quantity} {c.uom}</span>
-                    {c.scrapPercentage > 0 && (
-                      <p className="text-[10px] text-gray-400">+{c.scrapPercentage}% scrap</p>
-                    )}
-                  </div>
+              {/* Section 2: Components Table */}
+              <div className="p-5 rounded-2xl bg-white border border-gray-200/80 space-y-3">
+                <div className="flex items-center justify-between pb-1 border-b border-gray-100">
+                  <h4 className="text-xs font-bold text-gray-800">BOM Components ({viewDetailBom.components?.length || 0})</h4>
+                  <span className="text-[10px] font-semibold text-gray-500">Sub-components specification</span>
                 </div>
-              ))}
+
+                <div className="space-y-2 max-h-72 overflow-y-auto">
+                  {viewDetailBom.components?.map((c, i) => (
+                    <div key={i} className="p-3 rounded-xl bg-gray-50 border border-gray-200 flex items-center justify-between text-xs">
+                      <div>
+                        <span className="font-mono font-bold text-purple-900">{c.itemCode}</span>
+                        <p className="text-gray-700 font-semibold mt-0.5">{c.itemName}</p>
+                      </div>
+                      <div className="text-right">
+                        <span className="font-bold text-gray-900">{c.quantity} {c.uom}</span>
+                        {c.scrapPercentage > 0 && (
+                          <p className="text-[10px] text-gray-400">+{c.scrapPercentage}% scrap</p>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Section 3: Governance & Audit */}
+              <div className="p-4 rounded-2xl bg-gray-50 border border-gray-200 text-xs text-gray-600 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+                <div>
+                  <span className="font-bold text-gray-800 block">BOM Governance Trail</span>
+                  <span>Created by: <strong>{viewDetailBom.createdBy || 'Engineering Creator'}</strong> on {viewDetailBom.createdAt ? new Date(viewDetailBom.createdAt).toLocaleDateString('en-IN') : '16 Nov 2026'}</span>
+                </div>
+                {viewDetailBom.approvedBy && (
+                  <div className="text-right">
+                    <span className="text-emerald-700 font-bold block">✓ Approved</span>
+                    <span className="text-[11px] text-gray-500">By {viewDetailBom.approvedBy} on {viewDetailBom.approvedAt ? new Date(viewDetailBom.approvedAt).toLocaleDateString('en-IN') : '16 Nov 2026'}</span>
+                  </div>
+                )}
+              </div>
+
             </div>
 
-            <div className="flex justify-end pt-2">
+            {/* Footer */}
+            <div className="px-6 py-4 border-t border-gray-100 flex items-center justify-between bg-gray-50/50">
+              <div className="flex items-center gap-2">
+                {viewDetailBom.status === 'DRAFT' && isCreator && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      submitBOMForApproval(viewDetailBom.id);
+                      setViewDetailBom({ ...viewDetailBom, status: 'PENDING_APPROVAL' });
+                      setFeedback({ type: 'success', message: `BOM ${viewDetailBom.bomNumber} submitted for Manager approval.` });
+                    }}
+                    className="px-4 py-2 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm active:scale-95 cursor-pointer"
+                  >
+                    <Send className="w-3.5 h-3.5" />
+                    <span>Submit for Approval</span>
+                  </button>
+                )}
+
+                {viewDetailBom.status === 'PENDING_APPROVAL' && isManager && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        handleApproveBOM(viewDetailBom);
+                        setViewDetailBom({ ...viewDetailBom, status: 'APPROVED' });
+                      }}
+                      className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm active:scale-95 cursor-pointer"
+                    >
+                      <Check className="w-3.5 h-3.5" />
+                      <span>Approve BOM</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        handleOpenRejectBom(viewDetailBom);
+                        setViewDetailBom(null);
+                      }}
+                      className="px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-xs flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                      <span>Reject BOM</span>
+                    </button>
+                  </>
+                )}
+
+                {isManager && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const b = viewDetailBom;
+                      setViewDetailBom(null);
+                      handleOpenEditBom(b);
+                    }}
+                    className="px-3 py-2 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold text-xs flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Edit3 className="w-3.5 h-3.5" />
+                    <span>Edit BOM</span>
+                  </button>
+                )}
+              </div>
+
               <button
+                type="button"
                 onClick={() => setViewDetailBom(null)}
-                className="px-4 py-2 rounded-xl bg-gray-900 text-white font-bold text-xs"
+                className="px-5 py-2 rounded-xl bg-gray-900 text-white font-bold text-xs hover:bg-black transition-colors cursor-pointer"
               >
                 Close
               </button>
             </div>
+
           </div>
         </div>
       )}
-
 
       {/* =================================================================== */}
       {/* MODAL: EDIT ITEM (Manager Full CRUD & Creator Draft Edit)          */}

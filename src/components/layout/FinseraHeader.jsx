@@ -107,7 +107,7 @@ export const FinseraHeader = ({
   // "Operators see only their own department's entry pages and never the Overview"
   const navItems = (() => {
     if (activeRole === 'SUPER_ADMIN' || activeRole === 'ADMIN' || activeRole === 'CEO') {
-      return allNavItems;
+      return allNavItems.filter(item => item.id !== 'engineering');
     }
     if (activeRole === 'ENGINEERING_CREATOR' || activeRole === 'ENGINEERING_MANAGER' || activeRole === 'ENGINEERING_HEAD') {
       return allNavItems.filter(item => item.id === 'engineering');
