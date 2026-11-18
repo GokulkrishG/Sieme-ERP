@@ -175,15 +175,24 @@ export const PurchasePortal = ({
   isEmbedded = false,
   externalTab = 'orders'
 }) => {
-  const [activeTab, setActiveTab] = useState(externalTab === 'orders' ? 'pos' : (externalTab === 'suppliers' ? 'vendors' : externalTab) || 'pos');
+  const normalizeTab = (tab) => {
+    const t = String(tab || '').toLowerCase().trim();
+    if (t === 'pr' || t === 'prs' || t === 'requisitions' || t === 'purchase-requisitions') return 'requisitions';
+    if (t === 'po' || t === 'pos' || t === 'orders' || t === 'purchase-orders') return 'pos';
+    if (t === 'vendors' || t === 'suppliers' || t === 'partners' || t === 'vendor') return 'vendors';
+    if (t === 'mapping' || t === 'mappings') return 'mapping';
+    if (t === 'create-po') return 'create-po';
+    if (t === 'create-vendor') return 'create-vendor';
+    return t || 'requisitions';
+  };
+
+  const [activeTab, setActiveTab] = useState(() => normalizeTab(externalTab));
   const [feedback, setFeedback] = useState(null);
 
   // Sync with externalTab when updated by parent SectionShell
   React.useEffect(() => {
     if (externalTab) {
-      if (externalTab === 'orders') setActiveTab('pos');
-      else if (externalTab === 'suppliers') setActiveTab('vendors');
-      else setActiveTab(externalTab);
+      setActiveTab(normalizeTab(externalTab));
     }
   }, [externalTab]);
 
@@ -1005,7 +1014,7 @@ export const PurchasePortal = ({
         )}
 
         {/* TAB: PURCHASE REQUISITIONS (PR) REGISTER */}
-        {activeTab === 'requisitions' && (
+        {(activeTab === 'requisitions' || activeTab === 'pr') && (
           <div className="bg-white rounded-[28px] border border-[#EBEBEB] p-4 sm:p-6 shadow-finsera space-y-4">
             {/* Header with Title, Role Badge and Create Button */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b border-gray-100">
@@ -1440,7 +1449,7 @@ export const PurchasePortal = ({
         )}
 
         {/* TAB 1: PURCHASE ORDERS (PO) REGISTER */}
-        {activeTab === 'pos' && (
+        {(activeTab === 'pos' || activeTab === 'orders' || activeTab === 'po') && (
           <div className="bg-white rounded-[28px] border border-[#EBEBEB] p-4 sm:p-6 shadow-finsera space-y-4">
             {/* Header with Title and Create Button */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b border-gray-100">
@@ -1644,7 +1653,7 @@ export const PurchasePortal = ({
                               {po.requisitionId || 'PR0001'}
                             </span>
                             <div className="text-[11px] text-gray-400 mt-0.5 font-mono">
-                              {po.requisitionNo || `PR-2026-${(po.requisitionId || '0001').replace('PR', '')}`}
+                              {po.requisitionNo || `PR-2026-${String(po.requisitionId || '0001').replace('PR', '')}`}
                             </div>
                           </td>
 
@@ -1770,7 +1779,7 @@ export const PurchasePortal = ({
         )}
 
         {/* TAB 2: SUPPLIER DIRECTORY & PARTNER MASTER */}
-        {activeTab === 'vendors' && (
+        {(activeTab === 'vendors' || activeTab === 'suppliers') && (
           <div className="bg-white rounded-[28px] border border-[#EBEBEB] p-4 sm:p-6 shadow-finsera space-y-4">
             {/* Header with Title, Role Indicator and Create Action */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b border-gray-100">

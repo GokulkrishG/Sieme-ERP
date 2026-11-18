@@ -85,9 +85,22 @@ export const AdminPortal = ({
   const [isRefreshingProcurement, setIsRefreshingProcurement] = useState(false);
   const [isRefreshingAudit, setIsRefreshingAudit] = useState(false);
 
-  // Procurement Section Search & Filter State
+  // Procurement Section Tab: 'PO' | 'PR'
+  const [adminProcTab, setAdminProcTab] = useState('PO');
   const [procurementSearch, setProcurementSearch] = useState('');
   const [procurementFilter, setProcurementFilter] = useState('ALL'); // 'ALL' | 'APPROVED' | 'PENDING_APPROVAL' | 'INWARDED'
+  const [adminPoPage, setAdminPoPage] = useState(1);
+  const adminPoPageSize = 10;
+
+  // PR Search & Filter State
+  const [prSearch, setPrSearch] = useState('');
+  const [prFilter, setPrFilter] = useState('ALL'); // 'ALL' | 'APPROVED' | 'PENDING_APPROVAL' | 'ORDERED' | 'CLOSED'
+  const [adminPrPage, setAdminPrPage] = useState(1);
+  const adminPrPageSize = 10;
+
+  // Modals for drilldown
+  const [selectedPO, setSelectedPO] = useState(null);
+  const [selectedPR, setSelectedPR] = useState(null);
 
   // Audit Trail Search & Filter State
   const [auditSearch, setAuditSearch] = useState('');
@@ -239,6 +252,41 @@ export const AdminPortal = ({
       return true;
     });
   }, [purchaseOrders, procurementFilter, procurementSearch]);
+
+  const paginatedAdminPOs = useMemo(() => {
+    const start = (adminPoPage - 1) * adminPoPageSize;
+    return filteredProcurementOrders.slice(start, start + adminPoPageSize);
+  }, [filteredProcurementOrders, adminPoPage, adminPoPageSize]);
+
+  const adminPoTotalPages = Math.ceil(filteredProcurementOrders.length / adminPoPageSize) || 1;
+
+  // Filtered Purchase Requisitions for Procurement Section
+  const filteredProcurementPRs = useMemo(() => {
+    return purchaseRequisitions.filter(pr => {
+      const status = (pr.status || '').toUpperCase();
+      if (prFilter === 'APPROVED' && status !== 'APPROVED') return false;
+      if (prFilter === 'PENDING_APPROVAL' && status !== 'PENDING_APPROVAL' && status !== 'PENDING' && status !== 'AWAITING APPROVAL') return false;
+      if (prFilter === 'ORDERED' && status !== 'ORDERED') return false;
+      if (prFilter === 'CLOSED' && status !== 'CLOSED') return false;
+
+      if (prSearch.trim()) {
+        const q = prSearch.toLowerCase();
+        const prNo = (pr.requisitionNo || pr.requisition_no || pr.id || '').toLowerCase();
+        const itemCode = (pr.parentItemCode || pr.parent_item_code || '').toLowerCase();
+        const itemName = (pr.parentItemName || pr.parent_item_name || '').toLowerCase();
+        const dept = (pr.department || '').toLowerCase();
+        return prNo.includes(q) || itemCode.includes(q) || itemName.includes(q) || dept.includes(q);
+      }
+      return true;
+    });
+  }, [purchaseRequisitions, prFilter, prSearch]);
+
+  const paginatedAdminPRs = useMemo(() => {
+    const start = (adminPrPage - 1) * adminPrPageSize;
+    return filteredProcurementPRs.slice(start, start + adminPrPageSize);
+  }, [filteredProcurementPRs, adminPrPage, adminPrPageSize]);
+
+  const adminPrTotalPages = Math.ceil(filteredProcurementPRs.length / adminPrPageSize) || 1;
 
   // Filtered Audit Logs for Audit Trail Screen
   const filteredAuditLogs = useMemo(() => {
@@ -501,58 +549,118 @@ export const AdminPortal = ({
             {/* ============================================================== */}
             <div className="bg-white rounded-[28px] border border-[#EBEBEB] p-6 shadow-finsera space-y-5">
               
-              {/* Procurement Header + Search + Refresh */}
+              {/* Procurement Header + Sub-tab Switcher + Search + Refresh */}
               <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-gray-100">
-                <div>
+                <div className="space-y-2">
                   <div className="flex items-center gap-2">
                     <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center font-bold">
                       <ShoppingCart className="w-5 h-5" />
                     </div>
                     <div>
-                      <h2 className="text-base font-bold text-[#1F1F1F]">Procurement & Supplier Operations</h2>
-                      <p className="text-xs text-[#888888]">Live purchase order management, supplier deliveries, and goods receipt tracking</p>
+                      <h2 className="text-base font-bold text-[#1F1F1F]">Procurement & Sourcing Operations</h2>
+                      <p className="text-xs text-[#888888]">Live purchase order management, departmental requisitions & supplier telemetry</p>
                     </div>
+                  </div>
+
+                  {/* Sub-Tab Switcher: PO vs PR */}
+                  <div className="flex items-center gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => { setAdminProcTab('PO'); setAdminPoPage(1); }}
+                      className={`px-4 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer ${
+                        adminProcTab === 'PO'
+                          ? 'bg-[#272727] text-white shadow-xs'
+                          : 'bg-[#F4F4F4] text-[#666] hover:bg-gray-200'
+                      }`}
+                    >
+                      Purchase Orders (PO) ({purchaseOrders.length})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => { setAdminProcTab('PR'); setAdminPrPage(1); }}
+                      className={`px-4 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer ${
+                        adminProcTab === 'PR'
+                          ? 'bg-[#272727] text-white shadow-xs'
+                          : 'bg-[#F4F4F4] text-[#666] hover:bg-gray-200'
+                      }`}
+                    >
+                      Purchase Requisitions (PR) ({purchaseRequisitions.length})
+                    </button>
                   </div>
                 </div>
 
                 {/* Controls: Filter Pills + Search + Refresh Button */}
                 <div className="flex flex-wrap items-center gap-2.5">
                   
-                  {/* Filter Pills */}
-                  <div className="flex items-center gap-1 bg-[#F4F4F4] p-1 rounded-full border border-[#EBEBEB] text-xs">
-                    {[
-                      { id: 'ALL', label: 'All Orders' },
-                      { id: 'APPROVED', label: 'Approved' },
-                      { id: 'PENDING_APPROVAL', label: 'Pending Sign-off' },
-                      { id: 'INWARDED', label: 'Inwarded / GRN' }
-                    ].map(f => (
-                      <button
-                        key={f.id}
-                        onClick={() => setProcurementFilter(f.id)}
-                        className={`px-3 py-1 rounded-full font-bold transition-all cursor-pointer text-[11px] ${
-                          procurementFilter === f.id
-                            ? 'bg-[#272727] text-white shadow-xs'
-                            : 'text-[#666] hover:text-[#1F1F1F]'
-                        }`}
-                      >
-                        {f.label}
-                      </button>
-                    ))}
-                  </div>
+                  {/* Filter Pills based on active tab */}
+                  {adminProcTab === 'PO' ? (
+                    <div className="flex items-center gap-1 bg-[#F4F4F4] p-1 rounded-full border border-[#EBEBEB] text-xs">
+                      {[
+                        { id: 'ALL', label: 'All Orders' },
+                        { id: 'APPROVED', label: 'Approved' },
+                        { id: 'PENDING_APPROVAL', label: 'Pending Sign-off' },
+                        { id: 'INWARDED', label: 'Inwarded / GRN' }
+                      ].map(f => (
+                        <button
+                          key={f.id}
+                          onClick={() => { setProcurementFilter(f.id); setAdminPoPage(1); }}
+                          className={`px-3 py-1 rounded-full font-bold transition-all cursor-pointer text-[11px] ${
+                            procurementFilter === f.id
+                              ? 'bg-[#272727] text-white shadow-xs'
+                              : 'text-[#666] hover:text-[#1F1F1F]'
+                          }`}
+                        >
+                          {f.label}
+                        </button>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-1 bg-[#F4F4F4] p-1 rounded-full border border-[#EBEBEB] text-xs">
+                      {[
+                        { id: 'ALL', label: 'All Records' },
+                        { id: 'APPROVED', label: 'Approved' },
+                        { id: 'PENDING_APPROVAL', label: 'Pending' },
+                        { id: 'ORDERED', label: 'Ordered' },
+                        { id: 'CLOSED', label: 'Closed' }
+                      ].map(f => (
+                        <button
+                          key={f.id}
+                          onClick={() => { setPrFilter(f.id); setAdminPrPage(1); }}
+                          className={`px-3 py-1 rounded-full font-bold transition-all cursor-pointer text-[11px] ${
+                            prFilter === f.id
+                              ? 'bg-[#272727] text-white shadow-xs'
+                              : 'text-[#666] hover:text-[#1F1F1F]'
+                          }`}
+                        >
+                          {f.label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
 
                   {/* Search Bar */}
-                  <div className="relative w-full sm:w-64">
+                  <div className="relative w-full sm:w-60">
                     <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[#888888]" />
-                    <input
-                      type="text"
-                      value={procurementSearch}
-                      onChange={(e) => setProcurementSearch(e.target.value)}
-                      placeholder="Search POs, vendors, items..."
-                      className="w-full pl-9 pr-3 py-1.5 rounded-full border border-[#EBEBEB] text-xs bg-[#FAFAFA] focus:outline-none focus:ring-2 focus:ring-[#272727]"
-                    />
+                    {adminProcTab === 'PO' ? (
+                      <input
+                        type="text"
+                        value={procurementSearch}
+                        onChange={(e) => { setProcurementSearch(e.target.value); setAdminPoPage(1); }}
+                        placeholder="Search POs, vendors, items..."
+                        className="w-full pl-9 pr-3 py-1.5 rounded-full border border-[#EBEBEB] text-xs bg-[#FAFAFA] focus:outline-none focus:ring-2 focus:ring-[#272727]"
+                      />
+                    ) : (
+                      <input
+                        type="text"
+                        value={prSearch}
+                        onChange={(e) => { setPrSearch(e.target.value); setAdminPrPage(1); }}
+                        placeholder="Search PR No, assembly, dept..."
+                        className="w-full pl-9 pr-3 py-1.5 rounded-full border border-[#EBEBEB] text-xs bg-[#FAFAFA] focus:outline-none focus:ring-2 focus:ring-[#272727]"
+                      />
+                    )}
                   </div>
 
-                  {/* Refresh Button right near Search (Requested by User) */}
+                  {/* Refresh Button */}
                   <button
                     type="button"
                     onClick={handleRefreshProcurement}
@@ -566,99 +674,244 @@ export const AdminPortal = ({
                 </div>
               </div>
 
-              {/* Procurement Orders Table */}
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead>
-                    <tr className="border-b border-[#EBEBEB] text-[#888888] font-bold">
-                      <th className="py-3 px-4">PO Number</th>
-                      <th className="py-3 px-4">Supplier / Vendor</th>
-                      <th className="py-3 px-4">Procured Component</th>
-                      <th className="py-3 px-4">Order Value</th>
-                      <th className="py-3 px-4">Target Delivery</th>
-                      <th className="py-3 px-4">PO Status</th>
-                      <th className="py-3 px-4 text-right">Inward / GRN</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#F4F4F4]">
-                    {filteredProcurementOrders.length === 0 ? (
-                      <tr>
-                        <td colSpan={7} className="py-8 text-center text-gray-400">
-                          No procurement records matched your filter.
-                        </td>
-                      </tr>
-                    ) : (
-                      filteredProcurementOrders.map((po) => (
-                        <tr key={po.id || po.poNumber} className="hover:bg-[#FAFAFA] transition-colors">
-                          
-                          {/* PO Number */}
-                          <td className="py-3 px-4 font-mono font-bold text-purple-900 whitespace-nowrap">
-                            <span className="px-2 py-0.5 rounded-md bg-purple-50 border border-purple-100">
-                              {po.poNumber}
-                            </span>
-                          </td>
-
-                          {/* Vendor */}
-                          <td className="py-3 px-4 whitespace-nowrap">
-                            <div className="font-bold text-[#1F1F1F]">{po.vendorName}</div>
-                            <div className="text-[10px] text-gray-400 font-mono">{po.vendorCode || po.vendorId}</div>
-                          </td>
-
-                          {/* Item & Qty */}
-                          <td className="py-3 px-4">
-                            <div className="font-semibold text-gray-800">
-                              {po.itemName || po.description || po.primaryItem || po.lines?.[0]?.itemName || 'Pump Components Assembly'}
-                            </div>
-                            <div className="text-[11px] text-gray-500 font-mono">
-                              Qty: <strong>{po.quantity || po.totalQuantity || po.lines?.reduce((sum, l) => sum + (Number(l.orderedQty) || 0), 0) || 6} {po.uom || po.lines?.[0]?.uom || 'NOS'}</strong>
-                              <span className="text-gray-400 ml-1.5 font-normal">({po.lines?.length || 4} Korva lines)</span>
-                              {po.receivedQuantity > 0 && (
-                                <span className="text-emerald-600 font-bold ml-1.5">({po.receivedQuantity} received)</span>
-                              )}
-                            </div>
-                          </td>
-
-                          {/* Total Amount */}
-                          <td className="py-3 px-4 font-mono font-bold text-gray-900 whitespace-nowrap">
-                            ₹ {(po.totalAmount || 0).toLocaleString('en-IN')}
-                          </td>
-
-                          {/* Delivery Schedule */}
-                          <td className="py-3 px-4 whitespace-nowrap text-gray-600 font-medium">
-                            <div className="flex items-center gap-1">
-                              <Clock className="w-3.5 h-3.5 text-gray-400" />
-                              <span>{po.expectedDeliveryDate || '28 Nov 2026'}</span>
-                            </div>
-                          </td>
-
-                          {/* PO Status */}
-                          <td className="py-3 px-4 whitespace-nowrap">
-                            <StatusBadge status={po.status || 'APPROVED'} />
-                          </td>
-
-                          {/* GRN Inward */}
-                          <td className="py-3 px-4 whitespace-nowrap text-right">
-                            {po.grnNumber ? (
-                              <span className="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800 text-[10px] font-bold border border-emerald-200">
-                                {po.grnNumber}
-                              </span>
-                            ) : po.status === 'PENDING_APPROVAL' ? (
-                              <span className="text-[10px] text-amber-700 font-semibold bg-amber-50 px-2 py-0.5 rounded-md border border-amber-200/60">
-                                Awaiting PO Approval
-                              </span>
-                            ) : (
-                              <span className="text-[10px] text-gray-500 font-medium bg-gray-50 px-2 py-0.5 rounded-md">
-                                Staging Inward
-                              </span>
-                            )}
-                          </td>
-
+              {/* TABLE CONTAINER */}
+              {adminProcTab === 'PO' ? (
+                <>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead>
+                        <tr className="border-b border-[#EBEBEB] text-[#888888] font-bold">
+                          <th className="py-3 px-4">PO Number & Date</th>
+                          <th className="py-3 px-4">Supplier / Vendor</th>
+                          <th className="py-3 px-4">Component & Lines</th>
+                          <th className="py-3 px-4">Order Value (INR)</th>
+                          <th className="py-3 px-4">Target Delivery</th>
+                          <th className="py-3 px-4">Status</th>
+                          <th className="py-3 px-4 text-right">Actions</th>
                         </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
+                      </thead>
+                      <tbody className="divide-y divide-[#F4F4F4]">
+                        {paginatedAdminPOs.length === 0 ? (
+                          <tr>
+                            <td colSpan={7} className="py-8 text-center text-gray-400">
+                              No purchase orders matched your filter.
+                            </td>
+                          </tr>
+                        ) : (
+                          paginatedAdminPOs.map((po) => (
+                            <tr key={po.id || po.poNumber} className="hover:bg-[#FAFAFA] transition-colors">
+                              <td className="py-3 px-4 whitespace-nowrap">
+                                <div className="font-mono font-bold text-purple-900">{po.poNumber || po.id}</div>
+                                <div className="text-[10px] text-gray-400 font-mono">{po.orderDate || '2026-02-04'}</div>
+                              </td>
+                              <td className="py-3 px-4 whitespace-nowrap">
+                                <div className="font-bold text-[#1F1F1F]">{po.vendorName}</div>
+                                <div className="text-[10px] text-gray-400 font-mono">{po.vendorCode || po.partnerId || 'VEN002'} • {po.shipTo || 'Bangalore Plant'}</div>
+                              </td>
+                              <td className="py-3 px-4">
+                                <div className="font-semibold text-gray-800">
+                                  {po.itemName || po.description || po.primaryItem || po.lines?.[0]?.itemName || 'Pump Components Assembly'}
+                                </div>
+                                <div className="text-[11px] text-gray-500 font-mono">
+                                  Qty: <strong>{po.quantity || po.totalQuantity || po.lines?.reduce((sum, l) => sum + (Number(l.orderedQty) || 0), 0) || 6} {po.uom || po.lines?.[0]?.uom || 'NOS'}</strong>
+                                  <span className="text-gray-400 ml-1.5 font-normal">({po.lines?.length || 4} Korva lines)</span>
+                                </div>
+                              </td>
+                              <td className="py-3 px-4 font-mono font-bold text-gray-900 whitespace-nowrap">
+                                ₹ {(po.totalAmount || 0).toLocaleString('en-IN')}
+                              </td>
+                              <td className="py-3 px-4 whitespace-nowrap text-gray-600 font-medium">
+                                <div className="flex items-center gap-1">
+                                  <Clock className="w-3.5 h-3.5 text-gray-400" />
+                                  <span>{po.expectedDeliveryDate || '28 Nov 2026'}</span>
+                                </div>
+                              </td>
+                              <td className="py-3 px-4 whitespace-nowrap">
+                                <StatusBadge status={po.status || 'APPROVED'} />
+                              </td>
+                              <td className="py-3 px-4 whitespace-nowrap text-right">
+                                <button
+                                  type="button"
+                                  onClick={() => setSelectedPO(po)}
+                                  className="p-1.5 text-gray-500 hover:text-purple-700 hover:bg-purple-50 rounded-lg transition-all cursor-pointer"
+                                  title="View PO Breakdown"
+                                >
+                                  <Eye className="w-4 h-4" />
+                                </button>
+                              </td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  {/* 10-Row Pagination for POs */}
+                  {filteredProcurementOrders.length > 0 && (
+                    <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-3 border-t border-gray-100 text-xs text-gray-500">
+                      <div>
+                        Showing <span className="font-bold text-gray-900">{Math.min((adminPoPage - 1) * adminPoPageSize + 1, filteredProcurementOrders.length)}</span> to{' '}
+                        <span className="font-bold text-gray-900">{Math.min(adminPoPage * adminPoPageSize, filteredProcurementOrders.length)}</span> of{' '}
+                        <span className="font-bold text-gray-900">{filteredProcurementOrders.length}</span> purchase orders (10 per page)
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setAdminPoPage(p => Math.max(p - 1, 1))}
+                          disabled={adminPoPage === 1}
+                          className="px-3 py-1.5 rounded-xl border border-gray-200 bg-white hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed font-semibold text-gray-700 shadow-2xs transition-all cursor-pointer"
+                        >
+                          Previous
+                        </button>
+                        {Array.from({ length: adminPoTotalPages }, (_, i) => i + 1).slice(0, 8).map((pageNum) => (
+                          <button
+                            key={pageNum}
+                            type="button"
+                            onClick={() => setAdminPoPage(pageNum)}
+                            className={`w-8 h-8 rounded-xl font-bold text-xs transition-all cursor-pointer ${
+                              adminPoPage === pageNum
+                                ? 'bg-[#272727] text-white shadow-xs'
+                                : 'border border-gray-200 bg-white hover:bg-gray-50 text-gray-700'
+                            }`}
+                          >
+                            {pageNum}
+                          </button>
+                        ))}
+                        <button
+                          type="button"
+                          onClick={() => setAdminPoPage(p => Math.min(p + 1, adminPoTotalPages))}
+                          disabled={adminPoPage === adminPoTotalPages}
+                          className="px-3 py-1.5 rounded-xl border border-gray-200 bg-white hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed font-semibold text-gray-700 shadow-2xs transition-all cursor-pointer"
+                        >
+                          Next
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </>
+              ) : (
+                <>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead>
+                        <tr className="border-b border-[#EBEBEB] text-[#888888] font-bold">
+                          <th className="py-3 px-4">PR Number & Date</th>
+                          <th className="py-3 px-4">Parent Assembly & BOM</th>
+                          <th className="py-3 px-4">Department & Plant</th>
+                          <th className="py-3 px-4">Priority</th>
+                          <th className="py-3 px-4">Lines & Est. Value</th>
+                          <th className="py-3 px-4">Status</th>
+                          <th className="py-3 px-4">Requested By</th>
+                          <th className="py-3 px-4 text-right">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[#F4F4F4]">
+                        {paginatedAdminPRs.length === 0 ? (
+                          <tr>
+                            <td colSpan={8} className="py-8 text-center text-gray-400">
+                              No purchase requisitions matched your filter.
+                            </td>
+                          </tr>
+                        ) : (
+                          paginatedAdminPRs.map((pr) => {
+                            const linesCount = pr.lines?.length || 4;
+                            const estVal = pr.estimatedTotalValueInr || pr.lines?.reduce((s, l) => s + (Number(l.estimatedLineValueInr) || 0), 0) || 0;
+                            return (
+                              <tr key={pr.id || pr.requisitionNo} className="hover:bg-[#FAFAFA] transition-colors">
+                                <td className="py-3 px-4 whitespace-nowrap">
+                                  <div className="font-mono font-bold text-gray-900">{pr.requisitionNo || pr.requisition_no || pr.id}</div>
+                                  <div className="text-[10px] text-gray-400 font-mono">{pr.requisitionDate || pr.requisition_date || '2026-01-05'}</div>
+                                </td>
+                                <td className="py-3 px-4 whitespace-nowrap">
+                                  <div className="font-bold text-[#1F1F1F]">{pr.parentItemCode || pr.parent_item_code || 'FT-1530-ASM'}</div>
+                                  <div className="text-[10px] text-gray-400">{pr.parentItemName || pr.parent_item_name || 'Transformer Oil Pump Assembly'}</div>
+                                </td>
+                                <td className="py-3 px-4 whitespace-nowrap">
+                                  <div className="font-semibold text-gray-800">{pr.department || 'Production'}</div>
+                                  <div className="text-[10px] text-gray-400">{pr.plant || 'Bangalore Plant'}</div>
+                                </td>
+                                <td className="py-3 px-4 whitespace-nowrap">
+                                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                    (pr.priority || '').toLowerCase() === 'high' ? 'bg-rose-50 text-rose-700 border border-rose-200' :
+                                    (pr.priority || '').toLowerCase() === 'urgent' ? 'bg-purple-50 text-purple-700 border border-purple-200' :
+                                    'bg-blue-50 text-blue-700 border border-blue-200'
+                                  }`}>
+                                    {pr.priority || 'Normal'}
+                                  </span>
+                                </td>
+                                <td className="py-3 px-4 whitespace-nowrap">
+                                  <div className="font-mono font-bold text-gray-900">₹{estVal.toLocaleString('en-IN')}</div>
+                                  <div className="text-[10px] text-gray-400">{linesCount} Component Lines</div>
+                                </td>
+                                <td className="py-3 px-4 whitespace-nowrap">
+                                  <StatusBadge status={pr.status || 'APPROVED'} />
+                                </td>
+                                <td className="py-3 px-4 whitespace-nowrap">
+                                  <div className="font-medium text-gray-800">{pr.requestedBy || pr.requested_by || 'EMP002'}</div>
+                                  <div className="text-[10px] text-gray-400">Due: {pr.requiredDate || pr.required_date || '2026-01-19'}</div>
+                                </td>
+                                <td className="py-3 px-4 whitespace-nowrap text-right">
+                                  <button
+                                    type="button"
+                                    onClick={() => setSelectedPR(pr)}
+                                    className="p-1.5 text-gray-500 hover:text-blue-700 hover:bg-blue-50 rounded-lg transition-all cursor-pointer"
+                                    title="View PR Breakdown & Lines"
+                                  >
+                                    <Eye className="w-4 h-4" />
+                                  </button>
+                                </td>
+                              </tr>
+                            );
+                          })
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  {/* 10-Row Pagination for PRs */}
+                  {filteredProcurementPRs.length > 0 && (
+                    <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-3 border-t border-gray-100 text-xs text-gray-500">
+                      <div>
+                        Showing <span className="font-bold text-gray-900">{Math.min((adminPrPage - 1) * adminPrPageSize + 1, filteredProcurementPRs.length)}</span> to{' '}
+                        <span className="font-bold text-gray-900">{Math.min(adminPrPage * adminPrPageSize, filteredProcurementPRs.length)}</span> of{' '}
+                        <span className="font-bold text-gray-900">{filteredProcurementPRs.length}</span> purchase requisitions (10 per page)
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setAdminPrPage(p => Math.max(p - 1, 1))}
+                          disabled={adminPrPage === 1}
+                          className="px-3 py-1.5 rounded-xl border border-gray-200 bg-white hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed font-semibold text-gray-700 shadow-2xs transition-all cursor-pointer"
+                        >
+                          Previous
+                        </button>
+                        {Array.from({ length: adminPrTotalPages }, (_, i) => i + 1).slice(0, 8).map((pageNum) => (
+                          <button
+                            key={pageNum}
+                            type="button"
+                            onClick={() => setAdminPrPage(pageNum)}
+                            className={`w-8 h-8 rounded-xl font-bold text-xs transition-all cursor-pointer ${
+                              adminPrPage === pageNum
+                                ? 'bg-[#272727] text-white shadow-xs'
+                                : 'border border-gray-200 bg-white hover:bg-gray-50 text-gray-700'
+                            }`}
+                          >
+                            {pageNum}
+                          </button>
+                        ))}
+                        <button
+                          type="button"
+                          onClick={() => setAdminPrPage(p => Math.min(p + 1, adminPrTotalPages))}
+                          disabled={adminPrPage === adminPrTotalPages}
+                          className="px-3 py-1.5 rounded-xl border border-gray-200 bg-white hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed font-semibold text-gray-700 shadow-2xs transition-all cursor-pointer"
+                        >
+                          Next
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </>
+              )}
 
               {/* Vendor Network Summary Bar */}
               <div className="pt-3 border-t border-gray-100 flex flex-wrap items-center justify-between text-xs text-gray-600 gap-2">
@@ -723,7 +976,7 @@ export const AdminPortal = ({
                     {pendingPOs.map((po) => (
                       <div 
                         key={po.id} 
-                        onClick={() => navigate('/procurement')}
+                        onClick={() => navigate('/procurement?tab=orders')}
                         className="flex items-center justify-between p-3.5 rounded-2xl border border-gray-100 bg-[#FAFAFA] hover:bg-purple-50/40 hover:border-purple-200 transition-all cursor-pointer group"
                         title="Click to review in Procurement"
                       >
@@ -741,6 +994,31 @@ export const AdminPortal = ({
                             Purchase Order Sign-off Required
                           </span>
                           <ChevronRight className="w-3.5 h-3.5 text-gray-400 group-hover:text-purple-700 transition-colors" />
+                        </div>
+                      </div>
+                    ))}
+
+                    {pendingPRs.map((pr) => (
+                      <div 
+                        key={pr.id} 
+                        onClick={() => navigate('/procurement?tab=requisitions')}
+                        className="flex items-center justify-between p-3.5 rounded-2xl border border-gray-100 bg-[#FAFAFA] hover:bg-blue-50/40 hover:border-blue-200 transition-all cursor-pointer group"
+                        title="Click to review in Procurement Requisitions"
+                      >
+                        <div className="flex items-center gap-3">
+                          <div className="w-8 h-8 rounded-xl bg-blue-100 text-blue-700 flex items-center justify-center font-bold text-xs group-hover:scale-105 transition-transform">
+                            PR
+                          </div>
+                          <div>
+                            <p className="text-xs font-bold text-[#1F1F1F] group-hover:text-blue-800 transition-colors">{pr.requisitionNo || pr.id} — {pr.parentItemName || 'Material Requisition'}</p>
+                            <p className="text-[10px] text-[#888888]">Dept: {pr.department || 'Production'} • Lines: {pr.lines?.length || 4} • Est: ₹{(pr.estimatedTotalValueInr || 0).toLocaleString('en-IN')}</p>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <span className="px-2.5 py-1 rounded-full bg-yellow-50 text-yellow-800 text-[10px] font-semibold border border-yellow-200">
+                            Requisition Sign-off Required
+                          </span>
+                          <ChevronRight className="w-3.5 h-3.5 text-gray-400 group-hover:text-blue-700 transition-colors" />
                         </div>
                       </div>
                     ))}
@@ -1316,6 +1594,238 @@ export const AdminPortal = ({
               </div>
             </div>
 
+          </div>
+        )}
+
+        {/* ============================================================== */}
+        {/* MODAL: SELECTED PO BREAKDOWN & KORVA LINES                     */}
+        {/* ============================================================== */}
+        {selectedPO && (
+          <div 
+            className="fixed inset-0 bg-black/50 backdrop-blur-xs flex items-center justify-center z-50 p-4"
+            onClick={() => setSelectedPO(null)}
+          >
+            <div 
+              className="bg-white rounded-3xl max-w-4xl w-full max-h-[90vh] overflow-y-auto shadow-2xl border border-gray-100 p-6 space-y-5 animate-scaleUp"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {/* Header */}
+              <div className="flex items-center justify-between border-b border-gray-100 pb-4">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-2xl bg-purple-50 text-purple-700 flex items-center justify-center font-bold">
+                    <ShoppingCart className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <h3 className="text-base font-bold text-gray-900">{selectedPO.poNumber || selectedPO.id}</h3>
+                      <StatusBadge status={selectedPO.status || 'APPROVED'} />
+                    </div>
+                    <p className="text-xs text-gray-500 mt-0.5">
+                      Order Date: {selectedPO.orderDate || '2026-02-04'} • Expected Delivery: {selectedPO.expectedDeliveryDate || '2026-02-19'} • {selectedPO.paymentTerms || 'Net 30'}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelectedPO(null)}
+                  className="w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-600 flex items-center justify-center transition-all cursor-pointer"
+                >
+                  ✕
+                </button>
+              </div>
+
+              {/* Vendor & Requisition Meta */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3.5 bg-gray-50 rounded-2xl text-xs">
+                <div>
+                  <span className="text-gray-400 block text-[10px] font-bold uppercase">Supplier / Vendor</span>
+                  <span className="font-bold text-gray-900">{selectedPO.vendorName || 'Lakshmi Precision Castings'}</span>
+                  <span className="text-gray-500 block text-[11px] font-mono">{selectedPO.partnerId || selectedPO.vendorCode || 'VEN002'} • {selectedPO.shipTo || 'Bangalore Plant'}</span>
+                </div>
+                <div>
+                  <span className="text-gray-400 block text-[10px] font-bold uppercase">Linked Requisition</span>
+                  <span className="font-bold text-gray-900 font-mono">{selectedPO.requisitionId || 'PR0001'}</span>
+                  <span className="text-gray-500 block text-[11px] font-mono">{selectedPO.requisitionNo || 'PR-2026-0001'}</span>
+                </div>
+                <div>
+                  <span className="text-gray-400 block text-[10px] font-bold uppercase">Buyer & Total Value</span>
+                  <span className="font-bold text-purple-800 text-sm font-mono">₹ {(selectedPO.totalAmount || 0).toLocaleString('en-IN')}</span>
+                  <span className="text-gray-500 block text-[11px]">Buyer: {selectedPO.buyer || 'BUYER01'}</span>
+                </div>
+              </div>
+
+              {/* Korva PO Lines */}
+              <div>
+                <h4 className="text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">Korva PO Component Lines ({selectedPO.lines?.length || 4})</h4>
+                <div className="overflow-x-auto rounded-xl border border-gray-100">
+                  <table className="w-full text-left text-xs">
+                    <thead>
+                      <tr className="bg-gray-50 border-b border-gray-100 text-gray-500 font-bold text-[10.5px]">
+                        <th className="py-2.5 px-3">Line ID</th>
+                        <th className="py-2.5 px-3">Item Code & Name</th>
+                        <th className="py-2.5 px-3 text-right">Ordered Qty</th>
+                        <th className="py-2.5 px-3 text-right">Unit Price</th>
+                        <th className="py-2.5 px-3 text-right">Subtotal</th>
+                        <th className="py-2.5 px-3 text-right">GST (18%)</th>
+                        <th className="py-2.5 px-3 text-right">Line Total</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-100">
+                      {(selectedPO.lines || [
+                        { poLineId: `${selectedPO.id || 'PO0001'}-L01`, itemCode: 'FT-1530-CAS', itemName: 'Pump Casing', orderedQty: 6, uom: 'NOS', unitPriceInr: 8500, lineSubtotalInr: 51000, taxAmountInr: 9180, lineTotalInr: 60180 },
+                        { poLineId: `${selectedPO.id || 'PO0001'}-L02`, itemCode: 'FT-1530-IMP', itemName: 'Impeller', orderedQty: 6, uom: 'NOS', unitPriceInr: 4200, lineSubtotalInr: 25200, taxAmountInr: 4536, lineTotalInr: 29736 },
+                        { poLineId: `${selectedPO.id || 'PO0001'}-L03`, itemCode: 'FT-1530-SHA', itemName: 'Pump Shaft', orderedQty: 6, uom: 'NOS', unitPriceInr: 3800, lineSubtotalInr: 22800, taxAmountInr: 4104, lineTotalInr: 26904 },
+                        { poLineId: `${selectedPO.id || 'PO0001'}-L04`, itemCode: 'FT-1530-MOT', itemName: 'Motor Assembly', orderedQty: 6, uom: 'NOS', unitPriceInr: 18000, lineSubtotalInr: 108000, taxAmountInr: 19440, lineTotalInr: 127440 }
+                      ]).map((line, idx) => (
+                        <tr key={line.poLineId || idx} className="hover:bg-gray-50/60 font-mono text-[11px]">
+                          <td className="py-2 px-3 text-purple-700 font-bold">{line.poLineId || `L0${idx + 1}`}</td>
+                          <td className="py-2 px-3 font-sans">
+                            <span className="font-bold text-gray-900 block font-mono">{line.itemCode}</span>
+                            <span className="text-[10px] text-gray-500">{line.itemName}</span>
+                          </td>
+                          <td className="py-2 px-3 text-right font-bold">{line.orderedQty} {line.uom || 'NOS'}</td>
+                          <td className="py-2 px-3 text-right">₹{Number(line.unitPriceInr || 0).toLocaleString('en-IN')}</td>
+                          <td className="py-2 px-3 text-right">₹{Number(line.lineSubtotalInr || (line.orderedQty * line.unitPriceInr) || 0).toLocaleString('en-IN')}</td>
+                          <td className="py-2 px-3 text-right text-gray-500">₹{Number(line.taxAmountInr || 0).toLocaleString('en-IN')}</td>
+                          <td className="py-2 px-3 text-right font-bold text-gray-900">₹{Number(line.lineTotalInr || 0).toLocaleString('en-IN')}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              {/* Footer */}
+              <div className="flex items-center justify-between pt-3 border-t border-gray-100 text-xs">
+                <span className="text-gray-500">Remarks: {selectedPO.remarks || 'Illustrative PO generated from BOM-linked requisition lines'}</span>
+                <button
+                  type="button"
+                  onClick={() => setSelectedPO(null)}
+                  className="px-4 py-2 bg-[#272727] text-white rounded-full font-bold hover:bg-black transition-all cursor-pointer"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ============================================================== */}
+        {/* MODAL: SELECTED PR BREAKDOWN & KORVA LINES                     */}
+        {/* ============================================================== */}
+        {selectedPR && (
+          <div 
+            className="fixed inset-0 bg-black/50 backdrop-blur-xs flex items-center justify-center z-50 p-4"
+            onClick={() => setSelectedPR(null)}
+          >
+            <div 
+              className="bg-white rounded-3xl max-w-4xl w-full max-h-[90vh] overflow-y-auto shadow-2xl border border-gray-100 p-6 space-y-5 animate-scaleUp"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {/* Header */}
+              <div className="flex items-center justify-between border-b border-gray-100 pb-4">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-2xl bg-blue-50 text-blue-700 flex items-center justify-center font-bold">
+                    <FileText className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <h3 className="text-base font-bold text-gray-900">{selectedPR.requisitionNo || selectedPR.requisition_no || selectedPR.id}</h3>
+                      <StatusBadge status={selectedPR.status || 'APPROVED'} />
+                    </div>
+                    <p className="text-xs text-gray-500 mt-0.5">
+                      PR Date: {selectedPR.requisitionDate || selectedPR.requisition_date || '2026-01-05'} • Required Date: {selectedPR.requiredDate || selectedPR.required_date || '2026-01-19'} • Priority: {selectedPR.priority || 'Normal'}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelectedPR(null)}
+                  className="w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-600 flex items-center justify-center transition-all cursor-pointer"
+                >
+                  ✕
+                </button>
+              </div>
+
+              {/* Assembly & BOM Meta */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3.5 bg-gray-50 rounded-2xl text-xs">
+                <div>
+                  <span className="text-gray-400 block text-[10px] font-bold uppercase">Parent Assembly & BOM</span>
+                  <span className="font-bold text-gray-900">{selectedPR.parentItemCode || selectedPR.parent_item_code || 'FT-1530-ASM'}</span>
+                  <span className="text-gray-500 block text-[11px]">{selectedPR.parentItemName || selectedPR.parent_item_name || 'Transformer Oil Pump Assembly'}</span>
+                  <span className="text-purple-700 font-mono text-[10px] block mt-0.5 font-bold">BOM: {selectedPR.bomId || selectedPR.bom_id || 'BOM0001'}</span>
+                </div>
+                <div>
+                  <span className="text-gray-400 block text-[10px] font-bold uppercase">Department & Location</span>
+                  <span className="font-bold text-gray-900">{selectedPR.department || 'Production'}</span>
+                  <span className="text-gray-500 block text-[11px]">{selectedPR.plant || 'Bangalore Plant'}</span>
+                  <span className="text-gray-500 block text-[10px]">Requested By: {selectedPR.requestedBy || selectedPR.requested_by || 'EMP002'}</span>
+                </div>
+                <div>
+                  <span className="text-gray-400 block text-[10px] font-bold uppercase">Estimated Exposure</span>
+                  <span className="font-bold text-blue-800 text-sm font-mono">
+                    ₹ {(selectedPR.estimatedTotalValueInr || selectedPR.lines?.reduce((s, l) => s + (Number(l.estimatedLineValueInr) || 0), 0) || 207000).toLocaleString('en-IN')}
+                  </span>
+                  <span className="text-gray-500 block text-[11px]">Production Batch Qty: {selectedPR.productionQty || selectedPR.production_qty || 5} pumps</span>
+                </div>
+              </div>
+
+              {/* Korva PR Lines */}
+              <div>
+                <h4 className="text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">Korva Bill of Materials Requisition Lines ({selectedPR.lines?.length || 4})</h4>
+                <div className="overflow-x-auto rounded-xl border border-gray-100">
+                  <table className="w-full text-left text-xs">
+                    <thead>
+                      <tr className="bg-gray-50 border-b border-gray-100 text-gray-500 font-bold text-[10.5px]">
+                        <th className="py-2.5 px-3">Line ID</th>
+                        <th className="py-2.5 px-3">Component Item Code & Name</th>
+                        <th className="py-2.5 px-3 text-right">Qty/BOM</th>
+                        <th className="py-2.5 px-3 text-right">Requested Qty</th>
+                        <th className="py-2.5 px-3 text-right">Est. Cost (₹)</th>
+                        <th className="py-2.5 px-3 text-right">Total Est. (₹)</th>
+                        <th className="py-2.5 px-3 text-center">Line Status</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-100">
+                      {(selectedPR.lines || [
+                        { requisitionLineId: `${selectedPR.id || 'PR0001'}-L01`, itemCode: 'FT-1530-CAS', itemName: 'Pump Casing', qtyPerBom: 1, requestedQty: 6, uom: 'NOS', unitCostEstimateInr: 8500, estimatedLineValueInr: 51000, lineStatus: 'Approved' },
+                        { requisitionLineId: `${selectedPR.id || 'PR0001'}-L02`, itemCode: 'FT-1530-IMP', itemName: 'Impeller', qtyPerBom: 1, requestedQty: 6, uom: 'NOS', unitCostEstimateInr: 4200, estimatedLineValueInr: 25200, lineStatus: 'Approved' },
+                        { requisitionLineId: `${selectedPR.id || 'PR0001'}-L03`, itemCode: 'FT-1530-SHA', itemName: 'Pump Shaft', qtyPerBom: 1, requestedQty: 6, uom: 'NOS', unitCostEstimateInr: 3800, estimatedLineValueInr: 22800, lineStatus: 'Approved' },
+                        { requisitionLineId: `${selectedPR.id || 'PR0001'}-L04`, itemCode: 'FT-1530-MOT', itemName: 'Motor Assembly', qtyPerBom: 1, requestedQty: 6, uom: 'NOS', unitCostEstimateInr: 18000, estimatedLineValueInr: 108000, lineStatus: 'Approved' }
+                      ]).map((line, idx) => (
+                        <tr key={line.requisitionLineId || idx} className="hover:bg-gray-50/60 font-mono text-[11px]">
+                          <td className="py-2 px-3 text-blue-700 font-bold">{line.requisitionLineId || `L0${idx + 1}`}</td>
+                          <td className="py-2 px-3 font-sans">
+                            <span className="font-bold text-gray-900 block font-mono">{line.itemCode}</span>
+                            <span className="text-[10px] text-gray-500">{line.itemName}</span>
+                          </td>
+                          <td className="py-2 px-3 text-right text-gray-600">{line.qtyPerBom || line.qty_per_bom || 1}</td>
+                          <td className="py-2 px-3 text-right font-bold text-gray-900">{line.requestedQty || line.requested_qty || 6} {line.uom || 'NOS'}</td>
+                          <td className="py-2 px-3 text-right">₹{Number(line.unitCostEstimateInr || line.unit_cost_estimate_inr || 0).toLocaleString('en-IN')}</td>
+                          <td className="py-2 px-3 text-right font-bold text-gray-900">₹{Number(line.estimatedLineValueInr || line.estimated_line_value_inr || 0).toLocaleString('en-IN')}</td>
+                          <td className="py-2 px-3 text-center">
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                              {line.lineStatus || line.line_status || 'Approved'}
+                            </span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              {/* Footer */}
+              <div className="flex items-center justify-between pt-3 border-t border-gray-100 text-xs">
+                <span className="text-gray-500">Remarks: {selectedPR.remarks || 'Material requirement derived from released BOM; illustrative transaction'}</span>
+                <button
+                  type="button"
+                  onClick={() => setSelectedPR(null)}
+                  className="px-4 py-2 bg-[#272727] text-white rounded-full font-bold hover:bg-black transition-all cursor-pointer"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
           </div>
         )}
 

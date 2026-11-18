@@ -36,11 +36,19 @@ export const SECTION_METADATA = {
       title: 'Purchase Requisitions (PR) Register',
       subtitle: 'Departmental material requisitions, budget allocations & maker-checker sign-offs'
     },
+    pr: {
+      title: 'Purchase Requisitions (PR) Register',
+      subtitle: 'Departmental material requisitions, budget allocations & maker-checker sign-offs'
+    },
     orders: {
       title: 'Purchase Orders & Commitments',
       subtitle: 'Active purchase contracts, supplier delivery commitments & value exposure'
     },
     pos: {
+      title: 'Purchase Orders & Commitments',
+      subtitle: 'Active purchase contracts, supplier delivery commitments & value exposure'
+    },
+    po: {
       title: 'Purchase Orders & Commitments',
       subtitle: 'Active purchase contracts, supplier delivery commitments & value exposure'
     },
