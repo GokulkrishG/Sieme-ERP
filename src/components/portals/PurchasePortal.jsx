@@ -2957,7 +2957,6 @@ export const PurchasePortal = ({
         </div>
       )}
 
-      </div>
     </div>
   );
 };
