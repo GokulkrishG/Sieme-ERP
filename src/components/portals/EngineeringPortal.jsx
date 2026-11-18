@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+﻿import React, { useState, useMemo } from 'react';
 import { 
   RotateCw,
   Boxes, 
@@ -61,7 +61,7 @@ const OPTIONAL_FIELDS_CONFIG = {
     icon: ShoppingCart,
     fields: [
       { id: 'hsnCode', label: 'HSN Code', type: 'text', placeholder: 'e.g. 841370' },
-      { id: 'gstRate', label: 'GST Rate (%)', type: 'number', placeholder: '18' },
+      { id: 'gstRate', label: 'GST Rate (%)', type: 'select', options: ['18', '12', '5', '28', '0'] },
       { id: 'purchaseUom', label: 'Purchase UOM', type: 'text', placeholder: 'Nos / Sets' },
       { id: 'preferredSupplier', label: 'Preferred Supplier', type: 'text', placeholder: 'e.g. Lakshmi CNC Works (VEN001)' },
       { id: 'leadTimeDays', label: 'Lead Time (Days)', type: 'number', placeholder: '15' },
@@ -174,7 +174,7 @@ const OPTIONAL_BOM_FIELDS_CONFIG = {
   },
   outputDetails: {
     title: 'Output Details',
-    subtitle: 'Outputs, by-products and scrap',
+    subtitle: 'Outputs, by-products, HSN & tax',
     color: 'green',
     icon: Package,
     fields: [
@@ -182,7 +182,9 @@ const OPTIONAL_BOM_FIELDS_CONFIG = {
       { id: 'outputQuantity', label: 'Output Quantity', type: 'number', placeholder: '1' },
       { id: 'isScrapItem', label: 'Is Scrap Item', type: 'select', options: ['No', 'Yes'] },
       { id: 'lossTolerance', label: 'Loss Tolerance (%)', type: 'number', placeholder: '1.5' },
-      { id: 'ratePerUnit', label: 'Rate / Cost per Unit (₹)', type: 'number', placeholder: '18500' }
+      { id: 'ratePerUnit', label: 'Rate / Cost per Unit (₹)', type: 'number', placeholder: '18500' },
+      { id: 'hsnCode', label: 'HSN Code (Output)', type: 'text', placeholder: 'e.g. 841370' },
+      { id: 'gstRate', label: 'GST Rate (%)', type: 'select', options: ['18', '12', '5', '28', '0'] }
     ]
   }
 };
@@ -296,6 +298,7 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
     }
   });
   const [tempSelectedFieldIds, setTempSelectedFieldIds] = useState([]);
+  const [itemFieldSearchQuery, setItemFieldSearchQuery] = useState('');
 
   // BOM Form State & Persistent BOM Optional Fields
   const initialBomState = {
@@ -479,6 +482,7 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
   // Open "Add Field – Optional Details" Submodal for Items
   const handleOpenAddFields = () => {
     setTempSelectedFieldIds([...selectedOptionalFieldIds]);
+    setItemFieldSearchQuery('');
     setIsAddFieldsModalOpen(true);
   };
 
@@ -582,6 +586,32 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
       return;
     }
 
+    // Statutory HSN Code validation: 4, 6, or 8 digits
+    const rawHsn = itemForm.optionalValues?.hsnCode;
+    if (rawHsn && String(rawHsn).trim()) {
+      const cleanHsn = String(rawHsn).trim();
+      if (!/^\d{4}(\d{2})?(\d{2})?$/.test(cleanHsn)) {
+        setFeedback({ 
+          type: 'error', 
+          message: 'Invalid HSN Code: Must be 4, 6, or 8 numeric digits (e.g. 8413 or 841370).' 
+        });
+        return;
+      }
+    }
+
+    // Statutory GST Rate validation
+    const rawGst = itemForm.optionalValues?.gstRate;
+    if (rawGst !== undefined && rawGst !== null && rawGst !== '') {
+      const validGst = [0, 5, 12, 18, 28];
+      if (!validGst.includes(Number(rawGst))) {
+        setFeedback({
+          type: 'error',
+          message: 'Invalid GST Rate: Must be a standard statutory rate (0%, 5%, 12%, 18%, or 28%).'
+        });
+        return;
+      }
+    }
+
     try {
       const payload = {
         code: itemForm.code,
@@ -604,6 +634,8 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
       setItemDraftSavedTime(null);
       setIsItemModalOpen(false);
 
+      // Explicitly switch to Items tab so newly drafted/submitted item is immediately visible
+      setActiveTab('items');
       if (isDraft) {
         setStatusFilter('DRAFT');
         setFeedback({ 
@@ -643,6 +675,32 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
       return;
     }
 
+    // Statutory BOM Output HSN Code validation
+    const rawBomHsn = bomForm.optionalValues?.hsnCode;
+    if (rawBomHsn && String(rawBomHsn).trim()) {
+      const cleanHsn = String(rawBomHsn).trim();
+      if (!/^\d{4}(\d{2})?(\d{2})?$/.test(cleanHsn)) {
+        setFeedback({ 
+          type: 'error', 
+          message: 'Invalid BOM Output HSN Code: Must be 4, 6, or 8 numeric digits (e.g. 8413 or 841370).' 
+        });
+        return;
+      }
+    }
+
+    // Statutory BOM GST Rate validation
+    const rawBomGst = bomForm.optionalValues?.gstRate;
+    if (rawBomGst !== undefined && rawBomGst !== null && rawBomGst !== '') {
+      const validGst = [0, 5, 12, 18, 28];
+      if (!validGst.includes(Number(rawBomGst))) {
+        setFeedback({
+          type: 'error',
+          message: 'Invalid BOM GST Rate: Must be a standard statutory rate (0%, 5%, 12%, 18%, or 28%).'
+        });
+        return;
+      }
+    }
+
     try {
       const mergedOptional = {
         ...(bomForm.optionalValues || {}),
@@ -667,6 +725,8 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
       setBomDraftSavedTime(null);
       setIsBomModalOpen(false);
 
+      // Explicitly switch to BOMs tab so newly drafted/submitted BOM is immediately visible
+      setActiveTab('boms');
       if (isDraft) {
         setStatusFilter('DRAFT');
         setFeedback({ 
@@ -880,24 +940,54 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
     setRejectModalData(null);
   };
 
-  // Counts for Badges including Deleted Tracking
-  const itemCounts = useMemo(() => ({
-    all: items.length,
-    draft: items.filter(i => i.status === 'DRAFT').length,
-    pending: items.filter(i => i.status === 'PENDING_APPROVAL').length,
-    approved: items.filter(i => i.status === 'APPROVED').length,
-    rejected: items.filter(i => i.status === 'REJECTED').length,
-    deleted: deletedItems.length
-  }), [items, deletedItems]);
+  // Counts for Badges dynamically scoped by active Search Query
+  const itemCounts = useMemo(() => {
+    const filterBySearch = (list) => {
+      if (!searchQuery.trim()) return list;
+      const q = searchQuery.toLowerCase();
+      return list.filter(item => {
+        const code = (item.code || item.item_code || '').toLowerCase();
+        const name = (item.name || item.item_name || '').toLowerCase();
+        const model = (item.productModel || item.product_model || '').toLowerCase();
+        const family = (item.productFamily || item.product_family || '').toLowerCase();
+        const category = (item.category || item.item_category || '').toLowerCase();
+        return code.includes(q) || name.includes(q) || model.includes(q) || family.includes(q) || category.includes(q);
+      });
+    };
+    const sItems = filterBySearch(items);
+    const sDeleted = filterBySearch(deletedItems);
+    return {
+      all: sItems.length,
+      draft: sItems.filter(i => i.status === 'DRAFT').length,
+      pending: sItems.filter(i => i.status === 'PENDING_APPROVAL').length,
+      approved: sItems.filter(i => i.status === 'APPROVED').length,
+      rejected: sItems.filter(i => i.status === 'REJECTED').length,
+      deleted: sDeleted.length
+    };
+  }, [items, deletedItems, searchQuery]);
 
-  const bomCounts = useMemo(() => ({
-    all: boms.length,
-    draft: boms.filter(b => b.status === 'DRAFT').length,
-    pending: boms.filter(b => b.status === 'PENDING_APPROVAL').length,
-    approved: boms.filter(b => b.status === 'APPROVED').length,
-    rejected: boms.filter(b => b.status === 'REJECTED').length,
-    deleted: deletedBoms.length
-  }), [boms, deletedBoms]);
+  const bomCounts = useMemo(() => {
+    const filterBySearch = (list) => {
+      if (!searchQuery.trim()) return list;
+      const q = searchQuery.toLowerCase();
+      return list.filter(bom => {
+        const num = (bom.bomNumber || bom.bom_no || bom.id || '').toLowerCase();
+        const model = (bom.productModel || '').toLowerCase();
+        const desc = (bom.description || '').toLowerCase();
+        return num.includes(q) || model.includes(q) || desc.includes(q);
+      });
+    };
+    const sBoms = filterBySearch(boms);
+    const sDeleted = filterBySearch(deletedBoms);
+    return {
+      all: sBoms.length,
+      draft: sBoms.filter(b => b.status === 'DRAFT').length,
+      pending: sBoms.filter(b => b.status === 'PENDING_APPROVAL').length,
+      approved: sBoms.filter(b => b.status === 'APPROVED').length,
+      rejected: sBoms.filter(b => b.status === 'REJECTED').length,
+      deleted: sDeleted.length
+    };
+  }, [boms, deletedBoms, searchQuery]);
 
   // Filtered Items calculation with Deleted Tracking support
   const filteredItems = useMemo(() => {
@@ -1978,6 +2068,24 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
                               />
                               <span className="block text-[10px] text-gray-500">Minimum 1 day</span>
                             </div>
+                          ) : fieldMeta.id === 'hsnCode' ? (
+                            <div className="space-y-1">
+                              <input
+                                type="text"
+                                maxLength={8}
+                                value={itemForm.optionalValues[fId] || ''}
+                                onChange={(e) => {
+                                  const numeric = e.target.value.replace(/\D/g, '').slice(0, 8);
+                                  setItemForm({
+                                    ...itemForm,
+                                    optionalValues: { ...itemForm.optionalValues, [fId]: numeric }
+                                  });
+                                }}
+                                placeholder="e.g. 841370"
+                                className="w-full px-2.5 py-1.5 bg-white rounded-lg text-xs font-mono border border-gray-200 focus:outline-none focus:ring-1 focus:ring-purple-500"
+                              />
+                              <span className="block text-[10px] text-purple-700 font-medium">✓ 4, 6, or 8 numeric digits</span>
+                            </div>
                           ) : fieldMeta.id === 'gstRate' ? (
                             <div className="space-y-1">
                               <select
@@ -2486,6 +2594,24 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
                                 className="w-full px-2.5 py-1.5 bg-white rounded-lg text-xs border border-gray-200 focus:outline-none focus:ring-1 focus:ring-purple-500"
                               />
                               <span className="block text-[10px] text-gray-500">Allowed range: 0% – 100%</span>
+                            </div>
+                          ) : fieldMeta.id === 'hsnCode' ? (
+                            <div className="space-y-1">
+                              <input
+                                type="text"
+                                maxLength={8}
+                                value={bomForm.optionalValues?.[fId] || ''}
+                                onChange={(e) => {
+                                  const numeric = e.target.value.replace(/\D/g, '').slice(0, 8);
+                                  setBomForm({
+                                    ...bomForm,
+                                    optionalValues: { ...(bomForm.optionalValues || {}), [fId]: numeric }
+                                  });
+                                }}
+                                placeholder="e.g. 841370"
+                                className="w-full px-2.5 py-1.5 bg-white rounded-lg text-xs font-mono border border-gray-200 focus:outline-none focus:ring-1 focus:ring-purple-500"
+                              />
+                              <span className="block text-[10px] text-purple-700 font-medium">✓ 4, 6, or 8 numeric digits</span>
                             </div>
                           ) : (
                             <input

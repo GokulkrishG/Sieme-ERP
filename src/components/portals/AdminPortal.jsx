@@ -1,4 +1,5 @@
 ﻿import React, { useState, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { 
   Shield, 
   Users, 
@@ -52,6 +53,7 @@ export const AdminPortal = ({
 }) => {
   const currentEmployee = useErpStore((s) => s.currentEmployee);
   const activeRole = useErpStore((s) => s.activeRole);
+  const navigate = useNavigate();
   
   // Aggregate real-time ERP data
   const items = useErpStore((s) => s.items || []);
@@ -381,10 +383,14 @@ export const AdminPortal = ({
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
               
               {/* Card 1: Total Procurement Spend */}
-              <div className="bg-white rounded-[24px] border border-[#EBEBEB] p-5 shadow-finsera flex flex-col justify-between">
+              <div 
+                onClick={() => navigate('/procurement')}
+                className="bg-white rounded-[24px] border border-[#EBEBEB] p-5 shadow-finsera flex flex-col justify-between cursor-pointer hover:border-emerald-300 hover:shadow-md transition-all group"
+                title="Click to view Procurement module"
+              >
                 <div className="flex items-center justify-between text-[#888888]">
-                  <span className="text-xs font-semibold">Total Procurement Spend</span>
-                  <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+                  <span className="text-xs font-semibold group-hover:text-emerald-700 transition-colors">Total Procurement Spend</span>
+                  <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center group-hover:scale-105 transition-transform">
                     <ShoppingCart className="w-4 h-4" />
                   </div>
                 </div>
@@ -397,16 +403,21 @@ export const AdminPortal = ({
                     <span className="text-[11px] text-[#888888]">{purchaseOrders.length} Purchase Orders</span>
                   </div>
                 </div>
-                <p className="text-[11px] text-[#888888] mt-2 border-t border-gray-100 pt-2">
-                  {openPOs.length} active purchase orders in pipeline
+                <p className="text-[11px] text-[#888888] mt-2 border-t border-gray-100 pt-2 flex items-center justify-between">
+                  <span>{openPOs.length} active purchase orders in pipeline</span>
+                  <ChevronRight className="w-3.5 h-3.5 text-gray-400 group-hover:text-emerald-600 transition-colors" />
                 </p>
               </div>
 
               {/* Card 2: Active Vendor Network */}
-              <div className="bg-white rounded-[24px] border border-[#EBEBEB] p-5 shadow-finsera flex flex-col justify-between">
+              <div 
+                onClick={() => navigate('/procurement')}
+                className="bg-white rounded-[24px] border border-[#EBEBEB] p-5 shadow-finsera flex flex-col justify-between cursor-pointer hover:border-blue-300 hover:shadow-md transition-all group"
+                title="Click to view Vendor Network"
+              >
                 <div className="flex items-center justify-between text-[#888888]">
-                  <span className="text-xs font-semibold">Active Vendor Network</span>
-                  <div className="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
+                  <span className="text-xs font-semibold group-hover:text-blue-700 transition-colors">Active Vendor Network</span>
+                  <div className="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center group-hover:scale-105 transition-transform">
                     <Truck className="w-4 h-4" />
                   </div>
                 </div>
@@ -419,16 +430,21 @@ export const AdminPortal = ({
                     <span className="text-[11px] text-blue-600 font-semibold">{approvedVendors.length} Approved</span>
                   </div>
                 </div>
-                <p className="text-[11px] text-[#888888] mt-2 border-t border-gray-100 pt-2">
-                  {pendingVendors.length > 0 ? `${pendingVendors.length} supplier awaiting sign-off` : 'All suppliers verified & active'}
+                <p className="text-[11px] text-[#888888] mt-2 border-t border-gray-100 pt-2 flex items-center justify-between">
+                  <span>{pendingVendors.length > 0 ? `${pendingVendors.length} supplier awaiting sign-off` : 'All suppliers verified & active'}</span>
+                  <ChevronRight className="w-3.5 h-3.5 text-gray-400 group-hover:text-blue-600 transition-colors" />
                 </p>
               </div>
 
               {/* Card 3: Stores Inward & GRNs */}
-              <div className="bg-white rounded-[24px] border border-[#EBEBEB] p-5 shadow-finsera flex flex-col justify-between">
+              <div 
+                onClick={() => navigate('/inventory')}
+                className="bg-white rounded-[24px] border border-[#EBEBEB] p-5 shadow-finsera flex flex-col justify-between cursor-pointer hover:border-amber-300 hover:shadow-md transition-all group"
+                title="Click to view Stores & Inventory"
+              >
                 <div className="flex items-center justify-between text-[#888888]">
-                  <span className="text-xs font-semibold">Stores Inward Receipts</span>
-                  <div className="w-8 h-8 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
+                  <span className="text-xs font-semibold group-hover:text-amber-700 transition-colors">Stores Inward Receipts</span>
+                  <div className="w-8 h-8 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center group-hover:scale-105 transition-transform">
                     <Boxes className="w-4 h-4" />
                   </div>
                 </div>
@@ -441,30 +457,36 @@ export const AdminPortal = ({
                     <span className="text-[11px] text-amber-700 font-semibold">{pendingQC.length} Inward Pending</span>
                   </div>
                 </div>
-                <p className="text-[11px] text-[#888888] mt-2 border-t border-gray-100 pt-2">
-                  Live bin tracking with automated rack allocation
+                <p className="text-[11px] text-[#888888] mt-2 border-t border-gray-100 pt-2 flex items-center justify-between">
+                  <span>Live bin tracking with automated rack allocation</span>
+                  <ChevronRight className="w-3.5 h-3.5 text-gray-400 group-hover:text-amber-600 transition-colors" />
                 </p>
               </div>
 
               {/* Card 4: Quality & Plant Output */}
-              <div className="bg-white rounded-[24px] border border-[#EBEBEB] p-5 shadow-finsera flex flex-col justify-between">
+              <div 
+                onClick={() => navigate('/quality')}
+                className="bg-white rounded-[24px] border border-[#EBEBEB] p-5 shadow-finsera flex flex-col justify-between cursor-pointer hover:border-purple-300 hover:shadow-md transition-all group"
+                title="Click to view Quality Management"
+              >
                 <div className="flex items-center justify-between text-[#888888]">
-                  <span className="text-xs font-semibold">Quality & Plant Output</span>
-                  <div className="w-8 h-8 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center">
+                  <span className="text-xs font-semibold group-hover:text-purple-700 transition-colors">Quality & Plant Output</span>
+                  <div className="w-8 h-8 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center group-hover:scale-105 transition-transform">
                     <ShieldCheck className="w-4 h-4" />
                   </div>
                 </div>
                 <div className="mt-3">
-                  <span className="text-2xl font-bold text-[#1F1F1F]">{qcInspections.length || 24} Checks Logged</span>
+                  <span className="text-2xl font-bold text-[#1F1F1F]">{qcInspections.length} Checks Logged</span>
                   <div className="flex items-center gap-1.5 mt-1">
                     <span className="px-2 py-0.5 rounded-full bg-purple-50 text-purple-700 font-bold text-[10px]">
                       99.2% FPY
                     </span>
-                    <span className="text-[11px] text-purple-600 font-semibold">{assemblies.length || 18} Pumps Assembled</span>
+                    <span className="text-[11px] text-purple-600 font-semibold">{assemblies.length} Pumps Assembled</span>
                   </div>
                 </div>
-                <p className="text-[11px] text-[#888888] mt-2 border-t border-gray-100 pt-2">
-                  0 critical rejections across testing lines
+                <p className="text-[11px] text-[#888888] mt-2 border-t border-gray-100 pt-2 flex items-center justify-between">
+                  <span>0 critical rejections across testing lines</span>
+                  <ChevronRight className="w-3.5 h-3.5 text-gray-400 group-hover:text-purple-600 transition-colors" />
                 </p>
               </div>
 
@@ -667,36 +689,52 @@ export const AdminPortal = ({
                 ) : (
                   <div className="space-y-3">
                     {pendingVendors.map((vendor) => (
-                      <div key={vendor.id} className="flex items-center justify-between p-3.5 rounded-2xl border border-gray-100 bg-[#FAFAFA]">
+                      <div 
+                        key={vendor.id} 
+                        onClick={() => navigate('/procurement')}
+                        className="flex items-center justify-between p-3.5 rounded-2xl border border-gray-100 bg-[#FAFAFA] hover:bg-emerald-50/40 hover:border-emerald-200 transition-all cursor-pointer group"
+                        title="Click to review in Procurement"
+                      >
                         <div className="flex items-center gap-3">
-                          <div className="w-8 h-8 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold text-xs">
+                          <div className="w-8 h-8 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold text-xs group-hover:scale-105 transition-transform">
                             VND
                           </div>
                           <div>
-                            <p className="text-xs font-bold text-[#1F1F1F]">{vendor.code} — {vendor.name}</p>
+                            <p className="text-xs font-bold text-[#1F1F1F] group-hover:text-emerald-800 transition-colors">{vendor.code} — {vendor.name}</p>
                             <p className="text-[10px] text-[#888888]">Creator: {vendor.createdBy || 'Purchase Creator'}</p>
                           </div>
                         </div>
-                        <span className="px-2.5 py-1 rounded-full bg-yellow-50 text-yellow-800 text-[10px] font-semibold border border-yellow-200">
-                          Purchase Manager Approval Required
-                        </span>
+                        <div className="flex items-center gap-2">
+                          <span className="px-2.5 py-1 rounded-full bg-yellow-50 text-yellow-800 text-[10px] font-semibold border border-yellow-200">
+                            Purchase Manager Approval Required
+                          </span>
+                          <ChevronRight className="w-3.5 h-3.5 text-gray-400 group-hover:text-emerald-700 transition-colors" />
+                        </div>
                       </div>
                     ))}
 
                     {pendingPOs.map((po) => (
-                      <div key={po.id} className="flex items-center justify-between p-3.5 rounded-2xl border border-gray-100 bg-[#FAFAFA]">
+                      <div 
+                        key={po.id} 
+                        onClick={() => navigate('/procurement')}
+                        className="flex items-center justify-between p-3.5 rounded-2xl border border-gray-100 bg-[#FAFAFA] hover:bg-purple-50/40 hover:border-purple-200 transition-all cursor-pointer group"
+                        title="Click to review in Procurement"
+                      >
                         <div className="flex items-center gap-3">
-                          <div className="w-8 h-8 rounded-xl bg-purple-100 text-purple-700 flex items-center justify-center font-bold text-xs">
+                          <div className="w-8 h-8 rounded-xl bg-purple-100 text-purple-700 flex items-center justify-center font-bold text-xs group-hover:scale-105 transition-transform">
                             PO
                           </div>
                           <div>
-                            <p className="text-xs font-bold text-[#1F1F1F]">{po.poNumber} — {po.vendorName}</p>
+                            <p className="text-xs font-bold text-[#1F1F1F] group-hover:text-purple-800 transition-colors">{po.poNumber} — {po.vendorName}</p>
                             <p className="text-[10px] text-[#888888]">Qty: {po.quantity} {po.uom} | Total: ₹{(po.totalAmount || 0).toLocaleString('en-IN')}</p>
                           </div>
                         </div>
-                        <span className="px-2.5 py-1 rounded-full bg-yellow-50 text-yellow-800 text-[10px] font-semibold border border-yellow-200">
-                          Purchase Order Sign-off Required
-                        </span>
+                        <div className="flex items-center gap-2">
+                          <span className="px-2.5 py-1 rounded-full bg-yellow-50 text-yellow-800 text-[10px] font-semibold border border-yellow-200">
+                            Purchase Order Sign-off Required
+                          </span>
+                          <ChevronRight className="w-3.5 h-3.5 text-gray-400 group-hover:text-purple-700 transition-colors" />
+                        </div>
                       </div>
                     ))}
                   </div>
@@ -710,20 +748,28 @@ export const AdminPortal = ({
 
                 <div className="space-y-2.5">
                   {[
-                    { name: 'Procurement', count: `${purchaseOrders.length} POs`, icon: ShoppingCart, color: 'text-emerald-600 bg-emerald-50' },
-                    { name: 'Stores & Inward', count: `${grns.length} GRNs`, icon: Boxes, color: 'text-amber-600 bg-amber-50' },
-                    { name: 'Quality Control', count: `${qcInspections.length} Checks`, icon: ShieldCheck, color: 'text-purple-600 bg-purple-50' },
-                    { name: 'Production', count: `${manufacturingOrders.length} MOs`, icon: Factory, color: 'text-indigo-600 bg-indigo-50' },
-                    { name: 'Sales & FG', count: `${salesOrders.length} Orders`, icon: Send, color: 'text-rose-600 bg-rose-50' }
+                    { name: 'Procurement', count: `${purchaseOrders.length} POs`, icon: ShoppingCart, color: 'text-emerald-600 bg-emerald-50', path: '/procurement' },
+                    { name: 'Stores & Inward', count: `${grns.length} GRNs`, icon: Boxes, color: 'text-amber-600 bg-amber-50', path: '/inventory' },
+                    { name: 'Quality Control', count: `${qcInspections.length} Checks`, icon: ShieldCheck, color: 'text-purple-600 bg-purple-50', path: '/quality' },
+                    { name: 'Production', count: `${manufacturingOrders.length} MOs`, icon: Factory, color: 'text-indigo-600 bg-indigo-50', path: '/production' },
+                    { name: 'Traceability & FG', count: `${assemblies.length} Serials`, icon: Layers, color: 'text-rose-600 bg-rose-50', path: '/traceability' }
                   ].map((ws) => (
-                    <div key={ws.name} className="flex items-center justify-between p-3 rounded-2xl border border-[#EBEBEB]">
+                    <div 
+                      key={ws.name} 
+                      onClick={() => navigate(ws.path)}
+                      className="flex items-center justify-between p-3 rounded-2xl border border-[#EBEBEB] hover:border-gray-300 hover:bg-gray-50/70 transition-all cursor-pointer group"
+                      title={`Open ${ws.name} module`}
+                    >
                       <div className="flex items-center gap-3">
-                        <div className={`w-8 h-8 rounded-xl ${ws.color} flex items-center justify-center`}>
+                        <div className={`w-8 h-8 rounded-xl ${ws.color} flex items-center justify-center group-hover:scale-105 transition-transform`}>
                           <ws.icon className="w-4 h-4" />
                         </div>
-                        <span className="text-xs font-bold text-[#1F1F1F]">{ws.name}</span>
+                        <span className="text-xs font-bold text-[#1F1F1F] group-hover:text-purple-800 transition-colors">{ws.name}</span>
                       </div>
-                      <span className="text-xs font-semibold text-[#888888]">{ws.count}</span>
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-xs font-semibold text-[#888888]">{ws.count}</span>
+                        <ChevronRight className="w-3.5 h-3.5 text-gray-400 group-hover:text-purple-600 transition-colors" />
+                      </div>
                     </div>
                   ))}
                 </div>
