@@ -28,7 +28,9 @@ import {
   Calendar,
   Building,
   Tag,
-  ArrowRight
+  ArrowRight,
+  Factory,
+  ChevronRight
 } from 'lucide-react';
 import { useErpStore } from '../../store/useErpStore';
 import { StatusBadge } from '../common/StatusBadge';
@@ -198,6 +200,7 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
   const deleteItem = useErpStore((s) => s.deleteItem);
 
   const createBOM = useErpStore((s) => s.createBOM);
+  const updateBOM = useErpStore((s) => s.updateBOM);
   const submitBOMForApproval = useErpStore((s) => s.submitBOMForApproval);
   const approveBOM = useErpStore((s) => s.approveBOM);
   const rejectBOM = useErpStore((s) => s.rejectBOM);

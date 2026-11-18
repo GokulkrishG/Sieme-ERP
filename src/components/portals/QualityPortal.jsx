@@ -10,7 +10,8 @@ import {
   Truck, 
   Search, 
   Check, 
-  FileText
+  FileText,
+  AlertCircle
 } from 'lucide-react';
 import { useErpStore } from '../../store/useErpStore';
 import { StatusBadge } from '../common/StatusBadge';
