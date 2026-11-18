@@ -145,6 +145,7 @@ export const useErpStore = create((set, get) => ({
   reloadFromStorage: () => {
     const refreshed = loadInitialState();
     set((state) => ({
+      employees: refreshed.employees || state.employees,
       items: refreshed.items || state.items,
       boms: refreshed.boms || state.boms,
       deletedItems: refreshed.deletedItems || state.deletedItems || [],
@@ -176,7 +177,15 @@ export const useErpStore = create((set, get) => ({
       throw new Error(`An employee with email "${empData.email.trim()}" is already registered (Employee: ${duplicate.name}, ID: ${duplicate.id || duplicate.code}). Email must be unique.`);
     }
 
-    const id = `EMP-${String(get().employees.length + 1).padStart(3, '0')}`;
+    const maxEmpId = get().employees.reduce((max, e) => {
+      const match = (e.id || '').match(/(\d+)$/);
+      if (match) {
+        const num = parseInt(match[1], 10);
+        return num > max ? num : max;
+      }
+      return max;
+    }, 0);
+    const id = `EMP-${String(maxEmpId + 1).padStart(3, '0')}`;
     const newEmp = {
       id,
       code: empData.code || id,
@@ -326,26 +335,66 @@ export const useErpStore = create((set, get) => ({
       return { success: true, employee: adminEmp };
     }
 
-    const cleanUser = codeOrEmail?.trim()?.toLowerCase();
-    const cleanPass = password?.trim();
+    const cleanUser = (codeOrEmail || '').trim().toLowerCase();
+    const cleanPass = (password || '').trim();
+    const strippedUser = cleanUser.replace(/[-\s_]/g, '');
 
-    let employee = get().employees.find(
-      (e) => (
-        e.email?.trim()?.toLowerCase() === cleanUser || 
-        e.code?.trim()?.toLowerCase() === cleanUser || 
-        e.id?.trim()?.toLowerCase() === cleanUser
-      ) && ((e.password || 'Sieme@123') === cleanPass)
-    );
+    // Source of truth: sync with latest persisted employees from LocalStorage
+    let allEmployees = get().employees;
+    if (typeof window !== 'undefined') {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && Array.isArray(parsed.employees) && parsed.employees.length > 0) {
+            allEmployees = parsed.employees;
+          }
+        }
+      } catch (err) {
+        // fallback to in-memory employees
+      }
+    }
+
+    let employee = allEmployees.find((e) => {
+      const eEmail = (e.email || '').trim().toLowerCase();
+      const eCode = (e.code || '').trim().toLowerCase();
+      const eId = (e.id || '').trim().toLowerCase();
+      const eName = (e.name || '').trim().toLowerCase();
+      const ePass = (e.password || 'Sieme@123').trim();
+
+      const matchesUser = 
+        eEmail === cleanUser ||
+        eCode === cleanUser ||
+        eId === cleanUser ||
+        eName === cleanUser ||
+        eId.replace(/[-\s_]/g, '') === strippedUser ||
+        eCode.replace(/[-\s_]/g, '') === strippedUser;
+
+      const matchesPass = ePass === cleanPass;
+
+      return matchesUser && matchesPass;
+    });
 
     // Fallback: check seed employees if not in current store array
     if (!employee) {
-      const seedEmp = INITIAL_ENTERPRISE_SEED.employees.find(
-        (e) => (
-          e.email?.trim()?.toLowerCase() === cleanUser ||
-          e.code?.trim()?.toLowerCase() === cleanUser ||
-          e.id?.trim()?.toLowerCase() === cleanUser
-        ) && ((e.password || 'Sieme@123') === cleanPass)
-      );
+      const seedEmp = INITIAL_ENTERPRISE_SEED.employees.find((e) => {
+        const sEmail = (e.email || '').trim().toLowerCase();
+        const sCode = (e.code || '').trim().toLowerCase();
+        const sId = (e.id || '').trim().toLowerCase();
+        const sName = (e.name || '').trim().toLowerCase();
+        const sPass = (e.password || 'Sieme@123').trim();
+
+        const matchesUser = 
+          sEmail === cleanUser ||
+          sCode === cleanUser ||
+          sId === cleanUser ||
+          sName === cleanUser ||
+          sId.replace(/[-\s_]/g, '') === strippedUser ||
+          sCode.replace(/[-\s_]/g, '') === strippedUser;
+
+        return matchesUser && sPass === cleanPass;
+      });
+
       if (seedEmp) {
         employee = { ...seedEmp, password: seedEmp.password || 'Sieme@123' };
         // Add to employees list
@@ -1046,9 +1095,21 @@ export const useErpStore = create((set, get) => ({
   // ---------------------------------------------
   createPurchaseRequisition: (prData) => {
     const currentEmp = get().currentEmployee;
-    const count = get().purchaseRequisitions.length + 1;
-    const reqId = prData.id || `PR${String(count).padStart(4, '0')}`;
-    const requisitionNo = prData.requisitionNo || `PR-${new Date().getFullYear()}-${String(count).padStart(4, '0')}`;
+    
+    // Compute max sequence number across active and deleted PRs to prevent duplicate ID collisions
+    const allPrs = [...(get().purchaseRequisitions || []), ...(get().deletedPurchaseRequisitions || [])];
+    const maxSeq = allPrs.reduce((max, p) => {
+      const match = (p.requisitionNo || p.id || '').match(/(\d+)$/);
+      if (match) {
+        const num = parseInt(match[1], 10);
+        return num > max ? num : max;
+      }
+      return max;
+    }, 0);
+    const nextSeq = Math.max(maxSeq + 1, allPrs.length + 1);
+
+    const reqId = prData.id || `PR${String(nextSeq).padStart(4, '0')}`;
+    const requisitionNo = prData.requisitionNo || `PR-${new Date().getFullYear()}-${String(nextSeq).padStart(4, '0')}`;
 
     const lines = (prData.lines || []).map((line, idx) => ({
       lineId: line.lineId || `${reqId}-L${String(idx + 1).padStart(2, '0')}`,

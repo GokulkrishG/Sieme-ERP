@@ -214,14 +214,15 @@ export const PurchasePortal = ({
   const approvedItems = items.filter(i => i.status === 'APPROVED');
   const approvedVendors = vendors.filter(v => v.status === 'APPROVED');
 
-  // Executive Admin & Role Permissions
-  const isAdmin = activeRole === 'SUPER_ADMIN' || activeRole === 'ADMIN' || activeRole === 'CEO';
-  const isViewer = activeRole === 'MANAGEMENT_VIEWER';
-  const canCreate = !isViewer && (isAdmin || activeRole === 'PURCHASE_CREATOR' || activeRole === 'PURCHASE_MANAGER' || activeRole === 'PURCHASE_HEAD');
-  const canApprove = !isViewer && (isAdmin || activeRole === 'PURCHASE_MANAGER' || activeRole === 'PURCHASE_HEAD');
-  const isManager = isAdmin || activeRole === 'PURCHASE_MANAGER' || activeRole === 'PURCHASE_HEAD';
-  const isPurchaseCreator = !isViewer && (isAdmin || activeRole === 'PURCHASE_CREATOR' || activeRole === 'PURCHASE_MANAGER' || activeRole === 'PURCHASE_HEAD');
-  const isPurchaseManager = !isViewer && (isAdmin || activeRole === 'PURCHASE_MANAGER' || activeRole === 'PURCHASE_HEAD');
+  // Effective Role (supports active session and direct login)
+  const effectiveRole = activeRole || currentEmployee?.role || 'PURCHASE_CREATOR';
+  const isAdmin = effectiveRole === 'SUPER_ADMIN' || effectiveRole === 'ADMIN' || effectiveRole === 'CEO';
+  const isViewer = effectiveRole === 'MANAGEMENT_VIEWER';
+  const canCreate = !isViewer && (isAdmin || effectiveRole === 'PURCHASE_CREATOR' || effectiveRole === 'PURCHASE_MANAGER' || effectiveRole === 'PURCHASE_HEAD');
+  const canApprove = !isViewer && (isAdmin || effectiveRole === 'PURCHASE_MANAGER' || effectiveRole === 'PURCHASE_HEAD');
+  const isManager = isAdmin || effectiveRole === 'PURCHASE_MANAGER' || effectiveRole === 'PURCHASE_HEAD';
+  const isPurchaseCreator = !isViewer && (isAdmin || effectiveRole === 'PURCHASE_CREATOR' || effectiveRole === 'PURCHASE_MANAGER' || effectiveRole === 'PURCHASE_HEAD');
+  const isPurchaseManager = !isViewer && (isAdmin || effectiveRole === 'PURCHASE_MANAGER' || effectiveRole === 'PURCHASE_HEAD');
 
   // Realistic enterprise seed records for overview verification
   const demoPOs = purchaseOrders.length > 0 ? purchaseOrders : [
@@ -448,32 +449,94 @@ export const PurchasePortal = ({
     }
   }, [isCreatePrModalOpen, prForm, selectedPrOptionalFieldIds]);
 
-  const handleOpenCreatePR = () => {
+  const handleOpenCreatePR = (existingDraft = null) => {
     try {
       const saved = localStorage.getItem('flowtech_customized_pr_fields');
       if (saved) setSelectedPrOptionalFieldIds(JSON.parse(saved));
     } catch (e) {}
 
-    try {
-      const draftRaw = localStorage.getItem('flowtech_draft_pr_form');
-      if (draftRaw) {
-        const draft = JSON.parse(draftRaw);
-        if (draft.prForm) {
-          setPrForm(draft.prForm);
-          if (draft.selectedPrOptionalFieldIds) setSelectedPrOptionalFieldIds(draft.selectedPrOptionalFieldIds);
-        }
+    if (existingDraft) {
+      setPrForm({
+        ...existingDraft,
+        id: existingDraft.id,
+        requisitionNo: existingDraft.requisitionNo
+      });
+      if (existingDraft.customizedFieldIds) {
+        setSelectedPrOptionalFieldIds(existingDraft.customizedFieldIds);
       }
-    } catch (e) {}
+    } else {
+      setPrForm({
+        id: null,
+        requisitionNo: null,
+        department: 'Production',
+        plant: 'Bangalore Plant',
+        parentItemCode: 'FT-1530-ASM',
+        parentItemName: 'Transformer Oil Pump Assembly',
+        bomId: 'BOM0001',
+        requiredDate: new Date(Date.now() + 14 * 86400000).toISOString().split('T')[0],
+        priority: 'Normal',
+        remarks: 'Material requirement derived from released BOM; illustrative transaction',
+        productionQty: 5,
+        costCenter: 'CC-MFG-BLR-01',
+        projectCode: 'PRJ-PUMP-2026',
+        budgetCap: 150000,
+        paymentTerms: '30 Days Net',
+        deliveryBay: 'Receiving Bay A',
+        freightTerms: 'Door Delivery (FOB)',
+        vehicleType: 'Heavy Commercial Vehicle',
+        specialInstructions: '100% Inward QC inspection required upon gate receipt.',
+        technicalJustification: 'Required for scheduled Q1 production batch.',
+        quotationRef: 'RFQ-2026-089',
+        expediteReason: '',
+        purchaseType: 'Standard Production Material'
+      });
+    }
 
     setIsCreatePrModalOpen(true);
   };
 
   const handleSavePr = (asStatus = 'DRAFT') => {
     try {
-      const nextNo = purchaseRequisitions.length + 1;
-      const formattedNo = `PR-2026-${String(nextNo).padStart(4, '0')}`;
+      // If updating an existing draft PR, update in-place without creating a duplicate record
+      if (prForm.id) {
+        updatePurchaseRequisition(prForm.id, {
+          department: prForm.department,
+          plant: prForm.plant,
+          parentItemCode: prForm.parentItemCode,
+          parentItemName: prForm.parentItemName,
+          bomId: prForm.bomId,
+          requiredDate: prForm.requiredDate,
+          priority: prForm.priority,
+          status: asStatus,
+          remarks: prForm.remarks,
+          lines: currentPrLines,
+          costCenter: prForm.costCenter,
+          projectCode: prForm.projectCode,
+          budgetCap: prForm.budgetCap,
+          paymentTerms: prForm.paymentTerms,
+          deliveryBay: prForm.deliveryBay,
+          freightTerms: prForm.freightTerms,
+          vehicleType: prForm.vehicleType,
+          specialInstructions: prForm.specialInstructions,
+          technicalJustification: prForm.technicalJustification,
+          quotationRef: prForm.quotationRef,
+          expediteReason: prForm.expediteReason,
+          purchaseType: prForm.purchaseType,
+          customizedFieldIds: selectedPrOptionalFieldIds
+        });
+        localStorage.removeItem('flowtech_draft_pr_form');
+        setIsCreatePrModalOpen(false);
+        setFeedback({
+          type: 'success',
+          text: asStatus === 'DRAFT'
+            ? `Purchase Requisition ${prForm.requisitionNo} draft updated!`
+            : `Purchase Requisition ${prForm.requisitionNo} submitted for Purchase Manager approval!`
+        });
+        return;
+      }
+
+      // Create a brand new PR
       const newPr = createPurchaseRequisition({
-        requisitionNo: formattedNo,
         requisitionDate: new Date().toISOString().split('T')[0],
         department: prForm.department,
         plant: prForm.plant,
@@ -1074,15 +1137,8 @@ export const PurchasePortal = ({
                       return (
                         <tr key={pr.id || pr.requisitionNo} className="hover:bg-gray-50/80 transition-colors">
                           {/* PR Number & Date */}
-                          <td className="py-3.5 px-4">
-                            <div className="flex items-center gap-2">
-                              <span className="font-mono font-bold text-gray-900">{pr.requisitionNo || pr.id}</span>
-                              {pr.id && pr.id !== pr.requisitionNo && (
-                                <span className="px-1.5 py-0.2 rounded bg-gray-100 text-gray-600 font-mono text-[10px]">
-                                  {pr.id}
-                                </span>
-                              )}
-                            </div>
+                          <td className="py-3.5 px-4 whitespace-nowrap">
+                            <span className="font-mono font-bold text-gray-900 block">{pr.requisitionNo || pr.id}</span>
                             <div className="text-[11px] text-gray-400 flex items-center gap-1 mt-0.5">
                               <Calendar className="w-3 h-3" />
                               <span>{pr.requisitionDate || '2026-01-05'}</span>
@@ -1166,17 +1222,27 @@ export const PurchasePortal = ({
                                 </button>
                               ) : (
                                 <>
-                                  {/* Maker Actions: Draft Submit */}
+                                  {/* Maker Actions: Draft Edit & Submit */}
                                   {pr.status === 'DRAFT' && canCreate && (
-                                    <button
-                                      onClick={() => {
-                                        updatePurchaseRequisition(pr.id || pr.requisitionNo, { status: 'PENDING_APPROVAL' });
-                                        setFeedback({ type: 'success', text: `PR ${pr.requisitionNo} submitted for approval!` });
-                                      }}
-                                      className="px-2.5 py-1 bg-purple-600 hover:bg-purple-700 text-white rounded-lg text-xs font-semibold flex items-center gap-1 shadow-2xs transition-all"
-                                    >
-                                      <span>Submit</span>
-                                    </button>
+                                    <>
+                                      <button
+                                        onClick={() => handleOpenCreatePR(pr)}
+                                        title="Edit Draft Requisition"
+                                        className="px-2.5 py-1 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg text-xs font-semibold flex items-center gap-1 transition-all"
+                                      >
+                                        <Edit3 className="w-3.5 h-3.5" />
+                                        <span>Edit</span>
+                                      </button>
+                                      <button
+                                        onClick={() => {
+                                          updatePurchaseRequisition(pr.id || pr.requisitionNo, { status: 'PENDING_APPROVAL' });
+                                          setFeedback({ type: 'success', text: `PR ${pr.requisitionNo} submitted for approval!` });
+                                        }}
+                                        className="px-2.5 py-1 bg-purple-600 hover:bg-purple-700 text-white rounded-lg text-xs font-semibold flex items-center gap-1 shadow-2xs transition-all"
+                                      >
+                                        <span>Submit</span>
+                                      </button>
+                                    </>
                                   )}
 
                                   {/* Checker Actions: Approve / Reject */}
@@ -2310,11 +2376,16 @@ export const PurchasePortal = ({
       {/* =================================================================== */}
       {isAddPrFieldsModalOpen && (
         <div 
-          onClick={() => setIsAddPrFieldsModalOpen(false)}
-          className="fixed inset-0 z-60 bg-black/50 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto animate-in fade-in duration-200"
+          onClick={(e) => {
+            e.stopPropagation();
+            setIsAddPrFieldsModalOpen(false);
+          }}
+          style={{ zIndex: 9999 }}
+          className="fixed inset-0 bg-black/50 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto animate-in fade-in duration-200"
         >
           <div 
             onClick={(e) => e.stopPropagation()}
+            style={{ zIndex: 10000 }}
             className="relative w-full max-w-lg bg-white rounded-3xl shadow-2xl border border-gray-100 p-5 sm:p-6 space-y-4 my-auto animate-in zoom-in-95 duration-200"
           >
             <div className="flex items-center justify-between border-b border-gray-100 pb-3">
@@ -2685,11 +2756,16 @@ export const PurchasePortal = ({
       {/* =================================================================== */}
       {rejectPrModalData && (
         <div 
-          onClick={() => setRejectPrModalData(null)}
-          className="fixed inset-0 z-60 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-200"
+          onClick={(e) => {
+            e.stopPropagation();
+            setRejectPrModalData(null);
+          }}
+          style={{ zIndex: 9999 }}
+          className="fixed inset-0 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-200"
         >
           <div 
             onClick={(e) => e.stopPropagation()}
+            style={{ zIndex: 10000 }}
             className="relative w-full max-w-md bg-white rounded-3xl shadow-2xl border border-gray-100 p-6 space-y-4 animate-in zoom-in-95 duration-200"
           >
             <div className="flex items-center gap-3">
@@ -2745,11 +2821,16 @@ export const PurchasePortal = ({
       {/* =================================================================== */}
       {deletePrConfirmData && (
         <div 
-          onClick={() => setDeletePrConfirmData(null)}
-          className="fixed inset-0 z-60 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-200"
+          onClick={(e) => {
+            e.stopPropagation();
+            setDeletePrConfirmData(null);
+          }}
+          style={{ zIndex: 9999 }}
+          className="fixed inset-0 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-200"
         >
           <div 
             onClick={(e) => e.stopPropagation()}
+            style={{ zIndex: 10000 }}
             className="relative w-full max-w-md bg-white rounded-3xl shadow-2xl border border-gray-100 p-6 space-y-4 animate-in zoom-in-95 duration-200"
           >
             <div className="flex items-center gap-3">

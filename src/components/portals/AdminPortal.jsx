@@ -34,7 +34,8 @@ import {
   Layers,
   Sparkles,
   Download,
-  FileText
+  FileText,
+  UserCheck
 } from 'lucide-react';
 import { useErpStore } from '../../store/useErpStore';
 import { ROLES } from '../../types/roles';
@@ -70,6 +71,7 @@ export const AdminPortal = ({
   const registerEmployee = useErpStore((s) => s.registerEmployee);
   const deleteEmployee = useErpStore((s) => s.deleteEmployee);
   const updateEmployee = useErpStore((s) => s.updateEmployee);
+  const simulateRole = useErpStore((s) => s.simulateRole);
 
   const [activeTab, setActiveTab] = useState(externalTab || initialTab || 'overview'); // 'overview' | 'users' | 'audit'
   const [searchTerm, setSearchTerm] = useState('');
@@ -985,6 +987,19 @@ export const AdminPortal = ({
                             </td>
                             <td className="py-3 px-3 text-right whitespace-nowrap">
                               <div className="flex items-center justify-end gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    simulateRole(emp.role, emp);
+                                    setFeedback({ type: 'success', text: `Switched active session to ${emp.name} (${ROLES[emp.role]?.name || emp.role}).` });
+                                  }}
+                                  className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-purple-50 text-purple-700 hover:bg-purple-100 border border-purple-200 transition-all flex items-center gap-1 cursor-pointer"
+                                  title="Switch active session to this user"
+                                >
+                                  <UserCheck className="w-3 h-3 text-purple-600" />
+                                  <span>Switch</span>
+                                </button>
+
                                 <button
                                   type="button"
                                   onClick={() => handleCopyCredentials(emp)}
