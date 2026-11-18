@@ -30,7 +30,9 @@ import {
   Tag,
   ArrowRight,
   Factory,
-  ChevronRight
+  ChevronRight,
+  RotateCcw,
+  Archive
 } from 'lucide-react';
 import { useErpStore } from '../../store/useErpStore';
 import { StatusBadge } from '../common/StatusBadge';
@@ -189,8 +191,12 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
   // Global ERP Store state
   const items = useErpStore((s) => s.items || []);
   const boms = useErpStore((s) => s.boms || []);
+  const deletedItems = useErpStore((s) => s.deletedItems || []);
+  const deletedBoms = useErpStore((s) => s.deletedBoms || []);
   const currentEmployee = useErpStore((s) => s.currentEmployee);
   const activeRole = useErpStore((s) => s.activeRole);
+
+  const reloadFromStorage = useErpStore((s) => s.reloadFromStorage);
 
   const createItem = useErpStore((s) => s.createItem);
   const updateItem = useErpStore((s) => s.updateItem);
@@ -198,6 +204,7 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
   const approveItem = useErpStore((s) => s.approveItem);
   const rejectItem = useErpStore((s) => s.rejectItem);
   const deleteItem = useErpStore((s) => s.deleteItem);
+  const restoreItem = useErpStore((s) => s.restoreItem);
 
   const createBOM = useErpStore((s) => s.createBOM);
   const updateBOM = useErpStore((s) => s.updateBOM);
@@ -205,6 +212,7 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
   const approveBOM = useErpStore((s) => s.approveBOM);
   const rejectBOM = useErpStore((s) => s.rejectBOM);
   const deleteBOM = useErpStore((s) => s.deleteBOM);
+  const restoreBOM = useErpStore((s) => s.restoreBOM);
 
   // User Permission Checks
   const effectiveRole = activeRole || currentEmployee?.role || 'ENGINEERING_CREATOR';
@@ -220,10 +228,21 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
 
   const handleRefreshTable = () => {
     setIsRefreshingTable(true);
-    setTimeout(() => {
+    try {
+      if (typeof reloadFromStorage === 'function') {
+        reloadFromStorage();
+      }
+      setTimeout(() => {
+        setIsRefreshingTable(false);
+        setFeedback({ 
+          type: 'success', 
+          message: 'Table data refreshed: Synced latest Maker-Checker approvals & audit records.' 
+        });
+      }, 450);
+    } catch (err) {
       setIsRefreshingTable(false);
-      setFeedback({ type: 'success', message: 'Table data refreshed successfully.' });
-    }, 450);
+      setFeedback({ type: 'error', message: 'Failed to refresh table data.' });
+    }
   };
 
   // Modals state
@@ -579,12 +598,20 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
       localStorage.removeItem('flowtech_draft_item_form');
       setItemDraftSavedTime(null);
       setIsItemModalOpen(false);
-      setFeedback({ 
-        type: 'success', 
-        message: isDraft 
-          ? `Item ${itemForm.code} saved as Draft in table.` 
-          : `Item ${itemForm.code} submitted for Engineering Manager approval.` 
-      });
+
+      if (isDraft) {
+        setStatusFilter('DRAFT');
+        setFeedback({ 
+          type: 'success', 
+          message: `Item ${itemForm.code} saved to Drafts. You can verify and submit to Manager anytime.` 
+        });
+      } else {
+        setStatusFilter('PENDING_APPROVAL');
+        setFeedback({ 
+          type: 'success', 
+          message: `Item ${itemForm.code} submitted directly for Engineering Manager approval.` 
+        });
+      }
     } catch (err) {
       setFeedback({ type: 'error', message: err.message || 'Error saving item.' });
     }
@@ -617,12 +644,20 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
       localStorage.removeItem('flowtech_draft_bom_form');
       setBomDraftSavedTime(null);
       setIsBomModalOpen(false);
-      setFeedback({ 
-        type: 'success', 
-        message: isDraft 
-          ? `BOM ${bomForm.bomNumber} saved as Draft.` 
-          : `BOM ${bomForm.bomNumber} submitted for Manager approval.` 
-      });
+
+      if (isDraft) {
+        setStatusFilter('DRAFT');
+        setFeedback({ 
+          type: 'success', 
+          message: `BOM ${bomForm.bomNumber} saved to Drafts. Check and submit whenever ready.` 
+        });
+      } else {
+        setStatusFilter('PENDING_APPROVAL');
+        setFeedback({ 
+          type: 'success', 
+          message: `BOM ${bomForm.bomNumber} submitted for Engineering Manager approval.` 
+        });
+      }
     } catch (err) {
       setFeedback({ type: 'error', message: err.message || 'Error creating BOM.' });
     }
@@ -758,16 +793,34 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
     if (!deleteConfirmData) return;
     try {
       if (deleteConfirmData.type === 'item') {
-        deleteItem(deleteConfirmData.id);
-        setFeedback({ type: 'info', message: `Item ${deleteConfirmData.code} has been deleted.` });
+        deleteItem(deleteConfirmData.id, 'Archived by Engineering Manager');
+        setFeedback({ type: 'info', message: `Item ${deleteConfirmData.code} archived to Deleted Tracking.` });
       } else {
-        deleteBOM(deleteConfirmData.id);
-        setFeedback({ type: 'info', message: `BOM ${deleteConfirmData.code} has been deleted.` });
+        deleteBOM(deleteConfirmData.id, 'Archived by Engineering Manager');
+        setFeedback({ type: 'info', message: `BOM ${deleteConfirmData.code} archived to Deleted Tracking.` });
       }
     } catch (err) {
       setFeedback({ type: 'error', message: err.message || 'Error during deletion.' });
     }
     setDeleteConfirmData(null);
+  };
+
+  const handleRestoreItem = (item) => {
+    try {
+      restoreItem(item.id || item.code);
+      setFeedback({ type: 'success', message: `Item ${item.code || item.item_code} restored to Drafts.` });
+    } catch (err) {
+      setFeedback({ type: 'error', message: err.message || 'Error restoring item.' });
+    }
+  };
+
+  const handleRestoreBom = (bom) => {
+    try {
+      restoreBOM(bom.id || bom.bomNumber);
+      setFeedback({ type: 'success', message: `BOM ${bom.bomNumber || bom.bom_no || bom.id} restored to Drafts.` });
+    } catch (err) {
+      setFeedback({ type: 'error', message: err.message || 'Error restoring BOM.' });
+    }
   };
 
   // Approval Handlers
@@ -805,14 +858,32 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
     setRejectModalData(null);
   };
 
-  // Filtered Items calculation
+  // Counts for Badges including Deleted Tracking
+  const itemCounts = useMemo(() => ({
+    all: items.length,
+    draft: items.filter(i => i.status === 'DRAFT').length,
+    pending: items.filter(i => i.status === 'PENDING_APPROVAL').length,
+    approved: items.filter(i => i.status === 'APPROVED').length,
+    rejected: items.filter(i => i.status === 'REJECTED').length,
+    deleted: deletedItems.length
+  }), [items, deletedItems]);
+
+  const bomCounts = useMemo(() => ({
+    all: boms.length,
+    draft: boms.filter(b => b.status === 'DRAFT').length,
+    pending: boms.filter(b => b.status === 'PENDING_APPROVAL').length,
+    approved: boms.filter(b => b.status === 'APPROVED').length,
+    rejected: boms.filter(b => b.status === 'REJECTED').length,
+    deleted: deletedBoms.length
+  }), [boms, deletedBoms]);
+
+  // Filtered Items calculation with Deleted Tracking support
   const filteredItems = useMemo(() => {
-    return items.filter((item) => {
-      // Status filter
-      if (statusFilter !== 'ALL' && item.status !== statusFilter) {
+    const list = statusFilter === 'DELETED' ? deletedItems : items;
+    return list.filter((item) => {
+      if (statusFilter !== 'ALL' && statusFilter !== 'DELETED' && item.status !== statusFilter) {
         return false;
       }
-      // Search filter
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
         const code = (item.code || item.item_code || '').toLowerCase();
@@ -824,41 +895,25 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
       }
       return true;
     });
-  }, [items, statusFilter, searchQuery]);
+  }, [items, deletedItems, statusFilter, searchQuery]);
 
-  // Filtered BOMs calculation
+  // Filtered BOMs calculation with Deleted Tracking support
   const filteredBoms = useMemo(() => {
-    return boms.filter((bom) => {
-      if (statusFilter !== 'ALL' && bom.status !== statusFilter) {
+    const list = statusFilter === 'DELETED' ? deletedBoms : boms;
+    return list.filter((bom) => {
+      if (statusFilter !== 'ALL' && statusFilter !== 'DELETED' && bom.status !== statusFilter) {
         return false;
       }
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
-        const num = (bom.bomNumber || '').toLowerCase();
+        const num = (bom.bomNumber || bom.bom_no || bom.id || '').toLowerCase();
         const model = (bom.productModel || '').toLowerCase();
         const desc = (bom.description || '').toLowerCase();
         return num.includes(q) || model.includes(q) || desc.includes(q);
       }
       return true;
     });
-  }, [boms, statusFilter, searchQuery]);
-
-  // Counts for Badges
-  const itemCounts = useMemo(() => ({
-    all: items.length,
-    draft: items.filter(i => i.status === 'DRAFT').length,
-    pending: items.filter(i => i.status === 'PENDING_APPROVAL').length,
-    approved: items.filter(i => i.status === 'APPROVED').length,
-    rejected: items.filter(i => i.status === 'REJECTED').length
-  }), [items]);
-
-  const bomCounts = useMemo(() => ({
-    all: boms.length,
-    draft: boms.filter(b => b.status === 'DRAFT').length,
-    pending: boms.filter(b => b.status === 'PENDING_APPROVAL').length,
-    approved: boms.filter(b => b.status === 'APPROVED').length,
-    rejected: boms.filter(b => b.status === 'REJECTED').length
-  }), [boms]);
+  }, [boms, deletedBoms, statusFilter, searchQuery]);
 
   return (
     <div className="p-4 sm:p-6 lg:p-8 max-w-[1600px] mx-auto space-y-6">
@@ -992,7 +1047,10 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
             { id: 'DRAFT', label: 'Draft', count: activeTab === 'items' ? itemCounts.draft : bomCounts.draft },
             { id: 'PENDING_APPROVAL', label: 'Pending Approval', count: activeTab === 'items' ? itemCounts.pending : bomCounts.pending, badgeColor: 'bg-amber-100 text-amber-800' },
             { id: 'APPROVED', label: 'Approved', count: activeTab === 'items' ? itemCounts.approved : bomCounts.approved, badgeColor: 'bg-emerald-100 text-emerald-800' },
-            { id: 'REJECTED', label: 'Rejected', count: activeTab === 'items' ? itemCounts.rejected : bomCounts.rejected, badgeColor: 'bg-rose-100 text-rose-800' }
+            { id: 'REJECTED', label: 'Rejected', count: activeTab === 'items' ? itemCounts.rejected : bomCounts.rejected, badgeColor: 'bg-rose-100 text-rose-800' },
+            ...(isManager ? [
+              { id: 'DELETED', label: 'Deleted Tracking', count: activeTab === 'items' ? itemCounts.deleted : bomCounts.deleted, badgeColor: 'bg-red-100 text-red-800' }
+            ] : [])
           ].map(chip => (
             <button
               key={chip.id}
@@ -1028,7 +1086,7 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
                 />
               </div>
             ) : (
-              <table className="w-full text-left text-xs border-collapse">
+              <table className="w-full text-left text-xs border-collapse min-w-[950px]">
                 <thead>
                   <tr className="bg-gray-50/75 border-b border-gray-200/80 text-gray-500 font-semibold tracking-wider uppercase text-[10px]">
                     <th className="py-3 px-4 sticky left-0 bg-gray-50/95 z-10">Item Code</th>
@@ -1039,6 +1097,9 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
                     <th className="py-3 px-4">Std Cost</th>
                     <th className="py-3 px-4">Status</th>
                     <th className="py-3 px-4">Created By</th>
+                    {isManager && (
+                      <th className="py-3 px-4">Lifecycle & Usages</th>
+                    )}
                     <th className="py-3 px-4 text-right">Actions</th>
                   </tr>
                 </thead>
@@ -1111,9 +1172,49 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
                           </div>
                         </td>
 
+                        {/* Lifecycle & Usages Column (Manager Audit) */}
+                        {isManager && (
+                          <td className="py-3.5 px-4 whitespace-nowrap text-xs">
+                            {statusFilter === 'DELETED' ? (
+                              <div className="space-y-0.5 text-left">
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 font-bold text-[10px] border border-rose-200">
+                                  <Trash2 className="w-3 h-3" /> Deleted by {item.deletedBy || 'Manager'}
+                                </span>
+                                <div className="text-[10px] text-gray-500 max-w-[180px] truncate">{item.usageSummary}</div>
+                              </div>
+                            ) : (
+                              <div className="text-left">
+                                {(() => {
+                                  const usages = boms.filter(b => b.components?.some(c => (c.componentId === item.id || c.itemCode === (item.code || item.item_code))));
+                                  return usages.length > 0 ? (
+                                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 text-[10px] font-bold border border-blue-200/60" title={`Used in: ${usages.map(b => b.bomNumber).join(', ')}`}>
+                                      <Layers className="w-3 h-3" /> In {usages.length} BOM(s)
+                                    </span>
+                                  ) : (
+                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-gray-50 text-gray-500 text-[10px] border border-gray-200/60">
+                                      Standalone
+                                    </span>
+                                  );
+                                })()}
+                              </div>
+                            )}
+                          </td>
+                        )}
+
                         {/* Actions (Maker-Checker Flow & Manager Full CRUD) */}
                         <td className="py-3.5 px-4 text-right whitespace-nowrap">
                           <div className="flex items-center justify-end gap-1.5">
+                            {statusFilter === 'DELETED' ? (
+                              <button
+                                onClick={() => handleRestoreItem(item)}
+                                title="Restore item to Drafts"
+                                className="inline-flex items-center gap-1 px-3 py-1 rounded-xl bg-emerald-50 text-emerald-700 hover:bg-emerald-100 font-bold text-xs border border-emerald-200 transition-colors active:scale-95 cursor-pointer shadow-2xs"
+                              >
+                                <RotateCcw className="w-3.5 h-3.5" />
+                                <span>Restore</span>
+                              </button>
+                            ) : (
+                              <>
                             
                             {/* MANAGER / ADMIN VIEW: Explicit Icons for View, Edit, Delete (+ Approve / Reject if Pending) */}
                             {isManager ? (
@@ -1261,6 +1362,8 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
                                 )}
                               </>
                             )}
+                            </>
+                            )}
 
                           </div>
                         </td>
@@ -1299,6 +1402,9 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
                     <th className="py-3 px-4">Components</th>
                     <th className="py-3 px-4">Status</th>
                     <th className="py-3 px-4">Created By</th>
+                    {isManager && (
+                      <th className="py-3 px-4">Lifecycle & Usages</th>
+                    )}
                     <th className="py-3 px-4 text-right">Actions</th>
                   </tr>
                 </thead>
@@ -1347,10 +1453,40 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
                           </div>
                         </td>
 
+                        {/* Lifecycle & Usages Column (Manager Audit) */}
+                        {isManager && (
+                          <td className="py-3.5 px-4 whitespace-nowrap text-xs">
+                            {statusFilter === 'DELETED' ? (
+                              <div className="space-y-0.5 text-left">
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 font-bold text-[10px] border border-rose-200">
+                                  <Trash2 className="w-3 h-3" /> Deleted by {bom.deletedBy || 'Manager'}
+                                </span>
+                                <div className="text-[10px] text-gray-500 max-w-[180px] truncate">{bom.deletionReason || 'Archived'}</div>
+                              </div>
+                            ) : (
+                              <div className="text-left">
+                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-bold border border-emerald-200/60">
+                                  <CheckCircle2 className="w-3 h-3" /> Active ({(bom.components || []).length} items)
+                                </span>
+                              </div>
+                            )}
+                          </td>
+                        )}
+
                         {/* Actions (Maker-Checker Flow & Manager Full CRUD) */}
                         <td className="py-3.5 px-4 text-right whitespace-nowrap">
                           <div className="flex items-center justify-end gap-1.5">
-                            
+                            {statusFilter === 'DELETED' ? (
+                              <button
+                                onClick={() => handleRestoreBom(bom)}
+                                title="Restore BOM to Drafts"
+                                className="inline-flex items-center gap-1 px-3 py-1 rounded-xl bg-emerald-50 text-emerald-700 hover:bg-emerald-100 font-bold text-xs border border-emerald-200 transition-colors active:scale-95 cursor-pointer shadow-2xs"
+                              >
+                                <RotateCcw className="w-3.5 h-3.5" />
+                                <span>Restore</span>
+                              </button>
+                            ) : (
+                              <>
                             {/* MANAGER / ADMIN VIEW: Explicit Icons for View, Edit, Delete (+ Approve / Reject if Pending) */}
                             {isManager ? (
                               <>
@@ -1497,6 +1633,8 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
                                 )}
                               </>
                             )}
+                            </>
+                            )}
 
                           </div>
                         </td>
@@ -1516,8 +1654,8 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
       {/* MODAL 1: CREATE NEW ITEM MODAL (Matching User Screenshot 2)         */}
       {/* =================================================================== */}
       {isItemModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto animate-in fade-in duration-150">
-          <div className="bg-white rounded-3xl w-full max-w-3xl shadow-2xl border border-gray-100 overflow-hidden flex flex-col my-8">
+        <div onClick={() => setIsItemModalOpen(false)} className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-y-auto animate-backdrop">
+          <div onClick={(e) => e.stopPropagation()} className="bg-white rounded-t-3xl sm:rounded-3xl w-full max-w-full sm:max-w-2xl lg:max-w-3xl shadow-2xl border border-gray-100 overflow-hidden flex flex-col my-auto max-h-[92vh] sm:max-h-[88vh] animate-modal-pop">
             
             {/* Modal Header */}
             <div className="px-6 py-5 border-b border-gray-100 flex items-center justify-between bg-white sticky top-0 z-10">
@@ -1844,8 +1982,8 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
       {/* MODAL 2: ADD FIELD – OPTIONAL DETAILS (Matching Screenshot 3)       */}
       {/* =================================================================== */}
       {isAddFieldsModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto animate-in fade-in duration-150">
-          <div className="bg-white rounded-3xl w-full max-w-4xl shadow-2xl border border-gray-100 overflow-hidden flex flex-col my-8">
+        <div onClick={() => setIsAddFieldsModalOpen(false)} className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-y-auto animate-backdrop">
+          <div onClick={(e) => e.stopPropagation()} className="bg-white rounded-t-3xl sm:rounded-3xl w-full max-w-full sm:max-w-2xl lg:max-w-4xl shadow-2xl border border-gray-100 overflow-hidden flex flex-col my-auto max-h-[92vh] sm:max-h-[88vh] animate-modal-pop">
             
             {/* Modal Header */}
             <div className="px-6 py-5 border-b border-gray-100 flex items-center justify-between bg-white">
@@ -1952,8 +2090,8 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
       {/* MODAL: ADD BOM FIELD – OPTIONAL DETAILS (Matching Screenshot 5)     */}
       {/* =================================================================== */}
       {isAddBomFieldsModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto animate-in fade-in duration-150">
-          <div className="bg-white rounded-3xl w-full max-w-4xl shadow-2xl border border-gray-100 overflow-hidden flex flex-col my-8">
+        <div onClick={() => setIsAddBomFieldsModalOpen(false)} className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-y-auto animate-backdrop">
+          <div onClick={(e) => e.stopPropagation()} className="bg-white rounded-t-3xl sm:rounded-3xl w-full max-w-full sm:max-w-2xl lg:max-w-4xl shadow-2xl border border-gray-100 overflow-hidden flex flex-col my-auto max-h-[92vh] sm:max-h-[88vh] animate-modal-pop">
             
             {/* Modal Header */}
             <div className="px-6 py-5 border-b border-gray-100 flex items-center justify-between bg-white sticky top-0 z-10">
@@ -2079,8 +2217,8 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
       {/* MODAL 3: CREATE NEW BOM MODAL                                       */}
       {/* =================================================================== */}
       {isBomModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto animate-in fade-in duration-150">
-          <div className="bg-white rounded-3xl w-full max-w-3xl shadow-2xl border border-gray-100 overflow-hidden flex flex-col my-8">
+        <div onClick={() => setIsBomModalOpen(false)} className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-y-auto animate-backdrop">
+          <div onClick={(e) => e.stopPropagation()} className="bg-white rounded-t-3xl sm:rounded-3xl w-full max-w-full sm:max-w-2xl lg:max-w-3xl shadow-2xl border border-gray-100 overflow-hidden flex flex-col my-auto max-h-[92vh] sm:max-h-[88vh] animate-modal-pop">
             
             <div className="px-6 py-5 border-b border-gray-100 flex items-center justify-between bg-white sticky top-0 z-10">
               <div className="flex items-center gap-3">
@@ -2404,8 +2542,8 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
       {/* MODAL 4: REJECTION REASON MODAL                                     */}
       {/* =================================================================== */}
       {rejectModalData && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl w-full max-w-md p-6 shadow-2xl border border-gray-100 space-y-4">
+        <div onClick={() => setRejectModalData(null)} className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto animate-backdrop">
+          <div onClick={(e) => e.stopPropagation()} className="bg-white rounded-3xl w-full max-w-md p-6 shadow-2xl border border-gray-100 space-y-4 my-auto animate-modal-pop">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center">
                 <AlertCircle className="w-5 h-5" />
@@ -2450,8 +2588,8 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
       {/* DRAWER / MODAL: VIEW ITEM DETAILS (Form-Style Layout matching Image 2) */}
       {/* =================================================================== */}
       {viewDetailItem && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto animate-in fade-in duration-150">
-          <div className="bg-white rounded-3xl w-full max-w-3xl shadow-2xl border border-gray-100 overflow-hidden flex flex-col my-8">
+        <div onClick={() => setViewDetailItem(null)} className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-y-auto animate-backdrop">
+          <div onClick={(e) => e.stopPropagation()} className="bg-white rounded-t-3xl sm:rounded-3xl w-full max-w-full sm:max-w-2xl lg:max-w-3xl shadow-2xl border border-gray-100 overflow-hidden flex flex-col my-auto max-h-[92vh] sm:max-h-[88vh] animate-modal-pop">
             
             {/* Modal Header */}
             <div className="px-6 py-5 border-b border-gray-100 flex items-center justify-between bg-white sticky top-0 z-10">
@@ -2812,8 +2950,8 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
       {/* DRAWER / MODAL: VIEW BOM (Form-Style Layout matching Image 2)      */}
       {/* =================================================================== */}
       {viewDetailBom && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto animate-in fade-in duration-150">
-          <div className="bg-white rounded-3xl w-full max-w-3xl shadow-2xl border border-gray-100 overflow-hidden flex flex-col my-8">
+        <div onClick={() => setViewDetailBom(null)} className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-y-auto animate-backdrop">
+          <div onClick={(e) => e.stopPropagation()} className="bg-white rounded-t-3xl sm:rounded-3xl w-full max-w-full sm:max-w-2xl lg:max-w-3xl shadow-2xl border border-gray-100 overflow-hidden flex flex-col my-auto max-h-[92vh] sm:max-h-[88vh] animate-modal-pop">
             
             {/* Header */}
             <div className="px-6 py-5 border-b border-gray-100 flex items-center justify-between bg-white sticky top-0 z-10">
@@ -3016,8 +3154,8 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
       {/* MODAL: EDIT ITEM (Manager Full CRUD & Creator Draft Edit)          */}
       {/* =================================================================== */}
       {isEditItemModalOpen && editingItem && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto animate-in fade-in duration-150">
-          <div className="bg-white rounded-3xl w-full max-w-2xl shadow-2xl border border-gray-100 overflow-hidden flex flex-col my-8">
+        <div onClick={() => { setIsEditItemModalOpen(false); setEditingItem(null); }} className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-y-auto animate-backdrop">
+          <div onClick={(e) => e.stopPropagation()} className="bg-white rounded-t-3xl sm:rounded-3xl w-full max-w-full sm:max-w-xl md:max-w-2xl shadow-2xl border border-gray-100 overflow-hidden flex flex-col my-auto max-h-[92vh] sm:max-h-[88vh] animate-modal-pop">
             <div className="px-6 py-5 border-b border-gray-100 flex items-center justify-between bg-white sticky top-0 z-10">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-2xl bg-blue-50 text-blue-700 flex items-center justify-center border border-blue-100">
@@ -3210,8 +3348,8 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
       {/* MODAL: EDIT BOM (Manager Full CRUD & Creator Draft Edit)           */}
       {/* =================================================================== */}
       {isEditBomModalOpen && editingBom && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto animate-in fade-in duration-150">
-          <div className="bg-white rounded-3xl w-full max-w-3xl shadow-2xl border border-gray-100 overflow-hidden flex flex-col my-8">
+        <div onClick={() => { setIsEditBomModalOpen(false); setEditingBom(null); }} className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-y-auto animate-backdrop">
+          <div onClick={(e) => e.stopPropagation()} className="bg-white rounded-t-3xl sm:rounded-3xl w-full max-w-full sm:max-w-2xl lg:max-w-3xl shadow-2xl border border-gray-100 overflow-hidden flex flex-col my-auto max-h-[92vh] sm:max-h-[88vh] animate-modal-pop">
             <div className="px-6 py-5 border-b border-gray-100 flex items-center justify-between bg-white sticky top-0 z-10">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-2xl bg-blue-50 text-blue-700 flex items-center justify-center border border-blue-100">
@@ -3408,8 +3546,8 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
       {/* MODAL: DELETE CONFIRMATION DIALOG (Items & BOMs)                   */}
       {/* =================================================================== */}
       {deleteConfirmData && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-150">
-          <div className="bg-white rounded-3xl w-full max-w-md p-6 shadow-2xl border border-gray-100 space-y-4">
+        <div onClick={() => setDeleteConfirmData(null)} className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto animate-backdrop">
+          <div onClick={(e) => e.stopPropagation()} className="bg-white rounded-3xl w-full max-w-md p-6 shadow-2xl border border-gray-100 space-y-4 my-auto animate-modal-pop">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center border border-rose-100 shrink-0">
                 <Trash2 className="w-5 h-5" />

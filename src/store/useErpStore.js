@@ -61,6 +61,8 @@ const loadInitialState = () => {
       employees: reconciledEmployees,
       items: reconciledItems,
       boms: reconciledBoms,
+      deletedItems: parsed.deletedItems || [],
+      deletedBoms: parsed.deletedBoms || [],
       purchaseOrders: reconciledPOs,
       grns: reconciledGRNs,
       settings: { ...initialErpState.settings, ...(parsed.settings || {}) }
@@ -126,6 +128,22 @@ export const useErpStore = create((set, get) => ({
       saveStateToStorage(nextState);
       return nextState;
     });
+  },
+
+  // Reload pristine data from LocalStorage to ensure cross-tab & fresh Maker-Checker sync
+  reloadFromStorage: () => {
+    const refreshed = loadInitialState();
+    set((state) => ({
+      items: refreshed.items || state.items,
+      boms: refreshed.boms || state.boms,
+      deletedItems: refreshed.deletedItems || state.deletedItems || [],
+      deletedBoms: refreshed.deletedBoms || state.deletedBoms || [],
+      purchaseOrders: refreshed.purchaseOrders || state.purchaseOrders,
+      grns: refreshed.grns || state.grns,
+      notifications: refreshed.notifications || state.notifications,
+      auditLogs: refreshed.auditLogs || state.auditLogs
+    }));
+    return true;
   },
 
   // ---------------------------------------------
@@ -591,18 +609,67 @@ export const useErpStore = create((set, get) => ({
     }));
   },
 
-  deleteItem: (itemId) => {
+  deleteItem: (itemId, reason) => {
     const item = get().items.find(i => i.id === itemId || i.code === itemId);
     if (!item) throw new Error('Item not found.');
 
+    // Calculate BOM usages
+    const bomsUsing = (get().boms || []).filter(b => 
+      b.components?.some(c => (c.componentId === item.id || c.itemCode === item.code || c.item_code === item.code))
+    );
+    const usageCount = bomsUsing.length;
+    const usageSummary = usageCount > 0 
+      ? `Referenced in ${usageCount} BOM(s): ${bomsUsing.map(b => b.bomNumber || b.bomCode || b.id).slice(0, 3).join(', ')}`
+      : 'Standalone item (No active BOM references)';
+
+    const archivedItem = {
+      ...item,
+      status: 'DELETED',
+      isDeleted: true,
+      deletedAt: new Date().toISOString(),
+      deletedBy: get().currentEmployee ? get().currentEmployee.name : 'Engineering Manager',
+      deletionReason: reason || 'Deleted from Item Master',
+      usageCount,
+      usageSummary
+    };
+
     get()._updateAndSave((state) => ({
       items: state.items.filter(i => i.id !== itemId && i.code !== itemId),
+      deletedItems: [archivedItem, ...(state.deletedItems || []).filter(d => d.id !== itemId && d.code !== itemId)],
       auditLogs: [
         {
           id: `AUD-${Date.now()}`,
           action: 'DELETE_ITEM',
-          details: `Deleted item master ${item.code}`,
+          details: `Deleted item master ${item.code}. Usages: ${usageSummary}`,
           actor: state.currentEmployee ? state.currentEmployee.name : 'Engineering',
+          timestamp: new Date().toISOString()
+        },
+        ...state.auditLogs
+      ]
+    }));
+  },
+
+  restoreItem: (itemId) => {
+    const archived = (get().deletedItems || []).find(i => i.id === itemId || i.code === itemId);
+    if (!archived) throw new Error('Archived item not found.');
+
+    const restoredItem = {
+      ...archived,
+      status: 'DRAFT', // Restores into Draft so Creator/Manager can review before re-activation
+      isDeleted: false,
+      restoredAt: new Date().toISOString(),
+      restoredBy: get().currentEmployee ? get().currentEmployee.name : 'Engineering Manager'
+    };
+
+    get()._updateAndSave((state) => ({
+      deletedItems: (state.deletedItems || []).filter(i => i.id !== itemId && i.code !== itemId),
+      items: [restoredItem, ...state.items],
+      auditLogs: [
+        {
+          id: `AUD-${Date.now()}`,
+          action: 'RESTORE_ITEM',
+          details: `Restored deleted item ${restoredItem.code} back into Drafts`,
+          actor: state.currentEmployee ? state.currentEmployee.name : 'Engineering Manager',
           timestamp: new Date().toISOString()
         },
         ...state.auditLogs
@@ -794,18 +861,57 @@ export const useErpStore = create((set, get) => ({
     }));
   },
 
-  deleteBOM: (bomId) => {
+  deleteBOM: (bomId, reason) => {
     const bom = get().boms.find(b => b.id === bomId || b.bomNumber === bomId);
     if (!bom) throw new Error('BOM not found.');
 
+    const archivedBom = {
+      ...bom,
+      status: 'DELETED',
+      isDeleted: true,
+      deletedAt: new Date().toISOString(),
+      deletedBy: get().currentEmployee ? get().currentEmployee.name : 'Engineering Manager',
+      deletionReason: reason || 'Deleted from BOM Master',
+      componentsCount: bom.components?.length || 0
+    };
+
     get()._updateAndSave((state) => ({
       boms: state.boms.filter(b => b.id !== bomId && b.bomNumber !== bomId),
+      deletedBoms: [archivedBom, ...(state.deletedBoms || []).filter(b => b.id !== bomId && b.bomNumber !== bomId)],
       auditLogs: [
         {
           id: `AUD-${Date.now()}`,
           action: 'DELETE_BOM',
           details: `Deleted BOM ${bom.bomNumber}`,
           actor: state.currentEmployee ? state.currentEmployee.name : 'Engineering',
+          timestamp: new Date().toISOString()
+        },
+        ...state.auditLogs
+      ]
+    }));
+  },
+
+  restoreBOM: (bomId) => {
+    const archived = (get().deletedBoms || []).find(b => b.id === bomId || b.bomNumber === bomId);
+    if (!archived) throw new Error('Archived BOM not found.');
+
+    const restoredBom = {
+      ...archived,
+      status: 'DRAFT',
+      isDeleted: false,
+      restoredAt: new Date().toISOString(),
+      restoredBy: get().currentEmployee ? get().currentEmployee.name : 'Engineering Manager'
+    };
+
+    get()._updateAndSave((state) => ({
+      deletedBoms: (state.deletedBoms || []).filter(b => b.id !== bomId && b.bomNumber !== bomId),
+      boms: [restoredBom, ...state.boms],
+      auditLogs: [
+        {
+          id: `AUD-${Date.now()}`,
+          action: 'RESTORE_BOM',
+          details: `Restored deleted BOM ${restoredBom.bomNumber} back into Drafts`,
+          actor: state.currentEmployee ? state.currentEmployee.name : 'Engineering Manager',
           timestamp: new Date().toISOString()
         },
         ...state.auditLogs

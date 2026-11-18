@@ -10,6 +10,8 @@ export const initialErpState = {
   // Department 1: Engineering
   items: [], // Item Master records
   boms: [], // Bill of Materials
+  deletedItems: [], // Deleted item master tracking & audit
+  deletedBoms: [], // Deleted BOM tracking & audit
 
   // Department 2: Purchase (Vendor Master belongs exclusively to Purchase)
   vendors: [], // Vendor Master
