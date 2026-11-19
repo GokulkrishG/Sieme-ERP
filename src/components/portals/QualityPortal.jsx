@@ -11,7 +11,10 @@ import {
   Search, 
   Check, 
   FileText,
-  AlertCircle
+  AlertCircle,
+  RotateCw,
+  Lock,
+  UserCheck
 } from 'lucide-react';
 import { useErpStore } from '../../store/useErpStore';
 import { StatusBadge } from '../common/StatusBadge';
@@ -31,6 +34,7 @@ export const QualityPortal = ({
   );
   const [selectedCompId, setSelectedCompId] = useState('');
   const [feedback, setFeedback] = useState(null);
+  const [isRefreshing, setIsRefreshing] = useState(false);
 
   // Sync with externalTab from SectionShell
   React.useEffect(() => {
@@ -48,11 +52,25 @@ export const QualityPortal = ({
   const inspectComponent = useErpStore((s) => s.inspectComponent);
   const createVendorReturn = useErpStore((s) => s.createVendorReturn);
   const createScrapRecord = useErpStore((s) => s.createScrapRecord);
+  const reloadFromStorage = useErpStore((s) => s.reloadFromStorage);
   const activeRole = useErpStore((s) => s.activeRole);
 
   const isAdmin = activeRole === 'SUPER_ADMIN' || activeRole === 'ADMIN' || activeRole === 'CEO';
   const isViewer = activeRole === 'MANAGEMENT_VIEWER';
-  const canInspect = !isViewer && (isAdmin || activeRole === 'QC_INSPECTOR' || activeRole === 'QUALITY_OPERATOR' || activeRole === 'QUALITY_MANAGER' || activeRole === 'QUALITY_HEAD');
+  const isQualityManager = isAdmin || activeRole === 'QUALITY_MANAGER' || activeRole === 'QUALITY_HEAD';
+  const isInspectorOnly = activeRole === 'QC_INSPECTOR' || activeRole === 'QUALITY_OPERATOR';
+  const canInspect = !isViewer && (isAdmin || isQualityManager || isInspectorOnly);
+
+  const handleRefresh = () => {
+    setIsRefreshing(true);
+    if (typeof reloadFromStorage === 'function') {
+      reloadFromStorage();
+    }
+    setTimeout(() => {
+      setIsRefreshing(false);
+      setFeedback({ type: 'success', text: 'Quality registers & live inspection telemetry refreshed successfully.' });
+    }, 400);
+  };
 
   const pendingQC = componentIdentities.filter(c => c.qualityStatus === 'QC_PENDING');
   const rjstMaterials = componentIdentities.filter(c => c.qualityStatus === 'RJST');
@@ -170,6 +188,47 @@ export const QualityPortal = ({
 
       <div className={isEmbedded ? "space-y-6" : "max-w-[1720px] mx-auto px-4 sm:px-8 space-y-6"}>
         
+        {/* Quality Operational Role & Live Sync Header */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white rounded-2xl p-4 border border-[#EBEBEB] shadow-finsera">
+          <div className="flex items-center gap-3">
+            <div className={`w-9 h-9 rounded-xl flex items-center justify-center ${
+              isQualityManager ? 'bg-emerald-100 text-emerald-800' : 'bg-blue-100 text-blue-800'
+            }`}>
+              {isQualityManager ? <ShieldCheck className="w-5 h-5 stroke-[2.2]" /> : <UserCheck className="w-5 h-5 stroke-[2.2]" />}
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-bold text-gray-900">
+                  {isQualityManager ? 'Quality Manager (Full Authorization)' : 'QC Inspector (Testing & Measurement)'}
+                </span>
+                <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                  isQualityManager ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-blue-50 text-blue-700 border border-blue-200'
+                }`}>
+                  {activeRole || 'QC_INSPECTOR'}
+                </span>
+              </div>
+              <p className="text-[11px] text-gray-500 mt-0.5">
+                {isQualityManager 
+                  ? 'Full administrative governance: Lot approvals, MRB scrap authorization, Return DCs, and stores release.' 
+                  : 'Inspect only: Record physical tolerances, surface finish, hardness & determine OKST/RJST finding.'}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handleRefresh}
+              disabled={isRefreshing}
+              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-gray-50 hover:bg-gray-100 border border-gray-200 text-xs font-bold text-gray-700 transition-all active:scale-95 cursor-pointer shadow-2xs"
+              title="Refresh Quality Records from Storage"
+            >
+              <RotateCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin text-emerald-600' : 'text-gray-500'}`} />
+              <span>{isRefreshing ? 'Refreshing...' : 'Refresh'}</span>
+            </button>
+          </div>
+        </div>
+
         {/* Navigation Tabs (Only shown in standalone mode; SectionShell manages tabs when embedded) */}
         {!isEmbedded && (
           <div className="flex items-center justify-between border-b border-gray-200 pb-3">
@@ -540,7 +599,17 @@ export const QualityPortal = ({
               <h3 className="text-sm font-bold text-[#1F1F1F] mb-1">Initiate Vendor Return</h3>
               <p className="text-xs text-[#888888] mb-4">Select RJST piece to generate return DC.</p>
 
-              {rjstMaterials.length === 0 ? (
+              {!isQualityManager ? (
+                <div className="p-4 rounded-2xl bg-amber-50/80 border border-amber-200 text-xs text-amber-900 space-y-2">
+                  <div className="flex items-center gap-2 font-bold text-amber-800">
+                    <Lock className="w-4 h-4 text-amber-700 flex-shrink-0" />
+                    <span>Manager Sign-Off Required</span>
+                  </div>
+                  <p className="text-[11px] text-amber-700 leading-relaxed">
+                    QC Inspectors perform physical inspection and designate OKST/RJST status. Official Vendor Return Delivery Challans (Return DCs) require authorization by a Quality Manager or Administrator.
+                  </p>
+                </div>
+              ) : rjstMaterials.length === 0 ? (
                 <p className="text-xs text-gray-500 italic py-4">No RJST rejected pieces currently available for return.</p>
               ) : (
                 <form onSubmit={handleVendorReturnSubmit} className="space-y-3">
@@ -619,7 +688,17 @@ export const QualityPortal = ({
               <h3 className="text-sm font-bold text-[#1F1F1F] mb-1">Authorize Scrap Disposal</h3>
               <p className="text-xs text-[#888888] mb-4">Retire defective part from active stock.</p>
 
-              {rjstMaterials.length === 0 ? (
+              {!isQualityManager ? (
+                <div className="p-4 rounded-2xl bg-amber-50/80 border border-amber-200 text-xs text-amber-900 space-y-2">
+                  <div className="flex items-center gap-2 font-bold text-amber-800">
+                    <Lock className="w-4 h-4 text-amber-700 flex-shrink-0" />
+                    <span>Manager Sign-Off Required</span>
+                  </div>
+                  <p className="text-[11px] text-amber-700 leading-relaxed">
+                    Scrap authorizations and material disposal must be signed off by a Quality Manager or Material Review Board (MRB) member.
+                  </p>
+                </div>
+              ) : rjstMaterials.length === 0 ? (
                 <p className="text-xs text-gray-500 italic py-4">No RJST rejected pieces currently available to scrap.</p>
               ) : (
                 <form onSubmit={handleScrapSubmit} className="space-y-3">

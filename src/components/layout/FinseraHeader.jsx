@@ -122,8 +122,11 @@ export const FinseraHeader = ({
   // Restrict navigation for operators / creators as per domain rule:
   // "Operators see only their own department's entry pages and never the Overview"
   const navItems = (() => {
+    // Exclude Procurement and Pump Traceability icons from standard top navigation bar
+    const baseItems = allNavItems.filter(item => item.id !== 'procurement' && item.id !== 'traceability');
+
     if (activeRole === 'SUPER_ADMIN' || activeRole === 'ADMIN' || activeRole === 'CEO') {
-      return allNavItems.filter(item => item.id !== 'engineering');
+      return baseItems.filter(item => item.id !== 'engineering');
     }
     if (activeRole === 'ENGINEERING_CREATOR' || activeRole === 'ENGINEERING_MANAGER' || activeRole === 'ENGINEERING_HEAD') {
       return allNavItems.filter(item => item.id === 'engineering');
@@ -131,19 +134,19 @@ export const FinseraHeader = ({
     if (activeRole === 'PURCHASE_CREATOR' || activeRole === 'PURCHASE_MANAGER') {
       return allNavItems.filter(item => item.id === 'procurement');
     }
-    if (activeRole === 'STORES_INWARD' || activeRole === 'STORES_MANAGER') {
-      return allNavItems.filter(item => item.id === 'inventory' || item.id === 'procurement');
+    if (activeRole === 'STORES_INWARD' || activeRole === 'STORES_MANAGER' || activeRole === 'STORES_OPERATOR' || activeRole === 'STORES_HEAD') {
+      return allNavItems.filter(item => item.id === 'inventory');
     }
-    if (activeRole === 'QC_INSPECTOR' || activeRole === 'QUALITY_MANAGER') {
-      return allNavItems.filter(item => item.id === 'quality' || item.id === 'traceability');
+    if (activeRole === 'QC_INSPECTOR' || activeRole === 'QUALITY_MANAGER' || activeRole === 'QUALITY_HEAD' || activeRole === 'QUALITY_OPERATOR') {
+      return allNavItems.filter(item => item.id === 'quality');
     }
     if (activeRole === 'PRODUCTION_OPERATOR' || activeRole === 'PRODUCTION_PLANNER' || activeRole === 'PRODUCTION_MANAGER') {
       return allNavItems.filter(item => item.id === 'production' || item.id === 'job-work');
     }
     if (activeRole === 'ASSEMBLY_OPERATOR') {
-      return allNavItems.filter(item => item.id === 'traceability' || item.id === 'production');
+      return allNavItems.filter(item => item.id === 'production');
     }
-    return allNavItems;
+    return baseItems;
   })();
 
   const displayName = currentEmployee?.name || 'Administrator';

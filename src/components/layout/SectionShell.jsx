@@ -229,14 +229,21 @@ export const SectionShell = ({
   onOpenTestGuide 
 }) => {
   const activeRole = useErpStore((s) => s.activeRole);
+  const isAdmin = activeRole === 'ADMIN' || activeRole === 'SUPER_ADMIN' || activeRole === 'CEO';
   const [searchParams, setSearchParams] = useSearchParams();
-  const tabs = SECTION_TABS[sectionKey] || [];
   
-  // Default to first tab or query param
+  // For Admin: Strictly show the Executive Dashboard for each section.
+  // For operational roles: Show departmental operational tabs only.
+  const rawTabs = SECTION_TABS[sectionKey] || [];
+  const tabs = isAdmin 
+    ? [{ id: 'dashboard', label: `${title} Dashboard` }] 
+    : rawTabs;
+  
+  // Default to dashboard for Admin, or urlTab, or first operational tab for non-admin
   const urlTab = searchParams.get('tab');
-  const activeTab = (urlTab && (tabs.some(t => t.id === urlTab) || urlTab === 'dashboard')) 
-    ? urlTab 
-    : (tabs[0]?.id || 'grn');
+  const activeTab = (isAdmin && (!urlTab || urlTab === 'dashboard'))
+    ? 'dashboard'
+    : (urlTab || (isAdmin ? 'dashboard' : rawTabs[0]?.id || 'grn'));
 
   const handleTabChange = (tabId) => {
     setSearchParams({ tab: tabId });

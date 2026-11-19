@@ -591,7 +591,8 @@ export const StoresPortal = ({
 
         {/* TAB 2: RECEIVE GOODS FORM (PARTIAL / FULL) */}
         {activeTab === 'receive' && (() => {
-          const m = getPoMetrics(selectedPO);
+          const currentPo = approvedPOs.find(p => p.id === selectedPoId || p.poNumber === selectedPoId) || selectedPO || approvedPOs[0];
+          const m = getPoMetrics(currentPo);
           return (
             <div className="bg-white rounded-[28px] border border-[#EBEBEB] p-7 shadow-finsera max-w-4xl mx-auto space-y-6">
               <div className="flex items-center justify-between pb-4 border-b border-gray-100">
@@ -608,11 +609,47 @@ export const StoresPortal = ({
                 </button>
               </div>
 
-              {selectedPO && (
+              {/* PO Selection Dropdown */}
+              <div className="p-4 rounded-2xl bg-gray-50/80 border border-gray-200 space-y-2">
+                <label className="block text-xs font-bold text-gray-800 flex items-center justify-between">
+                  <span className="flex items-center gap-1.5">
+                    <PackageCheck className="w-4 h-4 text-emerald-600" />
+                    <span>Select Purchase Order for Inward Receipt *</span>
+                  </span>
+                  <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-800">
+                    {approvedPOs.length} Orders Awaiting Inward
+                  </span>
+                </label>
+                <select
+                  value={currentPo?.id || currentPo?.poNumber || ''}
+                  onChange={(e) => {
+                    const targetPo = approvedPOs.find(p => p.id === e.target.value || p.poNumber === e.target.value);
+                    if (targetPo) {
+                      handleStartReceive(targetPo);
+                    }
+                  }}
+                  className="w-full px-3.5 py-2.5 bg-white border border-gray-300 rounded-xl text-xs font-bold text-[#272727] focus:outline-none focus:border-[#272727] shadow-xs cursor-pointer"
+                >
+                  <option value="" disabled>-- Select an Approved PO ready for dock inward --</option>
+                  {approvedPOs.map((po) => {
+                    const pm = getPoMetrics(po);
+                    return (
+                      <option key={po.id || po.poNumber} value={po.id || po.poNumber}>
+                        {po.poNumber} — {pm.vendor} | {pm.itemCode} ({pm.itemName}) — Bal: {pm.outstanding} {pm.uom}
+                      </option>
+                    );
+                  })}
+                </select>
+                <p className="text-[10px] text-gray-500">
+                  Select which approved PO consignment has arrived at stores dock. Fixed contract terms, vendor, and outstanding balances are retrieved automatically.
+                </p>
+              </div>
+
+              {currentPo && (
                 <div className="p-5 rounded-2xl bg-gray-50/80 border border-gray-200 grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs">
                   <div>
                     <span className="text-gray-400 block text-[10px] uppercase font-bold">PO NUMBER</span>
-                    <span className="font-mono font-bold text-[#272727] text-sm">{selectedPO.poNumber}</span>
+                    <span className="font-mono font-bold text-[#272727] text-sm">{currentPo.poNumber}</span>
                   </div>
                   <div>
                     <span className="text-gray-400 block text-[10px] uppercase font-bold">VENDOR</span>
@@ -797,16 +834,17 @@ export const StoresPortal = ({
                 <p className="text-xs text-[#888888]">Every physical piece carries a permanent lookup identity linked to PO, GRN & Vendor.</p>
               </div>
 
-              {componentIdentities.length > 0 && (
+              {componentIdentities.filter(c => c.qualityStatus === 'OKST' || c.qualityStatus === 'APPROVED').length > 0 && (
                 <button
                   onClick={() => {
-                    setComponentsToPrint(componentIdentities);
+                    const okstComps = componentIdentities.filter(c => c.qualityStatus === 'OKST' || c.qualityStatus === 'APPROVED');
+                    setComponentsToPrint(okstComps);
                     setPrintModalOpen(true);
                   }}
-                  className="flex items-center gap-1.5 px-4 py-2 bg-[#272727] text-white rounded-full text-xs font-bold hover:bg-black shadow-sm"
+                  className="flex items-center gap-1.5 px-4 py-2 bg-[#272727] text-white rounded-full text-xs font-bold hover:bg-black shadow-sm cursor-pointer"
                 >
                   <Printer className="w-3.5 h-3.5" />
-                  Print All Barcode Labels
+                  Print OKST Barcode Labels ({componentIdentities.filter(c => c.qualityStatus === 'OKST' || c.qualityStatus === 'APPROVED').length})
                 </button>
               )}
             </div>
@@ -852,16 +890,22 @@ export const StoresPortal = ({
                           <StatusBadge type="lifecycle" status={comp.lifecycleStatus} />
                         </td>
                         <td className="py-3.5 px-4 text-right">
-                          <button
-                            onClick={() => {
-                              setComponentsToPrint([comp]);
-                              setPrintModalOpen(true);
-                            }}
-                            className="p-1.5 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-700 transition-colors"
-                            title="Print Label"
-                          >
-                            <Printer className="w-3.5 h-3.5" />
-                          </button>
+                          {(comp.qualityStatus === 'OKST' || comp.qualityStatus === 'APPROVED') ? (
+                            <button
+                              onClick={() => {
+                                setComponentsToPrint([comp]);
+                                setPrintModalOpen(true);
+                              }}
+                              className="p-1.5 rounded-full bg-blue-50 hover:bg-blue-100 text-blue-700 transition-colors cursor-pointer"
+                              title="Print 2D Barcode Label (OKST Conforming Only)"
+                            >
+                              <Printer className="w-3.5 h-3.5" />
+                            </button>
+                          ) : (
+                            <span className="text-[10px] text-gray-400 font-mono italic">
+                              {comp.qualityStatus === 'RJST' ? 'Red Bin' : 'QC Pending'}
+                            </span>
+                          )}
                         </td>
                       </tr>
                     ))}
@@ -955,7 +999,18 @@ export const StoresPortal = ({
                       : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200/60'
                   }`}
                 >
-                  OKST Passed ({grns.filter(g => (g.status || '').toUpperCase() === 'APPROVED' || (g.status || '').toUpperCase() === 'INSPECTED').length})
+                  OKST Passed ({grns.filter(g => (g.status || '').toUpperCase() === 'APPROVED' || (g.status || '').toUpperCase() === 'INSPECTED' || (g.status || '').toUpperCase() === 'OKST' || (g.qcStatus || '').toUpperCase() === 'OKST').length})
+                </button>
+
+                <button
+                  onClick={() => { setGrnFilter('REJECTED'); setGrnPage(1); }}
+                  className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
+                    grnFilter === 'REJECTED'
+                      ? 'bg-rose-600 text-white shadow-xs'
+                      : 'bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200/60'
+                  }`}
+                >
+                  RJST Rejected ({grns.filter(g => (g.status || '').toUpperCase() === 'REJECTED' || (g.status || '').toUpperCase() === 'RJST' || (g.qcStatus || '').toUpperCase() === 'RJST').length})
                 </button>
               </div>
 
@@ -1072,26 +1127,29 @@ export const StoresPortal = ({
                               >
                                 <Eye className="w-3.5 h-3.5" />
                               </button>
-                              <button
-                                onClick={() => {
-                                  const matchingComps = componentIdentities.filter(c => c.grnNumber === g.grnNumber || c.grnId === g.id);
-                                  const compsToPrint = matchingComps.length > 0 ? matchingComps : Array.from({ length: Math.min(g.receivedQuantity || 1, 10) }, (_, i) => ({
-                                    componentId: `FT-${(g.itemCode || 'COMP').slice(-3)}-${String(i + 1).padStart(6, '0')}`,
-                                    itemCode: g.itemCode,
-                                    itemName: g.itemName,
-                                    batchNumber: g.batchNumber,
-                                    vendorName: g.vendorName,
-                                    qualityStatus: isQCApproved ? 'OKST' : (isQCRejected ? 'RJST' : 'QC_PENDING'),
-                                    custodyLocation: g.rackLocation || 'STORES'
-                                  }));
-                                  setComponentsToPrint(compsToPrint);
-                                  setPrintModalOpen(true);
-                                }}
-                                title="Print 2D Barcode Labels"
-                                className="p-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 transition-colors cursor-pointer"
-                              >
-                                <Printer className="w-3.5 h-3.5" />
-                              </button>
+                              {/* 2D Barcode Label -> ONLY printed for OKST conforming stock (Awaiting QC and RJST never receive stores labels) */}
+                              {isQCApproved && (
+                                <button
+                                  onClick={() => {
+                                    const matchingComps = componentIdentities.filter(c => c.grnNumber === g.grnNumber || c.grnId === g.id);
+                                    const compsToPrint = matchingComps.length > 0 ? matchingComps : Array.from({ length: Math.min(g.receivedQuantity || 1, 10) }, (_, i) => ({
+                                      componentId: `FT-${(g.itemCode || 'COMP').slice(-3)}-${String(i + 1).padStart(6, '0')}`,
+                                      itemCode: g.itemCode,
+                                      itemName: g.itemName,
+                                      batchNumber: g.batchNumber,
+                                      vendorName: g.vendorName,
+                                      qualityStatus: 'OKST',
+                                      custodyLocation: g.rackLocation || 'STORES'
+                                    }));
+                                    setComponentsToPrint(compsToPrint);
+                                    setPrintModalOpen(true);
+                                  }}
+                                  title="Print 2D Barcode Labels (OKST Conforming Only)"
+                                  className="p-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 transition-colors cursor-pointer"
+                                >
+                                  <Printer className="w-3.5 h-3.5" />
+                                </button>
+                              )}
                             </div>
                           </td>
                         </tr>
@@ -1151,16 +1209,32 @@ export const StoresPortal = ({
                 />
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  {racks.map((r) => (
-                    <div key={r.id} className="p-4 rounded-2xl border border-gray-200 bg-gray-50/50">
-                      <div className="flex items-center justify-between">
-                        <span className="font-mono font-bold text-sm text-[#272727]">{r.code}</span>
-                        <span className="text-[10px] px-2 py-0.5 rounded bg-gray-200 text-gray-700">{r.zone}</span>
+                  {racks.map((r) => {
+                    const isRedBin = (r.code || '').includes('RED') || (r.zone || '').includes('Red Bin');
+                    return (
+                      <div key={r.id || r.code} className={`p-4 rounded-2xl border transition-all ${
+                        isRedBin ? 'border-rose-300 bg-rose-50/40 shadow-xs' : 'border-gray-200 bg-gray-50/50'
+                      }`}>
+                        <div className="flex items-center justify-between">
+                          <span className={`font-mono font-bold text-sm ${isRedBin ? 'text-rose-900' : 'text-[#272727]'}`}>
+                            {r.code}
+                          </span>
+                          <span className={`text-[10px] font-bold px-2 py-0.5 rounded ${
+                            isRedBin ? 'bg-rose-100 text-rose-800 border border-rose-200' : 'bg-gray-200 text-gray-700'
+                          }`}>
+                            {isRedBin ? '🔴 Red Bin (RJST)' : r.zone}
+                          </span>
+                        </div>
+                        <div className="text-xs text-gray-500 mt-2">Shelf: {r.shelf} • Bin: {r.bin}</div>
+                        <div className="text-[11px] text-gray-400 mt-1 font-mono">Barcode: {r.barcode || `LOC-${r.code}`}</div>
+                        {isRedBin && (
+                          <div className="text-[10px] text-rose-700 font-semibold mt-1">
+                            Segregated Quarantine for Rejected Non-conforming Stock
+                          </div>
+                        )}
                       </div>
-                      <div className="text-xs text-gray-500 mt-2">Shelf: {r.shelf} • Bin: {r.bin}</div>
-                      <div className="text-[11px] text-gray-400 mt-1">Barcode: {r.barcode}</div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>
@@ -2022,18 +2096,22 @@ export const StoresPortal = ({
                 >
                   Close
                 </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const matchingComps = componentIdentities.filter(c => c.grnNumber === selectedGrnDetails.grnNumber || c.grnId === selectedGrnDetails.id);
-                    setComponentsToPrint(matchingComps.length > 0 ? matchingComps : componentIdentities.slice(0, selectedGrnDetails.receivedQuantity || 1));
-                    setPrintModalOpen(true);
-                  }}
-                  className="flex items-center gap-1.5 px-5 py-2 bg-[#272727] text-white rounded-full text-xs font-bold hover:bg-black shadow-md cursor-pointer transition-all active:scale-95"
-                >
-                  <Printer className="w-3.5 h-3.5" />
-                  <span>Print 2D Barcode Labels ({selectedGrnDetails.receivedQuantity} pieces)</span>
-                </button>
+                {((selectedGrnDetails.status || '').toUpperCase() === 'APPROVED' || 
+                  (selectedGrnDetails.status || '').toUpperCase() === 'OKST' || 
+                  (selectedGrnDetails.qcStatus || '').toUpperCase() === 'OKST') && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const matchingComps = componentIdentities.filter(c => c.grnNumber === selectedGrnDetails.grnNumber || c.grnId === selectedGrnDetails.id);
+                      setComponentsToPrint(matchingComps.length > 0 ? matchingComps : componentIdentities.slice(0, selectedGrnDetails.receivedQuantity || 1));
+                      setPrintModalOpen(true);
+                    }}
+                    className="flex items-center gap-1.5 px-5 py-2 bg-[#272727] text-white rounded-full text-xs font-bold hover:bg-black shadow-md cursor-pointer transition-all active:scale-95"
+                  >
+                    <Printer className="w-3.5 h-3.5" />
+                    <span>Print OKST 2D Barcode Labels ({selectedGrnDetails.receivedQuantity} pieces)</span>
+                  </button>
+                )}
               </div>
             </div>
           </div>

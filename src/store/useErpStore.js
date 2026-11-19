@@ -1950,9 +1950,13 @@ export const useErpStore = create((set, get) => ({
     const comp = get().componentIdentities.find(c => c.componentId === componentId);
     if (!comp) throw new Error(`Component ${componentId} not found.`);
 
-    const newQualityStatus = result === 'OKST' ? 'OKST' : 'RJST';
-    const newCustody = result === 'OKST' ? (targetLocation || 'STORES_RACK') : 'QUARANTINE';
-    const newLifecycle = result === 'OKST' ? 'STORED' : 'STORED';
+    const isOkst = result === 'OKST' || result === 'APPROVED';
+    const newQualityStatus = isOkst ? 'OKST' : 'RJST';
+    const assignedRack = isOkst ? (targetLocation || comp.currentRack || 'RCK-A-01') : 'RED-BIN-01';
+    const targetZone = isOkst ? 'STORES' : 'REDBIN';
+    const newLifecycle = isOkst ? 'STORED' : 'BLOCKED';
+
+    const inspector = currentEmp ? currentEmp.name : 'Suresh Kumar (QC Inspector)';
 
     const newInspection = {
       id: `QC-${Date.now()}`,
@@ -1964,12 +1968,14 @@ export const useErpStore = create((set, get) => ({
       vendorName: comp.vendorName,
       result: newQualityStatus,
       measuredValues: measuredValues || {},
-      defectReason: result === 'RJST' ? defectReason : '',
+      defectReason: !isOkst ? (defectReason || 'Dimensional out of tolerance / visual flaw') : '',
       sampleQuantity: sampleQuantity || 1,
-      inspector: currentEmp ? currentEmp.name : 'QC Inspector',
+      assignedRack,
+      targetZone,
+      inspector,
       inspectorId: currentEmp ? currentEmp.id : null,
       inspectedAt: timestamp,
-      remarks: remarks || ''
+      remarks: remarks || (isOkst ? '100% dimensions and physical tolerances conforming.' : 'Defective lot. Segregated into Red Bin quarantine.')
     };
 
     const newTx = {
@@ -1977,17 +1983,89 @@ export const useErpStore = create((set, get) => ({
       transactionId: `TX-QC-${Date.now()}`,
       materialId: componentId,
       batchId: comp.batchNumber,
-      quantity: 1,
-      uom: 'PCS',
-      sourceLocation: comp.custodyLocation,
-      destinationLocation: newCustody,
-      type: 'QC_INSPECTION',
+      quantity: sampleQuantity || 1,
+      uom: comp.uom || 'NOS',
+      sourceLocation: comp.custodyLocation || 'QUARANTINE',
+      destinationLocation: assignedRack,
+      type: isOkst ? 'QC_RELEASE_OKST' : 'QC_REJECT_RJST',
       qualityState: newQualityStatus,
       lifecycleState: newLifecycle,
-      employee: currentEmp ? currentEmp.name : 'QC Inspector',
+      employee: inspector,
       timestamp,
       linkedDocument: newInspection.inspectionNumber,
-      remarks: `QC Inspection result: ${newQualityStatus}${defectReason ? ` (${defectReason})` : ''}`
+      remarks: isOkst ? `Putaway to rack ${assignedRack}` : `Moved to Red Bin ${assignedRack}: ${defectReason || 'Defective'}`
+    };
+
+    // Find parent GRN to synchronize inward status & putaway location with Inventory
+    const matchingGrn = get().grns.find(g => 
+      (g.grnNumber && g.grnNumber === comp.grnNumber) || 
+      (g.batchNumber && g.batchNumber === comp.batchNumber) ||
+      (g.id && g.id === comp.grnId)
+    );
+
+    // Build OKST Release or RJST Record for live ledger reconciliation
+    let newOkstRelease = null;
+    let newRjstRecord = null;
+    if (isOkst) {
+      newOkstRelease = {
+        id: `OKST-${Date.now()}`,
+        okst_release_id: `OKST-${Date.now()}`,
+        release_no: `OKST-2026-${String((get().okstReleases || []).length + 1).padStart(4, '0')}`,
+        releaseNo: `OKST-2026-${String((get().okstReleases || []).length + 1).padStart(4, '0')}`,
+        qc_inspection_id: newInspection.id,
+        grn_id: matchingGrn?.id || comp.grnId || 'GRN-MANUAL',
+        grn_no: matchingGrn?.grnNumber || comp.grnNumber || 'GRN-MANUAL',
+        item_id: comp.itemId || comp.itemCode,
+        item_code: comp.itemCode,
+        itemCode: comp.itemCode,
+        item_name: comp.itemName,
+        itemName: comp.itemName,
+        released_qty: sampleQuantity || 1,
+        releasedQuantity: sampleQuantity || 1,
+        uom: comp.uom || 'NOS',
+        release_location: assignedRack,
+        releaseLocation: assignedRack,
+        release_date: timestamp.split('T')[0],
+        released_by: inspector,
+        status: 'APPROVED',
+        release_status: 'Released'
+      };
+    } else {
+      newRjstRecord = {
+        id: `RJST-${Date.now()}`,
+        rjst_id: `RJST-${Date.now()}`,
+        rjst_no: `RJST-2026-${String((get().rjstRecords || []).length + 1).padStart(4, '0')}`,
+        qc_inspection_id: newInspection.id,
+        grn_id: matchingGrn?.id || comp.grnId || 'GRN-MANUAL',
+        grn_no: matchingGrn?.grnNumber || comp.grnNumber || 'GRN-MANUAL',
+        item_id: comp.itemId || comp.itemCode,
+        item_code: comp.itemCode,
+        item_name: comp.itemName,
+        rejected_qty: sampleQuantity || 1,
+        uom: comp.uom || 'NOS',
+        quarantine_rack: assignedRack,
+        defect_reason: defectReason || 'Dimensional out of tolerance',
+        status: 'QUARANTINE_REDBIN',
+        disposition: 'PENDING_VENDOR_RETURN'
+      };
+    }
+
+    // Post to Immutable Stock Ledger (Double-Entry Movement)
+    const currentBalance = (get().stockLedger?.length > 0 ? (get().stockLedger[0].balance_qty || 100) : 100);
+    const newStockLedgerEntry = {
+      ledger_id: `SL-${Date.now()}`,
+      id: `SL-${Date.now()}`,
+      date: timestamp,
+      item_code: comp.itemCode,
+      item_name: comp.itemName,
+      transaction_type: isOkst ? 'QC_RELEASE_OKST' : 'DEFECT_QUARANTINE_RJST',
+      reference_doc: `${newInspection.inspectionNumber} (${matchingGrn ? matchingGrn.grnNumber : comp.componentId})`,
+      from_location: 'QUARANTINE',
+      to_location: assignedRack,
+      qty_in: isOkst ? (sampleQuantity || 1) : 0,
+      qty_out: isOkst ? 0 : (sampleQuantity || 1),
+      balance_qty: isOkst ? currentBalance + (sampleQuantity || 1) : currentBalance,
+      recorded_by: inspector
     };
 
     get()._updateAndSave((state) => ({
@@ -1995,19 +2073,33 @@ export const useErpStore = create((set, get) => ({
       componentIdentities: state.componentIdentities.map(c => c.componentId === componentId ? {
         ...c,
         qualityStatus: newQualityStatus,
-        custodyLocation: newCustody,
+        custodyLocation: assignedRack,
         lifecycleStatus: newLifecycle,
         qcRecordId: newInspection.id,
-        currentRack: newCustody
+        currentRack: assignedRack
       } : c),
+      grns: matchingGrn ? state.grns.map(g => (g.id === matchingGrn.id || g.grnNumber === matchingGrn.grnNumber) ? {
+        ...g,
+        status: isOkst ? 'APPROVED' : 'REJECTED',
+        qcStatus: newQualityStatus,
+        rackLocation: assignedRack,
+        zone: targetZone,
+        inspectedAt: timestamp,
+        inspectedBy: inspector,
+        defectReason: isOkst ? '' : defectReason,
+        qcRecordId: newInspection.id
+      } : g) : state.grns,
+      stockLedger: [newStockLedgerEntry, ...(state.stockLedger || [])],
+      okstReleases: newOkstRelease ? [newOkstRelease, ...(state.okstReleases || [])] : (state.okstReleases || []),
+      rjstRecords: newRjstRecord ? [newRjstRecord, ...(state.rjstRecords || [])] : (state.rjstRecords || []),
       transactions: [newTx, ...state.transactions],
       notifications: [
         {
           id: `NOTIF-${Date.now()}`,
-          department: newQualityStatus === 'OKST' ? 'Production' : 'Stores',
-          targetRole: newQualityStatus === 'OKST' ? 'PRODUCTION_PLANNER' : 'STORES_INWARD',
-          title: `QC Decision: ${newQualityStatus} for ${componentId}`,
-          message: `${comp.itemCode} piece inspected. Result: ${newQualityStatus}`,
+          department: isOkst ? 'Stores' : 'Stores',
+          targetRole: isOkst ? 'STORES_INWARD' : 'STORES_MANAGER',
+          title: `QC Decision: ${newQualityStatus} for ${comp.itemCode}`,
+          message: `${comp.itemCode} inspected (${newQualityStatus}). Putaway routed to ${assignedRack}.`,
           timestamp,
           read: false
         },
