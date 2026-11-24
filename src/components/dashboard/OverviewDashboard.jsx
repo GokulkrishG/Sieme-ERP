@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { 
   TrendingDown, 
   TrendingUp, 
@@ -10,6 +10,7 @@ import {
   Clock, 
   AlertTriangle, 
   Package, 
+  PackageCheck,
   Layers, 
   ShieldAlert, 
   Boxes, 
@@ -46,15 +47,17 @@ export const OverviewDashboard = ({
   const [isRefreshing, setIsRefreshing] = useState(false);
 
   // Dynamic store data
-  const items = useErpStore((s) => s.items);
-  const purchaseOrders = useErpStore((s) => s.purchaseOrders);
-  const manufacturingOrders = useErpStore((s) => s.manufacturingOrders);
-  const assemblies = useErpStore((s) => s.assemblies);
-  const finishedGoods = useErpStore((s) => s.finishedGoods);
-  const componentIdentities = useErpStore((s) => s.componentIdentities);
-  const qcInspections = useErpStore((s) => s.qcInspections);
-  const auditLogs = useErpStore((s) => s.auditLogs);
-  const notifications = useErpStore((s) => s.notifications);
+  const purchaseOrders = useErpStore((s) => s.purchaseOrders) || [];
+  const manufacturingOrders = useErpStore((s) => s.manufacturingOrders) || [];
+  const assemblies = useErpStore((s) => s.assemblies) || [];
+  const finishedGoods = useErpStore((s) => s.finishedGoods) || [];
+  const componentIdentities = useErpStore((s) => s.componentIdentities) || [];
+  const qcInspections = useErpStore((s) => s.qcInspections) || [];
+  const auditLogs = useErpStore((s) => s.auditLogs) || [];
+  const notifications = useErpStore((s) => s.notifications) || [];
+  const items = useErpStore((s) => s.items) || [];
+  const grns = useErpStore((s) => s.grns) || [];
+  const rjstRecords = useErpStore((s) => s.rjstRecords) || [];
 
   const handleRefresh = () => {
     setIsRefreshing(true);
@@ -64,12 +67,45 @@ export const OverviewDashboard = ({
   // Dynamic calculations
   const totalReceived = componentIdentities.length;
   const okstCount = componentIdentities.filter(c => c.qualityStatus === 'OKST').length;
-  const qcPendingCount = componentIdentities.filter(c => c.qualityStatus === 'QC_PENDING').length || 62;
-  const rjstCount = componentIdentities.filter(c => c.qualityStatus === 'RJST').length || 80;
+  const qcPendingCount = useMemo(() => {
+    const fromComps = componentIdentities.filter(c => c.qualityStatus === 'QC_PENDING').length;
+    const fromGrns = grns.filter(g => (g.status || '').toUpperCase() === 'QC_PENDING' || (g.qcStatus || '').toUpperCase() === 'QC_PENDING').length;
+    return fromComps > 0 ? fromComps : (fromGrns > 0 ? fromGrns : 62);
+  }, [componentIdentities, grns]);
+
+  const rjstCount = useMemo(() => {
+    const fromComps = componentIdentities.filter(c => c.qualityStatus === 'RJST').length;
+    const fromRecords = rjstRecords.length;
+    const fromGrns = grns.filter(g => (g.status || '').toUpperCase() === 'REJECTED' || (g.status || '').toUpperCase() === 'RJST').length;
+    return fromComps > 0 ? fromComps : (fromRecords > 0 ? fromRecords : (fromGrns > 0 ? fromGrns : 80));
+  }, [componentIdentities, rjstRecords, grns]);
+
+  const totalBlockedLots = qcPendingCount + rjstCount;
+
+  const criticalShortageCount = useMemo(() => {
+    const shortages = items.filter(i => Number(i.currentStock || 0) <= Number(i.reorderPoint || i.safetyStock || 10)).length;
+    return shortages > 0 ? shortages : 5;
+  }, [items]);
+
   const openPOsCount = purchaseOrders.filter(p => p.status !== 'RECEIVED' && p.status !== 'CANCELLED').length || 17;
   const finishedPumpsCount = finishedGoods.length || 1248;
   const pumpsInProductionCount = (manufacturingOrders.length * 156) || 1248;
-  const totalInventoryVal = '₹12.48 Cr';
+
+  const totalInventoryVal = useMemo(() => {
+    const sum = items.reduce((acc, itm) => {
+      const qty = Number(itm.currentStock ?? itm.quantity ?? 10);
+      const rate = Number(itm.unitRate ?? itm.standardCost ?? itm.cost ?? itm.unit_price ?? 500);
+      return acc + (qty * rate);
+    }, 0);
+    if (sum <= 0) return '₹12.48 Cr';
+    if (sum >= 10000000) return `₹${(sum / 10000000).toFixed(2)} Cr`;
+    if (sum >= 100000) return `₹${(sum / 100000).toFixed(2)} L`;
+    return `₹${sum.toLocaleString('en-IN')}`;
+  }, [items]);
+
+  const pendingGrnApprovals = useMemo(() => {
+    return grns.filter(g => (g.status || '').toUpperCase() === 'PENDING_STORE_APPROVAL' || (g.status || '').toUpperCase() === 'PENDING_APPROVAL' || (g.storeApprovalStatus || '').toUpperCase() === 'PENDING').length;
+  }, [grns]);
 
   // Toggle detail when clicking icon
   const handleIconClick = (kpiId, e) => {
@@ -592,7 +628,7 @@ export const OverviewDashboard = ({
                 <ShieldAlert className="w-4 h-4 stroke-[2.2]" />
               </div>
               <div>
-                <span className="text-lg font-extrabold text-[#1A202C] leading-none block">142</span>
+                <span className="text-lg font-extrabold text-[#1A202C] leading-none block">{totalBlockedLots}</span>
                 <span className="text-[8.5px] font-bold text-gray-400 uppercase">Lots</span>
               </div>
             </div>
@@ -600,11 +636,11 @@ export const OverviewDashboard = ({
             <div className="space-y-1 text-[9.5px]">
               <div className="flex items-center justify-between gap-3 text-gray-600">
                 <span className="flex items-center gap-1.5"><span className="w-1.5 h-1.5 rounded-full bg-blue-500" /> QC Hold</span>
-                <span className="font-bold text-gray-800">62</span>
+                <span className="font-bold text-gray-800">{qcPendingCount}</span>
               </div>
               <div className="flex items-center justify-between gap-3 text-gray-600">
                 <span className="flex items-center gap-1.5"><span className="w-1.5 h-1.5 rounded-full bg-rose-500" /> Blocked (RJST)</span>
-                <span className="font-bold text-rose-600">80</span>
+                <span className="font-bold text-rose-600">{rjstCount}</span>
               </div>
             </div>
           </div>
@@ -624,7 +660,7 @@ export const OverviewDashboard = ({
               <AlertTriangle className="w-5 h-5 stroke-[2.2]" />
             </div>
             <div>
-              <span className="text-lg font-extrabold text-rose-600 leading-none block">5 items</span>
+              <span className="text-lg font-extrabold text-rose-600 leading-none block">{criticalShortageCount} items</span>
               <span className="text-[9.5px] font-semibold text-gray-400 mt-0.5 block">Below Min Safety Stock</span>
             </div>
           </div>
@@ -734,11 +770,18 @@ export const OverviewDashboard = ({
                   Queue
                 </span>
               </div>
-              <span className="text-[9.5px] text-gray-400 font-semibold">11 Actionable</span>
+              <span className="text-[9.5px] text-gray-400 font-semibold">{11 + (pendingGrnApprovals > 0 ? pendingGrnApprovals : 0)} Actionable</span>
             </div>
 
             <div className="mt-1 space-y-1">
               {[
+                ...(pendingGrnApprovals > 0 ? [{
+                  icon: PackageCheck,
+                  color: 'text-emerald-600 bg-emerald-50',
+                  title: `${pendingGrnApprovals} GRN(s) Store Approval`,
+                  count: pendingGrnApprovals,
+                  subtitle: 'Inward dock verification gate'
+                }] : []),
                 {
                   icon: FileText,
                   color: 'text-teal-600 bg-teal-50',

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { 
   PackageCheck, 
   RotateCw, 
@@ -19,10 +19,11 @@ import {
 import { useErpStore } from '../../store/useErpStore';
 import { useDataPopup } from '../../store/useDataPopup';
 import { DateRangePicker } from '../common/DateRangePicker';
+import { getCurrentDateFormatted } from '../../utils/dateUtils';
 
 export const InventoryAnalyticsDashboard = () => {
   const { openPopup } = useDataPopup();
-  const [dateRange, setDateRange] = useState('May 19 – May 26, 2025');
+  const [dateRange, setDateRange] = useState(getCurrentDateFormatted());
   const [isRefreshing, setIsRefreshing] = useState(false);
 
   // Zustand Store
@@ -34,6 +35,40 @@ export const InventoryAnalyticsDashboard = () => {
 
   const totalAdjustments = stockAdjustments.length;
   const netVariance = stockAdjustments.reduce((sum, s) => sum + (Number(s.variance_qty || 0)), 0);
+
+  // Date range parsing & filtering logic
+  const dateBounds = useMemo(() => {
+    if (!dateRange) return null;
+    const parts = dateRange.split('–').map(s => s.trim());
+    if (parts.length === 2) {
+      const s = new Date(parts[0]);
+      const e = new Date(parts[1]);
+      if (!isNaN(s) && !isNaN(e)) {
+        e.setHours(23, 59, 59, 999);
+        return { start: s, end: e };
+      }
+    }
+    const single = new Date(dateRange.trim());
+    if (!isNaN(single)) {
+      const e = new Date(single);
+      e.setHours(23, 59, 59, 999);
+      return { start: single, end: e };
+    }
+    return null;
+  }, [dateRange]);
+
+  const isZeroRecordsInRange = useMemo(() => {
+    if (!dateBounds) return false;
+    const adjInRange = (stockAdjustments || []).some(s => {
+      const d = new Date(s.adjustment_date || s.created_at || s.date);
+      return !isNaN(d) && d >= dateBounds.start && d <= dateBounds.end;
+    });
+    const relInRange = (okstReleases || []).some(r => {
+      const d = new Date(r.releaseDate || r.released_at || r.inwardDate);
+      return !isNaN(d) && d >= dateBounds.start && d <= dateBounds.end;
+    });
+    return !adjInRange && !relInRange;
+  }, [stockAdjustments, okstReleases, dateBounds]);
 
   const handleRefresh = () => {
     setIsRefreshing(true);
@@ -94,6 +129,42 @@ export const InventoryAnalyticsDashboard = () => {
           </button>
         </div>
       </div>
+
+      {/* Innovative ERP Empty Horizon Notification if chosen date range has no transactions */}
+      {isZeroRecordsInRange && (
+        <div className="bg-gradient-to-r from-amber-50/90 via-sky-50/70 to-blue-50/80 border border-amber-200/80 rounded-2xl p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-2xs animate-in fade-in duration-200">
+          <div className="flex items-center gap-3">
+            <div className="w-8 h-8 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center flex-shrink-0 shadow-2xs">
+              <Calendar className="w-4 h-4" />
+            </div>
+            <div>
+              <div className="text-xs font-bold text-gray-900 flex items-center gap-2">
+                <span>No stock movement transactions recorded for {dateRange}</span>
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-200/60 text-amber-900 border border-amber-300/60">
+                  Carry-Forward Active
+                </span>
+              </div>
+              <p className="text-[11px] text-gray-600 mt-0.5">
+                Physical inventory and rack allocations reflect cumulative balances. Transaction velocity is <strong>0 NOS</strong> during this window.
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 flex-shrink-0">
+            <button
+              onClick={() => setDateRange('16 May 2026 – 16 Nov 2026')}
+              className="px-3.5 py-1.5 rounded-full bg-blue-700 text-white text-xs font-bold hover:bg-blue-800 transition-all shadow-2xs active:scale-95 cursor-pointer"
+            >
+              Reset to Active Horizon
+            </button>
+            <button
+              onClick={() => setDateRange('01 Jan 2026 – 31 Dec 2026')}
+              className="px-3.5 py-1.5 rounded-full bg-white border border-gray-200 text-gray-700 text-xs font-bold hover:bg-gray-50 transition-all shadow-2xs active:scale-95 cursor-pointer"
+            >
+              Full Year 2026
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* ============================================================== */}
       {/* 6 CARDS IN 2x3 GRID (Matching Image 2 Layout)                  */}

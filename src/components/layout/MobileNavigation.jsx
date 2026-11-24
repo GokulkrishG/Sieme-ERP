@@ -21,7 +21,7 @@ export const MobileNavigation = ({ onOpenScanner }) => {
     if (activeRole === 'SUPER_ADMIN' || activeRole === 'ADMIN' || activeRole === 'CEO') {
       return baseNavItems.filter(i => i.path !== '/engineering');
     }
-    if (activeRole === 'ENGINEERING_CREATOR' || activeRole === 'ENGINEERING_MANAGER' || activeRole === 'ENGINEERING_HEAD') {
+    if (activeRole === 'ENGINEERING_STAFF' || activeRole === 'ENGINEERING_CREATOR' || activeRole === 'ENGINEERING_MANAGER' || activeRole === 'ENGINEERING_HEAD') {
       return baseNavItems.filter(i => i.path === '/engineering');
     }
     return baseNavItems;

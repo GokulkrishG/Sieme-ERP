@@ -15,8 +15,8 @@ const RAW_INITIAL_PURCHASE_ORDERS = [
     "paymentTerms": "Net 30",
     "shipTo": "Bangalore Plant",
     "buyer": "BUYER02",
-    "status": "SENT_TO_SUPPLIER",
-    "rawStatus": "Sent to Supplier",
+    "status": "PENDING_APPROVAL",
+    "rawStatus": "Pending Approval",
     "remarks": "Illustrative PO generated from BOM-linked requisition lines",
     "lines": [
       {
@@ -455,8 +455,11 @@ const RAW_INITIAL_PURCHASE_ORDERS = [
     "paymentTerms": "Net 30",
     "shipTo": "Bangalore Plant",
     "buyer": "BUYER01",
-    "status": "SENT_TO_SUPPLIER",
-    "rawStatus": "Sent to Supplier",
+    "status": "REJECTED",
+    "rejectionReason": "Vendor payment terms of 100% advance rejected; finance policy mandates 30 days credit.",
+    "rejectedBy": "Priya Nair (Manager)",
+    "rejectedAt": "2026-02-18T14:45:00Z",
+    "rawStatus": "Pending Approval",
     "remarks": "Illustrative PO generated from BOM-linked requisition lines",
     "lines": [
       {

@@ -198,11 +198,11 @@ export const POPUP_REGISTRY = {
     subtitle: 'Audited stock assets broken down across Raw Material, WIP, Finished Goods and Subcontractors',
     section: 'financial',
     chips: [
-      { id: 'all', label: 'Total ₹15.01 L', count: 24 },
-      { id: 'raw', label: 'Raw Material (₹7.00 L)', count: 8, color: 'blue' },
-      { id: 'wip', label: 'WIP (₹1.40 L)', count: 4, color: 'cyan' },
-      { id: 'fg', label: 'Finished Goods (₹12.00 L)', count: 6, color: 'purple' },
-      { id: 'subcon', label: 'With Subcontractors (₹4.01 L)', count: 6, color: 'orange' }
+      { id: 'all', label: 'All Categories', count: 0 },
+      { id: 'raw', label: 'Raw Material', count: 0, color: 'blue' },
+      { id: 'wip', label: 'WIP', count: 0, color: 'cyan' },
+      { id: 'fg', label: 'Finished Goods', count: 0, color: 'purple' },
+      { id: 'subcon', label: 'With Subcontractors', count: 0, color: 'orange' }
     ],
     columns: [
       { key: 'category', label: 'Category', type: 'text', align: 'left', minWidth: '130px', priority: 1, sortable: true },
@@ -299,10 +299,10 @@ export const POPUP_REGISTRY = {
     subtitle: 'User workload distribution, throughput telemetry and accountability audit',
     section: 'accountability',
     chips: [
-      { id: 'all', label: 'Total 90 Txs', count: 90 },
-      { id: 'u_str_01', label: 'U-STR-01 (15)', count: 15, color: 'blue' },
-      { id: 'u_str_02', label: 'U-STR-02 (30)', count: 30, color: 'purple' },
-      { id: 'u_prd_01', label: 'U-PRD-01 (45)', count: 45, color: 'emerald' }
+      { id: 'all', label: 'All Operators', count: 0 },
+      { id: 'u_str_01', label: 'U-STR-01', count: 0, color: 'blue' },
+      { id: 'u_str_02', label: 'U-STR-02', count: 0, color: 'purple' },
+      { id: 'u_prd_01', label: 'U-PRD-01', count: 0, color: 'emerald' }
     ],
     columns: [
       { key: 'timestamp', label: 'Time', type: 'datetime', align: 'left', minWidth: '160px', priority: 1, sortable: true },
@@ -329,11 +329,11 @@ export const POPUP_REGISTRY = {
     subtitle: 'Discrepancy audit log across 3-way matching, QC holdouts, and approval delays',
     section: 'accountability',
     chips: [
-      { id: 'all', label: 'Total Exceptions (48)', count: 48 },
-      { id: 'invoice_match', label: '04 Invoice Match', count: 4, color: 'blue' },
-      { id: 'qc_inspection', label: '08 QC Inspection', count: 8, color: 'emerald' },
-      { id: 'pr_approval', label: '12 PR Approval', count: 12, color: 'amber' },
-      { id: 'po_approval', label: '16 PO Approval', count: 16, color: 'purple' }
+      { id: 'all', label: 'Total Exceptions', count: 0 },
+      { id: 'invoice_match', label: 'Invoice Match', count: 0, color: 'blue' },
+      { id: 'qc_inspection', label: 'QC Inspection', count: 0, color: 'emerald' },
+      { id: 'pr_approval', label: 'PR Approval', count: 0, color: 'amber' },
+      { id: 'po_approval', label: 'PO Approval', count: 0, color: 'purple' }
     ],
     columns: [
       { key: 'time', label: 'Logged Time', type: 'datetime', align: 'left', minWidth: '160px', priority: 1, sortable: true },
@@ -530,10 +530,10 @@ export const POPUP_REGISTRY = {
     subtitle: 'Non-conforming items quarantined at inward goods inspection',
     section: 'quality',
     chips: [
-      { id: 'all', label: 'All Lots (94)', count: 94 },
-      { id: 'rjst', label: 'RJST (Red Bin)', count: 24, color: 'rose' },
-      { id: 'rework', label: 'Reworkable', count: 48, color: 'purple' },
-      { id: 'mrb', label: 'Under MRB Review', count: 22, color: 'amber' }
+      { id: 'all', label: 'All Lots', count: 0 },
+      { id: 'rjst', label: 'RJST (Red Bin)', count: 0, color: 'rose' },
+      { id: 'rework', label: 'Reworkable', count: 0, color: 'purple' },
+      { id: 'mrb', label: 'Under MRB Review', count: 0, color: 'amber' }
     ],
     columns: [
       { key: 'itemCode', label: 'Item Code', type: 'link', align: 'left', minWidth: '130px', priority: 1, sortable: true },
@@ -586,11 +586,11 @@ export const POPUP_REGISTRY = {
     subtitle: 'Pareto distribution of physical non-conformances detected during inspection',
     section: 'quality',
     chips: [
-      { id: 'all', label: 'Total Defects (120)', count: 120 },
-      { id: 'casting', label: 'Casting (42)', count: 42, color: 'rose' },
-      { id: 'dim', label: 'Dimensional (38)', count: 38, color: 'orange' },
-      { id: 'surface', label: 'Surface Finish (22)', count: 22, color: 'amber' },
-      { id: 'thread', label: 'Thread Damage (18)', count: 18, color: 'blue' }
+      { id: 'all', label: 'Total Defects', count: 0 },
+      { id: 'casting', label: 'Casting', count: 0, color: 'rose' },
+      { id: 'dim', label: 'Dimensional', count: 0, color: 'orange' },
+      { id: 'surface', label: 'Surface Finish', count: 0, color: 'amber' },
+      { id: 'thread', label: 'Thread Damage', count: 0, color: 'blue' }
     ],
     columns: [
       { key: 'category', label: 'Defect Category', type: 'text', align: 'left', minWidth: '160px', priority: 1, sortable: true },
@@ -612,9 +612,9 @@ export const POPUP_REGISTRY = {
     subtitle: 'Recovery breakdown of rejected items into rework salvage or ultimate scrap',
     section: 'quality',
     chips: [
-      { id: 'all', label: 'All Rejected (142)', count: 142 },
-      { id: 'rework', label: 'Rework (98)', count: 98, color: 'purple' },
-      { id: 'scrap', label: 'Scrap (44)', count: 44, color: 'rose' }
+      { id: 'all', label: 'All Rejected', count: 0 },
+      { id: 'rework', label: 'Rework', count: 0, color: 'purple' },
+      { id: 'scrap', label: 'Scrap', count: 0, color: 'rose' }
     ],
     columns: [
       { key: 'itemCode', label: 'Item Code', type: 'link', align: 'left', minWidth: '130px', priority: 1, sortable: true },
@@ -640,12 +640,12 @@ export const POPUP_REGISTRY = {
     subtitle: 'Ledger-derived inventory balances across factory zones and vendor custody',
     section: 'inventory',
     chips: [
-      { id: 'all', label: 'All Zones (6,728)', count: 6728 },
-      { id: 'okst', label: 'OKST STORES (4,520)', count: 4520, color: 'blue' },
-      { id: 'subcon', label: 'SUBCON (560)', count: 560, color: 'teal' },
-      { id: 'wip', label: 'WIP (320)', count: 320, color: 'orange' },
-      { id: 'pump', label: 'PUMP (1,248)', count: 1248, color: 'emerald' },
-      { id: 'rjst', label: 'REDBIN (80)', count: 80, color: 'rose' }
+      { id: 'all', label: 'All Zones', count: 0 },
+      { id: 'okst', label: 'OKST STORES', count: 0, color: 'blue' },
+      { id: 'subcon', label: 'SUBCON', count: 0, color: 'teal' },
+      { id: 'wip', label: 'WIP', count: 0, color: 'orange' },
+      { id: 'pump', label: 'PUMP', count: 0, color: 'emerald' },
+      { id: 'rjst', label: 'REDBIN', count: 0, color: 'rose' }
     ],
     columns: [
       { key: 'zone', label: 'Zone Name', type: 'text', align: 'left', minWidth: '140px', priority: 1, sortable: true },
@@ -669,9 +669,9 @@ export const POPUP_REGISTRY = {
     subtitle: 'Components currently below safety stock requiring procurement replenishment',
     section: 'inventory',
     chips: [
-      { id: 'all', label: '5 Shortages', count: 5 },
-      { id: 'critical', label: 'Critical (<25%)', count: 3, color: 'rose' },
-      { id: 'urgent', label: 'Urgent (<50%)', count: 2, color: 'amber' }
+      { id: 'all', label: 'All Shortages', count: 0 },
+      { id: 'critical', label: 'Critical Shortages', count: 0, color: 'rose' },
+      { id: 'urgent', label: 'Urgent Shortages', count: 0, color: 'amber' }
     ],
     columns: [
       { key: 'itemCode', label: 'Item Code', type: 'link', align: 'left', minWidth: '130px', priority: 1, sortable: true },
@@ -695,9 +695,9 @@ export const POPUP_REGISTRY = {
     subtitle: 'Items held in STORES over 90 days with zero production issues',
     section: 'inventory',
     chips: [
-      { id: 'all', label: 'All Aged (4)', count: 4 },
-      { id: 'age_90_180', label: '90-180 Days (2)', count: 2, color: 'amber' },
-      { id: 'age_180plus', label: '180+ Days (2)', count: 2, color: 'rose' }
+      { id: 'all', label: 'All Aged', count: 0 },
+      { id: 'age_90_180', label: '90-180 Days', count: 0, color: 'amber' },
+      { id: 'age_180plus', label: '180+ Days', count: 0, color: 'rose' }
     ],
     columns: [
       { key: 'itemCode', label: 'Item Code', type: 'link', align: 'left', minWidth: '130px', priority: 1, sortable: true },
@@ -712,6 +712,134 @@ export const POPUP_REGISTRY = {
       { id: 'sm-2', itemCode: 'BO-OIL-VG46', description: 'Hydraulic Oil VG 46 (20L Drum)', qty: 12, daysInactive: 105, tiedCapital: 42000, recommendation: 'Reallocate to maintenance department' },
       { id: 'sm-3', itemCode: 'RM-BRZ-BUSH-40', description: 'Phosphor Bronze Bushing 40mm', qty: 35, daysInactive: 195, tiedCapital: 87500, recommendation: 'Check pending engineering change notices' },
       { id: 'sm-4', itemCode: 'BO-CAP-MTR-50', description: 'Motor Run Capacitor 50uF', qty: 60, daysInactive: 210, tiedCapital: 36000, recommendation: 'Vendor buy-back or credit adjustment' }
+    ]
+  },
+
+  // =========================================================================
+  // 11. ENGINEERING CHANGE NOTICES (ECN) - PROMPT 11
+  // =========================================================================
+  'ecn.openStatus': {
+    title: 'Open Engineering Change Notices (ECN)',
+    subtitle: 'Active revision lifecycle across Draft, Submitted, Approved and Applied stages',
+    section: 'engineering',
+    chips: [
+      { id: 'all', label: 'All ECNs', count: 1 },
+      { id: 'approved', label: 'Approved', count: 1, color: 'emerald' },
+      { id: 'submitted', label: 'Submitted', count: 0, color: 'blue' },
+      { id: 'draft', label: 'Draft', count: 0, color: 'purple' }
+    ],
+    columns: [
+      { key: 'ecn_no', label: 'ECN Number', type: 'link', align: 'left', minWidth: '130px', priority: 1, sortable: true },
+      { key: 'item_code', label: 'Item Code', type: 'text', align: 'left', minWidth: '120px', priority: 1, sortable: true },
+      { key: 'drawing_rev', label: 'Drawing Rev', type: 'text', align: 'center', minWidth: '100px', priority: 1 },
+      { key: 'bom_ver', label: 'BOM Version', type: 'text', align: 'center', minWidth: '100px', priority: 1 },
+      { key: 'effective_date', label: 'Effective Date', type: 'date', align: 'left', minWidth: '120px', priority: 1, sortable: true },
+      { key: 'priority', label: 'Priority', type: 'status', align: 'center', minWidth: '100px', priority: 1 },
+      { key: 'status', label: 'Status', type: 'status', align: 'center', minWidth: '110px', priority: 1, sortable: true }
+    ],
+    data: [
+      {
+        id: 'ecn-1',
+        ecn_no: 'ECN-26-0007',
+        item_code: 'IM-100',
+        drawing_rev: 'Rev A → B',
+        bom_ver: 'v1 → v2',
+        effective_date: '2026-12-01',
+        priority: 'Normal',
+        status: 'Approved'
+      }
+    ]
+  },
+
+  'ecn.emergency24h': {
+    title: 'Emergency ECNs Awaiting 24h Approval',
+    subtitle: 'Expedited design notices requiring immediate Engineering Manager ratification',
+    section: 'engineering',
+    chips: [
+      { id: 'all', label: 'All Emergency', count: 0 },
+      { id: 'pending', label: 'Pending Ratification', count: 0, color: 'rose' }
+    ],
+    columns: [
+      { key: 'ecn_no', label: 'ECN Number', type: 'link', align: 'left', minWidth: '130px', priority: 1 },
+      { key: 'item_code', label: 'Item Code', type: 'text', align: 'left', minWidth: '120px', priority: 1 },
+      { key: 'reason', label: 'Emergency Justification', type: 'text', align: 'left', minWidth: '220px', priority: 1 },
+      { key: 'hoursLeft', label: 'Hours to Auto-Revert', type: 'days', align: 'right', minWidth: '140px', priority: 1 },
+      { key: 'status', label: 'Status', type: 'status', align: 'center', minWidth: '110px', priority: 1 }
+    ],
+    data: []
+  },
+
+  'ecn.awaitingAck': {
+    title: 'ECNs Awaiting Department Acknowledgements',
+    subtitle: 'Cross-functional sign-offs required prior to formal technical change closure',
+    section: 'engineering',
+    chips: [
+      { id: 'all', label: 'All Departments', count: 5 },
+      { id: 'stores', label: 'Stores', count: 1, color: 'amber' },
+      { id: 'procurement', label: 'Procurement', count: 1, color: 'purple' },
+      { id: 'quality', label: 'Quality', count: 1, color: 'blue' },
+      { id: 'job_work', label: 'Job Work', count: 1, color: 'emerald' },
+      { id: 'sales', label: 'Sales', count: 1, color: 'rose' }
+    ],
+    columns: [
+      { key: 'ecn_no', label: 'ECN No', type: 'link', align: 'left', minWidth: '130px', priority: 1 },
+      { key: 'department', label: 'Department', type: 'text', align: 'left', minWidth: '140px', priority: 1 },
+      { key: 'actionRequired', label: 'Action Required', type: 'text', align: 'left', minWidth: '220px', priority: 1 },
+      { key: 'effectiveDate', label: 'Effective Date', type: 'date', align: 'left', minWidth: '120px', priority: 2 },
+      { key: 'status', label: 'Status', type: 'status', align: 'center', minWidth: '110px', priority: 1 }
+    ],
+    data: [
+      { id: 'ack-1', ecn_no: 'ECN-26-0007', department: 'Stores and Inventory', actionRequired: 'Segregate Rev A stock & execute Use Up protocol', effectiveDate: '2026-12-01', status: 'Pending' },
+      { id: 'ack-2', ecn_no: 'ECN-26-0007', department: 'Procurement', actionRequired: 'Issue revised drawing DWG-IM-100 Rev B to Lakshmi CNC', effectiveDate: '2026-12-01', status: 'Pending' },
+      { id: 'ack-3', ecn_no: 'ECN-26-0007', department: 'Quality', actionRequired: 'Update incoming CMM inspection checklist for vane thickness', effectiveDate: '2026-12-01', status: 'Pending' },
+      { id: 'ack-4', ecn_no: 'ECN-26-0007', department: 'Job Work', actionRequired: 'Verify subcontractor dispatch drawings', effectiveDate: '2026-12-01', status: 'Pending' },
+      { id: 'ack-5', ecn_no: 'ECN-26-0007', department: 'Sales', actionRequired: 'Check customer pump delivery commitments', effectiveDate: '2026-12-01', status: 'Pending' }
+    ]
+  },
+
+  'ecn.impactedOrders': {
+    title: 'Orders Impacted by Open ECNs',
+    subtitle: 'Manufacturing orders and purchase commitments referencing revised item specifications',
+    section: 'engineering',
+    chips: [
+      { id: 'all', label: 'All Orders', count: 2 },
+      { id: 'mo', label: 'Production MOs', count: 1, color: 'blue' },
+      { id: 'po', label: 'Purchase POs', count: 1, color: 'purple' }
+    ],
+    columns: [
+      { key: 'orderNo', label: 'Order Number', type: 'link', align: 'left', minWidth: '130px', priority: 1 },
+      { key: 'type', label: 'Order Type', type: 'text', align: 'left', minWidth: '120px', priority: 1 },
+      { key: 'ecn_no', label: 'Linked ECN', type: 'text', align: 'left', minWidth: '120px', priority: 1 },
+      { key: 'qty', label: 'Batch Qty', type: 'number', align: 'right', minWidth: '90px', priority: 1 },
+      { key: 'disposition', label: 'Assigned Disposition', type: 'status', align: 'center', minWidth: '120px', priority: 1 },
+      { key: 'status', label: 'Resolution', type: 'status', align: 'center', minWidth: '110px', priority: 1 }
+    ],
+    data: [
+      { id: 'imp-mo-1', orderNo: 'MO-26-0050', type: 'Manufacturing Order', ecn_no: 'ECN-26-0007', qty: 25, disposition: 'Keep v1', status: 'Completed' },
+      { id: 'imp-po-1', orderNo: 'PO-26-0204', type: 'Purchase Order', ecn_no: 'ECN-26-0007', qty: 50, disposition: 'Amend PO', status: 'Open' }
+    ]
+  },
+
+  'ecn.stockDispositions': {
+    title: 'Inventory Stock with Active ECN Dispositions',
+    subtitle: 'Stores physical piece identities subject to Use Up, Rework, Scrap or Hold',
+    section: 'engineering',
+    chips: [
+      { id: 'all', label: 'All Inventory', count: 10 },
+      { id: 'use_up', label: 'Use Up', count: 10, color: 'emerald' },
+      { id: 'rework', label: 'Rework', count: 0, color: 'blue' },
+      { id: 'scrap', label: 'Scrap', count: 0, color: 'rose' }
+    ],
+    columns: [
+      { key: 'entity_id', label: 'Serial / Lot Ref', type: 'link', align: 'left', minWidth: '140px', priority: 1 },
+      { key: 'itemCode', label: 'Item Code', type: 'text', align: 'left', minWidth: '120px', priority: 1 },
+      { key: 'location', label: 'Physical Rack', type: 'text', align: 'left', minWidth: '140px', priority: 1 },
+      { key: 'qty', label: 'Quantity', type: 'number', align: 'right', minWidth: '90px', priority: 1 },
+      { key: 'disposition', label: 'Disposition', type: 'status', align: 'center', minWidth: '110px', priority: 1 },
+      { key: 'status', label: 'Status', type: 'status', align: 'center', minWidth: '110px', priority: 1 }
+    ],
+    data: [
+      { id: 'stk-1', entity_id: 'IM-26-0001 to IM-26-0010', itemCode: 'IM-100', location: 'Stores Rack RCK-02-B', qty: 10, disposition: 'Use Up', status: 'Approved' }
     ]
   }
 };

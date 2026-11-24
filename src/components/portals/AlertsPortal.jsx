@@ -275,7 +275,7 @@ export const AlertsPortal = ({ externalTab = 'dashboard' }) => {
                 <span className="text-xs font-extrabold text-rose-800">75 Units</span>
               </div>
               <p className="text-[11px] text-gray-600 leading-relaxed">
-                Lot BATCH-2026-039 (Impeller Castings) rejected due to shrinkage porosity. Awaiting Vendor Return DC authorization by Quality Manager.
+                Lot BATCH-2026-039 (Impeller Castings) rejected due to shrinkage porosity. Awaiting Vendor Return DC authorization by IQC Inspector.
               </p>
             </div>
           </div>

@@ -44,9 +44,9 @@ export const InsightPanel = () => {
 
   if (qcAwaiting.length > 0) {
     exceptions.push({
-      title: `${qcAwaiting.length} Received pieces awaiting QC Inspector disposition`,
-      description: 'Material is stationed in Receiving / QC Hold bay. Inspect and designate OKST or RJST.',
-      stat1Label: 'Awaiting QC',
+      title: `${qcAwaiting.length} Received pieces awaiting IQC Inspector disposition`,
+      description: 'Material is stationed in Receiving / IQC Hold bay. Inspect and designate OKST or RJST.',
+      stat1Label: 'Awaiting IQC',
       stat1Val: `${qcAwaiting.length} Pieces`,
       stat2Label: 'Passed (OKST)',
       stat2Val: `${componentIdentities.filter(c => c.qualityStatus === 'OKST').length} Pieces`

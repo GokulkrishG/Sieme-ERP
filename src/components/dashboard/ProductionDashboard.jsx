@@ -108,10 +108,54 @@ export const ProductionDashboard = ({ onOpenScanner, onOpenRoleModal }) => {
   ];
 
   return (
-    <div className="space-y-4 font-sans select-none pb-6">
+    <div className="space-y-4 font-sans select-none pb-6 px-4 sm:px-6 pt-3">
       
       {/* ============================================================== */}
-      {/* HEADER SECTION (Matching Image 3 Header)                       */}
+      {/* TOP COMMAND SUB-HEADER (Matching Image 1)                      */}
+      {/* ============================================================== */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-2 gap-2 flex-shrink-0 border-b border-[#EAEAEA]">
+        <div>
+          <div className="flex items-center gap-1.5 text-[10.5px] font-bold text-gray-400 uppercase tracking-wider">
+            <span>Workspaces</span>
+            <span>&gt;</span>
+            <span className="text-gray-600">Production</span>
+          </div>
+          <h1 className="text-xl sm:text-2xl font-black text-[#1F1F1F] tracking-tight mt-0.5">
+            Production Command Center &amp; Floor Loading
+          </h1>
+          <p className="text-xs text-gray-500 mt-0.5">
+            Work-in-progress valuation, assembly schedules &amp; bottleneck tracking
+          </p>
+          <div className="inline-flex items-center gap-1.5 mt-2 px-3 py-1 rounded-full bg-[#1F1F1F] text-white text-[11px] font-bold shadow-xs">
+            <span>Production Dashboard</span>
+          </div>
+        </div>
+
+        <div className="flex flex-col items-end gap-1.5 flex-shrink-0">
+          <div className="flex items-center gap-2 text-xs text-gray-500">
+            <span className="flex items-center gap-1">
+              <Clock className="w-3.5 h-3.5 text-purple-600" />
+              Good afternoon, Sieme! 23 Nov 2026, 03:20:05 pm
+            </span>
+            <span>·</span>
+            <span className="font-semibold text-gray-700">Administrator</span>
+            <span className="text-gray-400">Sieme Korva Master Admin</span>
+          </div>
+          <div className="flex items-center gap-2 mt-1">
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white border border-gray-200 text-xs font-semibold text-gray-700 shadow-2xs">
+              <Calendar className="w-3.5 h-3.5 text-gray-400" />
+              <span>23 Nov 2026</span>
+            </div>
+            <button className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white hover:bg-gray-50 border border-gray-200 text-xs font-bold text-gray-700 shadow-2xs transition-all cursor-pointer">
+              <Download className="w-3.5 h-3.5 text-gray-500" />
+              <span>Download Report</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* ============================================================== */}
+      {/* HEADER SECTION (Matching Image 1 Card)                         */}
       {/* ============================================================== */}
       <div className="bg-white rounded-[24px] p-4 sm:p-5 border border-[#E9EEF4] shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="flex items-center gap-3.5">

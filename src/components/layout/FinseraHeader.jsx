@@ -55,6 +55,10 @@ export const FinseraHeader = ({
   const markNotificationRead = useErpStore((s) => s.markNotificationRead);
   const clearAllNotifications = useErpStore((s) => s.clearAllNotifications);
 
+  // Profile Dropdown State (for non-admin users)
+  const [showProfileDropdown, setShowProfileDropdown] = useState(false);
+  const profileContainerRef = useRef(null);
+
   // Auto-focus input when search pill expands
   useEffect(() => {
     if (isSearchExpanded && searchInputRef.current) {
@@ -62,7 +66,7 @@ export const FinseraHeader = ({
     }
   }, [isSearchExpanded]);
 
-  // Click outside & Escape key to collapse search pill & notifications dropdown (Mutual Exclusivity)
+  // Click outside & Escape key to collapse search pill & dropdowns (Mutual Exclusivity)
   useEffect(() => {
     const handleClickOutside = (e) => {
       if (searchContainerRef.current && !searchContainerRef.current.contains(e.target)) {
@@ -72,12 +76,21 @@ export const FinseraHeader = ({
       if (notifContainerRef.current && !notifContainerRef.current.contains(e.target)) {
         setShowNotifDropdown(false);
       }
+      if (profileContainerRef.current && !profileContainerRef.current.contains(e.target)) {
+        setShowProfileDropdown(false);
+      }
     };
     const handleKeyDown = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setShowNotifDropdown(false);
+        setIsSearchExpanded(true);
+      }
       if (e.key === 'Escape') {
         setIsSearchExpanded(false);
         setSearchQuery('');
         setShowNotifDropdown(false);
+        setShowProfileDropdown(false);
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
@@ -95,56 +108,81 @@ export const FinseraHeader = ({
 
   const roleConfig = activeRole ? ROLES[activeRole] : null;
 
-  const isCreatorOrOperator = activeRole === 'ENGINEERING_CREATOR' || 
+  const isCreatorOrOperator = activeRole === 'ENGINEERING_STAFF' ||
+                              activeRole === 'ENGINEERING_CREATOR' || 
                               activeRole === 'ENGINEERING_MANAGER' || 
+                              activeRole === 'PURCHASE_STAFF' ||
                               activeRole === 'PURCHASE_CREATOR' || 
                               activeRole === 'STORES_INWARD' || 
                               activeRole === 'QC_INSPECTOR' || 
+                              activeRole === 'IQC_INSPECTOR' || 
                               activeRole === 'PRODUCTION_OPERATOR' || 
                               activeRole === 'ASSEMBLY_OPERATOR';
 
   // 11 Navigation Sections in requested order - tailored by user role
   const allNavItems = [
     { id: 'overview', name: 'Overview', icon: LayoutGrid, path: '/overview' },
-    { id: 'engineering', name: 'Engineering & BOM', icon: Boxes, path: '/engineering' },
-    { id: 'procurement', name: 'Procurement', icon: ShoppingCart, path: '/procurement' },
+    { id: 'engineering', name: 'Engineering', icon: Boxes, path: '/engineering' },
+    { id: 'procurement', name: 'Purchase', icon: ShoppingCart, path: '/procurement' },
     { id: 'inventory', name: 'Inventory', icon: PackageCheck, path: '/inventory' },
     { id: 'production', name: 'Production', icon: Factory, path: '/production' },
-    { id: 'job-work', name: 'Job Work', icon: Truck, path: '/job-work' },
-    { id: 'traceability', name: 'Pump Traceability', icon: Boxes, path: '/traceability' },
-    { id: 'quality', name: 'Quality & Suppliers', icon: ShieldCheck, path: '/quality' },
+    { id: 'job-work', name: 'Job Work', icon: Layers, path: '/job-work' },
+    { id: 'traceability', name: 'Assembly & Testing', icon: Boxes, path: '/traceability' },
+    { id: 'sales', name: 'Sales & Dispatch', icon: Truck, path: '/sales' },
+    { id: 'quality', name: 'IQC', icon: ShieldCheck, path: '/quality' },
     { id: 'financial', name: 'Financial Exposure', icon: IndianRupee, path: '/financial' },
     { id: 'alerts', name: 'Open Alerts', icon: Bell, path: '/alerts' },
-    { id: 'accountability', name: 'Accountability', icon: Layers, path: '/accountability' },
+    { id: 'accountability', name: 'Accountability', icon: Users, path: '/accountability' },
     { id: 'settings', name: 'Settings', icon: Settings, path: '/settings' }
   ];
 
-  // Restrict navigation for operators / creators as per domain rule:
-  // "Operators see only their own department's entry pages and never the Overview"
+  // Restrict navigation tailored by user role
   const navItems = (() => {
-    // Exclude Procurement and Pump Traceability icons from standard top navigation bar
-    const baseItems = allNavItems.filter(item => item.id !== 'procurement' && item.id !== 'traceability');
+    // Exclude Procurement from standard top navigation bar (accessible via procurement role)
+    const baseItems = allNavItems.filter(item => item.id !== 'procurement');
 
     if (activeRole === 'SUPER_ADMIN' || activeRole === 'ADMIN' || activeRole === 'CEO') {
-      return baseItems.filter(item => item.id !== 'engineering');
+      // 11 sections matching the user's KPI dashboard
+      return [
+        { id: 'overview', name: 'Overview', icon: LayoutGrid, path: '/overview' },
+        { id: 'inventory', name: 'Inventory', icon: Package, path: '/inventory' },
+        { id: 'production', name: 'Production', icon: Factory, path: '/production' },
+        { id: 'job-work', name: 'Job Work', icon: Layers, path: '/job-work' },
+        { id: 'traceability', name: 'Assembly & Testing', icon: Boxes, path: '/traceability' },
+        { id: 'procurement', name: 'Purchase', icon: ShoppingCart, path: '/procurement' },
+        { id: 'quality', name: 'IQC', icon: ShieldCheck, path: '/quality' },
+        { id: 'financial', name: 'Financial Exposure', icon: IndianRupee, path: '/financial' },
+        { id: 'alerts', name: 'Open Alerts', icon: Bell, path: '/alerts' },
+        { id: 'accountability', name: 'Accountability', icon: Users, path: '/accountability' },
+        { id: 'settings', name: 'Settings', icon: Settings, path: '/settings' }
+      ];
     }
-    if (activeRole === 'ENGINEERING_CREATOR' || activeRole === 'ENGINEERING_MANAGER' || activeRole === 'ENGINEERING_HEAD') {
+    if (activeRole?.startsWith('ENGINEERING_')) {
       return allNavItems.filter(item => item.id === 'engineering');
     }
-    if (activeRole === 'PURCHASE_CREATOR' || activeRole === 'PURCHASE_MANAGER') {
+    if (activeRole?.startsWith('PURCHASE_') || activeRole?.startsWith('PROCUREMENT_')) {
       return allNavItems.filter(item => item.id === 'procurement');
     }
-    if (activeRole === 'STORES_INWARD' || activeRole === 'STORES_MANAGER' || activeRole === 'STORES_OPERATOR' || activeRole === 'STORES_HEAD') {
-      return allNavItems.filter(item => item.id === 'inventory');
+    if (activeRole?.startsWith('STORES_') || activeRole?.startsWith('INVENTORY_')) {
+      return [{ id: 'inventory', name: 'Stores', icon: PackageCheck, path: '/inventory' }];
     }
-    if (activeRole === 'QC_INSPECTOR' || activeRole === 'QUALITY_MANAGER' || activeRole === 'QUALITY_HEAD' || activeRole === 'QUALITY_OPERATOR') {
+    if (activeRole?.startsWith('QC_') || activeRole?.startsWith('QUALITY_') || activeRole?.startsWith('IQC_')) {
       return allNavItems.filter(item => item.id === 'quality');
     }
-    if (activeRole === 'PRODUCTION_OPERATOR' || activeRole === 'PRODUCTION_PLANNER' || activeRole === 'PRODUCTION_MANAGER') {
-      return allNavItems.filter(item => item.id === 'production' || item.id === 'job-work');
-    }
-    if (activeRole === 'ASSEMBLY_OPERATOR') {
+    if (activeRole?.startsWith('PRODUCTION_')) {
       return allNavItems.filter(item => item.id === 'production');
+    }
+    if (activeRole?.startsWith('JOB_WORK_')) {
+      return allNavItems.filter(item => item.id === 'job-work');
+    }
+    if (activeRole?.startsWith('ASSEMBLY_') || activeRole?.startsWith('TRACEABILITY_')) {
+      return allNavItems.filter(item => item.id === 'traceability');
+    }
+    if (activeRole?.startsWith('SALES_') || activeRole?.startsWith('DISPATCH_') || activeRole === 'FINISHED_GOODS_DISPATCH') {
+      return allNavItems.filter(item => item.id === 'sales');
+    }
+    if (activeRole?.startsWith('ACCOUNTS_') || activeRole?.startsWith('FINANCE_')) {
+      return allNavItems.filter(item => item.id === 'financial');
     }
     return baseItems;
   })();
@@ -199,31 +237,27 @@ export const FinseraHeader = ({
           </Link>
         </div>
 
-        {/* 2. CENTER: KPI Module Navigation Icons (Centered In-Between Brand and Search) */}
-        <div className="hidden lg:flex flex-1 justify-center items-center px-2 min-w-0">
-          <nav className="flex items-center gap-1 bg-[#ECEAE6]/70 backdrop-blur-md p-1 rounded-full border border-white/60 shadow-[0_2px_8px_rgba(0,0,0,0.02)] overflow-x-auto no-scrollbar max-w-full">
-            {navItems.map((item) => {
-              const Icon = item.icon;
-              const isActive = location.pathname === item.path || (item.path === '/overview' && location.pathname === '/');
-
-              return (
-                <Link
-                  key={item.id}
-                  to={item.path}
-                  title={item.name}
-                  className={`flex items-center gap-1.5 rounded-full text-xs font-bold transition-all duration-200 whitespace-nowrap flex-shrink-0 ${
-                    isActive
-                      ? 'bg-white text-[#222222] shadow-[0_2px_8px_rgba(0,0,0,0.06)] px-3.5 py-1.5'
-                      : 'text-[#666666] hover:text-[#222222] hover:bg-white/60 w-8 h-8 justify-center'
-                  }`}
-                >
-                  <Icon className={`w-3.5 h-3.5 ${isActive ? 'stroke-[2.2] text-[#222222]' : 'stroke-[1.8] text-[#555555]'}`} />
-                  {isActive && <span>{item.name}</span>}
-                </Link>
-              );
-            })}
-          </nav>
-        </div>
+        {/* 2. CENTER: Navigation Pills (Single Module Pill for departmental roles, full suite for Admin) */}
+        <nav className="flex items-center gap-1.5 overflow-x-auto max-w-[60vw] py-1 no-scrollbar">
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            const isActive = location.pathname === item.path || (item.path !== '/overview' && location.pathname.startsWith(item.path));
+            return (
+              <Link
+                key={item.id}
+                to={item.path}
+                className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all shadow-xs cursor-pointer ${
+                  isActive
+                    ? 'bg-white shadow-sm text-gray-900 border border-gray-200/90 font-bold ring-1 ring-black/5'
+                    : 'bg-white/70 text-gray-700 hover:text-gray-950 hover:bg-white border border-gray-200/60'
+                }`}
+              >
+                <Icon className={`w-3.5 h-3.5 ${isActive ? 'text-gray-900' : 'text-gray-600'}`} />
+                <span>{item.name}</span>
+              </Link>
+            );
+          })}
+        </nav>
 
         {/* 3. RIGHT: Universal Actions, + New, Profile & Logout */}
         <div className="flex items-center gap-2 flex-shrink-0">
@@ -322,10 +356,11 @@ export const FinseraHeader = ({
             ) : (
               <button
                 onClick={() => { setShowNotifDropdown(false); setIsSearchExpanded(true); }}
-                title="Search Enterprise Records"
-                className="w-9 h-9 rounded-full bg-white/75 hover:bg-white text-[#4A4541] hover:text-black shadow-sm border border-white/80 flex items-center justify-center transition-all active:scale-95"
+                title="Search Enterprise Records (Ctrl+K)"
+                className="flex items-center gap-1.5 px-3 h-9 rounded-full bg-white/75 hover:bg-white text-[#4A4541] hover:text-black shadow-sm border border-white/80 transition-all active:scale-95"
               >
-                <Search className="w-4 h-4 stroke-[2]" />
+                <Search className="w-3.5 h-3.5 stroke-[2]" />
+                <span className="text-[10px] font-mono font-semibold text-gray-400 bg-gray-100 px-1 py-0.2 rounded border border-gray-200 hidden sm:inline">Ctrl+K</span>
               </button>
             )}
           </div>
@@ -410,47 +445,95 @@ export const FinseraHeader = ({
             <button
               onClick={onOpenRegisterEmployee}
               title="Register New Employee"
-              className="hidden sm:flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#272727] text-white text-xs font-bold hover:bg-black shadow-sm transition-all active:scale-95 flex-shrink-0 cursor-pointer"
+              className="hidden sm:flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white text-xs font-bold shadow-xs transition-all active:scale-95 flex-shrink-0 cursor-pointer"
             >
               <span className="text-sm font-light leading-none">+</span>
               <span>New</span>
             </button>
           )}
 
-          {/* Profile Capsule -> Opens Roles & Credentials for Admin; clean display for others */}
-          <div
-            onClick={() => {
-              if (activeRole === 'SUPER_ADMIN' || activeRole === 'ADMIN' || activeRole === 'CEO') {
-                onOpenRoleModal('simulate');
+          {/* Profile Capsule -> Opens Governance for Admin, or Profile Card for Other Modules */}
+          <div ref={profileContainerRef} className="relative">
+            <div
+              onClick={() => {
+                const isAdmin = activeRole === 'SUPER_ADMIN' || activeRole === 'ADMIN' || activeRole === 'CEO';
+                if (isAdmin) {
+                  onOpenRoleModal('simulate');
+                } else {
+                  setShowProfileDropdown(!showProfileDropdown);
+                }
+              }}
+              title={
+                (activeRole === 'SUPER_ADMIN' || activeRole === 'ADMIN' || activeRole === 'CEO')
+                  ? `Active: ${displayName} (${displayRole}) • Click to open User & Credential Governance`
+                  : `Active: ${displayName} (${displayRole}) • Click to view profile details`
               }
-            }}
-            title={
-              (activeRole === 'SUPER_ADMIN' || activeRole === 'ADMIN' || activeRole === 'CEO')
-                ? "View Roles, Responsibilities & Manage Credentials"
-                : `${displayName} (${displayRole})`
-            }
-            className={`bg-white/75 rounded-full pl-1.5 pr-3 py-1 flex items-center gap-2 border border-white/80 shadow-sm ${
-              (activeRole === 'SUPER_ADMIN' || activeRole === 'ADMIN' || activeRole === 'CEO')
-                ? "hover:bg-white cursor-pointer transition-all active:scale-95"
-                : "cursor-default"
-            }`}
-          >
-            <div className="w-7 h-7 rounded-full bg-[#E85A2D] text-white font-bold text-[11px] flex items-center justify-center flex-shrink-0 shadow-inner">
-              {displayInitials}
-            </div>
-            <div className="hidden sm:flex flex-col text-left">
-              <div className="flex items-center gap-1 leading-none">
-                <span className="text-xs font-bold text-[#222222]">
-                  {displayName}
-                </span>
-                {(activeRole === 'SUPER_ADMIN' || activeRole === 'ADMIN' || activeRole === 'CEO') && (
-                  <ChevronDown className="w-3 h-3 text-gray-500 stroke-[2]" />
-                )}
+              className="bg-white/75 rounded-full pl-1.5 pr-3 py-1 flex items-center gap-2 border border-white/80 shadow-sm hover:bg-white cursor-pointer transition-all active:scale-95"
+            >
+              <div className="w-7 h-7 rounded-full bg-[#E85A2D] text-white font-bold text-[11px] flex items-center justify-center flex-shrink-0 shadow-inner">
+                {displayInitials}
               </div>
-              <span className="text-[9.5px] text-[#888888] leading-none mt-0.5 font-medium">
-                {displayRole}
-              </span>
+              <div className="hidden sm:flex flex-col text-left">
+                <div className="flex items-center gap-1 leading-none">
+                  <span className="text-xs font-bold text-[#222222]">
+                    {displayName}
+                  </span>
+                  <ChevronDown className="w-3 h-3 text-gray-500 stroke-[2]" />
+                </div>
+                <span className="text-[9.5px] text-[#888888] leading-none mt-0.5 font-medium">
+                  {displayRole}
+                </span>
+              </div>
             </div>
+
+            {/* Non-Admin Profile Details Popover (Restricted from Governance Modal) */}
+            {!(activeRole === 'SUPER_ADMIN' || activeRole === 'ADMIN' || activeRole === 'CEO') && showProfileDropdown && (
+              <div className="absolute right-0 mt-2 w-72 bg-white rounded-2xl shadow-xl border border-gray-100 p-4 z-50 animate-modal-pop text-left space-y-3">
+                <div className="flex items-center gap-3 pb-3 border-b border-gray-100">
+                  <div className="w-10 h-10 rounded-full bg-[#E85A2D] text-white font-bold text-sm flex items-center justify-center flex-shrink-0 shadow-inner">
+                    {displayInitials}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="font-bold text-sm text-gray-900 truncate">{displayName}</div>
+                    <div className="text-[11px] font-mono text-gray-500 truncate">{currentEmployee?.email || 'user@sieme.com'}</div>
+                  </div>
+                </div>
+
+                <div className="space-y-2 text-xs">
+                  <div className="flex items-center justify-between">
+                    <span className="text-gray-400 font-semibold">Employee ID:</span>
+                    <span className="font-mono font-bold text-gray-800 bg-gray-100 px-2 py-0.5 rounded text-[11px]">
+                      {currentEmployee?.id || currentEmployee?.code || 'EMP'}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-gray-400 font-semibold">Assigned Role:</span>
+                    <span className="font-bold text-gray-900 text-[11px]">{displayRole}</span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-gray-400 font-semibold">Department:</span>
+                    <span className="text-gray-700 font-medium text-[11px]">{roleConfig?.department || 'Operations'}</span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-gray-400 font-semibold">Session Status:</span>
+                    <span className="inline-flex items-center gap-1 text-emerald-700 font-bold text-[10px] bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                      Active &amp; Authenticated
+                    </span>
+                  </div>
+                </div>
+
+                <div className="pt-2 border-t border-gray-100">
+                  <button
+                    onClick={handleLogout}
+                    className="w-full py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-xs rounded-xl flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                  >
+                    <LogOut className="w-3.5 h-3.5" />
+                    <span>Sign Out</span>
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Sign Out Button */}

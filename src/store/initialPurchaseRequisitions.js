@@ -12,7 +12,7 @@ export const INITIAL_PURCHASE_REQUISITIONS = [
     "bomId": "BOM0001",
     "requiredDate": "2026-01-19",
     "priority": "HIGH",
-    "status": "APPROVED",
+    "status": "PENDING_APPROVAL",
     "remarks": "Material requirement derived from released BOM; illustrative transaction",
     "lines": [
       {
@@ -106,7 +106,7 @@ export const INITIAL_PURCHASE_REQUISITIONS = [
     "bomId": "BOM0007",
     "requiredDate": "2026-01-26",
     "priority": "NORMAL",
-    "status": "ORDERED",
+    "status": "PENDING_APPROVAL",
     "remarks": "Material requirement derived from released BOM; illustrative transaction",
     "lines": [
       {
@@ -200,7 +200,7 @@ export const INITIAL_PURCHASE_REQUISITIONS = [
     "bomId": "BOM0013",
     "requiredDate": "2026-02-02",
     "priority": "URGENT",
-    "status": "CLOSED",
+    "status": "PENDING_APPROVAL",
     "remarks": "Material requirement derived from released BOM; illustrative transaction",
     "lines": [
       {
@@ -294,7 +294,7 @@ export const INITIAL_PURCHASE_REQUISITIONS = [
     "bomId": "BOM0019",
     "requiredDate": "2026-02-09",
     "priority": "NORMAL",
-    "status": "APPROVED",
+    "status": "PENDING_APPROVAL",
     "remarks": "Material requirement derived from released BOM; illustrative transaction",
     "lines": [
       {
@@ -388,7 +388,10 @@ export const INITIAL_PURCHASE_REQUISITIONS = [
     "bomId": "BOM0025",
     "requiredDate": "2026-02-16",
     "priority": "HIGH",
-    "status": "APPROVED",
+    "status": "REJECTED",
+    "rejectionReason": "Unit rate exceeds approved budget cap by 15%; renegotiate quote with Apex Mechanical.",
+    "rejectedBy": "Priya Nair (Manager)",
+    "rejectedAt": "2026-02-03T10:30:00Z",
     "remarks": "Material requirement derived from released BOM; illustrative transaction",
     "lines": [
       {
@@ -482,7 +485,7 @@ export const INITIAL_PURCHASE_REQUISITIONS = [
     "bomId": "BOM0031",
     "requiredDate": "2026-02-23",
     "priority": "NORMAL",
-    "status": "ORDERED",
+    "status": "PENDING_APPROVAL",
     "remarks": "Material requirement derived from released BOM; illustrative transaction",
     "lines": [
       {

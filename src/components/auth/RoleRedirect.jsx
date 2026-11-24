@@ -4,24 +4,60 @@ import { ROLES } from '../../types/roles';
 export const ROLE_DEFAULT_ROUTES = {
   SUPER_ADMIN: '/overview',
   ADMIN: '/overview',
+  CEO: '/overview',
+  MANAGEMENT_VIEWER: '/overview',
+
+  // 1. Engineering
+  ENGINEERING_STAFF: '/engineering',
   ENGINEERING_CREATOR: '/engineering',
   ENGINEERING_MANAGER: '/engineering',
   ENGINEERING_HEAD: '/engineering',
+
+  // 2. Procurement
+  PURCHASE_STAFF: '/procurement',
   PURCHASE_CREATOR: '/procurement',
   PURCHASE_MANAGER: '/procurement',
   PURCHASE_HEAD: '/procurement',
+
+  // 3. Stores and Inventory
+  STORES_STAFF: '/inventory',
   STORES_INWARD: '/inventory',
   STORES_MANAGER: '/inventory',
+
+  // 4. Quality Control (IQC)
   QC_INSPECTOR: '/quality',
+  IQC_INSPECTOR: '/quality',
+  QC_MANAGER: '/quality',
   QUALITY_MANAGER: '/quality',
+
+  // 5. Production
+  PRODUCTION_STAFF: '/production',
   PRODUCTION_PLANNER: '/production',
   PRODUCTION_MANAGER: '/production',
   PRODUCTION_SUPERVISOR: '/production',
   PRODUCTION_OPERATOR: '/production',
+
+  // 6. Job Work
+  JOB_WORK_STAFF: '/job-work',
   JOB_WORK_MANAGER: '/job-work',
+
+  // 7. Assembly and Test
+  ASSEMBLY_STAFF: '/traceability?tab=assembly',
   ASSEMBLY_OPERATOR: '/traceability?tab=assembly',
-  FINISHED_GOODS_DISPATCH: '/traceability?tab=dispatches',
-  MANAGEMENT_VIEWER: '/overview'
+  ASSEMBLY_MANAGER: '/traceability?tab=assembly',
+
+  // 8. Sales
+  SALES_STAFF: '/sales?tab=orders',
+  SALES_MANAGER: '/sales?tab=orders',
+
+  // 9. Dispatch
+  DISPATCH_STAFF: '/sales?tab=dispatches',
+  DISPATCH_MANAGER: '/sales?tab=dispatches',
+  FINISHED_GOODS_DISPATCH: '/sales?tab=dispatches',
+
+  // 10. Accounts
+  ACCOUNTS_STAFF: '/sales?tab=invoices',
+  ACCOUNTS_MANAGER: '/financial'
 };
 
 export const getRoleDefaultRoute = (roleId) => {

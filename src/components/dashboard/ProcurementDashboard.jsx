@@ -21,11 +21,12 @@ import {
 import { useErpStore } from '../../store/useErpStore';
 import { useDataPopup } from '../../store/useDataPopup';
 import { DateRangePicker } from '../common/DateRangePicker';
+import { getCurrentDateFormatted } from '../../utils/dateUtils';
 
 export const ProcurementDashboard = ({ onOpenScanner, onOpenRoleModal }) => {
   const { openPopup } = useDataPopup();
   const [timeToggle, setTimeToggle] = useState('Half-year'); // 'Weekly' | 'Monthly' | 'Half-year' | 'Yearly'
-  const [dateRange, setDateRange] = useState('16 May 2026 – 16 Nov 2026');
+  const [dateRange, setDateRange] = useState(getCurrentDateFormatted());
   const [hoveredSupplier, setHoveredSupplier] = useState(null);
 
   // Zustand store data
@@ -34,15 +35,59 @@ export const ProcurementDashboard = ({ onOpenScanner, onOpenRoleModal }) => {
   const vendors = useErpStore((s) => s.vendors || []);
   const grns = useErpStore((s) => s.grns || []);
 
+  // Date range parsing & dynamic filtering
+  const dateBounds = useMemo(() => {
+    if (!dateRange) return null;
+    const parts = dateRange.split('–').map(s => s.trim());
+    if (parts.length === 2) {
+      const s = new Date(parts[0]);
+      const e = new Date(parts[1]);
+      if (!isNaN(s) && !isNaN(e)) {
+        e.setHours(23, 59, 59, 999);
+        return { start: s, end: e };
+      }
+    }
+    const single = new Date(dateRange.trim());
+    if (!isNaN(single)) {
+      const e = new Date(single);
+      e.setHours(23, 59, 59, 999);
+      return { start: single, end: e };
+    }
+    return null;
+  }, [dateRange]);
+
+  // Check whether active PO/PR falls within the selected date horizon
+  const transactionsInRange = useMemo(() => {
+    if (!dateBounds) return { pos: purchaseOrders, prs: purchaseRequisitions };
+    const pos = purchaseOrders.filter(po => {
+      const dStr = po.orderDate || po.createdAt || po.deliveryDate || po.expectedDeliveryDate;
+      if (!dStr) return false;
+      const d = new Date(dStr);
+      return d >= dateBounds.start && d <= dateBounds.end;
+    });
+    const prs = purchaseRequisitions.filter(pr => {
+      const dStr = pr.createdAt || pr.requisitionDate;
+      if (!dStr) return false;
+      const d = new Date(dStr);
+      return d >= dateBounds.start && d <= dateBounds.end;
+    });
+    return { pos, prs };
+  }, [purchaseOrders, purchaseRequisitions, dateBounds]);
+
+  const isZeroRecordsInRange = Boolean(dateBounds) && transactionsInRange.pos.length === 0 && transactionsInRange.prs.length === 0;
+
   // Dynamic calculations connected to live Maker-Checker ERP store
+  const effectivePRs = (dateBounds && !isZeroRecordsInRange) ? transactionsInRange.prs : purchaseRequisitions;
+  const effectivePOs = (dateBounds && !isZeroRecordsInRange) ? transactionsInRange.pos : purchaseOrders;
+
   const pendingPRs = useMemo(() => {
-    return purchaseRequisitions.filter(pr => 
+    return effectivePRs.filter(pr => 
       pr.status === 'PENDING_APPROVAL' || 
       pr.status === 'Draft' || 
       pr.status === 'Awaiting Approval' ||
       pr.status === 'Pending'
     );
-  }, [purchaseRequisitions]);
+  }, [effectivePRs]);
   const prAwaitingCount = pendingPRs.length;
   const rawPrAwaitingAmount = pendingPRs.reduce((sum, pr) => {
     const val = Number(pr.totalEstimatedCost) || Number(pr.estimatedLineValue) || Number(pr.estimated_line_value_inr) || 0;
@@ -53,12 +98,12 @@ export const ProcurementDashboard = ({ onOpenScanner, onOpenRoleModal }) => {
     : `Rs ${(rawPrAwaitingAmount / 1000).toFixed(1)} K`;
 
   const pendingPOs = useMemo(() => {
-    return purchaseOrders.filter(po => 
+    return effectivePOs.filter(po => 
       po.status === 'PENDING_APPROVAL' || 
       po.status === 'Draft' || 
       po.status === 'Awaiting Approval'
     );
-  }, [purchaseOrders]);
+  }, [effectivePOs]);
   const poApprovalCount = pendingPOs.length;
   const rawPoApprovalAmount = pendingPOs.reduce((sum, po) => {
     const val = Number(po.totalAmount) || Number(po.total_price_inr) || Number(po.line_total_inr) || 0;
@@ -69,7 +114,7 @@ export const ProcurementDashboard = ({ onOpenScanner, onOpenRoleModal }) => {
     : `Rs ${(rawPoApprovalAmount / 1000).toFixed(1)} K`;
 
   const openPOs = useMemo(() => {
-    return purchaseOrders.filter(po => 
+    return effectivePOs.filter(po => 
       po.status === 'SENT_TO_SUPPLIER' || 
       po.status === 'PARTIALLY_RECEIVED' || 
       po.status === 'APPROVED' ||
@@ -77,7 +122,7 @@ export const ProcurementDashboard = ({ onOpenScanner, onOpenRoleModal }) => {
       po.status === 'Partially Received' || 
       po.status === 'Approved'
     );
-  }, [purchaseOrders]);
+  }, [effectivePOs]);
   const openPOExpectedCount = openPOs.length;
   const rawCommittedAmount = openPOs.reduce((sum, po) => {
     const val = Number(po.totalAmount) || Number(po.total_price_inr) || Number(po.line_total_inr) || 0;
@@ -254,6 +299,42 @@ export const ProcurementDashboard = ({ onOpenScanner, onOpenRoleModal }) => {
           />
         </div>
       </div>
+
+      {/* Innovative ERP Empty Horizon Notification if chosen date range has no transactions */}
+      {isZeroRecordsInRange && (
+        <div className="bg-gradient-to-r from-amber-50/90 via-purple-50/70 to-blue-50/80 border border-amber-200/80 rounded-2xl p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-2xs animate-in fade-in duration-200">
+          <div className="flex items-center gap-3">
+            <div className="w-8 h-8 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center flex-shrink-0 shadow-2xs">
+              <Calendar className="w-4 h-4" />
+            </div>
+            <div>
+              <div className="text-xs font-bold text-gray-900 flex items-center gap-2">
+                <span>No procurement transactions recorded for {dateRange}</span>
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-200/60 text-amber-900 border border-amber-300/60">
+                  Out of Active Horizon
+                </span>
+              </div>
+              <p className="text-[11px] text-gray-600 mt-0.5">
+                Active enterprise records are in <strong>Nov 2026</strong>. Showing lifetime cumulative balances.
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 flex-shrink-0">
+            <button
+              onClick={() => setDateRange('16 May 2026 – 16 Nov 2026')}
+              className="px-3.5 py-1.5 rounded-full bg-purple-700 text-white text-xs font-bold hover:bg-purple-800 transition-all shadow-2xs active:scale-95 cursor-pointer"
+            >
+              Reset to Active Horizon
+            </button>
+            <button
+              onClick={() => setDateRange('01 Jan 2026 – 31 Dec 2026')}
+              className="px-3.5 py-1.5 rounded-full bg-white border border-gray-200 text-gray-700 text-xs font-bold hover:bg-gray-50 transition-all shadow-2xs active:scale-95 cursor-pointer"
+            >
+              Full Year 2026
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* ============================================================== */}
       {/* ROW 1: 4 TOP KPI CARDS (Matching Image 1 Row 1)                */}
@@ -505,13 +586,17 @@ export const ProcurementDashboard = ({ onOpenScanner, onOpenRoleModal }) => {
                 );
               })}
 
-              {/* X-axis labels */}
-              <div className="flex items-center justify-between pl-36 pr-8 pt-1 text-[9.5px] font-mono text-gray-400">
-                <span>0</span>
-                <span>45</span>
-                <span>90</span>
-                <span>135</span>
-                <span>180</span>
+              {/* X-axis labels perfectly aligned with the bar container */}
+              <div className="flex items-center gap-3 pt-1.5 text-[9.5px] font-mono text-gray-400">
+                <span className="w-36 flex-shrink-0" />
+                <div className="flex-1 flex justify-between px-0.5">
+                  <span>0</span>
+                  <span>45</span>
+                  <span>90</span>
+                  <span>135</span>
+                  <span>180</span>
+                </div>
+                <span className="w-8 flex-shrink-0" />
               </div>
             </div>
           </div>

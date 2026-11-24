@@ -1,15 +1,21 @@
-import React, { useState, useRef, useEffect } from 'react';
-import { Calendar, ChevronDown, Check, X } from 'lucide-react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
+import { Calendar, ChevronDown, Check, X, Clock } from 'lucide-react';
+import { getCurrentDateFormatted, getCurrentISODate, getDynamicDatePresets, formatDateGB } from '../../utils/dateUtils';
 
 export const DateRangePicker = ({ 
-  value = '16 May 2026 – 16 Nov 2026', 
+  value, 
   onChange,
   className = '' 
 }) => {
+  const defaultCurrentDate = useMemo(() => getCurrentDateFormatted(), []);
+  const effectiveValue = value !== undefined ? value : defaultCurrentDate;
+
   const [isOpen, setIsOpen] = useState(false);
-  const [startDate, setStartDate] = useState('2026-05-16');
-  const [endDate, setEndDate] = useState('2026-11-16');
+  const [startDate, setStartDate] = useState(getCurrentISODate());
+  const [endDate, setEndDate] = useState(getCurrentISODate());
   const containerRef = useRef(null);
+
+  const presets = useMemo(() => getDynamicDatePresets(), []);
 
   // Close when clicking outside
   useEffect(() => {
@@ -25,15 +31,6 @@ export const DateRangePicker = ({
       document.removeEventListener('mousedown', handleClickOutside);
     };
   }, [isOpen]);
-
-  const presets = [
-    { label: 'Today', range: '18 Nov 2026', start: '2026-11-18', end: '2026-11-18' },
-    { label: 'Last 7 Days', range: '11 Nov 2026 – 18 Nov 2026', start: '2026-11-11', end: '2026-11-18' },
-    { label: 'Last 30 Days', range: '19 Oct 2026 – 18 Nov 2026', start: '2026-10-19', end: '2026-11-18' },
-    { label: 'Current Quarter (Q4 2026)', range: '01 Oct 2026 – 31 Dec 2026', start: '2026-10-01', end: '2026-12-31' },
-    { label: 'Half-year (Default)', range: '16 May 2026 – 16 Nov 2026', start: '2026-05-16', end: '2026-11-16' },
-    { label: 'Full Year 2026', range: '01 Jan 2026 – 31 Dec 2026', start: '2026-01-01', end: '2026-12-31' }
-  ];
 
   const handleSelectPreset = (preset) => {
     setStartDate(preset.start);
@@ -53,7 +50,7 @@ export const DateRangePicker = ({
         return dStr;
       }
     };
-    const formattedRange = `${formatD(startDate)} – ${formatD(endDate)}`;
+    const formattedRange = startDate === endDate ? formatD(startDate) : `${formatD(startDate)} – ${formatD(endDate)}`;
     if (onChange) onChange(formattedRange);
     setIsOpen(false);
   };
@@ -68,7 +65,7 @@ export const DateRangePicker = ({
         title="Filter by Date Range"
       >
         <Calendar className="w-3.5 h-3.5 text-purple-600" />
-        <span className="truncate max-w-[200px]">{value}</span>
+        <span className="truncate max-w-[200px]">{effectiveValue}</span>
         <ChevronDown className={`w-3 h-3 text-gray-400 transition-transform duration-150 ${isOpen ? 'rotate-180 text-purple-600' : ''}`} />
       </button>
 
@@ -97,7 +94,7 @@ export const DateRangePicker = ({
             <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block">Quick Presets</span>
             <div className="grid grid-cols-2 gap-1.5">
               {presets.map((preset) => {
-                const isSelected = value === preset.range;
+                const isSelected = effectiveValue === preset.range;
                 return (
                   <button
                     key={preset.label}
@@ -164,3 +161,5 @@ export const DateRangePicker = ({
     </div>
   );
 };
+
+export default DateRangePicker;

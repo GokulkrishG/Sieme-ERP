@@ -34,7 +34,7 @@ export const INITIAL_ENTERPRISE_SEED = {
       "name": "Rajesh Sharma",
       "email": "rajesh.eng@sieme.com",
       "password": "Sieme@123",
-      "role": "ENGINEERING_CREATOR",
+      "role": "ENGINEERING_STAFF",
       "department": "Engineering & Design",
       "status": "ACTIVE",
       "createdAt": "2026-02-01T10:30:00.000Z"
@@ -56,7 +56,7 @@ export const INITIAL_ENTERPRISE_SEED = {
       "name": "Anand Verma",
       "email": "anand.purchase@sieme.com",
       "password": "Sieme@123",
-      "role": "PURCHASE_CREATOR",
+      "role": "PURCHASE_STAFF",
       "department": "Purchase & Sourcing",
       "status": "ACTIVE",
       "createdAt": "2026-02-10T11:15:00.000Z"
@@ -192,9 +192,196 @@ export const INITIAL_ENTERPRISE_SEED = {
       "department": "Executive Leadership",
       "status": "ACTIVE",
       "createdAt": "2026-04-20T10:00:00.000Z"
+    },
+    {
+      "id": "EMP-017",
+      "code": "ENG-02",
+      "name": "Ramesh Kumar",
+      "email": "ramesh.eng@sieme.com",
+      "password": "Sieme@123",
+      "role": "ENGINEERING_STAFF",
+      "department": "Engineering & Design",
+      "status": "ACTIVE",
+      "createdAt": "2026-04-21T09:00:00.000Z"
+    },
+    {
+      "id": "EMP-018",
+      "code": "ENG-03",
+      "name": "Priya Sharma",
+      "email": "priyasharma.eng@sieme.com",
+      "password": "Sieme@123",
+      "role": "ENGINEERING_STAFF",
+      "department": "Engineering & Design",
+      "status": "ACTIVE",
+      "createdAt": "2026-04-21T09:15:00.000Z"
+    },
+    {
+      "id": "EMP-019",
+      "code": "PUR-02",
+      "name": "Divya Ramesh",
+      "email": "divya.purchase@sieme.com",
+      "password": "Sieme@123",
+      "role": "PURCHASE_STAFF",
+      "department": "Purchase & Sourcing",
+      "status": "ACTIVE",
+      "createdAt": "2026-04-21T09:30:00.000Z"
+    },
+    {
+      "id": "EMP-020",
+      "code": "PUR-03",
+      "name": "Rahul Dravid",
+      "email": "rahul.purchase@sieme.com",
+      "password": "Sieme@123",
+      "role": "PURCHASE_STAFF",
+      "department": "Purchase & Sourcing",
+      "status": "ACTIVE",
+      "createdAt": "2026-04-21T09:45:00.000Z"
+    },
+    {
+      "id": "EMP-021",
+      "code": "SALES-01",
+      "name": "Sanjay Kapoor",
+      "email": "sanjay.sales@sieme.com",
+      "password": "Sieme@123",
+      "role": "SALES_MANAGER",
+      "department": "Sales & Customer Accounts",
+      "status": "ACTIVE",
+      "createdAt": "2026-04-22T09:00:00.000Z"
+    },
+    {
+      "id": "EMP-022",
+      "code": "SALES-02",
+      "name": "Ananya Roy",
+      "email": "ananya.sales@sieme.com",
+      "password": "Sieme@123",
+      "role": "SALES_STAFF",
+      "department": "Sales & Customer Accounts",
+      "status": "ACTIVE",
+      "createdAt": "2026-04-22T09:15:00.000Z"
+    },
+    {
+      "id": "EMP-023",
+      "code": "DISP-01",
+      "name": "Murugan Swamy",
+      "email": "murugan.dispatch@sieme.com",
+      "password": "Sieme@123",
+      "role": "DISPATCH_MANAGER",
+      "department": "Finished Goods & Logistics",
+      "status": "ACTIVE",
+      "createdAt": "2026-04-22T09:30:00.000Z"
     }
   ],
   "items": [
+    {
+      "id": "ITM-SH-100",
+      "code": "SH-100",
+      "item_code": "SH-100",
+      "name": "EN-8 Hardened Drive Shaft Blank",
+      "category": "Precision Machined",
+      "type": "Raw Material",
+      "productFamily": "Centrifugal Process Pump",
+      "productModel": "CP-100",
+      "uom": "NOS",
+      "standardCost": 1200,
+      "minSafetyStock": 5,
+      "currentStock": 20,
+      "assignedRack": "RCK-A-01",
+      "rackLocation": "RCK-A-01",
+      "trackingLevel": "Serial",
+      "makeOrBuy": "Buy",
+      "qcRequired": "Yes",
+      "status": "APPROVED",
+      "approvedBy": "Vikram Patel (ENG-MGR)",
+      "createdAt": "2026-03-01T10:00:00.000Z"
+    },
+    {
+      "id": "ITM-RT-100",
+      "code": "RT-100",
+      "item_code": "RT-100",
+      "name": "Induction Rotor Core 100mm",
+      "category": "Electrical & Motors",
+      "type": "Raw Material",
+      "productFamily": "Centrifugal Process Pump",
+      "productModel": "CP-100",
+      "uom": "NOS",
+      "standardCost": 1500,
+      "minSafetyStock": 5,
+      "currentStock": 20,
+      "assignedRack": "RCK-A-01",
+      "rackLocation": "RCK-A-01",
+      "trackingLevel": "Serial",
+      "makeOrBuy": "Buy",
+      "qcRequired": "Yes",
+      "status": "APPROVED",
+      "approvedBy": "Vikram Patel (ENG-MGR)",
+      "createdAt": "2026-03-01T10:00:00.000Z"
+    },
+    {
+      "id": "ITM-SA-100",
+      "code": "SA-100",
+      "item_code": "SA-100",
+      "name": "Shaft with Rotor Sub-Assembly",
+      "category": "Consumables & Sub-Assemblies",
+      "type": "Sub-Assembly",
+      "productFamily": "Centrifugal Process Pump",
+      "productModel": "CP-100",
+      "uom": "NOS",
+      "standardCost": 3500,
+      "minSafetyStock": 5,
+      "currentStock": 8,
+      "assignedRack": "RCK-B-02",
+      "rackLocation": "RCK-B-02",
+      "trackingLevel": "Serial",
+      "makeOrBuy": "Subcontract",
+      "qcRequired": "Yes",
+      "status": "APPROVED",
+      "approvedBy": "Vikram Patel (ENG-MGR)",
+      "createdAt": "2026-03-01T10:00:00.000Z"
+    },
+    {
+      "id": "ITM-IM-100",
+      "code": "IM-100",
+      "item_code": "IM-100",
+      "name": "Precision CNC Milled Impeller 100",
+      "category": "Precision Machined",
+      "type": "Component",
+      "productFamily": "Centrifugal Process Pump",
+      "productModel": "CP-100",
+      "uom": "NOS",
+      "standardCost": 2200,
+      "minSafetyStock": 5,
+      "currentStock": 16,
+      "assignedRack": "RCK-B-02",
+      "rackLocation": "RCK-B-02",
+      "trackingLevel": "Serial",
+      "makeOrBuy": "Make",
+      "qcRequired": "Yes",
+      "status": "APPROVED",
+      "approvedBy": "Vikram Patel (ENG-MGR)",
+      "createdAt": "2026-03-01T10:00:00.000Z"
+    },
+    {
+      "id": "ITM-FT-CP-100",
+      "code": "FT-CP-100",
+      "item_code": "FT-CP-100",
+      "name": "Centrifugal Process Pump CP-100",
+      "category": "Pump",
+      "type": "Finished Good",
+      "productFamily": "Centrifugal Process Pump",
+      "productModel": "CP-100",
+      "uom": "NOS",
+      "standardCost": 48000,
+      "minSafetyStock": 4,
+      "currentStock": 8,
+      "assignedRack": "FG-RACK-01",
+      "rackLocation": "FG-RACK-01",
+      "trackingLevel": "Serial",
+      "makeOrBuy": "Make",
+      "qcRequired": "Yes",
+      "status": "APPROVED",
+      "approvedBy": "Vikram Patel (ENG-MGR)",
+      "createdAt": "2026-03-01T10:00:00.000Z"
+    },
     {
       "id": "ITM001",
       "code": "FT-1530-ASM",
@@ -1481,7 +1668,7 @@ export const INITIAL_ENTERPRISE_SEED = {
     "isDefault": true,
     "approvedBy": "Vikram Patel (ENG-MGR)",
     "approvedDate": "2026-01-02T00:00:00.000Z",
-    "createdBy": "Rajesh Sharma (ENG-CREATOR)",
+    "createdBy": "Rajesh Sharma (ENG-STAFF)",
     "createdAt": "2026-01-01T00:00:00.000Z",
     "components": [
       {
@@ -1622,7 +1809,7 @@ export const INITIAL_ENTERPRISE_SEED = {
     "isDefault": false,
     "approvedBy": "Vikram Patel (ENG-MGR)",
     "approvedDate": "2027-01-02T00:00:00.000Z",
-    "createdBy": "Rajesh Sharma (ENG-CREATOR)",
+    "createdBy": "Rajesh Sharma (ENG-STAFF)",
     "createdAt": "2027-01-01T00:00:00.000Z",
     "components": [
       {
@@ -1763,7 +1950,7 @@ export const INITIAL_ENTERPRISE_SEED = {
     "isDefault": false,
     "approvedBy": "Vikram Patel (ENG-MGR)",
     "approvedDate": "2028-01-02T00:00:00.000Z",
-    "createdBy": "Rajesh Sharma (ENG-CREATOR)",
+    "createdBy": "Rajesh Sharma (ENG-STAFF)",
     "createdAt": "2028-01-01T00:00:00.000Z",
     "components": [
       {
@@ -1904,7 +2091,7 @@ export const INITIAL_ENTERPRISE_SEED = {
     "isDefault": false,
     "approvedBy": "Vikram Patel (ENG-MGR)",
     "approvedDate": "2029-01-02T00:00:00.000Z",
-    "createdBy": "Rajesh Sharma (ENG-CREATOR)",
+    "createdBy": "Rajesh Sharma (ENG-STAFF)",
     "createdAt": "2029-01-01T00:00:00.000Z",
     "components": [
       {
@@ -2045,7 +2232,7 @@ export const INITIAL_ENTERPRISE_SEED = {
     "isDefault": false,
     "approvedBy": "Vikram Patel (ENG-MGR)",
     "approvedDate": "2030-01-02T00:00:00.000Z",
-    "createdBy": "Rajesh Sharma (ENG-CREATOR)",
+    "createdBy": "Rajesh Sharma (ENG-STAFF)",
     "createdAt": "2030-01-01T00:00:00.000Z",
     "components": [
       {
@@ -2186,7 +2373,7 @@ export const INITIAL_ENTERPRISE_SEED = {
     "isDefault": false,
     "approvedBy": "Vikram Patel (ENG-MGR)",
     "approvedDate": "2031-01-02T00:00:00.000Z",
-    "createdBy": "Rajesh Sharma (ENG-CREATOR)",
+    "createdBy": "Rajesh Sharma (ENG-STAFF)",
     "createdAt": "2031-01-01T00:00:00.000Z",
     "components": [
       {
@@ -2327,7 +2514,7 @@ export const INITIAL_ENTERPRISE_SEED = {
     "isDefault": true,
     "approvedBy": "Vikram Patel (ENG-MGR)",
     "approvedDate": "2026-01-02T00:00:00.000Z",
-    "createdBy": "Rajesh Sharma (ENG-CREATOR)",
+    "createdBy": "Rajesh Sharma (ENG-STAFF)",
     "createdAt": "2026-01-01T00:00:00.000Z",
     "components": [
       {
@@ -2468,7 +2655,7 @@ export const INITIAL_ENTERPRISE_SEED = {
     "isDefault": false,
     "approvedBy": "Vikram Patel (ENG-MGR)",
     "approvedDate": "2027-01-02T00:00:00.000Z",
-    "createdBy": "Rajesh Sharma (ENG-CREATOR)",
+    "createdBy": "Rajesh Sharma (ENG-STAFF)",
     "createdAt": "2027-01-01T00:00:00.000Z",
     "components": [
       {
@@ -2609,7 +2796,7 @@ export const INITIAL_ENTERPRISE_SEED = {
     "isDefault": false,
     "approvedBy": "Vikram Patel (ENG-MGR)",
     "approvedDate": "2028-01-02T00:00:00.000Z",
-    "createdBy": "Rajesh Sharma (ENG-CREATOR)",
+    "createdBy": "Rajesh Sharma (ENG-STAFF)",
     "createdAt": "2028-01-01T00:00:00.000Z",
     "components": [
       {
@@ -2750,7 +2937,7 @@ export const INITIAL_ENTERPRISE_SEED = {
     "isDefault": false,
     "approvedBy": "Vikram Patel (ENG-MGR)",
     "approvedDate": "2029-01-02T00:00:00.000Z",
-    "createdBy": "Rajesh Sharma (ENG-CREATOR)",
+    "createdBy": "Rajesh Sharma (ENG-STAFF)",
     "createdAt": "2029-01-01T00:00:00.000Z",
     "components": [
       {
@@ -2891,7 +3078,7 @@ export const INITIAL_ENTERPRISE_SEED = {
     "isDefault": false,
     "approvedBy": "Vikram Patel (ENG-MGR)",
     "approvedDate": "2030-01-02T00:00:00.000Z",
-    "createdBy": "Rajesh Sharma (ENG-CREATOR)",
+    "createdBy": "Rajesh Sharma (ENG-STAFF)",
     "createdAt": "2030-01-01T00:00:00.000Z",
     "components": [
       {
@@ -3032,7 +3219,7 @@ export const INITIAL_ENTERPRISE_SEED = {
     "isDefault": false,
     "approvedBy": "Vikram Patel (ENG-MGR)",
     "approvedDate": "2031-01-02T00:00:00.000Z",
-    "createdBy": "Rajesh Sharma (ENG-CREATOR)",
+    "createdBy": "Rajesh Sharma (ENG-STAFF)",
     "createdAt": "2031-01-01T00:00:00.000Z",
     "components": [
       {
@@ -3173,7 +3360,7 @@ export const INITIAL_ENTERPRISE_SEED = {
     "isDefault": true,
     "approvedBy": "Vikram Patel (ENG-MGR)",
     "approvedDate": "2026-01-02T00:00:00.000Z",
-    "createdBy": "Rajesh Sharma (ENG-CREATOR)",
+    "createdBy": "Rajesh Sharma (ENG-STAFF)",
     "createdAt": "2026-01-01T00:00:00.000Z",
     "components": [
       {
@@ -3314,7 +3501,7 @@ export const INITIAL_ENTERPRISE_SEED = {
     "isDefault": false,
     "approvedBy": "Vikram Patel (ENG-MGR)",
     "approvedDate": "2027-01-02T00:00:00.000Z",
-    "createdBy": "Rajesh Sharma (ENG-CREATOR)",
+    "createdBy": "Rajesh Sharma (ENG-STAFF)",
     "createdAt": "2027-01-01T00:00:00.000Z",
     "components": [
       {
@@ -3455,7 +3642,7 @@ export const INITIAL_ENTERPRISE_SEED = {
     "isDefault": false,
     "approvedBy": "Vikram Patel (ENG-MGR)",
     "approvedDate": "2028-01-02T00:00:00.000Z",
-    "createdBy": "Rajesh Sharma (ENG-CREATOR)",
+    "createdBy": "Rajesh Sharma (ENG-STAFF)",
     "createdAt": "2028-01-01T00:00:00.000Z",
     "components": [
       {
@@ -3596,7 +3783,7 @@ export const INITIAL_ENTERPRISE_SEED = {
     "isDefault": false,
     "approvedBy": "Vikram Patel (ENG-MGR)",
     "approvedDate": "2029-01-02T00:00:00.000Z",
-    "createdBy": "Rajesh Sharma (ENG-CREATOR)",
+    "createdBy": "Rajesh Sharma (ENG-STAFF)",
     "createdAt": "2029-01-01T00:00:00.000Z",
     "components": [
       {
@@ -3737,7 +3924,7 @@ export const INITIAL_ENTERPRISE_SEED = {
     "isDefault": false,
     "approvedBy": "Vikram Patel (ENG-MGR)",
     "approvedDate": "2030-01-02T00:00:00.000Z",
-    "createdBy": "Rajesh Sharma (ENG-CREATOR)",
+    "createdBy": "Rajesh Sharma (ENG-STAFF)",
     "createdAt": "2030-01-01T00:00:00.000Z",
     "components": [
       {
@@ -3878,7 +4065,7 @@ export const INITIAL_ENTERPRISE_SEED = {
     "isDefault": false,
     "approvedBy": "Vikram Patel (ENG-MGR)",
     "approvedDate": "2031-01-02T00:00:00.000Z",
-    "createdBy": "Rajesh Sharma (ENG-CREATOR)",
+    "createdBy": "Rajesh Sharma (ENG-STAFF)",
     "createdAt": "2031-01-01T00:00:00.000Z",
     "components": [
       {
@@ -4019,7 +4206,7 @@ export const INITIAL_ENTERPRISE_SEED = {
     "isDefault": true,
     "approvedBy": "Vikram Patel (ENG-MGR)",
     "approvedDate": "2026-01-02T00:00:00.000Z",
-    "createdBy": "Rajesh Sharma (ENG-CREATOR)",
+    "createdBy": "Rajesh Sharma (ENG-STAFF)",
     "createdAt": "2026-01-01T00:00:00.000Z",
     "components": [
       {
@@ -4151,7 +4338,7 @@ export const INITIAL_ENTERPRISE_SEED = {
     "isDefault": false,
     "approvedBy": "Vikram Patel (ENG-MGR)",
     "approvedDate": "2027-01-02T00:00:00.000Z",
-    "createdBy": "Rajesh Sharma (ENG-CREATOR)",
+    "createdBy": "Rajesh Sharma (ENG-STAFF)",
     "createdAt": "2027-01-01T00:00:00.000Z",
     "components": [
       {
@@ -4283,7 +4470,7 @@ export const INITIAL_ENTERPRISE_SEED = {
     "isDefault": false,
     "approvedBy": "Vikram Patel (ENG-MGR)",
     "approvedDate": "2028-01-02T00:00:00.000Z",
-    "createdBy": "Rajesh Sharma (ENG-CREATOR)",
+    "createdBy": "Rajesh Sharma (ENG-STAFF)",
     "createdAt": "2028-01-01T00:00:00.000Z",
     "components": [
       {
@@ -4415,7 +4602,7 @@ export const INITIAL_ENTERPRISE_SEED = {
     "isDefault": false,
     "approvedBy": "Vikram Patel (ENG-MGR)",
     "approvedDate": "2029-01-02T00:00:00.000Z",
-    "createdBy": "Rajesh Sharma (ENG-CREATOR)",
+    "createdBy": "Rajesh Sharma (ENG-STAFF)",
     "createdAt": "2029-01-01T00:00:00.000Z",
     "components": [
       {
@@ -4547,7 +4734,7 @@ export const INITIAL_ENTERPRISE_SEED = {
     "isDefault": false,
     "approvedBy": "Vikram Patel (ENG-MGR)",
     "approvedDate": "2030-01-02T00:00:00.000Z",
-    "createdBy": "Rajesh Sharma (ENG-CREATOR)",
+    "createdBy": "Rajesh Sharma (ENG-STAFF)",
     "createdAt": "2030-01-01T00:00:00.000Z",
     "components": [
       {
@@ -4679,7 +4866,7 @@ export const INITIAL_ENTERPRISE_SEED = {
     "isDefault": false,
     "approvedBy": "Vikram Patel (ENG-MGR)",
     "approvedDate": "2031-01-02T00:00:00.000Z",
-    "createdBy": "Rajesh Sharma (ENG-CREATOR)",
+    "createdBy": "Rajesh Sharma (ENG-STAFF)",
     "createdAt": "2031-01-01T00:00:00.000Z",
     "components": [
       {
@@ -4811,7 +4998,7 @@ export const INITIAL_ENTERPRISE_SEED = {
     "isDefault": true,
     "approvedBy": "Vikram Patel (ENG-MGR)",
     "approvedDate": "2026-01-02T00:00:00.000Z",
-    "createdBy": "Rajesh Sharma (ENG-CREATOR)",
+    "createdBy": "Rajesh Sharma (ENG-STAFF)",
     "createdAt": "2026-01-01T00:00:00.000Z",
     "components": [
       {
@@ -4943,7 +5130,7 @@ export const INITIAL_ENTERPRISE_SEED = {
     "isDefault": false,
     "approvedBy": "Vikram Patel (ENG-MGR)",
     "approvedDate": "2027-01-02T00:00:00.000Z",
-    "createdBy": "Rajesh Sharma (ENG-CREATOR)",
+    "createdBy": "Rajesh Sharma (ENG-STAFF)",
     "createdAt": "2027-01-01T00:00:00.000Z",
     "components": [
       {
@@ -5075,7 +5262,7 @@ export const INITIAL_ENTERPRISE_SEED = {
     "isDefault": false,
     "approvedBy": "Vikram Patel (ENG-MGR)",
     "approvedDate": "2028-01-02T00:00:00.000Z",
-    "createdBy": "Rajesh Sharma (ENG-CREATOR)",
+    "createdBy": "Rajesh Sharma (ENG-STAFF)",
     "createdAt": "2028-01-01T00:00:00.000Z",
     "components": [
       {
@@ -5207,7 +5394,7 @@ export const INITIAL_ENTERPRISE_SEED = {
     "isDefault": false,
     "approvedBy": "Vikram Patel (ENG-MGR)",
     "approvedDate": "2029-01-02T00:00:00.000Z",
-    "createdBy": "Rajesh Sharma (ENG-CREATOR)",
+    "createdBy": "Rajesh Sharma (ENG-STAFF)",
     "createdAt": "2029-01-01T00:00:00.000Z",
     "components": [
       {
@@ -5339,7 +5526,7 @@ export const INITIAL_ENTERPRISE_SEED = {
     "isDefault": false,
     "approvedBy": "Vikram Patel (ENG-MGR)",
     "approvedDate": "2030-01-02T00:00:00.000Z",
-    "createdBy": "Rajesh Sharma (ENG-CREATOR)",
+    "createdBy": "Rajesh Sharma (ENG-STAFF)",
     "createdAt": "2030-01-01T00:00:00.000Z",
     "components": [
       {
@@ -5471,7 +5658,7 @@ export const INITIAL_ENTERPRISE_SEED = {
     "isDefault": false,
     "approvedBy": "Vikram Patel (ENG-MGR)",
     "approvedDate": "2031-01-02T00:00:00.000Z",
-    "createdBy": "Rajesh Sharma (ENG-CREATOR)",
+    "createdBy": "Rajesh Sharma (ENG-STAFF)",
     "createdAt": "2031-01-01T00:00:00.000Z",
     "components": [
       {
@@ -5603,7 +5790,7 @@ export const INITIAL_ENTERPRISE_SEED = {
     "isDefault": true,
     "approvedBy": "Vikram Patel (ENG-MGR)",
     "approvedDate": "2026-01-02T00:00:00.000Z",
-    "createdBy": "Rajesh Sharma (ENG-CREATOR)",
+    "createdBy": "Rajesh Sharma (ENG-STAFF)",
     "createdAt": "2026-01-01T00:00:00.000Z",
     "components": [
       {
@@ -5735,7 +5922,7 @@ export const INITIAL_ENTERPRISE_SEED = {
     "isDefault": false,
     "approvedBy": "Vikram Patel (ENG-MGR)",
     "approvedDate": "2027-01-02T00:00:00.000Z",
-    "createdBy": "Rajesh Sharma (ENG-CREATOR)",
+    "createdBy": "Rajesh Sharma (ENG-STAFF)",
     "createdAt": "2027-01-01T00:00:00.000Z",
     "components": [
       {
@@ -5867,7 +6054,7 @@ export const INITIAL_ENTERPRISE_SEED = {
     "isDefault": false,
     "approvedBy": "Vikram Patel (ENG-MGR)",
     "approvedDate": "2028-01-02T00:00:00.000Z",
-    "createdBy": "Rajesh Sharma (ENG-CREATOR)",
+    "createdBy": "Rajesh Sharma (ENG-STAFF)",
     "createdAt": "2028-01-01T00:00:00.000Z",
     "components": [
       {
@@ -5999,7 +6186,7 @@ export const INITIAL_ENTERPRISE_SEED = {
     "isDefault": false,
     "approvedBy": "Vikram Patel (ENG-MGR)",
     "approvedDate": "2029-01-02T00:00:00.000Z",
-    "createdBy": "Rajesh Sharma (ENG-CREATOR)",
+    "createdBy": "Rajesh Sharma (ENG-STAFF)",
     "createdAt": "2029-01-01T00:00:00.000Z",
     "components": [
       {
@@ -6131,7 +6318,7 @@ export const INITIAL_ENTERPRISE_SEED = {
     "isDefault": false,
     "approvedBy": "Vikram Patel (ENG-MGR)",
     "approvedDate": "2030-01-02T00:00:00.000Z",
-    "createdBy": "Rajesh Sharma (ENG-CREATOR)",
+    "createdBy": "Rajesh Sharma (ENG-STAFF)",
     "createdAt": "2030-01-01T00:00:00.000Z",
     "components": [
       {
@@ -6263,7 +6450,7 @@ export const INITIAL_ENTERPRISE_SEED = {
     "isDefault": false,
     "approvedBy": "Vikram Patel (ENG-MGR)",
     "approvedDate": "2031-01-02T00:00:00.000Z",
-    "createdBy": "Rajesh Sharma (ENG-CREATOR)",
+    "createdBy": "Rajesh Sharma (ENG-STAFF)",
     "createdAt": "2031-01-01T00:00:00.000Z",
     "components": [
       {
@@ -6395,7 +6582,7 @@ export const INITIAL_ENTERPRISE_SEED = {
     "isDefault": true,
     "approvedBy": "Vikram Patel (ENG-MGR)",
     "approvedDate": "2026-01-02T00:00:00.000Z",
-    "createdBy": "Rajesh Sharma (ENG-CREATOR)",
+    "createdBy": "Rajesh Sharma (ENG-STAFF)",
     "createdAt": "2026-01-01T00:00:00.000Z",
     "components": [
       {
@@ -6527,7 +6714,7 @@ export const INITIAL_ENTERPRISE_SEED = {
     "isDefault": false,
     "approvedBy": "Vikram Patel (ENG-MGR)",
     "approvedDate": "2027-01-02T00:00:00.000Z",
-    "createdBy": "Rajesh Sharma (ENG-CREATOR)",
+    "createdBy": "Rajesh Sharma (ENG-STAFF)",
     "createdAt": "2027-01-01T00:00:00.000Z",
     "components": [
       {
@@ -6659,7 +6846,7 @@ export const INITIAL_ENTERPRISE_SEED = {
     "isDefault": false,
     "approvedBy": "Vikram Patel (ENG-MGR)",
     "approvedDate": "2028-01-02T00:00:00.000Z",
-    "createdBy": "Rajesh Sharma (ENG-CREATOR)",
+    "createdBy": "Rajesh Sharma (ENG-STAFF)",
     "createdAt": "2028-01-01T00:00:00.000Z",
     "components": [
       {
@@ -6791,7 +6978,7 @@ export const INITIAL_ENTERPRISE_SEED = {
     "isDefault": false,
     "approvedBy": "Vikram Patel (ENG-MGR)",
     "approvedDate": "2029-01-02T00:00:00.000Z",
-    "createdBy": "Rajesh Sharma (ENG-CREATOR)",
+    "createdBy": "Rajesh Sharma (ENG-STAFF)",
     "createdAt": "2029-01-01T00:00:00.000Z",
     "components": [
       {
@@ -6923,7 +7110,7 @@ export const INITIAL_ENTERPRISE_SEED = {
     "isDefault": false,
     "approvedBy": "Vikram Patel (ENG-MGR)",
     "approvedDate": "2030-01-02T00:00:00.000Z",
-    "createdBy": "Rajesh Sharma (ENG-CREATOR)",
+    "createdBy": "Rajesh Sharma (ENG-STAFF)",
     "createdAt": "2030-01-01T00:00:00.000Z",
     "components": [
       {
@@ -7055,7 +7242,7 @@ export const INITIAL_ENTERPRISE_SEED = {
     "isDefault": false,
     "approvedBy": "Vikram Patel (ENG-MGR)",
     "approvedDate": "2031-01-02T00:00:00.000Z",
-    "createdBy": "Rajesh Sharma (ENG-CREATOR)",
+    "createdBy": "Rajesh Sharma (ENG-STAFF)",
     "createdAt": "2031-01-01T00:00:00.000Z",
     "components": [
       {
@@ -7187,7 +7374,7 @@ export const INITIAL_ENTERPRISE_SEED = {
     "isDefault": true,
     "approvedBy": "Vikram Patel (ENG-MGR)",
     "approvedDate": "2026-01-02T00:00:00.000Z",
-    "createdBy": "Rajesh Sharma (ENG-CREATOR)",
+    "createdBy": "Rajesh Sharma (ENG-STAFF)",
     "createdAt": "2026-01-01T00:00:00.000Z",
     "components": [
       {
@@ -7319,7 +7506,7 @@ export const INITIAL_ENTERPRISE_SEED = {
     "isDefault": false,
     "approvedBy": "Vikram Patel (ENG-MGR)",
     "approvedDate": "2027-01-02T00:00:00.000Z",
-    "createdBy": "Rajesh Sharma (ENG-CREATOR)",
+    "createdBy": "Rajesh Sharma (ENG-STAFF)",
     "createdAt": "2027-01-01T00:00:00.000Z",
     "components": [
       {
@@ -7451,7 +7638,7 @@ export const INITIAL_ENTERPRISE_SEED = {
     "isDefault": false,
     "approvedBy": "Vikram Patel (ENG-MGR)",
     "approvedDate": "2028-01-02T00:00:00.000Z",
-    "createdBy": "Rajesh Sharma (ENG-CREATOR)",
+    "createdBy": "Rajesh Sharma (ENG-STAFF)",
     "createdAt": "2028-01-01T00:00:00.000Z",
     "components": [
       {
@@ -7583,7 +7770,7 @@ export const INITIAL_ENTERPRISE_SEED = {
     "isDefault": false,
     "approvedBy": "Vikram Patel (ENG-MGR)",
     "approvedDate": "2029-01-02T00:00:00.000Z",
-    "createdBy": "Rajesh Sharma (ENG-CREATOR)",
+    "createdBy": "Rajesh Sharma (ENG-STAFF)",
     "createdAt": "2029-01-01T00:00:00.000Z",
     "components": [
       {
@@ -7715,7 +7902,7 @@ export const INITIAL_ENTERPRISE_SEED = {
     "isDefault": false,
     "approvedBy": "Vikram Patel (ENG-MGR)",
     "approvedDate": "2030-01-02T00:00:00.000Z",
-    "createdBy": "Rajesh Sharma (ENG-CREATOR)",
+    "createdBy": "Rajesh Sharma (ENG-STAFF)",
     "createdAt": "2030-01-01T00:00:00.000Z",
     "components": [
       {
@@ -7847,7 +8034,7 @@ export const INITIAL_ENTERPRISE_SEED = {
     "isDefault": false,
     "approvedBy": "Vikram Patel (ENG-MGR)",
     "approvedDate": "2031-01-02T00:00:00.000Z",
-    "createdBy": "Rajesh Sharma (ENG-CREATOR)",
+    "createdBy": "Rajesh Sharma (ENG-STAFF)",
     "createdAt": "2031-01-01T00:00:00.000Z",
     "components": [
       {
@@ -7979,7 +8166,7 @@ export const INITIAL_ENTERPRISE_SEED = {
     "isDefault": true,
     "approvedBy": "Vikram Patel (ENG-MGR)",
     "approvedDate": "2026-01-02T00:00:00.000Z",
-    "createdBy": "Rajesh Sharma (ENG-CREATOR)",
+    "createdBy": "Rajesh Sharma (ENG-STAFF)",
     "createdAt": "2026-01-01T00:00:00.000Z",
     "components": [
       {
@@ -8111,7 +8298,7 @@ export const INITIAL_ENTERPRISE_SEED = {
     "isDefault": false,
     "approvedBy": "Vikram Patel (ENG-MGR)",
     "approvedDate": "2027-01-02T00:00:00.000Z",
-    "createdBy": "Rajesh Sharma (ENG-CREATOR)",
+    "createdBy": "Rajesh Sharma (ENG-STAFF)",
     "createdAt": "2027-01-01T00:00:00.000Z",
     "components": [
       {
@@ -8243,7 +8430,7 @@ export const INITIAL_ENTERPRISE_SEED = {
     "isDefault": false,
     "approvedBy": "Vikram Patel (ENG-MGR)",
     "approvedDate": "2028-01-02T00:00:00.000Z",
-    "createdBy": "Rajesh Sharma (ENG-CREATOR)",
+    "createdBy": "Rajesh Sharma (ENG-STAFF)",
     "createdAt": "2028-01-01T00:00:00.000Z",
     "components": [
       {
@@ -8375,7 +8562,7 @@ export const INITIAL_ENTERPRISE_SEED = {
     "isDefault": false,
     "approvedBy": "Vikram Patel (ENG-MGR)",
     "approvedDate": "2029-01-02T00:00:00.000Z",
-    "createdBy": "Rajesh Sharma (ENG-CREATOR)",
+    "createdBy": "Rajesh Sharma (ENG-STAFF)",
     "createdAt": "2029-01-01T00:00:00.000Z",
     "components": [
       {
@@ -8507,7 +8694,7 @@ export const INITIAL_ENTERPRISE_SEED = {
     "isDefault": false,
     "approvedBy": "Vikram Patel (ENG-MGR)",
     "approvedDate": "2030-01-02T00:00:00.000Z",
-    "createdBy": "Rajesh Sharma (ENG-CREATOR)",
+    "createdBy": "Rajesh Sharma (ENG-STAFF)",
     "createdAt": "2030-01-01T00:00:00.000Z",
     "components": [
       {
@@ -8639,7 +8826,7 @@ export const INITIAL_ENTERPRISE_SEED = {
     "isDefault": false,
     "approvedBy": "Vikram Patel (ENG-MGR)",
     "approvedDate": "2031-01-02T00:00:00.000Z",
-    "createdBy": "Rajesh Sharma (ENG-CREATOR)",
+    "createdBy": "Rajesh Sharma (ENG-STAFF)",
     "createdAt": "2031-01-01T00:00:00.000Z",
     "components": [
       {
@@ -8771,7 +8958,7 @@ export const INITIAL_ENTERPRISE_SEED = {
     "isDefault": true,
     "approvedBy": "Vikram Patel (ENG-MGR)",
     "approvedDate": "2026-01-02T00:00:00.000Z",
-    "createdBy": "Rajesh Sharma (ENG-CREATOR)",
+    "createdBy": "Rajesh Sharma (ENG-STAFF)",
     "createdAt": "2026-01-01T00:00:00.000Z",
     "components": [
       {
@@ -8903,7 +9090,7 @@ export const INITIAL_ENTERPRISE_SEED = {
     "isDefault": false,
     "approvedBy": "Vikram Patel (ENG-MGR)",
     "approvedDate": "2027-01-02T00:00:00.000Z",
-    "createdBy": "Rajesh Sharma (ENG-CREATOR)",
+    "createdBy": "Rajesh Sharma (ENG-STAFF)",
     "createdAt": "2027-01-01T00:00:00.000Z",
     "components": [
       {
@@ -9035,7 +9222,7 @@ export const INITIAL_ENTERPRISE_SEED = {
     "isDefault": false,
     "approvedBy": "Vikram Patel (ENG-MGR)",
     "approvedDate": "2028-01-02T00:00:00.000Z",
-    "createdBy": "Rajesh Sharma (ENG-CREATOR)",
+    "createdBy": "Rajesh Sharma (ENG-STAFF)",
     "createdAt": "2028-01-01T00:00:00.000Z",
     "components": [
       {
@@ -9167,7 +9354,7 @@ export const INITIAL_ENTERPRISE_SEED = {
     "isDefault": false,
     "approvedBy": "Vikram Patel (ENG-MGR)",
     "approvedDate": "2029-01-02T00:00:00.000Z",
-    "createdBy": "Rajesh Sharma (ENG-CREATOR)",
+    "createdBy": "Rajesh Sharma (ENG-STAFF)",
     "createdAt": "2029-01-01T00:00:00.000Z",
     "components": [
       {
@@ -9299,7 +9486,7 @@ export const INITIAL_ENTERPRISE_SEED = {
     "isDefault": false,
     "approvedBy": "Vikram Patel (ENG-MGR)",
     "approvedDate": "2030-01-02T00:00:00.000Z",
-    "createdBy": "Rajesh Sharma (ENG-CREATOR)",
+    "createdBy": "Rajesh Sharma (ENG-STAFF)",
     "createdAt": "2030-01-01T00:00:00.000Z",
     "components": [
       {
@@ -9431,7 +9618,7 @@ export const INITIAL_ENTERPRISE_SEED = {
     "isDefault": false,
     "approvedBy": "Vikram Patel (ENG-MGR)",
     "approvedDate": "2031-01-02T00:00:00.000Z",
-    "createdBy": "Rajesh Sharma (ENG-CREATOR)",
+    "createdBy": "Rajesh Sharma (ENG-STAFF)",
     "createdAt": "2031-01-01T00:00:00.000Z",
     "components": [
       {
@@ -9563,7 +9750,7 @@ export const INITIAL_ENTERPRISE_SEED = {
     "isDefault": true,
     "approvedBy": "Vikram Patel (ENG-MGR)",
     "approvedDate": "2026-01-02T00:00:00.000Z",
-    "createdBy": "Rajesh Sharma (ENG-CREATOR)",
+    "createdBy": "Rajesh Sharma (ENG-STAFF)",
     "createdAt": "2026-01-01T00:00:00.000Z",
     "components": [
       {
@@ -9695,7 +9882,7 @@ export const INITIAL_ENTERPRISE_SEED = {
     "isDefault": false,
     "approvedBy": "Vikram Patel (ENG-MGR)",
     "approvedDate": "2027-01-02T00:00:00.000Z",
-    "createdBy": "Rajesh Sharma (ENG-CREATOR)",
+    "createdBy": "Rajesh Sharma (ENG-STAFF)",
     "createdAt": "2027-01-01T00:00:00.000Z",
     "components": [
       {
@@ -9827,7 +10014,7 @@ export const INITIAL_ENTERPRISE_SEED = {
     "isDefault": false,
     "approvedBy": "Vikram Patel (ENG-MGR)",
     "approvedDate": "2028-01-02T00:00:00.000Z",
-    "createdBy": "Rajesh Sharma (ENG-CREATOR)",
+    "createdBy": "Rajesh Sharma (ENG-STAFF)",
     "createdAt": "2028-01-01T00:00:00.000Z",
     "components": [
       {
@@ -9959,7 +10146,7 @@ export const INITIAL_ENTERPRISE_SEED = {
     "isDefault": false,
     "approvedBy": "Vikram Patel (ENG-MGR)",
     "approvedDate": "2029-01-02T00:00:00.000Z",
-    "createdBy": "Rajesh Sharma (ENG-CREATOR)",
+    "createdBy": "Rajesh Sharma (ENG-STAFF)",
     "createdAt": "2029-01-01T00:00:00.000Z",
     "components": [
       {
@@ -10091,7 +10278,7 @@ export const INITIAL_ENTERPRISE_SEED = {
     "isDefault": false,
     "approvedBy": "Vikram Patel (ENG-MGR)",
     "approvedDate": "2030-01-02T00:00:00.000Z",
-    "createdBy": "Rajesh Sharma (ENG-CREATOR)",
+    "createdBy": "Rajesh Sharma (ENG-STAFF)",
     "createdAt": "2030-01-01T00:00:00.000Z",
     "components": [
       {
@@ -10223,7 +10410,7 @@ export const INITIAL_ENTERPRISE_SEED = {
     "isDefault": true,
     "approvedBy": "Vikram Patel (ENG-MGR)",
     "approvedDate": "2026-01-02T00:00:00.000Z",
-    "createdBy": "Rajesh Sharma (ENG-CREATOR)",
+    "createdBy": "Rajesh Sharma (ENG-STAFF)",
     "createdAt": "2026-01-01T00:00:00.000Z",
     "components": [
       {
@@ -10355,7 +10542,7 @@ export const INITIAL_ENTERPRISE_SEED = {
     "isDefault": false,
     "approvedBy": "Vikram Patel (ENG-MGR)",
     "approvedDate": "2027-01-02T00:00:00.000Z",
-    "createdBy": "Rajesh Sharma (ENG-CREATOR)",
+    "createdBy": "Rajesh Sharma (ENG-STAFF)",
     "createdAt": "2027-01-01T00:00:00.000Z",
     "components": [
       {
@@ -10487,7 +10674,7 @@ export const INITIAL_ENTERPRISE_SEED = {
     "isDefault": false,
     "approvedBy": "Vikram Patel (ENG-MGR)",
     "approvedDate": "2028-01-02T00:00:00.000Z",
-    "createdBy": "Rajesh Sharma (ENG-CREATOR)",
+    "createdBy": "Rajesh Sharma (ENG-STAFF)",
     "createdAt": "2028-01-01T00:00:00.000Z",
     "components": [
       {
@@ -10619,7 +10806,7 @@ export const INITIAL_ENTERPRISE_SEED = {
     "isDefault": false,
     "approvedBy": "Vikram Patel (ENG-MGR)",
     "approvedDate": "2029-01-02T00:00:00.000Z",
-    "createdBy": "Rajesh Sharma (ENG-CREATOR)",
+    "createdBy": "Rajesh Sharma (ENG-STAFF)",
     "createdAt": "2029-01-01T00:00:00.000Z",
     "components": [
       {
@@ -10751,7 +10938,7 @@ export const INITIAL_ENTERPRISE_SEED = {
     "isDefault": false,
     "approvedBy": "Vikram Patel (ENG-MGR)",
     "approvedDate": "2030-01-02T00:00:00.000Z",
-    "createdBy": "Rajesh Sharma (ENG-CREATOR)",
+    "createdBy": "Rajesh Sharma (ENG-STAFF)",
     "createdAt": "2030-01-01T00:00:00.000Z",
     "components": [
       {
@@ -11326,9 +11513,73 @@ export const INITIAL_ENTERPRISE_SEED = {
       "itemName": "Process Pump Shaft",
       "receivedQuantity": 15,
       "uom": "Nos",
-      "status": "QC_PENDING",
-      "rackLocation": "STAGING-INWARD",
+      "status": "PENDING_STORE_APPROVAL",
+      "storeApprovalStatus": "PENDING",
+      "qcStatus": "AWAITING_STORE_APPROVAL",
+      "rackLocation": "QUARANTINE-01",
+      "supplierDcNo": "DC-SS-891",
+      "supplierInvoiceNo": "INV-SS-104",
       "inwardDate": "2026-11-17T09:15:00.000Z"
+    },
+    {
+      "id": "GRN-004",
+      "grnNumber": "GRN-2026-0092",
+      "poId": "PO-001",
+      "poNumber": "PO-2026-001",
+      "vendorCode": "VEN002",
+      "vendorName": "Apex Foundries & Casings",
+      "itemCode": "FT-1530-CAS",
+      "itemName": "Cast Iron Pump Casing 1530",
+      "receivedQuantity": 20,
+      "uom": "Nos",
+      "status": "PENDING_STORE_APPROVAL",
+      "storeApprovalStatus": "PENDING",
+      "qcStatus": "AWAITING_STORE_APPROVAL",
+      "rackLocation": "QUARANTINE-01",
+      "supplierDcNo": "DC-AF-902",
+      "supplierInvoiceNo": "INV-AF-405",
+      "inwardDate": "2026-11-18T11:00:00.000Z"
+    },
+    {
+      "id": "GRN-005",
+      "grnNumber": "GRN-2026-0085",
+      "poId": "PO-002",
+      "poNumber": "PO-2026-002",
+      "vendorCode": "VEN003",
+      "vendorName": "Prime Impeller Industries",
+      "itemCode": "FT-IMP-01",
+      "itemName": "Precision CNC Milled Impeller",
+      "receivedQuantity": 30,
+      "uom": "Nos",
+      "status": "QC_PENDING",
+      "storeApprovalStatus": "APPROVED",
+      "approvedByStoreManager": "Ramesh Patel (Store Manager)",
+      "storeApprovedAt": "2026-11-17T14:30:00.000Z",
+      "qcStatus": "QC_PENDING",
+      "rackLocation": "STAGING-INWARD",
+      "supplierDcNo": "DC-PI-334",
+      "supplierInvoiceNo": "INV-PI-812",
+      "inwardDate": "2026-11-17T12:00:00.000Z"
+    },
+    {
+      "id": "GRN-006",
+      "grnNumber": "GRN-2026-0078",
+      "poId": "PO-003",
+      "poNumber": "PO-2026-003",
+      "vendorCode": "VEN004",
+      "vendorName": "Prime Seals & Mechanical",
+      "itemCode": "BO-SEAL-32",
+      "itemName": "Silicon Carbide Mechanical Seal 32mm",
+      "receivedQuantity": 10,
+      "uom": "Nos",
+      "status": "REJECTED",
+      "storeApprovalStatus": "APPROVED",
+      "qcStatus": "RJST",
+      "rejectionReason": "Sub-surface porosity and micro-cracks on sealing face; quarantined to Red Bin.",
+      "rackLocation": "RED-BIN-01",
+      "supplierDcNo": "DC-PS-102",
+      "supplierInvoiceNo": "INV-PS-550",
+      "inwardDate": "2026-11-15T10:00:00.000Z"
     }
   ]
 };
