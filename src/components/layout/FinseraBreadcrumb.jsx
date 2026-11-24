@@ -1,7 +1,8 @@
-import React from 'react';
-import { ChevronRight } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { ChevronRight, Clock } from 'lucide-react';
 import { useErpStore } from '../../store/useErpStore';
 import { ROLES } from '../../types/roles';
+import { getTimeBasedGreeting, formatTimestamp } from '../../utils/dateUtils';
 
 export const FinseraBreadcrumb = ({
   department = 'Overview',
@@ -16,6 +17,16 @@ export const FinseraBreadcrumb = ({
   const activeRole = useErpStore((s) => s.activeRole);
   const currentEmployee = useErpStore((s) => s.currentEmployee);
   const roleName = activeRole && ROLES[activeRole] ? (activeRole === 'SUPER_ADMIN' ? 'Administrator' : ROLES[activeRole].name) : 'Administrator';
+
+  // Live timestamp that ticks every second for real-time accurate greeting & timestamp display
+  const [currentTime, setCurrentTime] = useState(new Date());
+  useEffect(() => {
+    const timer = setInterval(() => setCurrentTime(new Date()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const greeting = getTimeBasedGreeting(currentTime);
+  const formattedTime = formatTimestamp(currentTime);
 
   return (
     <div className="max-w-[1720px] mx-auto px-4 sm:px-6 pt-3 pb-2 flex flex-col md:flex-row md:items-end justify-between gap-2">
@@ -36,8 +47,8 @@ export const FinseraBreadcrumb = ({
         )}
       </div>
 
-      {/* Right Info Pill / Action button */}
-      <div className="flex items-center gap-2">
+      {/* Right Info Pill / Role Badge / Action button (Greeting is kept in the big main workspace card) */}
+      <div className="flex items-center gap-2 flex-wrap">
         {/* Subtle white pill matching screenshot */}
         <div className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white/75 border border-white/80 shadow-[0_2px_8px_rgba(0,0,0,0.02)] text-xs text-[#666] font-medium">
           <span>{roleName}</span>

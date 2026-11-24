@@ -1,13 +1,13 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { 
   PackageCheck, 
   Plus, 
-  Printer, 
   Layers, 
   QrCode, 
   Building2, 
   CheckCircle2, 
   AlertCircle, 
+  AlertTriangle,
   MapPin,
   ArrowRight,
   ArrowLeft,
@@ -21,6 +21,7 @@ import {
   FileText,
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
   RotateCw,
   ShieldCheck,
   ShieldAlert,
@@ -28,13 +29,183 @@ import {
   Scale,
   TrendingUp,
   TrendingDown,
-  History
+  ArrowUpRight,
+  ArrowDownRight,
+  Factory,
+  History,
+  SlidersHorizontal,
+  FileSpreadsheet,
+  Download,
+  Calendar,
+  Database,
+  Trash2,
+  RotateCcw
 } from 'lucide-react';
 import { useErpStore } from '../../store/useErpStore';
 import { StatusBadge } from '../common/StatusBadge';
 import { EmptyState } from '../common/EmptyState';
 import { FinseraBreadcrumb } from '../layout/FinseraBreadcrumb';
-import { BarcodeLabelModal } from '../scanner/BarcodeLabelModal';
+import { DateRangePicker } from '../common/DateRangePicker';
+import { exportTableToExcel } from '../../services/excelExportService';
+import { generateReportDataset, MODULE_REPORT_CONFIGS } from '../../services/reportGenerationService';
+import { parseDateRangeString } from '../../utils/dateUtils';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import SearchableSelect from '../common/SearchableSelect';
+
+// =========================================================================
+// COLUMN VISIBILITY DROPDOWN COMPONENT (Filter Columns / Show All / Reset)
+// =========================================================================
+const ColumnVisibilityDropdown = ({
+  columns = [],
+  visibleKeys = [],
+  onToggleKey,
+  onShowAll,
+  onReset,
+  label = "Filter Columns"
+}) => {
+  const [isOpen, setIsOpen] = useState(false);
+  const dropdownRef = useRef(null);
+
+  useEffect(() => {
+    const handleOutside = (e) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(e.target)) {
+        setIsOpen(false);
+      }
+    };
+    if (isOpen) {
+      document.addEventListener('mousedown', handleOutside);
+    }
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [isOpen]);
+
+  const allVisible = columns.length > 0 && visibleKeys.length === columns.length;
+
+  return (
+    <div className="relative inline-block text-left" ref={dropdownRef}>
+      <button
+        type="button"
+        onClick={() => setIsOpen(!isOpen)}
+        className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-bold transition-all active:scale-95 cursor-pointer flex-shrink-0 ${
+          allVisible
+            ? 'bg-purple-600 text-white border-purple-600 shadow-2xs'
+            : 'bg-white border-gray-200 text-gray-700 hover:bg-gray-50 hover:text-purple-700 shadow-2xs'
+        }`}
+        title="Show or hide table columns"
+      >
+        <SlidersHorizontal className="w-3.5 h-3.5" />
+        <span>{allVisible ? `All Columns (${columns.length})` : `${label} (${visibleKeys.length}/${columns.length})`}</span>
+        <ChevronDown className={`w-3 h-3 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
+      </button>
+
+      {isOpen && (
+        <div className="absolute right-0 mt-2 w-64 bg-white rounded-2xl shadow-xl border border-gray-200 p-3 z-50 animate-modal-pop text-left space-y-2 max-h-80 overflow-y-auto">
+          <div className="flex items-center justify-between pb-2 border-b border-gray-100 text-xs">
+            <span className="font-bold text-gray-800">Display Columns</span>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={onShowAll}
+                className="text-[11px] font-bold text-purple-600 hover:text-purple-800 hover:underline cursor-pointer"
+              >
+                Show All
+              </button>
+              {onReset && (
+                <>
+                  <span className="text-gray-300">|</span>
+                  <button
+                    type="button"
+                    onClick={onReset}
+                    className="text-[11px] font-semibold text-gray-500 hover:text-gray-700 hover:underline cursor-pointer"
+                  >
+                    Reset
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+
+          <div className="space-y-1.5 pt-1">
+            {columns.map(col => {
+              const isChecked = visibleKeys.includes(col.key);
+              return (
+                <label
+                  key={col.key}
+                  className="flex items-center gap-2.5 px-2 py-1.5 rounded-xl hover:bg-purple-50/60 cursor-pointer text-xs text-gray-700 transition-colors select-none"
+                >
+                  <input
+                    type="checkbox"
+                    checked={isChecked}
+                    onChange={() => onToggleKey(col.key)}
+                    className="rounded text-purple-600 focus:ring-purple-500 w-3.5 h-3.5 cursor-pointer accent-purple-600"
+                  />
+                  <span className={`truncate ${isChecked ? 'font-medium text-gray-900' : 'text-gray-400'}`}>
+                    {col.label}
+                  </span>
+                </label>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+// Column Definitions for Stores Tables
+const GRN_TABLE_COLUMNS = [
+  { key: 'grnNo', label: 'GRN No & Timestamp' },
+  { key: 'poDetails', label: 'Linked PO & Vendor' },
+  { key: 'itemDetails', label: 'Component Details' },
+  { key: 'quantities', label: 'Inward Qty' },
+  { key: 'challan', label: 'DC & Invoice Ref' },
+  { key: 'rack', label: 'Stores Putaway Rack' },
+  { key: 'status', label: 'Inspection State' },
+  { key: 'actions', label: 'Actions' }
+];
+
+const LEDGER_TABLE_COLUMNS = [
+  { key: 'ledgerId', label: 'Ledger ID & Timestamp' },
+  { key: 'item', label: 'Item Details' },
+  { key: 'type', label: 'Transaction Type' },
+  { key: 'doc', label: 'Reference Document' },
+  { key: 'movement', label: 'Custody Movement' },
+  { key: 'qty', label: 'Qty (In / Out)' },
+  { key: 'balance', label: 'Running Balance' },
+  { key: 'recordedBy', label: 'Recorded By' }
+];
+
+const SA_TABLE_COLUMNS = [
+  { key: 'adjustmentNo', label: 'Adjustment No & Date' },
+  { key: 'item', label: 'Item Details' },
+  { key: 'rack', label: 'Rack Location' },
+  { key: 'systemQty', label: 'System Recorded Qty' },
+  { key: 'physicalQty', label: 'Physical Count Qty' },
+  { key: 'variance', label: 'Variance (+ / -)' },
+  { key: 'reason', label: 'Audit Reason' },
+  { key: 'status', label: 'Status & Sign-Off' },
+  { key: 'actions', label: 'Actions' }
+];
+
+const INWARD_TABLE_COLUMNS = [
+  { key: 'poNumber', label: 'PO Number' },
+  { key: 'vendor', label: 'Supplier & Vendor' },
+  { key: 'itemDetails', label: 'Item Code & Name' },
+  { key: 'ordered', label: 'Ordered Qty' },
+  { key: 'received', label: 'Received Qty' },
+  { key: 'outstanding', label: 'Outstanding Qty' },
+  { key: 'actions', label: 'Action' }
+];
+
+const COMPONENT_TABLE_COLUMNS = [
+  { key: 'componentId', label: 'Component ID' },
+  { key: 'itemCode', label: 'Item Code' },
+  { key: 'batchNumber', label: 'Batch Number' },
+  { key: 'vendor', label: 'Vendor' },
+  { key: 'status', label: 'Quality Status' },
+  { key: 'location', label: 'Custody Location' },
+  { key: 'lifecycle', label: 'Lifecycle State' },
+  { key: 'labelStatus', label: 'Label Status' }
+];
 
 export const StoresPortal = ({ 
   onOpenScanner, 
@@ -42,51 +213,311 @@ export const StoresPortal = ({
   onOpenBackupModal, 
   onOpenTestGuide,
   isEmbedded = false,
-  externalTab = 'grn'
+  externalTab = 'grn',
+  externalFilter = 'ALL'
 }) => {
   const [activeTab, setActiveTab] = useState(
-    externalTab === 'stock' ? 'components' : 
-    (externalTab === 'putaway' ? 'racks' : 
-    (externalTab === 'grn' ? 'grns' : 
+    externalTab === 'stock' || externalTab === 'components' ? 'components' : 
+    (externalTab === 'putaway' || externalTab === 'racks' ? 'racks' : 
+    (externalTab === 'grn' || externalTab === 'grns' ? 'grns' : 
     (externalTab === 'ledger' ? 'ledger' : 
-    (externalTab === 'adjustments' ? 'adjustments' : externalTab)))) || 'grns'
+    (externalTab === 'adjustments' ? 'adjustments' : 
+    (externalTab === 'reports' ? 'reports' : externalTab))))) || 'grns'
   );
   const [selectedPoId, setSelectedPoId] = useState('');
   const [feedback, setFeedback] = useState(null);
-  const [printModalOpen, setPrintModalOpen] = useState(false);
-  const [componentsToPrint, setComponentsToPrint] = useState([]);
+  const navigate = useNavigate();
+  const [, setSearchParams] = useSearchParams();
+  const navigateToOverview = () => setSearchParams({ tab: 'dashboard' });
 
   // GRN Filtering, Search & Modal State
-  const [grnFilter, setGrnFilter] = useState('ALL'); // 'ALL' | 'QC_PENDING' | 'APPROVED' | 'REJECTED'
+  const [grnFilter, setGrnFilter] = useState(externalFilter || 'ALL'); // 'ALL' | 'QC_PENDING' | 'APPROVED' | 'REJECTED'
   const [grnSearch, setGrnSearch] = useState('');
   const [selectedGrnDetails, setSelectedGrnDetails] = useState(null);
-  const [selectedGrnForQc, setSelectedGrnForQc] = useState(null);
   const [grnPage, setGrnPage] = useState(1);
   const grnPageSize = 10;
   const [inwardModalOpen, setInwardModalOpen] = useState(false);
+  // Rack assignment for OKST GRNs (Inventory module role)
+  const [assignRackGrn, setAssignRackGrn] = useState(null);
+  const [assignRackValue, setAssignRackValue] = useState('');
+
+  // Column Visibility States for all Stores Tables
+  const [grnVisibleColumns, setGrnVisibleColumns] = useState(GRN_TABLE_COLUMNS.map(c => c.key));
+  const toggleGrnColumn = (key) => {
+    setGrnVisibleColumns(prev => prev.includes(key) ? prev.filter(k => k !== key) : [...prev, key]);
+  };
+
+  const [ledgerVisibleColumns, setLedgerVisibleColumns] = useState(LEDGER_TABLE_COLUMNS.map(c => c.key));
+  const toggleLedgerColumn = (key) => {
+    setLedgerVisibleColumns(prev => prev.includes(key) ? prev.filter(k => k !== key) : [...prev, key]);
+  };
+
+  const [saVisibleColumns, setSaVisibleColumns] = useState(SA_TABLE_COLUMNS.map(c => c.key));
+  const toggleSaColumn = (key) => {
+    setSaVisibleColumns(prev => prev.includes(key) ? prev.filter(k => k !== key) : [...prev, key]);
+  };
+
+  const [inwardVisibleColumns, setInwardVisibleColumns] = useState(INWARD_TABLE_COLUMNS.map(c => c.key));
+  const toggleInwardColumn = (key) => {
+    setInwardVisibleColumns(prev => prev.includes(key) ? prev.filter(k => k !== key) : [...prev, key]);
+  };
+
+  const [componentVisibleColumns, setComponentVisibleColumns] = useState(COMPONENT_TABLE_COLUMNS.map(c => c.key));
+  const toggleComponentColumn = (key) => {
+    setComponentVisibleColumns(prev => prev.includes(key) ? prev.filter(k => k !== key) : [...prev, key]);
+  };
+
+  // Dedicated Inline Reports Workspace State
+  const [activeReportId, setActiveReportId] = useState('stock_by_rack');
+  const [reportDateRange, setReportDateRange] = useState('All Dates (Full History)');
+  const [reportSearchQuery, setReportSearchQuery] = useState('');
+  const [reportPage, setReportPage] = useState(1);
+  const reportPageSize = 10;
+
+  const store = useErpStore();
+  const availableReports = useMemo(() => MODULE_REPORT_CONFIGS.inventory || [], []);
+  const activeReportConfig = useMemo(() => {
+    return availableReports.find(r => r.id === activeReportId) || availableReports[0] || {
+      id: 'stock_by_rack',
+      title: 'Perpetual Stock by Rack',
+      columns: []
+    };
+  }, [availableReports, activeReportId]);
+
+  const reportDateBounds = useMemo(() => {
+    return parseDateRangeString(reportDateRange);
+  }, [reportDateRange]);
+
+  const reportDataset = useMemo(() => {
+    try {
+      const res = generateReportDataset('inventory', activeReportId, store, reportDateBounds);
+      const cols = res?.columns || activeReportConfig.columns || [];
+      const rows = Array.isArray(res?.rows) ? res.rows : (Array.isArray(res) ? res : []);
+      return { columns: cols, rows };
+    } catch (err) {
+      console.warn('Error generating stores report dataset:', err);
+      return { columns: activeReportConfig.columns || [], rows: [] };
+    }
+  }, [activeReportId, store, reportDateBounds, activeReportConfig]);
+
+  const [reportVisibleKeys, setReportVisibleKeys] = useState([]);
+  useEffect(() => {
+    if (reportDataset.columns && reportDataset.columns.length > 0) {
+      setReportVisibleKeys(reportDataset.columns.map(c => c.key));
+    }
+  }, [activeReportId, reportDataset.columns]);
+
+  const toggleReportColumn = (key) => {
+    setReportVisibleKeys(prev => 
+      prev.includes(key) 
+        ? (prev.length > 1 ? prev.filter(k => k !== key) : prev) 
+        : [...prev, key]
+    );
+  };
+
+  const filteredReportRows = useMemo(() => {
+    const list = reportDataset.rows || [];
+    if (!reportSearchQuery.trim()) return list;
+    const q = reportSearchQuery.toLowerCase().trim();
+    return list.filter(row =>
+      row && typeof row === 'object' && Object.values(row).some(val =>
+        String(val ?? '').toLowerCase().includes(q)
+      )
+    );
+  }, [reportDataset.rows, reportSearchQuery]);
+
+  const totalReportPages = Math.ceil(filteredReportRows.length / reportPageSize) || 1;
+  const paginatedReportRows = useMemo(() => {
+    const start = (reportPage - 1) * reportPageSize;
+    return filteredReportRows.slice(start, start + reportPageSize);
+  }, [filteredReportRows, reportPage, reportPageSize]);
+
+  const handleExportReport = () => {
+    if (filteredReportRows.length === 0) {
+      setFeedback({ type: 'error', text: 'No records available to export for this report.' });
+      return;
+    }
+    const colsToExport = (reportDataset.columns || []).filter(c => 
+      reportVisibleKeys.length === 0 || reportVisibleKeys.includes(c.key)
+    );
+    exportTableToExcel(
+      activeReportConfig.filename || `stores_${activeReportId}_report`,
+      colsToExport,
+      filteredReportRows,
+      {
+        title: activeReportConfig.title,
+        department: 'STORES & WAREHOUSE',
+        dateRange: reportDateRange || 'Current Operational Horizon',
+        generatedBy: `Stores Department Lead (STORES_LEAD)`
+      }
+    );
+    setFeedback({
+      type: 'success',
+      text: `Exported ${filteredReportRows.length} rows to Excel for ${activeReportConfig.title}!`
+    });
+  };
 
   // Sync with externalTab from SectionShell
   React.useEffect(() => {
     if (externalTab) {
-      if (externalTab === 'stock') setActiveTab('components');
-      else if (externalTab === 'putaway') setActiveTab('racks');
-      else if (externalTab === 'grn') setActiveTab('grns');
+      if (externalTab === 'stock' || externalTab === 'components') setActiveTab('components');
+      else if (externalTab === 'putaway' || externalTab === 'racks') setActiveTab('racks');
+      else if (externalTab === 'grn' || externalTab === 'grns') setActiveTab('grns');
+      else if (externalTab === 'inward') setActiveTab('inward');
       else if (externalTab === 'ledger') setActiveTab('ledger');
       else if (externalTab === 'adjustments') setActiveTab('adjustments');
+      else if (externalTab === 'reports') setActiveTab('reports');
       else setActiveTab(externalTab);
     }
   }, [externalTab]);
 
+  // Sync externalFilter with ledgerFilter, saFilter, grnFilter, and activeReportId
+  React.useEffect(() => {
+    if (externalFilter) {
+      setLedgerFilter(externalFilter);
+      setSaFilter(externalFilter);
+      setGrnFilter(externalFilter);
+      setLedgerPage(1);
+      setSaPage(1);
+      setGrnPage(1);
+      if (['stock_by_rack', 'grn_inward_log', 'stock_ledger', 'stock_adjustments', 'quarantine_red_bin'].includes(externalFilter)) {
+        setActiveReportId(externalFilter);
+        setReportPage(1);
+      }
+    }
+  }, [externalFilter]);
+
+  // Section-by-Section Material Inventory State
+  const [stockSubView, setStockSubView] = useState('pieces'); // 'pieces'
+  const [stockCategoryFilter, setStockCategoryFilter] = useState('ALL');
+  const [stockSearchQuery, setStockSearchQuery] = useState('');
+
+  // Piece Serial Identities Search & Pagination
+  const [compSearch, setCompSearch] = useState('');
+  const [compPage, setCompPage] = useState(1);
+  const compPageSize = 10;
+
+  // GRN Approval, Rejection & Deletion Modal State
+  const [rejectionModalGrn, setRejectionModalGrn] = useState(null);
+  const [rejectionReason, setRejectionReason] = useState('');
+  const [deletionModalGrn, setDeletionModalGrn] = useState(null);
+  const [deletionReason, setDeletionReason] = useState('');
+
   const purchaseOrders = useErpStore((s) => s.purchaseOrders);
-  const grns = useErpStore((s) => s.grns);
-  const componentIdentities = useErpStore((s) => s.componentIdentities);
-  const racks = useErpStore((s) => s.racks);
+  const grns = useErpStore((s) => s.grns) || [];
+  const deletedGrns = useErpStore((s) => s.deletedGrns) || [];
+  const approveGrnByStoreManager = useErpStore((s) => s.approveGrnByStoreManager);
+  const rejectGrnByStoreManager = useErpStore((s) => s.rejectGrnByStoreManager);
+  const deleteGrn = useErpStore((s) => s.deleteGrn);
+  const restoreGrn = useErpStore((s) => s.restoreGrn);
+  const componentIdentities = useErpStore((s) => s.componentIdentities) || [];
+  const racks = useErpStore((s) => s.racks) || [];
+  const okstReleases = useErpStore((s) => s.okstReleases) || [];
+  const rjstRecords = useErpStore((s) => s.rjstRecords) || [];
   const receiveGoods = useErpStore((s) => s.receiveGoods);
-  const qcInspectGRN = useErpStore((s) => s.qcInspectGRN);
+  const assignRackToOkstGrn = useErpStore((s) => s.assignRackToOkstGrn);
+  const assignRackToItem = useErpStore((s) => s.assignRackToItem);
   const createRack = useErpStore((s) => s.createRack);
   const activeRole = useErpStore((s) => s.activeRole);
   const vendors = useErpStore((s) => s.vendors) || [];
   const items = useErpStore((s) => s.items) || [];
+  const rejectedGrns = useMemo(() => grns.filter(g => (g.status || '').toUpperCase() === 'REJECTED' || (g.qcStatus || '').toUpperCase() === 'RJST'), [grns]);
+
+  // Helper to resolve canonical material category for section-by-section tracking
+  const getItemCategory = (item) => {
+    const code = (item.code || item.item_code || '').toUpperCase();
+    const name = (item.name || item.item_name || '').toLowerCase();
+    const cat = (item.category || '').toLowerCase();
+
+    if (code.includes('CAS') || name.includes('casing') || name.includes('cast') || cat.includes('cast')) return 'Castings & Forgings';
+    if (code.includes('IMP') || code.includes('SHF') || name.includes('impeller') || name.includes('shaft') || cat.includes('machin')) return 'Precision Machined';
+    if (code.includes('BLT') || code.includes('NUT') || code.includes('SCR') || name.includes('bolt') || name.includes('nut') || name.includes('stud') || cat.includes('fasten') || cat.includes('hardw')) return 'Hardware & Fasteners';
+    if (code.includes('SEAL') || code.includes('GSK') || code.includes('BRG') || name.includes('seal') || name.includes('gasket') || name.includes('bearing') || cat.includes('seal') || cat.includes('bear')) return 'Seals & Bearings';
+    if (code.includes('MOT') || code.includes('WND') || name.includes('motor') || name.includes('wire') || name.includes('stator') || cat.includes('elect')) return 'Electrical & Motors';
+    return 'Consumables & Sub-Assemblies';
+  };
+
+  // Section-by-Section Material Inventory
+  const stockInventorySections = useMemo(() => {
+    const defaultSampleItems = [
+      { id: 'ITM-01', code: 'FT-1530-CAS', name: 'Cast Iron Pump Casing 1530', category: 'Castings & Forgings', uom: 'NOS', cost: 4200, currentStock: 24, reorderPoint: 10 },
+      { id: 'ITM-02', code: 'RM-CAST-IMP-3HP', name: 'CI Impeller Casting Blank', category: 'Castings & Forgings', uom: 'NOS', cost: 2380, currentStock: 18, reorderPoint: 8 },
+      { id: 'ITM-03', code: 'FT-IMP-01', name: 'Precision CNC Milled Impeller', category: 'Precision Machined', uom: 'NOS', cost: 3650, currentStock: 15, reorderPoint: 5 },
+      { id: 'ITM-04', code: 'FT-SHF-01', name: 'EN-8 Hardened Drive Shaft', category: 'Precision Machined', uom: 'NOS', cost: 2900, currentStock: 12, reorderPoint: 6 },
+      { id: 'ITM-05', code: 'BO-SEAL-32', name: 'Silicon Carbide Mechanical Seal 32mm', category: 'Seals & Bearings', uom: 'NOS', cost: 1450, currentStock: 35, reorderPoint: 15 },
+      { id: 'ITM-06', code: 'BO-BRG-6205', name: 'Deep Groove Ball Bearing 6205-2RS', category: 'Seals & Bearings', uom: 'NOS', cost: 480, currentStock: 48, reorderPoint: 20 },
+      { id: 'ITM-07', code: 'HD-BLT-M12', name: 'SS 316 Hex Head Studs M12x45', category: 'Hardware & Fasteners', uom: 'NOS', cost: 45, currentStock: 150, reorderPoint: 50 },
+      { id: 'ITM-08', code: 'EL-MTR-3HP', name: '415V 3-Phase Induction Stator Motor', category: 'Electrical & Motors', uom: 'NOS', cost: 14800, currentStock: 8, reorderPoint: 4 }
+    ];
+
+    const sourceList = items.length > 0 ? items : defaultSampleItems;
+
+    return sourceList.map(item => {
+      const iCode = (item.code || item.item_code || '').toUpperCase();
+      const category = getItemCategory(item);
+
+      // Pieces belonging to this item
+      const itemPieces = componentIdentities.filter(c => (c.itemCode || '').toUpperCase() === iCode);
+      const okstPieces = itemPieces.filter(c => 
+        (c.qualityStatus === 'OKST' || c.qualityStatus === 'APPROVED') &&
+        c.custodyLocation !== 'JOB_WORKER' &&
+        c.custodyLocation !== 'PRODUCTION' &&
+        c.custodyLocation !== 'CUSTOMER' &&
+        c.lifecycleStatus !== 'CONSUMED' &&
+        c.lifecycleStatus !== 'WIP' &&
+        c.lifecycleStatus !== 'JOB_WORK'
+      );
+      const qcPendingPieces = itemPieces.filter(c => c.qualityStatus === 'QC_PENDING');
+      const rjstPieces = itemPieces.filter(c => c.qualityStatus === 'RJST');
+
+      // GRNs belonging to this item
+      const itemGrns = grns.filter(g => (g.itemCode || '').toUpperCase() === iCode);
+      const okstGrns = itemGrns.filter(g => g.status === 'OKST' || g.status === 'APPROVED' || g.qcStatus === 'OKST');
+      const pendingGrns = itemGrns.filter(g => (g.status || '').includes('QC_PENDING') || (g.qcStatus || '').includes('QC_PENDING'));
+      const rjstGrns = itemGrns.filter(g => g.status === 'RJST' || g.qcStatus === 'RJST');
+
+      const okstGrnQty = okstGrns.reduce((s, g) => s + (Number(g.receivedQuantity) || 0), 0);
+      const pendingGrnQty = pendingGrns.reduce((s, g) => s + (Number(g.receivedQuantity) || 0), 0);
+      const rjstGrnQty = rjstGrns.reduce((s, g) => s + (Number(g.receivedQuantity) || 0), 0);
+
+      // RJST records belonging to this item
+      const matchingRjstRecords = rjstRecords.filter(r => (r.item_code || r.itemCode || '').toUpperCase() === iCode);
+      const rjstRecordQty = matchingRjstRecords.reduce((s, r) => s + (Number(r.rejected_qty || r.rejectedQuantity) || 1), 0);
+
+      const okstQty = item.currentStock !== undefined 
+        ? Math.max(0, Number(item.currentStock))
+        : Math.max(okstPieces.length, okstGrnQty);
+      const quarantineQty = Math.max(qcPendingPieces.length, pendingGrnQty);
+      const rjstQty = Math.max(rjstPieces.length, rjstGrnQty, rjstRecordQty);
+
+      // Find primary assigned warehouse rack
+      const assignedRack = item.assignedRack || item.rackLocation || okstPieces[0]?.custodyLocation || okstPieces[0]?.currentRack || okstGrns[0]?.rackLocation || (racks.find(r => r.category?.toLowerCase() === category.toLowerCase())?.code) || 'RCK-A-01';
+      const rackDetails = racks.find(r => r.code === assignedRack);
+
+      // Find primary assigned Red Bin quarantine rack
+      const redBinRack = item.redBinRack || item.quarantineRack || matchingRjstRecords[0]?.quarantine_rack || matchingRjstRecords[0]?.target_rack || rjstPieces[0]?.custodyLocation || rjstPieces[0]?.currentRack || rjstGrns[0]?.rackLocation || 'RED-BIN-01';
+      const redBinRackDetails = racks.find(r => r.code === redBinRack);
+
+      const unitRate = Number(item.standardCost || item.cost || item.unit_price || 1200);
+      const valuation = okstQty * unitRate;
+
+      return {
+        ...item,
+        canonicalCategory: category,
+        assignedRack,
+        shelfBin: rackDetails ? `Shelf ${rackDetails.shelf} • Bin ${rackDetails.bin}` : 'Stores Bay A',
+        redBinRack,
+        redBinShelfBin: redBinRackDetails ? `Shelf ${redBinRackDetails.shelf} • Bin ${redBinRackDetails.bin}` : 'Red Bin Quarantine Bay',
+        okstQty,
+        quarantineQty,
+        rjstQty,
+        totalPhysicalQty: okstQty + quarantineQty,
+        unitRate,
+        valuation,
+        stockStatus: okstQty === 0 ? 'ZERO_BALANCE' : okstQty <= (item.reorderPoint || 10) ? 'LOW_STOCK' : 'HEALTHY'
+      };
+    });
+  }, [items, componentIdentities, grns, racks, rjstRecords]);
 
   // Stock Adjustments State
   const stockAdjustments = useErpStore((s) => s.stockAdjustments) || [];
@@ -116,7 +547,17 @@ export const StoresPortal = ({
 
   const isAdmin = activeRole === 'SUPER_ADMIN' || activeRole === 'ADMIN' || activeRole === 'CEO';
   const isViewer = activeRole === 'MANAGEMENT_VIEWER';
-  const canReceive = !isViewer && (isAdmin || activeRole === 'STORES_OPERATOR' || activeRole === 'STORES_INWARD' || activeRole === 'STORES_MANAGER' || activeRole === 'STORES_HEAD');
+  const isStoreManager = isAdmin || activeRole === 'STORES_MANAGER' || activeRole === 'STORES_HEAD';
+  const isStoresStaff = !isStoreManager && !isAdmin;
+  const canReceive = !isViewer && (
+    isAdmin || 
+    activeRole === 'STORES_OPERATOR' || 
+    activeRole === 'STORES_INWARD' || 
+    activeRole === 'STORES_MANAGER' || 
+    activeRole === 'STORES_HEAD' ||
+    activeRole === 'PURCHASE_CREATOR' ||
+    activeRole === 'PURCHASE_MANAGER'
+  );
 
   // Defensive Dynamic Helper to resolve PO line details, quantities & vendor
   const getPoMetrics = (po) => {
@@ -151,33 +592,43 @@ export const StoresPortal = ({
   }, [purchaseOrders]);
 
   const filteredGRNs = useMemo(() => {
-    return grns.filter(g => {
-      if (grnFilter === 'QC_PENDING') {
-        const s = (g.status || '').toUpperCase();
-        if (s !== 'QC_PENDING' && !s.includes('QUARANTINE') && !s.includes('PENDING')) return false;
+    if (grnFilter === 'DELETED' && !isStoreManager) return [];
+    const sourceList = grnFilter === 'DELETED' ? deletedGrns : grns;
+    return sourceList.filter(g => {
+      const s = (g.status || '').toUpperCase();
+      const qs = (g.qcStatus || '').toUpperCase();
+      const sas = (g.storeApprovalStatus || '').toUpperCase();
+
+      if (grnFilter === 'PENDING_STORE_APPROVAL') {
+        if (s !== 'PENDING_STORE_APPROVAL' && s !== 'PENDING_APPROVAL' && sas !== 'PENDING') return false;
+      } else if (grnFilter === 'QC_PENDING') {
+        if (s === 'PENDING_STORE_APPROVAL' || s === 'PENDING_APPROVAL' || sas === 'PENDING') return false;
+        if (s !== 'QC_PENDING' && !s.includes('QUARANTINE') && qs !== 'QC_PENDING') return false;
       } else if (grnFilter === 'APPROVED') {
-        const s = (g.status || '').toUpperCase();
-        if (s !== 'APPROVED' && s !== 'INSPECTED' && s !== 'OKST') return false;
+        if (s !== 'APPROVED' && s !== 'INSPECTED' && s !== 'OKST' && qs !== 'OKST') return false;
       } else if (grnFilter === 'REJECTED') {
-        const s = (g.status || '').toUpperCase();
-        if (s !== 'REJECTED' && s !== 'RJST') return false;
+        if (s !== 'REJECTED' && s !== 'RJST' && qs !== 'RJST') return false;
       }
 
       if (grnSearch.trim()) {
         const q = grnSearch.toLowerCase();
         const gNum = (g.grnNumber || '').toLowerCase();
-        const pNum = (g.poNumber || '').toLowerCase();
+        const pNum = (g.poNumber || g.poId || '').toLowerCase();
         const vName = (g.vendorName || '').toLowerCase();
         const vCode = (g.vendorCode || '').toLowerCase();
         const iCode = (g.itemCode || '').toLowerCase();
         const iName = (g.itemName || '').toLowerCase();
         const dc = (g.supplierDcNo || '').toLowerCase();
         const inv = (g.supplierInvoiceNo || '').toLowerCase();
-        return gNum.includes(q) || pNum.includes(q) || vName.includes(q) || vCode.includes(q) || iCode.includes(q) || iName.includes(q) || dc.includes(q) || inv.includes(q);
+        const delBy = (g.deletedBy || '').toLowerCase();
+        const delR = (g.deletionReason || '').toLowerCase();
+        return gNum.includes(q) || pNum.includes(q) || vName.includes(q) || vCode.includes(q) || 
+               iCode.includes(q) || iName.includes(q) || dc.includes(q) || inv.includes(q) ||
+               delBy.includes(q) || delR.includes(q);
       }
       return true;
     });
-  }, [grns, grnFilter, grnSearch]);
+  }, [grns, deletedGrns, grnFilter, grnSearch]);
 
   const totalGrnPages = Math.max(1, Math.ceil(filteredGRNs.length / grnPageSize));
   const paginatedGRNs = useMemo(() => {
@@ -185,10 +636,37 @@ export const StoresPortal = ({
     return filteredGRNs.slice(start, start + grnPageSize);
   }, [filteredGRNs, grnPage, grnPageSize]);
 
+  // Component Piece Serial Identities Filter & Pagination
+  const filteredComponentIdentities = useMemo(() => {
+    if (!compSearch.trim()) return componentIdentities;
+    const q = compSearch.toLowerCase().trim();
+    return componentIdentities.filter(c => 
+      (c.componentId || '').toLowerCase().includes(q) ||
+      (c.itemCode || '').toLowerCase().includes(q) ||
+      (c.itemName || '').toLowerCase().includes(q) ||
+      (c.batchNumber || '').toLowerCase().includes(q) ||
+      (c.vendor || '').toLowerCase().includes(q) ||
+      (c.custodyLocation || '').toLowerCase().includes(q) ||
+      (c.qualityStatus || '').toLowerCase().includes(q)
+    );
+  }, [componentIdentities, compSearch]);
+
+  const totalCompPages = Math.max(1, Math.ceil(filteredComponentIdentities.length / compPageSize));
+  const paginatedComponentIdentities = useMemo(() => {
+    const start = (compPage - 1) * compPageSize;
+    return filteredComponentIdentities.slice(start, start + compPageSize);
+  }, [filteredComponentIdentities, compPage, compPageSize]);
+
   // Stock Adjustments Filtering & Pagination
   const filteredStockAdjustments = useMemo(() => {
     return stockAdjustments.filter(sa => {
-      const v = Number(sa.variance_qty !== undefined ? sa.variance_qty : (Number(sa.physical_qty || sa.physicalQuantity || 0) - Number(sa.system_qty || sa.systemQuantity || 0)));
+      const v = Number(
+        sa.variance_qty !== undefined 
+          ? sa.variance_qty 
+          : (sa.adjustment_qty !== undefined 
+              ? sa.adjustment_qty 
+              : (Number(sa.physical_qty || sa.physicalQuantity || 0) - Number(sa.system_qty || sa.systemQuantity || 0)))
+      );
       if (saFilter === 'SURPLUS' && v <= 0) return false;
       if (saFilter === 'SHORTAGE' && v >= 0) return false;
       if (saFilter === 'APPROVED' && (sa.status || '').toUpperCase() !== 'APPROVED') return false;
@@ -198,7 +676,7 @@ export const StoresPortal = ({
         const no = (sa.adjustment_no || sa.adjustmentNo || sa.adjustment_id || '').toLowerCase();
         const code = (sa.item_code || sa.itemCode || '').toLowerCase();
         const name = (sa.item_name || sa.itemName || '').toLowerCase();
-        const rack = (sa.rack_location || sa.rackLocation || '').toLowerCase();
+        const rack = (sa.rack_location || sa.rackLocation || sa.location_code || '').toLowerCase();
         const reason = (sa.reason || '').toLowerCase();
         return no.includes(q) || code.includes(q) || name.includes(q) || rack.includes(q) || reason.includes(q);
       }
@@ -215,19 +693,40 @@ export const StoresPortal = ({
   // Immutable Stock Ledger Filtering & Pagination
   const filteredStockLedger = useMemo(() => {
     return stockLedger.filter(sl => {
-      if (ledgerFilter !== 'ALL') {
-        const t = (sl.transaction_type || '').toUpperCase();
-        if (t !== ledgerFilter.toUpperCase()) return false;
+      const isQtyIn = Number(sl.qty_in || sl.qtyIn || 0) > 0;
+      const isQtyOut = Number(sl.qty_out || sl.qtyOut || 0) > 0;
+      const t = (sl.transaction_type || sl.transactionType || '').toUpperCase();
+      const remarks = (sl.remarks || '').toLowerCase();
+
+      if (ledgerFilter === 'SURPLUS') {
+        const isSurplusText = remarks.includes('surplus') || t.includes('SURPLUS') || t.includes('OKST') || t.includes('RECEIPT');
+        if (!isQtyIn && !isSurplusText) return false;
+      } else if (ledgerFilter === 'SHORTAGE') {
+        const isShortageText = remarks.includes('shortage') || t.includes('SHORTAGE') || t.includes('RJST') || t.includes('QUARANTINE') || t.includes('ISSUE');
+        if (!isQtyOut && !isShortageText) return false;
+      } else if (ledgerFilter === 'QC_RELEASE_OKST') {
+        if (!t.includes('OKST') && !t.includes('RELEASE')) return false;
+      } else if (ledgerFilter === 'DEFECT_QUARANTINE_RJST') {
+        if (!t.includes('RJST') && !t.includes('QUARANTINE') && !t.includes('DEFECT')) return false;
+      } else if (ledgerFilter === 'STOCK_ADJUSTMENT') {
+        if (!t.includes('ADJUSTMENT')) return false;
+      } else if (ledgerFilter === 'INWARD_RECEIPT') {
+        if (!t.includes('RECEIPT') && !t.includes('INWARD') && !t.includes('GRN')) return false;
+      } else if (ledgerFilter === 'ISSUE_TO_MO') {
+        if (!t.includes('ISSUE') && !t.includes('MO') && !t.includes('PRODUCTION') && !t.includes('JW')) return false;
+      } else if (ledgerFilter !== 'ALL') {
+        if (!t.includes(ledgerFilter.toUpperCase())) return false;
       }
+
       if (ledgerSearch.trim()) {
         const q = ledgerSearch.toLowerCase();
-        const id = (sl.ledger_id || sl.id || '').toLowerCase();
+        const id = (sl.ledger_id || sl.stock_ledger_id || sl.id || '').toLowerCase();
         const code = (sl.item_code || sl.itemCode || '').toLowerCase();
         const name = (sl.item_name || sl.itemName || '').toLowerCase();
-        const doc = (sl.reference_doc || sl.referenceDoc || '').toLowerCase();
-        const from = (sl.from_location || '').toLowerCase();
+        const doc = (sl.reference_doc || sl.referenceDoc || sl.source_document_id || '').toLowerCase();
+        const from = (sl.from_location || sl.location_code || '').toLowerCase();
         const to = (sl.to_location || '').toLowerCase();
-        const by = (sl.recorded_by || '').toLowerCase();
+        const by = (sl.recorded_by || sl.created_by || '').toLowerCase();
         return id.includes(q) || code.includes(q) || name.includes(q) || doc.includes(q) || from.includes(q) || to.includes(q) || by.includes(q);
       }
       return true;
@@ -274,16 +773,6 @@ export const StoresPortal = ({
     remarks: ''
   });
 
-  // QC Inward Verification Form State
-  const [qcForm, setQcForm] = useState({
-    result: 'OKST', // 'OKST' | 'RJST'
-    rackLocation: 'RCK-A-01',
-    defectReason: 'Dimensional tolerance exceeded (+0.08mm bore oversize)',
-    remarks: '',
-    printLabelsOnApproval: true,
-    inspectorName: 'Suresh Kumar (QC Inspector)'
-  });
-
   // Rack Creation form
   const [rackForm, setRackForm] = useState({
     code: 'RCK-A-01',
@@ -314,70 +803,63 @@ export const StoresPortal = ({
       const res = receiveGoods(receiveForm);
       setFeedback({
         type: 'success',
-        text: `Successfully created ${res.grn.grnNumber}! Received ${res.grn.receivedQuantity} units staged in Quarantine (${res.grn.rackLocation}) awaiting Inward QC inspection.`
+        text: `Successfully inwarded ${res.grn.grnNumber}! Staged for Store Manager Approval before Quality IQC routing.`
       });
-
-      if (res.components && res.components.length > 0) {
-        setComponentsToPrint(res.components);
-      }
-
+      setGrnFilter('PENDING_STORE_APPROVAL');
       setActiveTab('grns');
     } catch (err) {
       setFeedback({ type: 'error', text: err.message });
     }
   };
 
-  const handleStartQcInspection = (grn) => {
-    setSelectedGrnForQc(grn);
-    setQcForm({
-      result: 'OKST',
-      rackLocation: 'RCK-A-01',
-      defectReason: 'Dimensional tolerance exceeded (+0.08mm bore oversize)',
-      remarks: '100% visual inspection and critical drawing dimensions verified conforming.',
-      printLabelsOnApproval: true,
-      inspectorName: activeRole ? `${activeRole} Inspector` : 'Suresh Kumar (QC Inspector)'
-    });
+  const handleOpenAssignRack = (itemOrGrn) => {
+    setAssignRackGrn(itemOrGrn);
+    const isRejected = itemOrGrn.isRjst || (itemOrGrn.status || '').toUpperCase() === 'REJECTED' || (itemOrGrn.status || '').toUpperCase() === 'RJST' || (itemOrGrn.qcStatus || '').toUpperCase() === 'RJST';
+    const currentLoc = itemOrGrn.assignedRack || itemOrGrn.rackLocation || '';
+    if (isRejected) {
+      setAssignRackValue(currentLoc && currentLoc.includes('RED') ? currentLoc : 'RED-BIN-01');
+    } else {
+      const initialRack = (!currentLoc || currentLoc.includes('QUARANTINE') || currentLoc.includes('RED') || currentLoc.includes('STAGING')) 
+        ? 'RACK-01-A' 
+        : currentLoc;
+      setAssignRackValue(initialRack);
+    }
   };
 
-  const handleQcSubmit = (e) => {
+  const handleAssignRackSubmit = (e) => {
     e.preventDefault();
-    if (!selectedGrnForQc) return;
+    if (!assignRackGrn || !assignRackValue) return;
     try {
-      const isOkst = qcForm.result === 'OKST';
-      const assignedRack = isOkst ? (qcForm.rackLocation || 'RCK-A-01') : (qcForm.rackLocation || 'RED-BIN-01');
+      const itemCode = assignRackGrn.itemCode || assignRackGrn.code || assignRackGrn.item_code;
+      const isRejected = assignRackGrn.isRjst || (assignRackGrn.status || '').toUpperCase() === 'REJECTED' || (assignRackGrn.status || '').toUpperCase() === 'RJST' || (assignRackGrn.qcStatus || '').toUpperCase() === 'RJST';
 
-      qcInspectGRN({
-        grnId: selectedGrnForQc.id || selectedGrnForQc.grnNumber,
-        result: qcForm.result,
-        rackLocation: assignedRack,
-        defectReason: isOkst ? '' : qcForm.defectReason,
-        remarks: qcForm.remarks,
-        inspectorName: qcForm.inspectorName
-      });
-
-      setFeedback({
-        type: 'success',
-        text: isOkst
-          ? `GRN ${selectedGrnForQc.grnNumber} Confirmed (OKST Conforming)! Material released to Stores at rack ${assignedRack}.`
-          : `GRN ${selectedGrnForQc.grnNumber} Rejected (RJST)! Segregated at Red Bin rack ${assignedRack}: ${qcForm.defectReason}`
-      });
-
-      if (isOkst && qcForm.printLabelsOnApproval) {
-        const matchingComps = componentIdentities.filter(c => c.grnNumber === selectedGrnForQc.grnNumber || c.grnId === selectedGrnForQc.id);
-        const compsToPrint = matchingComps.length > 0 ? matchingComps : Array.from({ length: Math.min(selectedGrnForQc.receivedQuantity || 1, 10) }, (_, i) => ({
-          componentId: `FT-${(selectedGrnForQc.itemCode || 'COMP').slice(-3)}-${String(i + 1).padStart(6, '0')}`,
-          itemCode: selectedGrnForQc.itemCode,
-          itemName: selectedGrnForQc.itemName,
-          batchNumber: selectedGrnForQc.batchNumber,
-          vendorName: selectedGrnForQc.vendorName,
-          qualityStatus: 'OKST',
-          custodyLocation: assignedRack
-        }));
-        setComponentsToPrint(compsToPrint);
-        setPrintModalOpen(true);
+      if (assignRackGrn.isItemSKU || !assignRackGrn.grnNumber) {
+        assignRackToItem({
+          itemCode,
+          rackCode: assignRackValue,
+          moveQuantity: isRejected ? (assignRackGrn.rjstQty || 1) : (assignRackGrn.okstQty || assignRackGrn.currentStock || assignRackGrn.receivedQuantity || 1),
+          isRjst: isRejected
+        });
+        setFeedback({
+          type: 'success',
+          text: isRejected
+            ? `Red Bin Rack ${assignRackValue} successfully assigned to rejected item ${itemCode} (${assignRackGrn.rjstQty || 1} units). Quarantined and tracked in Red Bin.`
+            : `Warehouse Rack ${assignRackValue} successfully assigned to ${itemCode} (${assignRackGrn.itemName || assignRackGrn.name || 'Component'}). Physical stock updated and relocated to ${assignRackValue}.`
+        });
+      } else {
+        assignRackToOkstGrn({
+          grnId: assignRackGrn.id || assignRackGrn.grnNumber,
+          rackCode: assignRackValue
+        });
+        setFeedback({
+          type: 'success',
+          text: isRejected 
+            ? `Red Bin Rack ${assignRackValue} assigned to rejected GRN ${assignRackGrn.grnNumber} (${assignRackGrn.receivedQuantity} units). Quarantined for supplier disposition.`
+            : `Stores Rack ${assignRackValue} successfully assigned to ${assignRackGrn.grnNumber} (${assignRackGrn.receivedQuantity} units). Stock allocated to active Stores inventory.`
+        });
       }
-
-      setSelectedGrnForQc(null);
+      setAssignRackGrn(null);
+      setAssignRackValue('');
     } catch (err) {
       setFeedback({ type: 'error', text: err.message });
     }
@@ -423,6 +905,36 @@ export const StoresPortal = ({
 
       <div className={isEmbedded ? "space-y-6" : "max-w-[1720px] mx-auto px-4 sm:px-8 space-y-6"}>
         
+        {/* Rejection Notification Alert Banner for Store Staff */}
+        {!isStoreManager && rejectedGrns.length > 0 && (
+          <div className="p-4 rounded-3xl bg-rose-50/90 border border-rose-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">
+            <div className="flex items-center gap-3.5">
+              <div className="w-10 h-10 rounded-2xl bg-rose-100 text-rose-700 flex items-center justify-center shrink-0 border border-rose-200">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <div>
+                <p className="text-xs font-black text-rose-900">
+                  Action Required: {rejectedGrns.length} Quarantined / Rejected GRN(s)
+                </p>
+                <p className="text-[11px] text-rose-700 font-medium mt-0.5">
+                  Store Manager returned dock receipts with audit remarks. Open the rejected sections to review remarks, rectify, and resubmit for approval.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab('grns');
+                setGrnFilter('REJECTED');
+                setGrnPage(1);
+              }}
+              className="px-3.5 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold shadow-2xs transition-all cursor-pointer whitespace-nowrap self-start sm:self-auto"
+            >
+              Review Rejected GRNs ({rejectedGrns.length})
+            </button>
+          </div>
+        )}
+        
         {/* Navigation Tabs (Only shown in standalone mode; SectionShell manages tabs when embedded) */}
         {!isEmbedded && (
           <div className="flex items-center justify-between border-b border-gray-200 pb-3">
@@ -445,7 +957,7 @@ export const StoresPortal = ({
                     : 'bg-white text-gray-700 hover:bg-gray-100'
                 }`}
               >
-                Piece Identities & Barcodes ({componentIdentities.length})
+                Piece Serial Identities ({componentIdentities.length})
               </button>
               <button
                 onClick={() => setActiveTab('grns')}
@@ -487,6 +999,16 @@ export const StoresPortal = ({
               >
                 Stock Adjustments ({stockAdjustments.length})
               </button>
+              <button
+                onClick={() => setActiveTab('reports')}
+                className={`px-4 py-2 rounded-full text-xs font-bold transition-all ${
+                  activeTab === 'reports'
+                    ? 'bg-[#272727] text-white shadow-sm'
+                    : 'bg-white text-gray-700 hover:bg-gray-100'
+                }`}
+              >
+                Reports & Exports
+              </button>
             </div>
 
             <div className="flex items-center gap-2 text-xs text-gray-500">
@@ -512,6 +1034,28 @@ export const StoresPortal = ({
         {/* TAB 1: APPROVED POS AWAITING INWARD */}
         {activeTab === 'inward' && (
           <div className="bg-white rounded-[28px] border border-[#EBEBEB] p-6 shadow-finsera space-y-4">
+            {/* Row 1: Back Navigation */}
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={navigateToOverview}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-bold transition-all shadow-2xs active:scale-95 cursor-pointer"
+                title="Back to Stores Overview"
+              >
+                <ArrowLeft className="w-3.5 h-3.5 text-gray-600" />
+                <span>Back to Overview</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('grns')}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-purple-50 hover:bg-purple-100 text-purple-900 border border-purple-200 text-xs font-bold transition-all shadow-2xs active:scale-95 cursor-pointer"
+              >
+                <ArrowLeft className="w-3.5 h-3.5 text-purple-700" />
+                <span>Back to GRN Register</span>
+              </button>
+            </div>
+
+            {/* Row 2: Header with Title, Counts, and Column Filter */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-gray-100">
               <div>
                 <div className="flex items-center gap-2">
@@ -523,13 +1067,15 @@ export const StoresPortal = ({
                 <p className="text-xs text-[#888888] mt-0.5">Supports partial goods receipts, batching & piece identification against approved contracts.</p>
               </div>
 
-              <button
-                onClick={() => setActiveTab('grns')}
-                className="flex items-center gap-1.5 px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-full text-xs font-bold transition-all cursor-pointer w-fit"
-              >
-                <ArrowLeft className="w-3.5 h-3.5" />
-                <span>Back to GRN Register</span>
-              </button>
+              <div className="flex items-center gap-2">
+                <ColumnVisibilityDropdown
+                  columns={INWARD_TABLE_COLUMNS}
+                  visibleKeys={inwardVisibleColumns}
+                  onToggleKey={toggleInwardColumn}
+                  onShowAll={() => setInwardVisibleColumns(INWARD_TABLE_COLUMNS.map(c => c.key))}
+                  onReset={() => setInwardVisibleColumns(INWARD_TABLE_COLUMNS.map(c => c.key))}
+                />
+              </div>
             </div>
 
             {approvedPOs.length === 0 ? (
@@ -543,13 +1089,13 @@ export const StoresPortal = ({
                 <table className="w-full text-left text-xs">
                   <thead>
                     <tr className="bg-gray-50/70 border-b border-gray-100 text-gray-400 uppercase tracking-wider text-[10px]">
-                      <th className="py-3 px-4">PO Number</th>
-                      <th className="py-3 px-4">Vendor</th>
-                      <th className="py-3 px-4">Item Code & Name</th>
-                      <th className="py-3 px-4 text-center">Ordered</th>
-                      <th className="py-3 px-4 text-center">Received</th>
-                      <th className="py-3 px-4 text-center">Outstanding</th>
-                      <th className="py-3 px-4 text-right">Action</th>
+                      {inwardVisibleColumns.includes('poNumber') && <th className="py-3 px-4">PO Number</th>}
+                      {inwardVisibleColumns.includes('vendor') && <th className="py-3 px-4">Vendor</th>}
+                      {inwardVisibleColumns.includes('itemDetails') && <th className="py-3 px-4">Item Code & Name</th>}
+                      {inwardVisibleColumns.includes('ordered') && <th className="py-3 px-4 text-center">Ordered</th>}
+                      {inwardVisibleColumns.includes('received') && <th className="py-3 px-4 text-center">Received</th>}
+                      {inwardVisibleColumns.includes('outstanding') && <th className="py-3 px-4 text-center">Outstanding</th>}
+                      {inwardVisibleColumns.includes('actions') && <th className="py-3 px-4 text-right">Action</th>}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-100 bg-white">
@@ -557,28 +1103,42 @@ export const StoresPortal = ({
                       const m = getPoMetrics(po);
                       return (
                         <tr key={po.id || po.poNumber} className="hover:bg-gray-50/80 transition-colors">
-                          <td className="py-3.5 px-4 font-mono font-bold text-[#272727] whitespace-nowrap">
-                            <span className="px-2 py-0.5 rounded-md bg-gray-100 border border-gray-200">
-                              {po.poNumber}
-                            </span>
-                          </td>
-                          <td className="py-3.5 px-4 font-semibold text-gray-900">{m.vendor}</td>
-                          <td className="py-3.5 px-4">
-                            <div className="font-semibold font-mono text-gray-900">{m.itemCode}</div>
-                            <div className="text-[11px] text-gray-500">{m.itemName}</div>
-                          </td>
-                          <td className="py-3.5 px-4 text-center font-bold font-mono">{m.ordered} {m.uom}</td>
-                          <td className="py-3.5 px-4 text-center font-bold font-mono text-emerald-600">{m.received} {m.uom}</td>
-                          <td className="py-3.5 px-4 text-center font-bold font-mono text-amber-600">{m.outstanding} {m.uom}</td>
-                          <td className="py-3.5 px-4 text-right">
-                            <button
-                              onClick={() => handleStartReceive(po)}
-                              className="px-4 py-1.5 bg-[#272727] text-white rounded-full text-xs font-bold hover:bg-black transition-all shadow-sm flex items-center gap-1.5 ml-auto active:scale-95 cursor-pointer"
-                            >
-                              <span>Receive Goods</span>
-                              <ArrowRight className="w-3 h-3" />
-                            </button>
-                          </td>
+                          {inwardVisibleColumns.includes('poNumber') && (
+                            <td className="py-3.5 px-4 font-mono font-bold text-[#272727] whitespace-nowrap">
+                              <span className="px-2 py-0.5 rounded-md bg-gray-100 border border-gray-200">
+                                {po.poNumber}
+                              </span>
+                            </td>
+                          )}
+                          {inwardVisibleColumns.includes('vendor') && (
+                            <td className="py-3.5 px-4 font-semibold text-gray-900">{m.vendor}</td>
+                          )}
+                          {inwardVisibleColumns.includes('itemDetails') && (
+                            <td className="py-3.5 px-4">
+                              <div className="font-semibold font-mono text-gray-900">{m.itemCode}</div>
+                              <div className="text-[11px] text-gray-500">{m.itemName}</div>
+                            </td>
+                          )}
+                          {inwardVisibleColumns.includes('ordered') && (
+                            <td className="py-3.5 px-4 text-center font-bold font-mono">{m.ordered} {m.uom}</td>
+                          )}
+                          {inwardVisibleColumns.includes('received') && (
+                            <td className="py-3.5 px-4 text-center font-bold font-mono text-emerald-600">{m.received} {m.uom}</td>
+                          )}
+                          {inwardVisibleColumns.includes('outstanding') && (
+                            <td className="py-3.5 px-4 text-center font-bold font-mono text-amber-600">{m.outstanding} {m.uom}</td>
+                          )}
+                          {inwardVisibleColumns.includes('actions') && (
+                            <td className="py-3.5 px-4 text-right">
+                              <button
+                                onClick={() => handleStartReceive(po)}
+                                className="px-4 py-1.5 bg-[#272727] text-white rounded-full text-xs font-bold hover:bg-black transition-all shadow-sm flex items-center gap-1.5 ml-auto active:scale-95 cursor-pointer"
+                              >
+                                <span>Receive Goods</span>
+                                <ArrowRight className="w-3 h-3" />
+                              </button>
+                            </td>
+                          )}
                         </tr>
                       );
                     })}
@@ -591,28 +1151,79 @@ export const StoresPortal = ({
 
         {/* TAB 2: RECEIVE GOODS FORM (PARTIAL / FULL) */}
         {activeTab === 'receive' && (() => {
-          const m = getPoMetrics(selectedPO);
+          const currentPo = approvedPOs.find(p => p.id === selectedPoId || p.poNumber === selectedPoId) || selectedPO || approvedPOs[0];
+          const m = getPoMetrics(currentPo);
           return (
             <div className="bg-white rounded-[28px] border border-[#EBEBEB] p-7 shadow-finsera max-w-4xl mx-auto space-y-6">
-              <div className="flex items-center justify-between pb-4 border-b border-gray-100">
-                <div>
-                  <h3 className="text-lg font-bold text-[#1F1F1F]">Inward Goods Receipt Note (GRN)</h3>
-                  <p className="text-xs text-[#888888]">Physical dock receipt verification, non-editable contract tracking & quarantine routing.</p>
-                </div>
+              {/* Row 1: Back Navigation */}
+              <div className="flex items-center gap-2">
                 <button 
-                  onClick={() => setActiveTab('inward')} 
-                  className="flex items-center gap-1 px-3.5 py-1.5 rounded-full bg-gray-100 hover:bg-gray-200 text-xs font-bold text-gray-700 cursor-pointer"
+                  type="button"
+                  onClick={navigateToOverview} 
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-gray-100 hover:bg-gray-200 text-xs font-bold text-gray-700 transition-all shadow-2xs active:scale-95 cursor-pointer"
+                  title="Back to Stores Overview"
                 >
-                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <ArrowLeft className="w-3.5 h-3.5 text-gray-600" />
+                  <span>Back to Overview</span>
+                </button>
+                <button 
+                  type="button"
+                  onClick={() => setActiveTab('inward')} 
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-purple-50 hover:bg-purple-100 text-purple-900 border border-purple-200 text-xs font-bold transition-all shadow-2xs active:scale-95 cursor-pointer"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5 text-purple-700" />
                   <span>Back to POs</span>
                 </button>
               </div>
 
-              {selectedPO && (
+              {/* Row 2: Title and Subtitle */}
+              <div className="pb-4 border-b border-gray-100">
+                <h3 className="text-lg font-bold text-[#1F1F1F]">Inward Goods Receipt Note (GRN)</h3>
+                <p className="text-xs text-[#888888]">Physical dock receipt verification, non-editable contract tracking & quarantine routing.</p>
+              </div>
+
+              {/* PO Selection Dropdown */}
+              <div className="p-4 rounded-2xl bg-gray-50/80 border border-gray-200 space-y-2">
+                <label className="block text-xs font-bold text-gray-800 flex items-center justify-between">
+                  <span className="flex items-center gap-1.5">
+                    <PackageCheck className="w-4 h-4 text-emerald-600" />
+                    <span>Select Purchase Order for Inward Receipt *</span>
+                  </span>
+                  <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-800">
+                    {approvedPOs.length} Orders Awaiting Inward
+                  </span>
+                </label>
+                <SearchableSelect
+                  value={currentPo?.id || currentPo?.poNumber || ''}
+                  onChange={(val) => {
+                    const targetPo = approvedPOs.find(p => p.id === val || p.poNumber === val);
+                    if (targetPo) {
+                      handleStartReceive(targetPo);
+                    }
+                  }}
+                  options={approvedPOs.map((po) => {
+                    const pm = getPoMetrics(po);
+                    return {
+                      value: po.id || po.poNumber,
+                      label: `${po.poNumber} — ${pm.vendor}`,
+                      sublabel: `${pm.itemCode} (${pm.itemName}) • Outstanding: ${pm.outstanding} ${pm.uom}`,
+                      badge: `${pm.outstanding} ${pm.uom}`
+                    };
+                  })}
+                  placeholder="-- Search & Select Approved PO for Inward --"
+                  searchPlaceholder="Search PO #, vendor, item code or name..."
+                  className="w-full"
+                />
+                <p className="text-[10px] text-gray-500">
+                  Select which approved PO consignment has arrived at stores dock. Fixed contract terms, vendor, and outstanding balances are retrieved automatically.
+                </p>
+              </div>
+
+              {currentPo && (
                 <div className="p-5 rounded-2xl bg-gray-50/80 border border-gray-200 grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs">
                   <div>
                     <span className="text-gray-400 block text-[10px] uppercase font-bold">PO NUMBER</span>
-                    <span className="font-mono font-bold text-[#272727] text-sm">{selectedPO.poNumber}</span>
+                    <span className="font-mono font-bold text-[#272727] text-sm">{currentPo.poNumber}</span>
                   </div>
                   <div>
                     <span className="text-gray-400 block text-[10px] uppercase font-bold">VENDOR</span>
@@ -688,17 +1299,20 @@ export const StoresPortal = ({
                     <label className="block text-xs font-semibold text-gray-700 mb-1">
                       Inward Staging Dock / Quarantine *
                     </label>
-                    <select
+                    <SearchableSelect
                       value={receiveForm.rackLocation}
-                      onChange={(e) => setReceiveForm({ ...receiveForm, rackLocation: e.target.value })}
-                      className="w-full px-3.5 py-2.5 bg-white border border-gray-300 rounded-xl text-xs font-bold focus:outline-none focus:border-[#272727]"
-                    >
-                      <option value="QUARANTINE-01">QUARANTINE-01 (Quarantine Staging - Awaiting QC)</option>
-                      <option value="RECEIVING-BAY-01">RECEIVING-BAY-01 (Inward Receiving Bay)</option>
-                      <option value="QC-HOLD-BAY">QC-HOLD-BAY (Incoming Inspection Hold)</option>
-                    </select>
+                      onChange={(val) => setReceiveForm({ ...receiveForm, rackLocation: val })}
+                      options={[
+                        { value: 'QUARANTINE-01', label: 'QUARANTINE-01', sublabel: 'Quarantine Staging - Awaiting IQC' },
+                        { value: 'RECEIVING-BAY-01', label: 'RECEIVING-BAY-01', sublabel: 'Inward Receiving Bay' },
+                        { value: 'QC-HOLD-BAY', label: 'QC-HOLD-BAY', sublabel: 'Incoming Inspection Hold' }
+                      ]}
+                      placeholder="-- Select Inward Staging Dock --"
+                      searchPlaceholder="Search staging location..."
+                      className="w-full"
+                    />
                     <span className="text-[10px] text-gray-400 mt-0.5 block">
-                      Items stage in Quarantine until QC inspection.
+                      Items stage in Quarantine until IQC inspection.
                     </span>
                   </div>
                 </div>
@@ -788,95 +1402,274 @@ export const StoresPortal = ({
           );
         })()}
 
-        {/* TAB 3: PIECE IDENTITIES & BARCODES */}
-        {activeTab === 'components' && (
-          <div className="bg-white rounded-[28px] border border-[#EBEBEB] p-6 shadow-finsera">
-            <div className="flex items-center justify-between mb-4">
-              <div>
-                <h3 className="text-base font-bold text-[#1F1F1F]">Component Identity Ledger ({componentIdentities.length} Pieces)</h3>
-                <p className="text-xs text-[#888888]">Every physical piece carries a permanent lookup identity linked to PO, GRN & Vendor.</p>
+        {/* TAB 3: COMPONENT PIECE SERIAL IDENTITIES */}
+        {(activeTab === 'stock' || activeTab === 'components') && (
+          <div className="space-y-6">
+            <div className="bg-white rounded-[28px] border border-[#EBEBEB] p-4 sm:p-6 shadow-finsera space-y-4">
+              
+              {/* Row 1: Back Navigation */}
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={navigateToOverview}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-bold transition-all shadow-2xs active:scale-95 cursor-pointer shrink-0"
+                  title="Back to Stores Overview"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5 text-gray-600" />
+                  <span>Back to Overview</span>
+                </button>
               </div>
 
-              {componentIdentities.length > 0 && (
-                <button
-                  onClick={() => {
-                    setComponentsToPrint(componentIdentities);
-                    setPrintModalOpen(true);
-                  }}
-                  className="flex items-center gap-1.5 px-4 py-2 bg-[#272727] text-white rounded-full text-xs font-bold hover:bg-black shadow-sm"
-                >
-                  <Printer className="w-3.5 h-3.5" />
-                  Print All Barcode Labels
-                </button>
+              {/* Row 2: Header with Title, Counts, and Column Filter */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-gray-100">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h3 className="text-base font-bold text-[#1F1F1F]">
+                      Component Piece Serial Identities
+                    </h3>
+                    <span className="px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-800 text-[11px] font-bold">
+                      {componentIdentities.length} Tracked Units
+                    </span>
+                  </div>
+                  <p className="text-xs text-[#888888] mt-0.5">
+                    Every physical piece carries a permanent lookup identity linked to PO, GRN & Vendor. 2D Barcodes generated upon OKST release.
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-2 flex-wrap">
+                  <ColumnVisibilityDropdown
+                    columns={COMPONENT_TABLE_COLUMNS}
+                    visibleKeys={componentVisibleColumns}
+                    onToggleKey={toggleComponentColumn}
+                    onShowAll={() => setComponentVisibleColumns(COMPONENT_TABLE_COLUMNS.map(c => c.key))}
+                    onReset={() => setComponentVisibleColumns(COMPONENT_TABLE_COLUMNS.map(c => c.key))}
+                    label="Filter Columns"
+                  />
+                  <div className="relative min-w-[240px]">
+                    <Search className="w-3.5 h-3.5 absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
+                    <input
+                      type="text"
+                      placeholder="Search ID, item code, batch, rack..."
+                      value={compSearch}
+                      onChange={(e) => {
+                        setCompSearch(e.target.value);
+                        setCompPage(1);
+                      }}
+                      className="w-full pl-9 pr-8 py-1.5 bg-gray-50 border border-gray-200 rounded-full text-xs text-gray-900 placeholder-gray-400 focus:outline-none focus:border-[#272727] focus:bg-white transition-all"
+                    />
+                    {compSearch && (
+                      <button
+                        onClick={() => { setCompSearch(''); setCompPage(1); }}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 cursor-pointer"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* Table */}
+              {filteredComponentIdentities.length === 0 ? (
+                <EmptyState
+                  icon={QrCode}
+                  title="No Components Found"
+                  description={compSearch ? "No component identities match your search query." : "Zero component identities generated yet. Inward an approved purchase order to generate unique piece records."}
+                />
+              ) : (
+                <div className="overflow-x-auto rounded-2xl border border-gray-100">
+                  <table className="w-full text-left text-xs">
+                    <thead>
+                      <tr className="bg-gray-50/70 border-b border-gray-100 text-gray-400 uppercase tracking-wider text-[10px]">
+                        {componentVisibleColumns.includes('componentId') && <th className="py-3 px-4">Component ID</th>}
+                        {componentVisibleColumns.includes('itemCode') && <th className="py-3 px-4">Item Code</th>}
+                        {componentVisibleColumns.includes('batchNumber') && <th className="py-3 px-4">Batch Number</th>}
+                        {componentVisibleColumns.includes('vendor') && <th className="py-3 px-4">Vendor</th>}
+                        {componentVisibleColumns.includes('status') && <th className="py-3 px-4">Quality Status</th>}
+                        {componentVisibleColumns.includes('location') && <th className="py-3 px-4">Custody Location</th>}
+                        {componentVisibleColumns.includes('lifecycle') && <th className="py-3 px-4">Lifecycle</th>}
+                        {componentVisibleColumns.includes('labelStatus') && <th className="py-3 px-4 text-right">Label Status</th>}
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-100 bg-white">
+                      {paginatedComponentIdentities.map((comp) => (
+                        <tr key={comp.id || comp.componentId} className="hover:bg-gray-50/80 transition-colors">
+                          {componentVisibleColumns.includes('componentId') && (
+                            <td className="py-3.5 px-4 font-mono font-bold text-[#272727]">
+                              <div className="flex items-center gap-2">
+                                <span className="w-2 h-2 rounded-full bg-blue-600" />
+                                <span>{comp.componentId}</span>
+                              </div>
+                              {comp.tags && (
+                                <div className="flex items-center gap-1.5 mt-1 flex-wrap text-[10px] font-sans font-normal text-gray-500">
+                                  {comp.tags.dcNumber && (
+                                    <span className="px-1.5 py-0.2 bg-blue-50 border border-blue-200 text-blue-700 rounded font-mono">
+                                      DC: {comp.tags.dcNumber}
+                                    </span>
+                                  )}
+                                  {comp.tags.jwMo && (
+                                    <span className="px-1.5 py-0.2 bg-purple-50 border border-purple-200 text-purple-700 rounded font-mono">
+                                      MO: {comp.tags.jwMo}
+                                    </span>
+                                  )}
+                                </div>
+                              )}
+                            </td>
+                          )}
+
+                          {componentVisibleColumns.includes('itemCode') && (
+                            <td className="py-3.5 px-4">
+                              <div className="font-mono font-bold text-gray-900">{comp.itemCode}</div>
+                              <div className="text-[11px] text-gray-500">{comp.itemName || 'Industrial Precision Part'}</div>
+                            </td>
+                          )}
+
+                          {componentVisibleColumns.includes('batchNumber') && (
+                            <td className="py-3.5 px-4 font-mono text-gray-700">
+                              <span className="bg-gray-50 px-2 py-0.5 rounded border border-gray-200">
+                                {comp.batchNumber || 'BATCH-001'}
+                              </span>
+                            </td>
+                          )}
+
+                          {componentVisibleColumns.includes('vendor') && (
+                            <td className="py-3.5 px-4">
+                              <div className="font-semibold text-gray-800">{comp.vendor || comp.vendorName || 'Apex Mechanical Works'}</div>
+                              <div className="text-[10px] font-mono text-gray-400">PO: {comp.poNumber || 'PO-2025-001'}</div>
+                            </td>
+                          )}
+
+                          {componentVisibleColumns.includes('status') && (
+                            <td className="py-3.5 px-4">
+                              {comp.qualityStatus === 'OKST' || comp.qualityStatus === 'APPROVED' ? (
+                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                  <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+                                  OKST Passed
+                                </span>
+                              ) : comp.qualityStatus === 'RJST' || comp.qualityStatus === 'REJECTED' ? (
+                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
+                                  <AlertCircle className="w-3 h-3 text-rose-600" />
+                                  RJST Red Bin
+                                </span>
+                              ) : comp.qualityStatus === 'PENDING_STORE_APPROVAL' ? (
+                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-300">
+                                  <Clock className="w-3 h-3 text-amber-600" />
+                                  Pending Store Approval
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
+                                  <Clock className="w-3 h-3 text-blue-600" />
+                                  Awaiting IQC
+                                </span>
+                              )}
+                            </td>
+                          )}
+
+                          {componentVisibleColumns.includes('location') && (
+                            <td className="py-3.5 px-4">
+                              <div className="flex items-center gap-1.5 font-mono text-gray-700">
+                                <MapPin className="w-3 h-3 text-gray-400" />
+                                <span>{comp.custodyLocation || comp.currentRack || 'STAGING-INWARD'}</span>
+                              </div>
+                            </td>
+                          )}
+
+                          {componentVisibleColumns.includes('lifecycle') && (
+                            <td className="py-3.5 px-4">
+                              <StatusBadge type="lifecycle" status={comp.lifecycleStatus || 'STORES'} />
+                            </td>
+                          )}
+
+                          {componentVisibleColumns.includes('labelStatus') && (
+                            <td className="py-3.5 px-4 text-right">
+                              {(comp.qualityStatus === 'OKST' || comp.qualityStatus === 'APPROVED') ? (
+                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                  <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+                                  2D Barcode (QC Print)
+                                </span>
+                              ) : comp.qualityStatus === 'RJST' ? (
+                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
+                                  <AlertCircle className="w-3 h-3 text-rose-600" />
+                                  Red Bin (No Label)
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
+                                  <Clock className="w-3 h-3 text-amber-600" />
+                                  Awaiting IQC
+                                </span>
+                              )}
+                            </td>
+                          )}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+              {/* Pagination */}
+              {filteredComponentIdentities.length > 0 && (
+                <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-3 border-t border-gray-100 text-xs text-gray-500">
+                  <div>
+                    Showing <span className="font-bold text-gray-900">{Math.min((compPage - 1) * compPageSize + 1, filteredComponentIdentities.length)}</span> to{' '}
+                    <span className="font-bold text-gray-900">{Math.min(compPage * compPageSize, filteredComponentIdentities.length)}</span> of{' '}
+                    <span className="font-bold text-gray-900">{filteredComponentIdentities.length}</span> pieces
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      onClick={() => setCompPage(p => Math.max(1, p - 1))}
+                      disabled={compPage === 1}
+                      className="px-3 py-1.5 rounded-lg border border-gray-200 hover:bg-gray-50 text-xs font-semibold text-gray-700 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                    >
+                      Previous
+                    </button>
+                    <span className="px-2 text-xs font-bold text-gray-700">
+                      Page {compPage} of {totalCompPages}
+                    </span>
+                    <button
+                      onClick={() => setCompPage(p => Math.min(totalCompPages, p + 1))}
+                      disabled={compPage === totalCompPages}
+                      className="px-3 py-1.5 rounded-lg border border-gray-200 hover:bg-gray-50 text-xs font-semibold text-gray-700 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                    >
+                      Next
+                    </button>
+                  </div>
+                </div>
               )}
             </div>
-
-            {componentIdentities.length === 0 ? (
-              <EmptyState
-                icon={QrCode}
-                title="No Components Identified"
-                description="Zero component identities generated yet. Receive an approved purchase order to generate unique QR piece records."
-              />
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead>
-                    <tr className="border-b border-gray-100 text-gray-400 uppercase tracking-wider text-[10px]">
-                      <th className="py-3 px-4">Component ID</th>
-                      <th className="py-3 px-4">Item Code</th>
-                      <th className="py-3 px-4">Batch Number</th>
-                      <th className="py-3 px-4">Vendor</th>
-                      <th className="py-3 px-4">Quality Status</th>
-                      <th className="py-3 px-4">Custody Location</th>
-                      <th className="py-3 px-4">Lifecycle</th>
-                      <th className="py-3 px-4 text-right">Label</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-gray-100">
-                    {componentIdentities.map((comp) => (
-                      <tr key={comp.id} className="hover:bg-gray-50/80 transition-colors">
-                        <td className="py-3.5 px-4 font-mono font-bold text-[#272727] flex items-center gap-2">
-                          <span className="w-2 h-2 rounded-full bg-blue-600" />
-                          {comp.componentId}
-                        </td>
-                        <td className="py-3.5 px-4 font-semibold text-gray-800">{comp.itemCode}</td>
-                        <td className="py-3.5 px-4 font-mono text-gray-500">{comp.batchNumber}</td>
-                        <td className="py-3.5 px-4 text-gray-700">{comp.vendorName}</td>
-                        <td className="py-3.5 px-4">
-                          <StatusBadge type="quality" status={comp.qualityStatus} />
-                        </td>
-                        <td className="py-3.5 px-4">
-                          <StatusBadge type="custody" status={comp.custodyLocation} />
-                        </td>
-                        <td className="py-3.5 px-4">
-                          <StatusBadge type="lifecycle" status={comp.lifecycleStatus} />
-                        </td>
-                        <td className="py-3.5 px-4 text-right">
-                          <button
-                            onClick={() => {
-                              setComponentsToPrint([comp]);
-                              setPrintModalOpen(true);
-                            }}
-                            className="p-1.5 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-700 transition-colors"
-                            title="Print Label"
-                          >
-                            <Printer className="w-3.5 h-3.5" />
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
           </div>
         )}
-
+        
         {/* TAB: GOODS RECEIPT NOTES (GRN) REGISTER & INWARD STAGING */}
         {activeTab === 'grns' && (
           <div className="bg-white rounded-[28px] border border-[#EBEBEB] p-4 sm:p-6 shadow-finsera space-y-4">
             
-            {/* Header: Title, Counts, and Inward Material Trigger */}
+            {/* Row 1: Back Navigation */}
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={navigateToOverview}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-bold transition-all shadow-2xs active:scale-95 cursor-pointer"
+                title="Back to Stores Overview"
+              >
+                <ArrowLeft className="w-3.5 h-3.5 text-gray-600" />
+                <span>Back to Overview</span>
+              </button>
+
+              {grnFilter !== 'ALL' && (
+                <button
+                  type="button"
+                  onClick={() => { setGrnFilter('ALL'); setGrnPage(1); }}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-purple-50 hover:bg-purple-100 text-purple-900 border border-purple-200 text-xs font-bold transition-all shadow-2xs active:scale-95 cursor-pointer"
+                  title="Back to All GRN Records"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5 text-purple-700" />
+                  <span>Back to All GRNs</span>
+                </button>
+              )}
+            </div>
+
+            {/* Row 2: Header: Title, Counts, and Inward Material Trigger */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b border-gray-100">
               <div>
                 <div className="flex items-center gap-2">
@@ -918,55 +1711,27 @@ export const StoresPortal = ({
               </div>
             </div>
 
-            {/* Filter Chips & Search Bar */}
-            <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3 pt-1">
-              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
-                <span className="text-xs text-gray-400 font-semibold flex items-center gap-1 mr-1">
-                  <Filter className="w-3.5 h-3.5" /> Filter:
-                </span>
-                
-                <button
-                  onClick={() => { setGrnFilter('ALL'); setGrnPage(1); }}
-                  className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
-                    grnFilter === 'ALL'
-                      ? 'bg-[#272727] text-white shadow-xs'
-                      : 'bg-gray-100 hover:bg-gray-200 text-gray-700'
-                  }`}
-                >
-                  All GRNs ({grns.length})
-                </button>
-
-                <button
-                  onClick={() => { setGrnFilter('QC_PENDING'); setGrnPage(1); }}
-                  className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
-                    grnFilter === 'QC_PENDING'
-                      ? 'bg-amber-600 text-white shadow-xs'
-                      : 'bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200/60'
-                  }`}
-                >
-                  Awaiting QC ({grns.filter(g => (g.status || '').toUpperCase() === 'QC_PENDING' || (g.status || '').toUpperCase().includes('QUARANTINE')).length})
-                </button>
-
-                <button
-                  onClick={() => { setGrnFilter('APPROVED'); setGrnPage(1); }}
-                  className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
-                    grnFilter === 'APPROVED'
-                      ? 'bg-emerald-600 text-white shadow-xs'
-                      : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200/60'
-                  }`}
-                >
-                  OKST Passed ({grns.filter(g => (g.status || '').toUpperCase() === 'APPROVED' || (g.status || '').toUpperCase() === 'INSPECTED').length})
-                </button>
-              </div>
-
-              <div className="relative w-full sm:w-72">
+            {/* Table Controls (Search & Column Filter - Sub-sections pill strip & metric cards removed) */}
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-1">
+              <div className="relative w-full sm:w-80">
                 <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
                 <input
                   type="text"
                   value={grnSearch}
                   onChange={(e) => { setGrnSearch(e.target.value); setGrnPage(1); }}
                   placeholder="Search GRN, PO, supplier, item, DC..."
-                  className="w-full pl-9 pr-3 py-1.5 bg-gray-50 border border-gray-200 rounded-full text-xs text-gray-800 placeholder-gray-400 focus:outline-none focus:border-[#272727] focus:bg-white"
+                  className="w-full pl-9 pr-3 py-1.5 bg-gray-50 border border-gray-200 rounded-full text-xs text-gray-800 placeholder-gray-400 focus:outline-none focus:border-purple-600 focus:bg-white"
+                />
+              </div>
+
+              <div className="flex items-center gap-2">
+                <ColumnVisibilityDropdown
+                  columns={GRN_TABLE_COLUMNS}
+                  visibleKeys={grnVisibleColumns}
+                  onToggleKey={toggleGrnColumn}
+                  onShowAll={() => setGrnVisibleColumns(GRN_TABLE_COLUMNS.map(c => c.key))}
+                  onReset={() => setGrnVisibleColumns(GRN_TABLE_COLUMNS.map(c => c.key))}
+                  label="Filter Columns"
                 />
               </div>
             </div>
@@ -975,9 +1740,9 @@ export const StoresPortal = ({
             {filteredGRNs.length === 0 ? (
               <EmptyState
                 icon={PackageCheck}
-                title="No Goods Receipts Found"
-                description={grnSearch ? "No GRN records match your search query." : "Zero goods receipt records registered. When material is inwarded, official GRNs appear here."}
-                actionLabel={canReceive && approvedPOs.length > 0 ? "Inward Approved PO" : null}
+                title={grnFilter === 'DELETED' && !isStoreManager ? "Access Restricted to Store Manager" : (grnFilter === 'DELETED' ? "No Deleted Records Found" : grnFilter === 'PENDING_STORE_APPROVAL' ? "No GRNs Pending Store Approval" : "No Goods Receipts Found")}
+                description={grnFilter === 'DELETED' && !isStoreManager ? "Deleted records archive is restricted to Store Managers only." : (grnSearch ? "No GRN records match your search query." : grnFilter === 'DELETED' ? "The deleted records archive is currently empty." : grnFilter === 'PENDING_STORE_APPROVAL' ? "Zero goods receipts are awaiting Store Manager approval." : "Zero goods receipt records registered. When material is inwarded, official GRNs appear here.")}
+                actionLabel={canReceive && approvedPOs.length > 0 && grnFilter !== 'DELETED' ? "Inward Approved PO" : null}
                 onAction={() => setActiveTab('inward')}
               />
             ) : (
@@ -985,115 +1750,269 @@ export const StoresPortal = ({
                 <table className="w-full text-left text-xs">
                   <thead>
                     <tr className="bg-gray-50/70 border-b border-gray-100 text-gray-400 uppercase tracking-wider text-[10px]">
-                      <th className="py-3 px-4">GRN & Date</th>
-                      <th className="py-3 px-4">Linked PO & Vendor</th>
-                      <th className="py-3 px-4">Component Details</th>
-                      <th className="py-3 px-4 text-center">Inward Qty</th>
-                      <th className="py-3 px-4">DC & Invoice</th>
-                      <th className="py-3 px-4">Staging Bay</th>
-                      <th className="py-3 px-4">Inspection State</th>
-                      <th className="py-3 px-4 text-right">Actions</th>
+                      {grnVisibleColumns.includes('grnNo') && <th className="py-3 px-4">GRN & Date</th>}
+                      {grnVisibleColumns.includes('poDetails') && <th className="py-3 px-4">Linked PO & Vendor</th>}
+                      {grnVisibleColumns.includes('itemDetails') && <th className="py-3 px-4">Component Details</th>}
+                      {grnVisibleColumns.includes('quantities') && <th className="py-3 px-4 text-center">Inward Qty</th>}
+                      {grnVisibleColumns.includes('challan') && <th className="py-3 px-4">DC & Invoice</th>}
+                      {grnVisibleColumns.includes('rack') && <th className="py-3 px-4">Putaway Rack / Staging</th>}
+                      {grnVisibleColumns.includes('status') && <th className="py-3 px-4">Inspection State</th>}
+                      {grnVisibleColumns.includes('actions') && <th className="py-3 px-4 text-right">Actions</th>}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-100 bg-white">
                     {paginatedGRNs.map((g) => {
-                      const isQCApproved = (g.status || '').toUpperCase() === 'APPROVED' || (g.status || '').toUpperCase() === 'INSPECTED' || (g.status || '').toUpperCase() === 'OKST';
-                      const isQCRejected = (g.status || '').toUpperCase() === 'REJECTED' || (g.status || '').toUpperCase() === 'RJST';
+                      const isPendingStoreApproval = (g.status || '').toUpperCase() === 'PENDING_STORE_APPROVAL' || (g.status || '').toUpperCase() === 'PENDING_APPROVAL' || (g.storeApprovalStatus || '').toUpperCase() === 'PENDING';
+                      const isQCApproved = (g.status || '').toUpperCase() === 'APPROVED' || (g.status || '').toUpperCase() === 'INSPECTED' || (g.status || '').toUpperCase() === 'OKST' || (g.qcStatus || '').toUpperCase() === 'OKST';
+                      const isQCRejected = (g.status || '').toUpperCase() === 'REJECTED' || (g.status || '').toUpperCase() === 'RJST' || (g.qcStatus || '').toUpperCase() === 'RJST';
+                      const isDeleted = g.isDeleted || grnFilter === 'DELETED';
+
                       return (
-                        <tr key={g.id || g.grnNumber} className="hover:bg-gray-50/70 transition-colors">
-                          <td className="py-3.5 px-4 font-mono font-bold text-[#272727] whitespace-nowrap">
-                            <span className="px-2 py-0.5 rounded-md bg-gray-100 border border-gray-200">
-                              {g.grnNumber}
-                            </span>
-                            <div className="text-[10px] text-gray-400 font-normal mt-0.5">
-                              {g.inwardDate ? new Date(g.inwardDate).toLocaleDateString('en-IN') : (g.receivedAt ? new Date(g.receivedAt).toLocaleDateString('en-IN') : '16 Nov 2026')}
-                            </div>
-                          </td>
-
-                          <td className="py-3.5 px-4 whitespace-nowrap">
-                            <div className="font-mono font-bold text-blue-600">{g.poNumber || g.poId}</div>
-                            <div className="text-[11px] font-semibold text-gray-800">{g.vendorName}</div>
-                            <div className="text-[10px] font-mono text-gray-400">{g.vendorCode || g.vendorId}</div>
-                          </td>
-
-                          <td className="py-3.5 px-4">
-                            <div className="font-mono font-bold text-gray-900">{g.itemCode}</div>
-                            <div className="text-[11px] text-gray-500">{g.itemName}</div>
-                          </td>
-
-                          <td className="py-3.5 px-4 text-center whitespace-nowrap">
-                            <span className="font-mono font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-100">
-                              +{g.receivedQuantity} {g.uom || 'NOS'}
-                            </span>
-                            <div className="text-[10px] font-mono text-gray-400 mt-0.5">{g.batchNumber || 'BATCH-001'}</div>
-                          </td>
-
-                          <td className="py-3.5 px-4 whitespace-nowrap font-mono text-[11px]">
-                            <div className="text-gray-700">DC: <strong>{g.supplierDcNo || 'DC-891'}</strong></div>
-                            <div className="text-gray-500 text-[10px]">INV: {g.supplierInvoiceNo || 'INV-104'}</div>
-                          </td>
-
-                          <td className="py-3.5 px-4 whitespace-nowrap font-mono text-gray-600">
-                            <span className="px-2 py-0.5 rounded-md bg-slate-50 border border-slate-200 text-[11px]">
-                              {g.rackLocation || 'RECEIVING-BAY-01'}
-                            </span>
-                          </td>
-
-                          <td className="py-3.5 px-4 whitespace-nowrap">
-                            <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
-                              isQCApproved 
-                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200' 
-                                : isQCRejected
-                                ? 'bg-rose-50 text-rose-700 border-rose-200'
-                                : 'bg-amber-50 text-amber-700 border-amber-200'
-                            }`}>
-                              <span className={`w-1.5 h-1.5 rounded-full ${isQCApproved ? 'bg-emerald-500' : isQCRejected ? 'bg-rose-500' : 'bg-amber-500 animate-pulse'}`} />
-                              <span>{isQCApproved ? 'OKST Conforming' : isQCRejected ? 'RJST Rejected (Red Bin)' : 'Awaiting Inward QC'}</span>
-                            </span>
-                          </td>
-
-                          <td className="py-3.5 px-4 text-right whitespace-nowrap">
-                            <div className="flex items-center justify-end gap-1.5">
-                              {/* If Awaiting QC: show direct QC Inspect & Putaway routing button */}
-                              {!isQCApproved && !isQCRejected && (
-                                <button
-                                  onClick={() => handleStartQcInspection(g)}
-                                  title="Perform QC Inward Verification & Putaway"
-                                  className="flex items-center gap-1 px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold shadow-xs cursor-pointer active:scale-95 transition-all"
-                                >
-                                  <ShieldCheck className="w-3.5 h-3.5" />
-                                  <span>QC Inspect</span>
-                                </button>
+                        <tr key={g.id || g.grnNumber} className={`hover:bg-gray-50/70 transition-colors ${isDeleted ? 'bg-gray-50/50' : ''}`}>
+                          {grnVisibleColumns.includes('grnNo') && (
+                            <td className="py-3.5 px-4 font-mono font-bold text-[#272727] whitespace-nowrap">
+                              <span className="px-2 py-0.5 rounded-md bg-gray-100 border border-gray-200">
+                                {g.grnNumber}
+                              </span>
+                              <div className="text-[10px] text-gray-400 font-normal mt-0.5">
+                                {g.inwardDate ? new Date(g.inwardDate).toLocaleDateString('en-IN') : (g.receivedAt ? new Date(g.receivedAt).toLocaleDateString('en-IN') : '16 Nov 2026')}
+                              </div>
+                              {isDeleted && g.deletedBy && (
+                                <div className="text-[9px] text-rose-600 font-sans mt-0.5">
+                                  Deleted by: {g.deletedBy}
+                                </div>
                               )}
-                              <button
-                                onClick={() => setSelectedGrnDetails(g)}
-                                title="View Full GRN Details"
-                                className="p-1.5 rounded-lg bg-gray-50 hover:bg-gray-200 text-gray-700 transition-colors cursor-pointer"
-                              >
-                                <Eye className="w-3.5 h-3.5" />
-                              </button>
-                              <button
-                                onClick={() => {
-                                  const matchingComps = componentIdentities.filter(c => c.grnNumber === g.grnNumber || c.grnId === g.id);
-                                  const compsToPrint = matchingComps.length > 0 ? matchingComps : Array.from({ length: Math.min(g.receivedQuantity || 1, 10) }, (_, i) => ({
-                                    componentId: `FT-${(g.itemCode || 'COMP').slice(-3)}-${String(i + 1).padStart(6, '0')}`,
-                                    itemCode: g.itemCode,
-                                    itemName: g.itemName,
-                                    batchNumber: g.batchNumber,
-                                    vendorName: g.vendorName,
-                                    qualityStatus: isQCApproved ? 'OKST' : (isQCRejected ? 'RJST' : 'QC_PENDING'),
-                                    custodyLocation: g.rackLocation || 'STORES'
-                                  }));
-                                  setComponentsToPrint(compsToPrint);
-                                  setPrintModalOpen(true);
-                                }}
-                                title="Print 2D Barcode Labels"
-                                className="p-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 transition-colors cursor-pointer"
-                              >
-                                <Printer className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
-                          </td>
+                            </td>
+                          )}
+
+                          {grnVisibleColumns.includes('poDetails') && (
+                            <td className="py-3.5 px-4 whitespace-nowrap">
+                              <div className="font-semibold text-gray-800">{g.vendorName || 'Apex Mechanical Works'}</div>
+                              <div className="flex items-center gap-1.5 mt-0.5">
+                                <span className="font-mono text-gray-500 font-bold">{g.poNumber || 'PO-2026-0042'}</span>
+                                <span className="text-[10px] text-gray-400">({g.vendorCode || 'VEN002'})</span>
+                              </div>
+                            </td>
+                          )}
+
+                          {grnVisibleColumns.includes('itemDetails') && (
+                            <td className="py-3.5 px-4">
+                              <div className="font-mono font-bold text-gray-900">{g.itemCode || 'FT-1530-CAS'}</div>
+                              <div className="text-gray-600 truncate max-w-[200px] text-[11px]">{g.itemName || 'Cast Iron Pump Casing 1530'}</div>
+                              <div className="text-[10px] text-gray-400 mt-0.5">{getItemCategory(g)}</div>
+                            </td>
+                          )}
+
+                          {grnVisibleColumns.includes('quantities') && (
+                            <td className="py-3.5 px-4 text-center whitespace-nowrap font-mono font-bold">
+                              <span className="text-sm text-gray-900 bg-gray-100 px-2 py-0.5 rounded-md border border-gray-200">
+                                {g.receivedQuantity || 10} {g.uom || 'NOS'}
+                              </span>
+                              <div className="text-[10px] font-mono text-gray-400 mt-0.5">{g.batchNumber || 'BATCH-001'}</div>
+                            </td>
+                          )}
+
+                          {grnVisibleColumns.includes('challan') && (
+                            <td className="py-3.5 px-4 whitespace-nowrap font-mono text-[11px]">
+                              <div className="text-gray-700">DC: <strong>{g.supplierDcNo || 'DC-891'}</strong></div>
+                              <div className="text-gray-500 text-[10px]">INV: {g.supplierInvoiceNo || 'INV-104'}</div>
+                            </td>
+                          )}
+
+                          {grnVisibleColumns.includes('rack') && (
+                            <td className="py-3.5 px-4 whitespace-nowrap font-mono text-gray-600">
+                              {isQCApproved ? (
+                                <div className="flex flex-col">
+                                  <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold ${
+                                    g.rackLocation && !g.rackLocation.includes('STAGING')
+                                      ? 'bg-emerald-50 border border-emerald-200 text-emerald-800'
+                                      : 'bg-amber-50 border border-amber-200 text-amber-800'
+                                  }`}>
+                                    <span className={`w-1.5 h-1.5 rounded-full ${g.rackLocation && !g.rackLocation.includes('STAGING') ? 'bg-emerald-500' : 'bg-amber-500 animate-pulse'}`}></span>
+                                    {g.rackLocation && !g.rackLocation.includes('STAGING') ? g.rackLocation : 'Unassigned Rack'}
+                                  </span>
+                                  <span className="text-[9px] text-emerald-600 mt-0.5 font-sans font-medium">
+                                    {g.rackLocation && !g.rackLocation.includes('STAGING') ? 'Putaway OKST' : 'Assign Required'}
+                                  </span>
+                                </div>
+                              ) : isQCRejected ? (
+                                <div className="flex flex-col">
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-50 border border-rose-200 text-rose-800 text-[11px] font-bold">
+                                    <span className="w-1.5 h-1.5 rounded-full bg-rose-500"></span>
+                                    {g.rackLocation || 'RED-BIN-01'}
+                                  </span>
+                                  <span className="text-[9px] text-rose-600 mt-0.5 font-sans font-medium">Quarantine Red Bin</span>
+                                </div>
+                              ) : isPendingStoreApproval ? (
+                                <div className="flex flex-col">
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-bold">
+                                    <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"></span>
+                                    STAGING-DOCK
+                                  </span>
+                                  <span className="text-[9px] text-amber-600 mt-0.5 font-sans font-medium">Awaiting Store Approval</span>
+                                </div>
+                              ) : (
+                                <div className="flex flex-col">
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-blue-50 border border-blue-200 text-blue-800 text-[11px] font-bold">
+                                    <span className="w-1.5 h-1.5 rounded-full bg-blue-500 animate-pulse"></span>
+                                    {g.rackLocation || 'STAGING-INWARD'}
+                                  </span>
+                                  <span className="text-[9px] text-blue-600 mt-0.5 font-sans font-medium">Awaiting IQC Routing</span>
+                                </div>
+                              )}
+                            </td>
+                          )}
+
+                          {grnVisibleColumns.includes('status') && (
+                            <td className="py-3.5 px-4 whitespace-nowrap">
+                              <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
+                                isDeleted
+                                  ? 'bg-gray-100 text-gray-700 border-gray-300'
+                                  : isPendingStoreApproval
+                                  ? 'bg-amber-50 text-amber-800 border-amber-300'
+                                  : isQCApproved 
+                                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200' 
+                                  : isQCRejected
+                                  ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                  : 'bg-blue-50 text-blue-700 border-blue-200'
+                              }`}>
+                                <span className={`w-1.5 h-1.5 rounded-full ${isDeleted ? 'bg-gray-400' : isPendingStoreApproval ? 'bg-amber-500 animate-pulse' : isQCApproved ? 'bg-emerald-500' : isQCRejected ? 'bg-rose-500' : 'bg-blue-500 animate-pulse'}`} />
+                                <span>
+                                  {isDeleted 
+                                    ? 'Deleted'
+                                    : isPendingStoreApproval 
+                                    ? 'Pending Store Approval' 
+                                    : isQCApproved 
+                                    ? 'OKST Conforming' 
+                                    : isQCRejected 
+                                    ? 'RJST Rejected (Red Bin)' 
+                                    : 'Awaiting Inward IQC'}
+                                </span>
+                              </span>
+                            </td>
+                          )}
+
+                          {grnVisibleColumns.includes('actions') && (
+                            <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                              <div className="flex items-center justify-end gap-1.5">
+                                {isDeleted ? (
+                                  isStoreManager ? (
+                                    <button
+                                      onClick={() => {
+                                        try {
+                                          restoreGrn(g.id || g.grnNumber);
+                                          setFeedback({ type: 'success', text: `GRN ${g.grnNumber} restored successfully!` });
+                                        } catch (err) {
+                                          setFeedback({ type: 'error', text: err.message });
+                                        }
+                                      }}
+                                      className="inline-flex items-center gap-1 px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold transition-all shadow-2xs cursor-pointer active:scale-95"
+                                      title="Restore deleted GRN"
+                                    >
+                                      <RotateCcw className="w-3.5 h-3.5" />
+                                      <span>Restore</span>
+                                    </button>
+                                  ) : (
+                                    <span className="text-[10px] text-gray-400 font-mono">Deleted (Archived)</span>
+                                  )
+                                ) : isPendingStoreApproval ? (
+                                  isStoreManager ? (
+                                    <>
+                                      <button
+                                        onClick={() => {
+                                          try {
+                                            approveGrnByStoreManager(g.id || g.grnNumber, 'Approved by Store Manager');
+                                            setFeedback({ type: 'success', text: `GRN ${g.grnNumber} approved and routed to IQC inspection queue!` });
+                                          } catch (err) {
+                                            setFeedback({ type: 'error', text: err.message });
+                                          }
+                                        }}
+                                        className="inline-flex items-center gap-1 px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold transition-all shadow-xs cursor-pointer active:scale-95"
+                                        title="Approve GRN (Routes to Quality IQC)"
+                                      >
+                                        <CheckCircle2 className="w-3.5 h-3.5" />
+                                        <span>Approve</span>
+                                      </button>
+
+                                      <button
+                                        onClick={() => {
+                                          setRejectionModalGrn(g);
+                                          setRejectionReason('');
+                                        }}
+                                        className="inline-flex items-center gap-1 px-2.5 py-1 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-bold transition-all shadow-xs cursor-pointer active:scale-95"
+                                        title="Reject GRN"
+                                      >
+                                        <X className="w-3.5 h-3.5" />
+                                        <span>Reject</span>
+                                      </button>
+
+                                      <button
+                                        onClick={() => {
+                                          setDeletionModalGrn(g);
+                                          setDeletionReason('');
+                                        }}
+                                        className="p-1.5 rounded-lg bg-gray-100 hover:bg-rose-100 text-gray-500 hover:text-rose-700 transition-colors cursor-pointer"
+                                        title="Delete GRN (Store Manager Only)"
+                                      >
+                                        <Trash2 className="w-3.5 h-3.5" />
+                                      </button>
+                                    </>
+                                  ) : (
+                                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200">
+                                      <Clock className="w-3 h-3 text-amber-600 animate-pulse" />
+                                      <span>Awaiting Store Manager Approval</span>
+                                    </span>
+                                  )
+                                ) : (
+                                  <>
+                                    {!isQCApproved && !isQCRejected && (
+                                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-blue-50 text-blue-800 border border-blue-200">
+                                        <Clock className="w-3 h-3 text-blue-600 animate-spin" />
+                                        <span>In IQC Queue</span>
+                                      </span>
+                                    )}
+
+                                    {isQCApproved && (!g.rackLocation || g.rackLocation.includes('STAGING')) && (
+                                      <button
+                                        onClick={() => {
+                                          setAssignRackGrn(g);
+                                          setAssignRackValue(racks[0]?.code || 'RCK-A-01');
+                                        }}
+                                        className="inline-flex items-center gap-1 px-2.5 py-1 bg-purple-600 hover:bg-purple-700 text-white rounded-lg text-xs font-bold transition-all shadow-xs cursor-pointer"
+                                        title="Assign permanent warehouse rack"
+                                      >
+                                        <Boxes className="w-3.5 h-3.5" />
+                                        <span>Putaway</span>
+                                      </button>
+                                    )}
+
+                                    {/* Delete GRN - Only Store Manager / Admin has access; Staff cannot delete */}
+                                    {isStoreManager && (
+                                      <button
+                                        onClick={() => {
+                                          setDeletionModalGrn(g);
+                                          setDeletionReason('');
+                                        }}
+                                        className="p-1.5 rounded-lg bg-gray-50 hover:bg-rose-100 text-gray-400 hover:text-rose-700 transition-colors cursor-pointer"
+                                        title="Delete GRN (Store Manager Only)"
+                                      >
+                                        <Trash2 className="w-3.5 h-3.5" />
+                                      </button>
+                                    )}
+                                  </>
+                                )}
+
+                                {/* View Full GRN Details */}
+                                <button
+                                  onClick={() => setSelectedGrnDetails(g)}
+                                  title="View Full GRN Details"
+                                  className="p-1.5 rounded-lg bg-gray-50 hover:bg-gray-200 text-gray-700 transition-colors cursor-pointer"
+                                >
+                                  <Eye className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            </td>
+                          )}
                         </tr>
                       );
                     })}
@@ -1104,14 +2023,11 @@ export const StoresPortal = ({
 
             {/* Pagination Controls */}
             {filteredGRNs.length > 0 && (
-              <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-4 border-t border-gray-100 text-xs text-gray-500">
-                <div>
-                  Showing <span className="font-bold text-gray-900">{Math.min((grnPage - 1) * grnPageSize + 1, filteredGRNs.length)}</span> to{' '}
-                  <span className="font-bold text-gray-900">{Math.min(grnPage * grnPageSize, filteredGRNs.length)}</span> of{' '}
-                  <span className="font-bold text-gray-900">{filteredGRNs.length}</span> GRN records (10 per page)
-                </div>
-
-                <div className="flex items-center gap-1.5">
+              <div className="flex items-center justify-between pt-3 border-t border-gray-100 text-xs text-gray-500">
+                <span>
+                  Showing {Math.min((grnPage - 1) * grnPageSize + 1, filteredGRNs.length)} to {Math.min(grnPage * grnPageSize, filteredGRNs.length)} of {filteredGRNs.length} GRNs
+                </span>
+                <div className="flex items-center gap-2">
                   <button
                     onClick={() => setGrnPage(p => Math.max(1, p - 1))}
                     disabled={grnPage === 1}
@@ -1119,9 +2035,7 @@ export const StoresPortal = ({
                   >
                     <ChevronLeft className="w-4 h-4" />
                   </button>
-                  <span className="px-3 py-1 font-mono font-bold text-gray-800 bg-gray-50 rounded-lg border border-gray-200 text-xs">
-                    {grnPage} / {totalGrnPages}
-                  </span>
+                  <span className="font-semibold px-2">Page {grnPage} of {totalGrnPages}</span>
                   <button
                     onClick={() => setGrnPage(p => Math.min(totalGrnPages, p + 1))}
                     disabled={grnPage === totalGrnPages}
@@ -1139,9 +2053,25 @@ export const StoresPortal = ({
         {/* TAB 5: RACK & SHELF PUTAWAY */}
         {activeTab === 'racks' && (
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            <div className="lg:col-span-2 bg-white rounded-[28px] border border-[#EBEBEB] p-6 shadow-finsera">
-              <h3 className="text-base font-bold text-[#1F1F1F] mb-1">Configured Warehouse Racks & Bins</h3>
-              <p className="text-xs text-[#888888] mb-4">Every physical location has its own QR / Barcode for scan-validated putaway.</p>
+            <div className="lg:col-span-2 bg-white rounded-[28px] border border-[#EBEBEB] p-6 shadow-finsera space-y-3">
+              {/* Row 1: Back Navigation */}
+              <div>
+                <button
+                  type="button"
+                  onClick={navigateToOverview}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-bold transition-all shadow-2xs active:scale-95 cursor-pointer shrink-0"
+                  title="Back to Stores Overview"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5 text-gray-600" />
+                  <span>Back to Overview</span>
+                </button>
+              </div>
+
+              {/* Row 2: Title and Subtitle */}
+              <div>
+                <h3 className="text-base font-bold text-[#1F1F1F]">Configured Warehouse Racks & Bins</h3>
+                <p className="text-xs text-[#888888] mt-0.5">Every physical location has its own QR / Barcode for scan-validated putaway.</p>
+              </div>
 
               {racks.length === 0 ? (
                 <EmptyState
@@ -1151,16 +2081,197 @@ export const StoresPortal = ({
                 />
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  {racks.map((r) => (
-                    <div key={r.id} className="p-4 rounded-2xl border border-gray-200 bg-gray-50/50">
-                      <div className="flex items-center justify-between">
-                        <span className="font-mono font-bold text-sm text-[#272727]">{r.code}</span>
-                        <span className="text-[10px] px-2 py-0.5 rounded bg-gray-200 text-gray-700">{r.zone}</span>
+                  {racks.map((r) => {
+                    const isRedBin = (r.code || '').includes('RED') || (r.zone || '').includes('Red Bin');
+                    
+                    // 1. Direct matching GRNs assigned to this rack
+                    const rackGrns = grns.filter(g => 
+                      ((g.rackLocation === r.code || g.assignedRack === r.code)) &&
+                      (isRedBin 
+                        ? ((g.status || '').toUpperCase() === 'REJECTED' || (g.status || '').toUpperCase() === 'RJST' || (g.qcStatus || '').toUpperCase() === 'RJST')
+                        : ((g.status || '').toUpperCase() === 'APPROVED' || (g.status || '').toUpperCase() === 'OKST' || (g.status || '').toUpperCase() === 'INSPECTED' || (g.qcStatus || '').toUpperCase() === 'OKST')
+                      )
+                    );
+
+                    // 2. Matching OKST components or pieces stored in this rack
+                    const rackComponents = componentIdentities.filter(c => 
+                      (c.custodyLocation === r.code || c.currentRack === r.code || c.assignedRack === r.code) &&
+                      (isRedBin ? (c.qualityStatus === 'RJST') : (c.qualityStatus === 'OKST' || c.qualityStatus === 'APPROVED'))
+                    );
+                    
+                    // 3. Matching OKST releases
+                    const rackReleases = okstReleases.filter(o => 
+                      (o.release_location === r.code || o.releaseLocation === r.code)
+                    );
+                    
+                    // 4. Matching RJST records for red bins
+                    const rackRjsts = rjstRecords.filter(rj => 
+                      (rj.quarantine_rack === r.code || rj.quarantineRack === r.code)
+                    );
+
+                    // Aggregate stored items summary - combine all sources seamlessly
+                    const itemsMap = new Map();
+
+                    // From GRNs
+                    rackGrns.forEach(g => {
+                      const code = g.itemCode || g.item_code;
+                      const qty = Number(g.receivedQuantity) || 1;
+                      if (!itemsMap.has(code)) {
+                        itemsMap.set(code, {
+                          code,
+                          name: g.itemName || g.item_name || code,
+                          qty,
+                          uom: g.uom || 'NOS'
+                        });
+                      } else {
+                        itemsMap.get(code).qty += qty;
+                      }
+                    });
+
+                    // From OKST releases / RJST records if not already captured
+                    if (isRedBin) {
+                      rackRjsts.forEach(rj => {
+                        const code = rj.item_code || rj.itemCode;
+                        if (!itemsMap.has(code)) {
+                          itemsMap.set(code, {
+                            code,
+                            name: rj.item_name || rj.itemName || code,
+                            qty: Number(rj.rejected_qty || rj.rejectedQuantity) || 1,
+                            uom: rj.uom || 'NOS'
+                          });
+                        }
+                      });
+                    } else {
+                      rackReleases.forEach(rel => {
+                        const code = rel.item_code || rel.itemCode;
+                        if (!itemsMap.has(code)) {
+                          itemsMap.set(code, {
+                            code,
+                            name: rel.item_name || rel.itemName || code,
+                            qty: Number(rel.released_qty || rel.releasedQuantity) || 1,
+                            uom: rel.uom || 'NOS'
+                          });
+                        }
+                      });
+                    }
+
+                    // From piece components if not already captured
+                    rackComponents.forEach(comp => {
+                      const code = comp.itemCode;
+                      if (!itemsMap.has(code)) {
+                        itemsMap.set(code, {
+                          code,
+                          name: comp.itemName || code,
+                          qty: 1,
+                          uom: 'NOS'
+                        });
+                      }
+                    });
+
+                    // From item master SKUs assigned to this rack
+                    if (!isRedBin) {
+                      const rackItems = items.filter(i => (i.assignedRack === r.code || i.rackLocation === r.code));
+                      rackItems.forEach(i => {
+                        const code = i.code || i.item_code;
+                        if (!itemsMap.has(code)) {
+                          itemsMap.set(code, {
+                            code,
+                            name: i.name || i.item_name || code,
+                            qty: Number(i.currentStock || i.okstQty || 12),
+                            uom: i.uom || 'NOS'
+                          });
+                        }
+                      });
+                    } else {
+                      const redBinItems = stockInventorySections.filter(i => (i.redBinRack === r.code) && i.rjstQty > 0);
+                      redBinItems.forEach(i => {
+                        const code = i.code || i.item_code;
+                        if (!itemsMap.has(code)) {
+                          itemsMap.set(code, {
+                            code,
+                            name: i.name || i.item_name || code,
+                            qty: Number(i.rjstQty) || 1,
+                            uom: i.uom || 'NOS'
+                          });
+                        }
+                      });
+                    }
+
+                    const storedItems = Array.from(itemsMap.values());
+                    const totalStoredQty = storedItems.reduce((sum, item) => sum + item.qty, 0);
+
+                    return (
+                      <div key={r.id || r.code} className={`p-4 rounded-2xl border transition-all ${
+                        isRedBin ? 'border-rose-300 bg-rose-50/40 shadow-xs' : 'border-gray-200 bg-gray-50/50'
+                      }`}>
+                        <div className="flex items-center justify-between">
+                          <span className={`font-mono font-bold text-sm ${isRedBin ? 'text-rose-900' : 'text-[#272727]'}`}>
+                            {r.code}
+                          </span>
+                          <span className={`text-[10px] font-bold px-2 py-0.5 rounded ${
+                            isRedBin ? 'bg-rose-100 text-rose-800 border border-rose-200' : 'bg-gray-200 text-gray-700'
+                          }`}>
+                            {isRedBin ? '🔴 Red Bin (RJST)' : r.zone}
+                          </span>
+                        </div>
+                        <div className="text-xs text-gray-500 mt-2">
+                          <span className="font-semibold text-gray-700">Location:</span> Shelf {r.shelf} • Bin {r.bin}
+                        </div>
+                        <div className="text-[11px] text-gray-400 mt-0.5 font-mono">Barcode: {r.barcode || `LOC-${r.code}`}</div>
+                        
+                        {/* Stored Inventory Status & Material Details */}
+                        <div className="mt-3 pt-2.5 border-t border-gray-200/80">
+                          <div className="flex items-center justify-between text-xs mb-1.5">
+                            <span className="text-[10px] uppercase font-bold text-gray-400">Inventory Status:</span>
+                            {totalStoredQty > 0 ? (
+                              <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                isRedBin 
+                                  ? 'bg-rose-100 text-rose-800 border border-rose-200' 
+                                  : 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+                              }`}>
+                                {isRedBin ? 'Quarantine Blocked' : 'Occupied'} ({totalStoredQty} Units)
+                              </span>
+                            ) : (
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-gray-100 text-gray-500 border border-gray-200">
+                                Available Bin
+                              </span>
+                            )}
+                          </div>
+
+                          {storedItems.length > 0 ? (
+                            <div className="space-y-1 mt-1.5">
+                              {storedItems.slice(0, 3).map((item, idx) => (
+                                <div key={idx} className="flex items-center justify-between text-[11px] bg-white/70 px-2.5 py-1 rounded-lg border border-gray-200/50">
+                                  <div className="truncate pr-2">
+                                    <span className="font-mono font-bold text-gray-900">{item.code}</span>
+                                    <span className="text-gray-500 text-[10px] ml-1.5 truncate hidden sm:inline">({item.name})</span>
+                                  </div>
+                                  <span className={`font-mono font-bold whitespace-nowrap ${isRedBin ? 'text-rose-700' : 'text-emerald-700'}`}>
+                                    {item.qty} {item.uom}
+                                  </span>
+                                </div>
+                              ))}
+                              {storedItems.length > 3 && (
+                                <div className="text-[10px] text-gray-400 text-right italic font-medium">
+                                  +{storedItems.length - 3} more items
+                                </div>
+                              )}
+                            </div>
+                          ) : (
+                            <div className="text-[10px] text-gray-400 italic mt-1">
+                              No active inventory assigned. Ready for next OKST putaway.
+                            </div>
+                          )}
+                        </div>
+
+                        {isRedBin && (
+                          <div className="text-[10px] text-rose-700 font-semibold mt-2 bg-rose-50 px-2 py-1 rounded border border-rose-100">
+                            Segregated Quarantine for Rejected Non-conforming Stock
+                          </div>
+                        )}
                       </div>
-                      <div className="text-xs text-gray-500 mt-2">Shelf: {r.shelf} • Bin: {r.bin}</div>
-                      <div className="text-[11px] text-gray-400 mt-1">Barcode: {r.barcode}</div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>
@@ -1223,76 +2334,128 @@ export const StoresPortal = ({
 
         {/* TAB 6: IMMUTABLE STOCK MOVEMENT LEDGER */}
         {activeTab === 'ledger' && (
-          <div className="bg-white rounded-[28px] border border-[#EBEBEB] p-6 shadow-finsera space-y-5">
-            {/* Header & Controls */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-gray-100">
+          <div className="bg-white rounded-[28px] border border-[#EBEBEB] p-6 shadow-finsera space-y-4">
+            {/* Row 1: Back Navigation */}
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={navigateToOverview}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-bold transition-all shadow-2xs active:scale-95 cursor-pointer shrink-0"
+                title="Back to Stores Overview"
+              >
+                <ArrowLeft className="w-3.5 h-3.5 text-gray-600" />
+                <span>Back to Overview</span>
+              </button>
+              {ledgerFilter !== 'ALL' && (
+                <button
+                  type="button"
+                  onClick={() => { setLedgerFilter('ALL'); setLedgerPage(1); }}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-purple-50 hover:bg-purple-100 text-purple-900 border border-purple-200 text-xs font-bold transition-all shadow-2xs active:scale-95 cursor-pointer shrink-0"
+                  title="Back to All Movements"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5 text-purple-700" />
+                  <span>Back to All</span>
+                </button>
+              )}
+            </div>
+
+            {/* Row 2: Header with Title, Dynamic Badges, Column Filter & Search */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-3 border-b border-gray-100">
               <div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
                   <h3 className="text-base font-bold text-[#1F1F1F]">Immutable Stock Movement Ledger</h3>
                   <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-bold">
-                    {stockLedger.length} Ledger Events
+                    {stockLedger.length} Movements
                   </span>
+                  {/* Dynamic Active View Badge Driven by Sidebar Dropdown */}
+                  {ledgerFilter === 'SURPLUS' && (
+                    <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-bold border border-emerald-300 flex items-center gap-1">
+                      <ArrowUpRight className="w-3 h-3 text-emerald-700 font-bold" />
+                      View: Surplus Inward Movements (+) ({filteredStockLedger.length})
+                    </span>
+                  )}
+                  {ledgerFilter === 'SHORTAGE' && (
+                    <span className="px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-800 text-[11px] font-bold border border-rose-300 flex items-center gap-1">
+                      <ArrowDownRight className="w-3 h-3 text-rose-700 font-bold" />
+                      View: Shortage & Outward Deductions (-) ({filteredStockLedger.length})
+                    </span>
+                  )}
+                  {ledgerFilter === 'QC_RELEASE_OKST' && (
+                    <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-bold border border-emerald-300 flex items-center gap-1">
+                      <CheckCircle2 className="w-3 h-3 text-emerald-700 font-bold" />
+                      View: QC Releases (OKST) ({filteredStockLedger.length})
+                    </span>
+                  )}
+                  {ledgerFilter === 'DEFECT_QUARANTINE_RJST' && (
+                    <span className="px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-800 text-[11px] font-bold border border-rose-300 flex items-center gap-1">
+                      <AlertTriangle className="w-3 h-3 text-rose-700 font-bold" />
+                      View: Quarantine Red Bin (RJST) ({filteredStockLedger.length})
+                    </span>
+                  )}
+                  {ledgerFilter === 'INWARD_RECEIPT' && (
+                    <span className="px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-800 text-[11px] font-bold border border-blue-300 flex items-center gap-1">
+                      <Truck className="w-3 h-3 text-blue-700 font-bold" />
+                      View: Dock Inward Receipts ({filteredStockLedger.length})
+                    </span>
+                  )}
+                  {ledgerFilter === 'ISSUE_TO_MO' && (
+                    <span className="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[11px] font-bold border border-amber-300 flex items-center gap-1">
+                      <Factory className="w-3 h-3 text-amber-700 font-bold" />
+                      View: Shop Floor Issues ({filteredStockLedger.length})
+                    </span>
+                  )}
+                  {ledgerFilter === 'STOCK_ADJUSTMENT' && (
+                    <span className="px-2.5 py-0.5 rounded-full bg-indigo-100 text-indigo-800 text-[11px] font-bold border border-indigo-300 flex items-center gap-1">
+                      <Layers className="w-3 h-3 text-indigo-700 font-bold" />
+                      View: Cycle Adjustments ({filteredStockLedger.length})
+                    </span>
+                  )}
+                  {(ledgerFilter === 'ALL' || !ledgerFilter) && (
+                    <span className="px-2.5 py-0.5 rounded-full bg-gray-100 text-gray-700 text-[11px] font-bold border border-gray-200">
+                      View: All Movements ({filteredStockLedger.length})
+                    </span>
+                  )}
                 </div>
                 <p className="text-xs text-[#888888] mt-0.5">
                   Double-entry perpetual movements across Dock, Quarantine, Stores Racks & Shop Floor WIP.
                 </p>
               </div>
 
-              {/* Search Bar */}
-              <div className="relative min-w-[260px]">
-                <Search className="w-3.5 h-3.5 absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
-                <input
-                  type="text"
-                  placeholder="Search ledger, doc, item or location..."
-                  value={ledgerSearch}
-                  onChange={(e) => {
-                    setLedgerSearch(e.target.value);
-                    setLedgerPage(1);
-                  }}
-                  className="w-full pl-9 pr-4 py-2 bg-gray-50 border border-gray-200 rounded-full text-xs text-gray-900 placeholder-gray-400 focus:outline-none focus:border-[#272727] focus:bg-white transition-all"
+              {/* Search Bar & Column Filter */}
+              <div className="flex items-center gap-2 flex-wrap">
+                <ColumnVisibilityDropdown
+                  columns={LEDGER_TABLE_COLUMNS}
+                  visibleKeys={ledgerVisibleColumns}
+                  onToggleKey={toggleLedgerColumn}
+                  onShowAll={() => setLedgerVisibleColumns(LEDGER_TABLE_COLUMNS.map(c => c.key))}
+                  onReset={() => setLedgerVisibleColumns(LEDGER_TABLE_COLUMNS.map(c => c.key))}
+                  label="Filter Columns"
                 />
-                {ledgerSearch && (
-                  <button
-                    onClick={() => {
-                      setLedgerSearch('');
+                <div className="relative min-w-[260px]">
+                  <Search className="w-3.5 h-3.5 absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
+                  <input
+                    type="text"
+                    placeholder="Search ledger, doc, item or location..."
+                    value={ledgerSearch}
+                    onChange={(e) => {
+                      setLedgerSearch(e.target.value);
                       setLedgerPage(1);
                     }}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                )}
+                    className="w-full pl-9 pr-4 py-2 bg-gray-50 border border-gray-200 rounded-full text-xs text-gray-900 placeholder-gray-400 focus:outline-none focus:border-[#272727] focus:bg-white transition-all"
+                  />
+                  {ledgerSearch && (
+                    <button
+                      onClick={() => {
+                        setLedgerSearch('');
+                        setLedgerPage(1);
+                      }}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
               </div>
-            </div>
-
-            {/* Filter Pills */}
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs font-semibold text-gray-400 mr-1 flex items-center gap-1">
-                <Filter className="w-3 h-3" /> Filter:
-              </span>
-              {[
-                { id: 'ALL', label: `All Events (${stockLedger.length})` },
-                { id: 'QC_RELEASE_OKST', label: 'QC Releases (OKST)' },
-                { id: 'DEFECT_QUARANTINE_RJST', label: 'Quarantine Red Bin (RJST)' },
-                { id: 'STOCK_ADJUSTMENT', label: 'Cycle Adjustments' },
-                { id: 'INWARD_RECEIPT', label: 'Dock Inward Receipts' },
-                { id: 'ISSUE_TO_MO', label: 'Shop Floor Issues' }
-              ].map((pill) => (
-                <button
-                  key={pill.id}
-                  onClick={() => {
-                    setLedgerFilter(pill.id);
-                    setLedgerPage(1);
-                  }}
-                  className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer ${
-                    ledgerFilter === pill.id
-                      ? 'bg-[#272727] text-white shadow-sm'
-                      : 'bg-gray-100 hover:bg-gray-200 text-gray-600'
-                  }`}
-                >
-                  {pill.label}
-                </button>
-              ))}
             </div>
 
             {/* Table */}
@@ -1307,14 +2470,14 @@ export const StoresPortal = ({
                 <table className="w-full text-left text-xs">
                   <thead>
                     <tr className="bg-gray-50/70 border-b border-gray-100 text-gray-400 uppercase tracking-wider text-[10px]">
-                      <th className="py-3 px-4">Ledger ID & Timestamp</th>
-                      <th className="py-3 px-4">Item Details</th>
-                      <th className="py-3 px-4">Transaction Type</th>
-                      <th className="py-3 px-4">Reference Document</th>
-                      <th className="py-3 px-4">Custody Movement</th>
-                      <th className="py-3 px-4 text-center">Qty (In / Out)</th>
-                      <th className="py-3 px-4 text-center">Running Balance</th>
-                      <th className="py-3 px-4 text-right">Recorded By</th>
+                      {ledgerVisibleColumns.includes('ledgerId') && <th className="py-3 px-4">Ledger ID & Timestamp</th>}
+                      {ledgerVisibleColumns.includes('item') && <th className="py-3 px-4">Item Details</th>}
+                      {ledgerVisibleColumns.includes('type') && <th className="py-3 px-4">Transaction Type</th>}
+                      {ledgerVisibleColumns.includes('doc') && <th className="py-3 px-4">Reference Document</th>}
+                      {ledgerVisibleColumns.includes('movement') && <th className="py-3 px-4">Custody Movement</th>}
+                      {ledgerVisibleColumns.includes('qty') && <th className="py-3 px-4 text-center">Qty (In / Out)</th>}
+                      {ledgerVisibleColumns.includes('balance') && <th className="py-3 px-4 text-center">Running Balance</th>}
+                      {ledgerVisibleColumns.includes('recordedBy') && <th className="py-3 px-4 text-right">Recorded By</th>}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-100 bg-white">
@@ -1327,69 +2490,85 @@ export const StoresPortal = ({
 
                       return (
                         <tr key={sl.id || sl.ledger_id} className="hover:bg-gray-50/80 transition-colors">
-                          <td className="py-3 px-4">
-                            <span className="font-mono font-bold text-[#272727] px-2 py-0.5 rounded bg-gray-100 border border-gray-200 text-[11px]">
-                              {sl.ledger_id || sl.id}
-                            </span>
-                            <div className="text-[10px] text-gray-400 mt-1 flex items-center gap-1">
-                              <Clock className="w-2.5 h-2.5" />
-                              {sl.date?.replace('T', ' ').slice(0, 16) || '2026-03-15'}
-                            </div>
-                          </td>
-                          <td className="py-3 px-4">
-                            <div className="font-mono font-semibold text-gray-900">{sl.item_code}</div>
-                            <div className="text-[11px] text-gray-500">{sl.item_name}</div>
-                          </td>
-                          <td className="py-3 px-4">
-                            <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider inline-flex items-center gap-1 ${
-                              isOkst
-                                ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
-                                : isRjst
-                                ? 'bg-rose-50 text-rose-800 border border-rose-200'
-                                : isSa
-                                ? 'bg-blue-50 text-blue-800 border border-blue-200'
-                                : 'bg-gray-100 text-gray-800'
-                            }`}>
-                              {sl.transaction_type}
-                            </span>
-                          </td>
-                          <td className="py-3 px-4 font-mono text-gray-700 font-semibold text-[11px]">
-                            {sl.reference_doc}
-                          </td>
-                          <td className="py-3 px-4">
-                            <div className="flex items-center gap-1.5 font-mono text-xs">
-                              <span className="px-1.5 py-0.5 bg-gray-100 rounded text-gray-700 text-[10px]">
-                                {sl.from_location || 'DOCK'}
+                          {ledgerVisibleColumns.includes('ledgerId') && (
+                            <td className="py-3 px-4">
+                              <span className="font-mono font-bold text-[#272727] px-2 py-0.5 rounded bg-gray-100 border border-gray-200 text-[11px]">
+                                {sl.ledger_id || sl.id}
                               </span>
-                              <ArrowRight className="w-3 h-3 text-gray-400" />
-                              <span className="px-1.5 py-0.5 bg-blue-50 text-blue-700 rounded font-semibold text-[10px]">
-                                {sl.to_location || 'STORES'}
+                              <div className="text-[10px] text-gray-400 mt-1 flex items-center gap-1">
+                                <Clock className="w-2.5 h-2.5" />
+                                {sl.date?.replace('T', ' ').slice(0, 16) || '2026-03-15'}
+                              </div>
+                            </td>
+                          )}
+                          {ledgerVisibleColumns.includes('item') && (
+                            <td className="py-3 px-4">
+                              <div className="font-mono font-semibold text-gray-900">{sl.item_code}</div>
+                              <div className="text-[11px] text-gray-500">{sl.item_name}</div>
+                            </td>
+                          )}
+                          {ledgerVisibleColumns.includes('type') && (
+                            <td className="py-3 px-4">
+                              <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider inline-flex items-center gap-1 ${
+                                isOkst
+                                  ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                                  : isRjst
+                                  ? 'bg-rose-50 text-rose-800 border border-rose-200'
+                                  : isSa
+                                  ? 'bg-blue-50 text-blue-800 border border-blue-200'
+                                  : 'bg-gray-100 text-gray-800'
+                              }`}>
+                                {sl.transaction_type}
                               </span>
-                            </div>
-                          </td>
-                          <td className="py-3 px-4 text-center font-mono font-bold">
-                            {isQtyIn && (
-                              <span className="text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full text-[11px]">
-                                +{sl.qty_in} NOS
+                            </td>
+                          )}
+                          {ledgerVisibleColumns.includes('doc') && (
+                            <td className="py-3 px-4 font-mono text-gray-700 font-semibold text-[11px]">
+                              {sl.reference_doc}
+                            </td>
+                          )}
+                          {ledgerVisibleColumns.includes('movement') && (
+                            <td className="py-3 px-4">
+                              <div className="flex items-center gap-1.5 font-mono text-xs">
+                                <span className="px-1.5 py-0.5 bg-gray-100 rounded text-gray-700 text-[10px]">
+                                  {sl.from_location || 'DOCK'}
+                                </span>
+                                <ArrowRight className="w-3 h-3 text-gray-400" />
+                                <span className="px-1.5 py-0.5 bg-blue-50 text-blue-700 rounded font-semibold text-[10px]">
+                                  {sl.to_location || 'STORES'}
+                                </span>
+                              </div>
+                            </td>
+                          )}
+                          {ledgerVisibleColumns.includes('qty') && (
+                            <td className="py-3 px-4 text-center font-mono font-bold">
+                              {isQtyIn && (
+                                <span className="text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full text-[11px]">
+                                  +{sl.qty_in} NOS
+                                </span>
+                              )}
+                              {isQtyOut && (
+                                <span className="text-rose-600 bg-rose-50 px-2 py-0.5 rounded-full text-[11px]">
+                                  -{sl.qty_out} NOS
+                                </span>
+                              )}
+                              {!isQtyIn && !isQtyOut && (
+                                <span className="text-gray-400">0 NOS</span>
+                              )}
+                            </td>
+                          )}
+                          {ledgerVisibleColumns.includes('balance') && (
+                            <td className="py-3 px-4 text-center font-mono font-bold text-gray-900">
+                              {sl.balance_qty !== undefined ? `${sl.balance_qty} NOS` : '—'}
+                            </td>
+                          )}
+                          {ledgerVisibleColumns.includes('recordedBy') && (
+                            <td className="py-3 px-4 text-right">
+                              <span className="text-[11px] font-semibold text-gray-700">
+                                {sl.recorded_by || 'Stores Lead'}
                               </span>
-                            )}
-                            {isQtyOut && (
-                              <span className="text-rose-600 bg-rose-50 px-2 py-0.5 rounded-full text-[11px]">
-                                -{sl.qty_out} NOS
-                              </span>
-                            )}
-                            {!isQtyIn && !isQtyOut && (
-                              <span className="text-gray-400">0 NOS</span>
-                            )}
-                          </td>
-                          <td className="py-3 px-4 text-center font-mono font-bold text-gray-900">
-                            {sl.balance_qty !== undefined ? `${sl.balance_qty} NOS` : '—'}
-                          </td>
-                          <td className="py-3 px-4 text-right">
-                            <span className="text-[11px] font-semibold text-gray-700">
-                              {sl.recorded_by || 'Stores Lead'}
-                            </span>
-                          </td>
+                            </td>
+                          )}
                         </tr>
                       );
                     })}
@@ -1432,8 +2611,21 @@ export const StoresPortal = ({
 
         {/* TAB 7: STOCK ADJUSTMENTS & RECONCILIATIONS */}
         {activeTab === 'adjustments' && (
-          <div className="bg-white rounded-[28px] border border-[#EBEBEB] p-6 shadow-finsera space-y-6">
-            {/* Header with Title, Count & New Adjustment CTA */}
+          <div className="bg-white rounded-[28px] border border-[#EBEBEB] p-6 shadow-finsera space-y-4">
+            {/* Row 1: Back Navigation */}
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={navigateToOverview}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-bold transition-all shadow-2xs active:scale-95 cursor-pointer shrink-0"
+                title="Back to Stores Overview"
+              >
+                <ArrowLeft className="w-3.5 h-3.5 text-gray-600" />
+                <span>Back to Overview</span>
+              </button>
+            </div>
+
+            {/* Row 2: Header with Title, Count & New Adjustment CTA */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-gray-100">
               <div>
                 <div className="flex items-center gap-2">
@@ -1447,7 +2639,7 @@ export const StoresPortal = ({
                 </p>
               </div>
 
-              <div className="flex items-center gap-2.5">
+              <div className="flex items-center gap-2.5 flex-wrap">
                 <button
                   onClick={() => setIsCreateSaModalOpen(true)}
                   className="flex items-center gap-1.5 px-4 py-2 bg-[#272727] hover:bg-black text-white rounded-full text-xs font-bold transition-all shadow-sm active:scale-95 cursor-pointer"
@@ -1458,84 +2650,72 @@ export const StoresPortal = ({
               </div>
             </div>
 
-            {/* Quick KPI Cards Bar */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <div className="p-3.5 rounded-2xl bg-gray-50 border border-gray-200">
-                <span className="text-[10px] text-gray-500 font-semibold uppercase tracking-wider">Total Audits</span>
-                <div className="text-xl font-bold font-mono text-[#272727] mt-0.5">{stockAdjustments.length}</div>
-              </div>
-              <div className="p-3.5 rounded-2xl bg-emerald-50/60 border border-emerald-100">
-                <span className="text-[10px] text-emerald-800 font-semibold uppercase tracking-wider">Surplus Found (+)</span>
-                <div className="text-xl font-bold font-mono text-emerald-700 mt-0.5">
-                  +{stockAdjustments.filter(s => (Number(s.variance_qty || 0)) > 0).reduce((sum, s) => sum + Number(s.variance_qty || 0), 0)} NOS
-                </div>
-              </div>
-              <div className="p-3.5 rounded-2xl bg-rose-50/60 border border-rose-100">
-                <span className="text-[10px] text-rose-800 font-semibold uppercase tracking-wider">Shortage / Scrapped (-)</span>
-                <div className="text-xl font-bold font-mono text-rose-700 mt-0.5">
-                  {stockAdjustments.filter(s => (Number(s.variance_qty || 0)) < 0).reduce((sum, s) => sum + Number(s.variance_qty || 0), 0)} NOS
-                </div>
-              </div>
-              <div className="p-3.5 rounded-2xl bg-blue-50/60 border border-blue-100">
-                <span className="text-[10px] text-blue-800 font-semibold uppercase tracking-wider">Reconciled Racks</span>
-                <div className="text-xl font-bold font-mono text-blue-700 mt-0.5">3 Racks (100%)</div>
-              </div>
-            </div>
-
             {/* Search and Filters */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              {/* Filter Pills */}
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-xs font-semibold text-gray-400 mr-1 flex items-center gap-1">
-                  <Filter className="w-3 h-3" /> Filter:
+              {/* Active Filter Badge from Sidebar */}
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-xs font-semibold text-gray-400 flex items-center gap-1">
+                  <Filter className="w-3.5 h-3.5" /> Active View:
                 </span>
-                {[
-                  { id: 'ALL', label: `All (${stockAdjustments.length})` },
-                  { id: 'SURPLUS', label: 'Surplus (+)' },
-                  { id: 'SHORTAGE', label: 'Shortage (-)' },
-                  { id: 'APPROVED', label: 'Approved' }
-                ].map((pill) => (
-                  <button
-                    key={pill.id}
-                    onClick={() => {
-                      setSaFilter(pill.id);
-                      setSaPage(1);
-                    }}
-                    className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer ${
-                      saFilter === pill.id
-                        ? 'bg-[#272727] text-white shadow-sm'
-                        : 'bg-gray-100 hover:bg-gray-200 text-gray-600'
-                    }`}
-                  >
-                    {pill.label}
-                  </button>
-                ))}
+                {saFilter === 'SURPLUS' && (
+                  <span className="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold border border-emerald-300 flex items-center gap-1">
+                    <ArrowUpRight className="w-3.5 h-3.5 text-emerald-700 font-bold" />
+                    Surplus Found (+) · {filteredStockAdjustments.length} Records
+                  </span>
+                )}
+                {saFilter === 'SHORTAGE' && (
+                  <span className="px-2.5 py-1 rounded-full bg-rose-100 text-rose-800 text-xs font-bold border border-rose-300 flex items-center gap-1">
+                    <ArrowDownRight className="w-3.5 h-3.5 text-rose-700 font-bold" />
+                    Shortage / Scrapped (-) · {filteredStockAdjustments.length} Records
+                  </span>
+                )}
+                {saFilter === 'APPROVED' && (
+                  <span className="px-2.5 py-1 rounded-full bg-purple-100 text-purple-800 text-xs font-bold border border-purple-300 flex items-center gap-1">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-purple-700 font-bold" />
+                    Approved Audits · {filteredStockAdjustments.length} Records
+                  </span>
+                )}
+                {(saFilter === 'ALL' || !saFilter) && (
+                  <span className="px-2.5 py-1 rounded-full bg-gray-100 text-gray-700 text-xs font-bold border border-gray-200">
+                    All Adjustments · {filteredStockAdjustments.length} Records
+                  </span>
+                )}
               </div>
 
-              {/* Search Bar */}
-              <div className="relative min-w-[240px]">
-                <Search className="w-3.5 h-3.5 absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
-                <input
-                  type="text"
-                  placeholder="Search adjustment no, item, rack..."
-                  value={saSearch}
-                  onChange={(e) => {
-                    setSaSearch(e.target.value);
-                    setSaPage(1);
-                  }}
-                  className="w-full pl-9 pr-4 py-2 bg-gray-50 border border-gray-200 rounded-full text-xs text-gray-900 placeholder-gray-400 focus:outline-none focus:border-[#272727] focus:bg-white transition-all"
+              {/* Search Bar & Column Filter */}
+              <div className="flex items-center gap-2">
+                <ColumnVisibilityDropdown
+                  columns={SA_TABLE_COLUMNS}
+                  visibleKeys={saVisibleColumns}
+                  onToggleKey={toggleSaColumn}
+                  onShowAll={() => setSaVisibleColumns(SA_TABLE_COLUMNS.map(c => c.key))}
+                  onReset={() => setSaVisibleColumns(SA_TABLE_COLUMNS.map(c => c.key))}
+                  label="Filter Columns"
                 />
-                {saSearch && (
-                  <button
-                    onClick={() => {
-                      setSaSearch('');
+                <div className="relative min-w-[240px]">
+                  <Search className="w-3.5 h-3.5 absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
+                  <input
+                    type="text"
+                    placeholder="Search adjustment no, item, rack..."
+                    value={saSearch}
+                    onChange={(e) => {
+                      setSaSearch(e.target.value);
                       setSaPage(1);
                     }}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                )}
+                    className="w-full pl-9 pr-4 py-2 bg-gray-50 border border-gray-200 rounded-full text-xs text-gray-900 placeholder-gray-400 focus:outline-none focus:border-[#272727] focus:bg-white transition-all"
+                  />
+                  {saSearch && (
+                    <button
+                      onClick={() => {
+                        setSaSearch('');
+                        setSaPage(1);
+                      }}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
 
@@ -1551,15 +2731,15 @@ export const StoresPortal = ({
                 <table className="w-full text-left text-xs">
                   <thead>
                     <tr className="bg-gray-50/70 border-b border-gray-100 text-gray-400 uppercase tracking-wider text-[10px]">
-                      <th className="py-3 px-4">Adjustment No & Date</th>
-                      <th className="py-3 px-4">Item Details</th>
-                      <th className="py-3 px-4">Rack Location</th>
-                      <th className="py-3 px-4 text-center">System Recorded</th>
-                      <th className="py-3 px-4 text-center">Physical Count</th>
-                      <th className="py-3 px-4 text-center">Variance</th>
-                      <th className="py-3 px-4">Audit Reason</th>
-                      <th className="py-3 px-4">Status & Sign-Off</th>
-                      <th className="py-3 px-4 text-right">Actions</th>
+                      {saVisibleColumns.includes('adjustmentNo') && <th className="py-3 px-4">Adjustment No & Date</th>}
+                      {saVisibleColumns.includes('item') && <th className="py-3 px-4">Item Details</th>}
+                      {saVisibleColumns.includes('rack') && <th className="py-3 px-4">Rack Location</th>}
+                      {saVisibleColumns.includes('systemQty') && <th className="py-3 px-4 text-center">System Recorded</th>}
+                      {saVisibleColumns.includes('physicalQty') && <th className="py-3 px-4 text-center">Physical Count</th>}
+                      {saVisibleColumns.includes('variance') && <th className="py-3 px-4 text-center">Variance</th>}
+                      {saVisibleColumns.includes('reason') && <th className="py-3 px-4">Audit Reason</th>}
+                      {saVisibleColumns.includes('status') && <th className="py-3 px-4">Status & Sign-Off</th>}
+                      {saVisibleColumns.includes('actions') && <th className="py-3 px-4 text-right">Actions</th>}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-100 bg-white">
@@ -1570,60 +2750,78 @@ export const StoresPortal = ({
 
                       return (
                         <tr key={sa.id || sa.adjustment_id} className="hover:bg-gray-50/80 transition-colors">
-                          <td className="py-3.5 px-4 whitespace-nowrap">
-                            <span className="font-mono font-bold text-[#272727] px-2 py-0.5 rounded bg-gray-100 border border-gray-200">
-                              {sa.adjustment_no || sa.adjustmentNo || sa.adjustment_id}
-                            </span>
-                            <div className="text-[10px] text-gray-400 mt-1 flex items-center gap-1">
-                              <Clock className="w-2.5 h-2.5" />
-                              {sa.date}
-                            </div>
-                          </td>
-                          <td className="py-3.5 px-4">
-                            <div className="font-mono font-semibold text-gray-900">{sa.item_code || sa.itemCode}</div>
-                            <div className="text-[11px] text-gray-500">{sa.item_name || sa.itemName}</div>
-                          </td>
-                          <td className="py-3.5 px-4">
-                            <span className="font-mono font-semibold text-blue-800 bg-blue-50 px-2.5 py-1 rounded-full text-[11px] border border-blue-100">
-                              {sa.rack_location || sa.rackLocation}
-                            </span>
-                          </td>
-                          <td className="py-3.5 px-4 text-center font-mono font-bold text-gray-600">
-                            {sa.system_qty || sa.systemQuantity} NOS
-                          </td>
-                          <td className="py-3.5 px-4 text-center font-mono font-bold text-gray-900">
-                            {sa.physical_qty || sa.physicalQuantity} NOS
-                          </td>
-                          <td className="py-3.5 px-4 text-center">
-                            <span className={`px-2.5 py-1 rounded-full font-mono font-bold text-xs inline-flex items-center gap-1 ${
-                              isPositive
-                                ? 'bg-emerald-100 text-emerald-800'
-                                : isZero
-                                ? 'bg-gray-100 text-gray-700'
-                                : 'bg-rose-100 text-rose-800'
-                            }`}>
-                              {isPositive ? <TrendingUp className="w-3 h-3" /> : (isZero ? null : <TrendingDown className="w-3 h-3" />)}
-                              {isPositive ? `+${v}` : v} NOS
-                            </span>
-                          </td>
-                          <td className="py-3.5 px-4 text-gray-600 max-w-xs truncate" title={sa.reason}>
-                            {sa.reason || 'Cycle count reconciliation'}
-                          </td>
-                          <td className="py-3.5 px-4 whitespace-nowrap">
-                            <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-bold">
-                              {sa.status || 'APPROVED'}
-                            </span>
-                            <div className="text-[10px] text-gray-400 mt-0.5">{sa.approved_by || 'Raghavan Pillai'}</div>
-                          </td>
-                          <td className="py-3.5 px-4 text-right">
-                            <button
-                              onClick={() => setSelectedSaDetails(sa)}
-                              className="p-1.5 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-700 transition-colors cursor-pointer"
-                              title="View Adjustment Audit Voucher"
-                            >
-                              <Eye className="w-3.5 h-3.5" />
-                            </button>
-                          </td>
+                          {saVisibleColumns.includes('adjustmentNo') && (
+                            <td className="py-3.5 px-4 whitespace-nowrap">
+                              <span className="font-mono font-bold text-[#272727] px-2 py-0.5 rounded bg-gray-100 border border-gray-200">
+                                {sa.adjustment_no || sa.adjustmentNo || sa.adjustment_id}
+                              </span>
+                              <div className="text-[10px] text-gray-400 mt-1 flex items-center gap-1">
+                                <Clock className="w-2.5 h-2.5" />
+                                {sa.date}
+                              </div>
+                            </td>
+                          )}
+                          {saVisibleColumns.includes('item') && (
+                            <td className="py-3.5 px-4">
+                              <div className="font-mono font-semibold text-gray-900">{sa.item_code || sa.itemCode}</div>
+                              <div className="text-[11px] text-gray-500">{sa.item_name || sa.itemName}</div>
+                            </td>
+                          )}
+                          {saVisibleColumns.includes('rack') && (
+                            <td className="py-3.5 px-4">
+                              <span className="font-mono font-semibold text-blue-800 bg-blue-50 px-2.5 py-1 rounded-full text-[11px] border border-blue-100">
+                                {sa.rack_location || sa.rackLocation}
+                              </span>
+                            </td>
+                          )}
+                          {saVisibleColumns.includes('systemQty') && (
+                            <td className="py-3.5 px-4 text-center font-mono font-bold text-gray-600">
+                              {sa.system_qty || sa.systemQuantity} NOS
+                            </td>
+                          )}
+                          {saVisibleColumns.includes('physicalQty') && (
+                            <td className="py-3.5 px-4 text-center font-mono font-bold text-gray-900">
+                              {sa.physical_qty || sa.physicalQuantity} NOS
+                            </td>
+                          )}
+                          {saVisibleColumns.includes('variance') && (
+                            <td className="py-3.5 px-4 text-center">
+                              <span className={`px-2.5 py-1 rounded-full font-mono font-bold text-xs inline-flex items-center gap-1 ${
+                                isPositive
+                                  ? 'bg-emerald-100 text-emerald-800'
+                                  : isZero
+                                  ? 'bg-gray-100 text-gray-700'
+                                  : 'bg-rose-100 text-rose-800'
+                              }`}>
+                                {isPositive ? <TrendingUp className="w-3 h-3" /> : (isZero ? null : <TrendingDown className="w-3 h-3" />)}
+                                {isPositive ? `+${v}` : v} NOS
+                              </span>
+                            </td>
+                          )}
+                          {saVisibleColumns.includes('reason') && (
+                            <td className="py-3.5 px-4 text-gray-600 max-w-xs truncate" title={sa.reason}>
+                              {sa.reason || 'Cycle count reconciliation'}
+                            </td>
+                          )}
+                          {saVisibleColumns.includes('status') && (
+                            <td className="py-3.5 px-4 whitespace-nowrap">
+                              <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-bold">
+                                {sa.status || 'APPROVED'}
+                              </span>
+                              <div className="text-[10px] text-gray-400 mt-0.5">{sa.approved_by || 'Raghavan Pillai'}</div>
+                            </td>
+                          )}
+                          {saVisibleColumns.includes('actions') && (
+                            <td className="py-3.5 px-4 text-right">
+                              <button
+                                onClick={() => setSelectedSaDetails(sa)}
+                                className="p-1.5 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-700 transition-colors cursor-pointer"
+                                title="View Adjustment Audit Voucher"
+                              >
+                                <Eye className="w-3.5 h-3.5" />
+                              </button>
+                            </td>
+                          )}
                         </tr>
                       );
                     })}
@@ -1664,6 +2862,223 @@ export const StoresPortal = ({
           </div>
         )}
 
+        {/* TAB: STORES & WAREHOUSE INLINE REPORTS WORKSPACE */}
+        {activeTab === 'reports' && (
+          <div className="space-y-6 animate-in fade-in duration-200">
+            {/* Header: Report Title, Description & Horizon */}
+            <div className="bg-white rounded-[28px] border border-[#EBEBEB] p-6 shadow-finsera space-y-4">
+              {/* Row 1: Back Navigation */}
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={navigateToOverview}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-bold transition-all shadow-2xs active:scale-95 cursor-pointer shrink-0"
+                  title="Back to Stores Overview"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5 text-gray-600" />
+                  <span>Back to Overview</span>
+                </button>
+              </div>
+
+              {/* Row 2: Title, Description & Horizon */}
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-2 border-b border-gray-100">
+                <div className="flex items-start gap-3.5">
+                  <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-700 border border-emerald-100 flex items-center justify-center shrink-0">
+                    <FileSpreadsheet className="w-6 h-6" />
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h2 className="text-lg font-extrabold text-[#1F1F1F]">
+                        {activeReportConfig.title}
+                      </h2>
+                      <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 text-[11px] font-bold border border-emerald-200">
+                        {filteredReportRows.length} Rows Generated
+                      </span>
+                    </div>
+                    <p className="text-xs text-[#888888] mt-1 max-w-2xl">
+                      {activeReportConfig.description}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Horizon Date Range Picker */}
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">
+                    Horizon:
+                  </span>
+                  <DateRangePicker
+                    value={reportDateRange}
+                    onChange={(newRange) => {
+                      setReportDateRange(newRange);
+                      setReportPage(1);
+                    }}
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Filter Table Container */}
+            <div className="bg-white rounded-[28px] border border-[#EBEBEB] p-6 shadow-finsera space-y-4">
+              {/* Table Sub-bar: Search in table + Column Visibility + Export to Excel */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-gray-100">
+                <div className="relative flex-1 max-w-sm">
+                  <Search className="w-3.5 h-3.5 absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
+                  <input
+                    type="text"
+                    value={reportSearchQuery}
+                    onChange={(e) => {
+                      setReportSearchQuery(e.target.value);
+                      setReportPage(1);
+                    }}
+                    placeholder="Search in report table..."
+                    className="w-full pl-9 pr-4 py-2 bg-gray-50 border border-gray-200 rounded-full text-xs text-gray-900 placeholder-gray-400 focus:outline-none focus:border-[#272727] focus:bg-white transition-all font-medium"
+                  />
+                  {reportSearchQuery && (
+                    <button
+                      onClick={() => {
+                        setReportSearchQuery('');
+                        setReportPage(1);
+                      }}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-2.5 flex-wrap">
+                  <div className="text-xs text-gray-500 font-medium">
+                    Showing <span className="font-bold text-gray-900">{filteredReportRows.length}</span> matching records
+                  </div>
+
+                  <ColumnVisibilityDropdown
+                    columns={reportDataset.columns || []}
+                    visibleKeys={reportVisibleKeys}
+                    onToggleKey={toggleReportColumn}
+                    onShowAll={() => setReportVisibleKeys((reportDataset.columns || []).map(c => c.key))}
+                    onReset={() => setReportVisibleKeys((reportDataset.columns || []).map(c => c.key))}
+                    label="Filter Columns"
+                  />
+
+                  <button
+                    type="button"
+                    onClick={handleExportReport}
+                    disabled={filteredReportRows.length === 0}
+                    className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all shadow-xs ${
+                      filteredReportRows.length > 0
+                        ? 'bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer active:scale-95'
+                        : 'bg-gray-200 text-gray-400 cursor-not-allowed'
+                    }`}
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>Download Excel (.xlsx)</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Table Data or Empty State */}
+              {filteredReportRows.length === 0 ? (
+                <EmptyState
+                  icon={FileSpreadsheet}
+                  title="No Report Records Found"
+                  description={reportSearchQuery ? `No records matched "${reportSearchQuery}".` : "No entries logged for the selected date horizon or filter."}
+                  actionLabel={reportSearchQuery ? "Clear Search" : "Reset Date Horizon"}
+                  onAction={reportSearchQuery ? () => setReportSearchQuery('') : () => setReportDateRange('All Dates (Full History)')}
+                />
+              ) : (
+                <div className="overflow-x-auto rounded-2xl border border-gray-100">
+                  <table className="w-full text-left text-xs border-collapse min-w-[850px]">
+                    <thead>
+                      <tr className="bg-gray-50/75 border-b border-gray-200/80 text-gray-500 font-semibold tracking-wider uppercase text-[10px]">
+                        {(reportDataset.columns || [])
+                          .filter(col => reportVisibleKeys.includes(col.key))
+                          .map(col => (
+                            <th key={col.key} className="py-3 px-4 whitespace-nowrap">
+                              {col.label}
+                            </th>
+                          ))}
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-100 text-gray-700 bg-white">
+                      {paginatedReportRows.map((row, rIdx) => (
+                        <tr key={row.id || rIdx} className="hover:bg-emerald-50/30 transition-colors">
+                          {(reportDataset.columns || [])
+                            .filter(col => reportVisibleKeys.includes(col.key))
+                            .map(col => {
+                              const val = row[col.key];
+                              const isStatus = col.key.toLowerCase().includes('status');
+                              const isMoney = col.key.toLowerCase().includes('cost') || col.key.toLowerCase().includes('value') || col.key.toLowerCase().includes('rate');
+                              const isNumber = col.key.toLowerCase().includes('qty') || col.key.toLowerCase().includes('quantity') || col.key.toLowerCase().includes('count');
+
+                              return (
+                                <td key={col.key} className="py-3.5 px-4 whitespace-nowrap">
+                                  {isStatus ? (
+                                    <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                      String(val).toLowerCase().includes('approved') || String(val).toLowerCase().includes('okst') || String(val).toLowerCase().includes('conforming') || String(val).toLowerCase().includes('occupied')
+                                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                        : String(val).toLowerCase().includes('rejected') || String(val).toLowerCase().includes('rjst') || String(val).toLowerCase().includes('quarantine')
+                                        ? 'bg-rose-50 text-rose-700 border border-rose-200'
+                                        : 'bg-amber-50 text-amber-800 border border-amber-200'
+                                    }`}>
+                                      {val || '—'}
+                                    </span>
+                                  ) : isMoney ? (
+                                    <span className="font-mono font-bold text-gray-900">
+                                      {typeof val === 'number' ? `₹ ${val.toLocaleString('en-IN')}` : (val || '—')}
+                                    </span>
+                                  ) : isNumber ? (
+                                    <span className="font-mono font-bold text-gray-900">
+                                      {val !== undefined && val !== null ? val : '—'}
+                                    </span>
+                                  ) : (
+                                    <span className="text-gray-800">
+                                      {val !== undefined && val !== null ? String(val) : '—'}
+                                    </span>
+                                  )}
+                                </td>
+                              );
+                            })}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+              {/* Pagination Controls */}
+              {filteredReportRows.length > 0 && (
+                <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-4 border-t border-gray-100 text-xs text-gray-500">
+                  <div>
+                    Showing <span className="font-bold text-gray-900">{Math.min((reportPage - 1) * reportPageSize + 1, filteredReportRows.length)}</span> to{' '}
+                    <span className="font-bold text-gray-900">{Math.min(reportPage * reportPageSize, filteredReportRows.length)}</span> of{' '}
+                    <span className="font-bold text-gray-900">{filteredReportRows.length}</span> report entries (10 per page)
+                  </div>
+
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      onClick={() => setReportPage(p => Math.max(1, p - 1))}
+                      disabled={reportPage === 1}
+                      className="p-1.5 rounded-lg border border-gray-200 hover:bg-gray-50 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer transition-colors"
+                    >
+                      <ChevronLeft className="w-4 h-4" />
+                    </button>
+                    <span className="px-3 py-1 font-mono font-bold text-gray-800 bg-gray-50 rounded-lg border border-gray-200 text-xs">
+                      {reportPage} / {totalReportPages}
+                    </span>
+                    <button
+                      onClick={() => setReportPage(p => Math.min(totalReportPages, p + 1))}
+                      disabled={reportPage === totalReportPages}
+                      className="p-1.5 rounded-lg border border-gray-200 hover:bg-gray-50 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer transition-colors"
+                    >
+                      <ChevronRight className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
       </div>
 
       {/* RECORD STOCK ADJUSTMENT MODAL */}
@@ -1701,40 +3116,42 @@ export const StoresPortal = ({
                 {/* Item Code */}
                 <div>
                   <label className="block text-xs font-semibold text-gray-700 mb-1">Item Code *</label>
-                  <select
+                  <SearchableSelect
                     value={saForm.itemCode}
-                    onChange={(e) => {
-                      const selectedItem = items.find(i => (i.code || i.item_code) === e.target.value);
+                    onChange={(val) => {
+                      const selectedItem = items.find(i => (i.code || i.item_code) === val);
                       setSaForm({
                         ...saForm,
-                        itemCode: e.target.value,
+                        itemCode: val,
                         itemName: selectedItem ? (selectedItem.name || selectedItem.item_name) : saForm.itemName
                       });
                     }}
-                    className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-300 rounded-xl text-xs font-mono font-bold text-gray-900 focus:outline-none focus:border-[#272727]"
-                  >
-                    {items.map((it) => (
-                      <option key={it.id || it.code} value={it.code || it.item_code}>
-                        {it.code || it.item_code} - {it.name || it.item_name}
-                      </option>
-                    ))}
-                  </select>
+                    options={items.map((it) => ({
+                      value: it.code || it.item_code,
+                      label: `${it.code || it.item_code} - ${it.name || it.item_name}`,
+                      sublabel: it.category || it.type
+                    }))}
+                    placeholder="-- Search & Select Item Code --"
+                    searchPlaceholder="Search item code or name..."
+                    className="w-full"
+                  />
                 </div>
 
                 {/* Rack Location */}
                 <div>
                   <label className="block text-xs font-semibold text-gray-700 mb-1">Rack / Bin Location *</label>
-                  <select
+                  <SearchableSelect
                     value={saForm.rackLocation}
-                    onChange={(e) => setSaForm({ ...saForm, rackLocation: e.target.value })}
-                    className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-300 rounded-xl text-xs font-mono font-bold text-gray-900 focus:outline-none focus:border-[#272727]"
-                  >
-                    {racks.map((r) => (
-                      <option key={r.id || r.code} value={r.code}>
-                        {r.code} ({r.zone})
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(val) => setSaForm({ ...saForm, rackLocation: val })}
+                    options={racks.map((r) => ({
+                      value: r.code,
+                      label: r.code,
+                      sublabel: `Zone: ${r.zone} • Shelf: ${r.shelf} • Bin: ${r.bin}`
+                    }))}
+                    placeholder="-- Select Rack / Bin --"
+                    searchPlaceholder="Search rack..."
+                    className="w-full"
+                  />
                 </div>
 
                 {/* System Recorded Qty */}
@@ -1789,17 +3206,19 @@ export const StoresPortal = ({
               {/* Reason */}
               <div>
                 <label className="block text-xs font-semibold text-gray-700 mb-1">Adjustment Reason *</label>
-                <select
+                <SearchableSelect
                   value={saForm.reason}
-                  onChange={(e) => setSaForm({ ...saForm, reason: e.target.value })}
-                  className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-300 rounded-xl text-xs text-gray-900 focus:outline-none focus:border-[#272727]"
-                >
-                  <option value="Physical cycle count variance">Physical cycle count variance</option>
-                  <option value="Damaged / scrap write-off">Damaged / scrap write-off</option>
-                  <option value="Assembly line unrecorded return">Assembly line unrecorded return</option>
-                  <option value="Calibration & batch count reconciliation">Calibration & batch count reconciliation</option>
-                  <option value="Found surplus material">Found surplus material</option>
-                </select>
+                  onChange={(val) => setSaForm({ ...saForm, reason: val })}
+                  options={[
+                    { value: 'Physical cycle count variance', label: 'Physical cycle count variance' },
+                    { value: 'Damaged / scrap write-off', label: 'Damaged / scrap write-off' },
+                    { value: 'Assembly line unrecorded return', label: 'Assembly line unrecorded return' },
+                    { value: 'Calibration & batch count reconciliation', label: 'Calibration & batch count reconciliation' },
+                    { value: 'Found surplus material', label: 'Found surplus material' }
+                  ]}
+                  placeholder="-- Select Adjustment Reason --"
+                  className="w-full"
+                />
               </div>
 
               {/* Remarks */}
@@ -1930,7 +3349,7 @@ export const StoresPortal = ({
                         ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                         : 'bg-amber-50 text-amber-700 border-amber-200'
                     }`}>
-                      {(selectedGrnDetails.status || '').toUpperCase() === 'APPROVED' || (selectedGrnDetails.status || '').toUpperCase() === 'INSPECTED' ? 'OKST Conforming' : 'Awaiting QC'}
+                      {(selectedGrnDetails.status || '').toUpperCase() === 'APPROVED' || (selectedGrnDetails.status || '').toUpperCase() === 'INSPECTED' ? 'OKST Conforming' : 'Awaiting IQC'}
                     </span>
                   </div>
                   <p className="text-xs text-gray-500">
@@ -2014,25 +3433,13 @@ export const StoresPortal = ({
               </div>
 
               {/* Action Buttons */}
-              <div className="flex items-center justify-between pt-3 border-t border-gray-100">
+              <div className="flex items-center justify-end pt-3 border-t border-gray-100">
                 <button
                   type="button"
                   onClick={() => setSelectedGrnDetails(null)}
-                  className="px-4 py-2 bg-gray-100 text-gray-700 rounded-full text-xs font-semibold hover:bg-gray-200 cursor-pointer"
+                  className="px-5 py-2 bg-gray-100 text-gray-700 rounded-full text-xs font-semibold hover:bg-gray-200 cursor-pointer"
                 >
                   Close
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const matchingComps = componentIdentities.filter(c => c.grnNumber === selectedGrnDetails.grnNumber || c.grnId === selectedGrnDetails.id);
-                    setComponentsToPrint(matchingComps.length > 0 ? matchingComps : componentIdentities.slice(0, selectedGrnDetails.receivedQuantity || 1));
-                    setPrintModalOpen(true);
-                  }}
-                  className="flex items-center gap-1.5 px-5 py-2 bg-[#272727] text-white rounded-full text-xs font-bold hover:bg-black shadow-md cursor-pointer transition-all active:scale-95"
-                >
-                  <Printer className="w-3.5 h-3.5" />
-                  <span>Print 2D Barcode Labels ({selectedGrnDetails.receivedQuantity} pieces)</span>
                 </button>
               </div>
             </div>
@@ -2040,277 +3447,257 @@ export const StoresPortal = ({
         </div>
       )}
 
-      {/* INWARD QC INSPECTION & PUTAWAY / RED BIN ROUTING MODAL */}
-      {selectedGrnForQc && (
+      {/* ASSIGN WAREHOUSE RACK MODAL (Stores / Inventory Module Action for OKST Materials) */}
+
+      {/* GRN Rejection Reason Modal */}
+      {rejectionModalGrn && (
+        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-gray-100 space-y-4">
+            <div className="flex items-center justify-between pb-2 border-b border-gray-100">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-full bg-rose-100 text-rose-700 flex items-center justify-center">
+                  <AlertTriangle className="w-4 h-4" />
+                </div>
+                <h3 className="font-bold text-gray-900 text-sm">Reject Goods Receipt Note</h3>
+              </div>
+              <button onClick={() => setRejectionModalGrn(null)} className="text-gray-400 hover:text-gray-600 p-1 cursor-pointer">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <p className="text-xs text-gray-600">
+              Rejecting <strong className="text-gray-900 font-mono">{rejectionModalGrn.grnNumber}</strong> against PO {rejectionModalGrn.poNumber}. This will reject the GRN and will NOT route it to Quality IQC.
+            </p>
+            <div>
+              <label className="block text-xs font-bold text-gray-700 mb-1">Rejection Reason *</label>
+              <textarea
+                value={rejectionReason}
+                onChange={(e) => setRejectionReason(e.target.value)}
+                placeholder="Specify reason (e.g. Broken packaging, wrong heat number, delivery challan mismatch)..."
+                className="w-full p-3 bg-gray-50 border border-gray-200 rounded-xl text-xs text-gray-900 focus:outline-none focus:border-rose-500"
+                rows={3}
+              />
+            </div>
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setRejectionModalGrn(null)}
+                className="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-full text-xs font-bold cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (!rejectionReason.trim()) {
+                    alert('Please enter a rejection reason.');
+                    return;
+                  }
+                  try {
+                    rejectGrnByStoreManager(rejectionModalGrn.id || rejectionModalGrn.grnNumber, rejectionReason);
+                    setFeedback({ type: 'success', text: `GRN ${rejectionModalGrn.grnNumber} rejected.` });
+                    setRejectionModalGrn(null);
+                  } catch (err) {
+                    setFeedback({ type: 'error', text: err.message });
+                  }
+                }}
+                className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-full text-xs font-bold transition-all shadow-xs cursor-pointer active:scale-95"
+              >
+                Confirm Rejection
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* GRN Deletion Modal (Store Manager Exclusive) */}
+      {deletionModalGrn && isStoreManager && (
+        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-gray-100 space-y-4">
+            <div className="flex items-center justify-between pb-2 border-b border-gray-100">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-full bg-rose-100 text-rose-700 flex items-center justify-center">
+                  <Trash2 className="w-4 h-4" />
+                </div>
+                <h3 className="font-bold text-gray-900 text-sm">Delete GRN Record</h3>
+              </div>
+              <button onClick={() => setDeletionModalGrn(null)} className="text-gray-400 hover:text-gray-600 p-1 cursor-pointer">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <p className="text-xs text-gray-600">
+              Are you sure you want to delete <strong className="text-gray-900 font-mono">{deletionModalGrn.grnNumber}</strong>? It will be archived into Deleted Records and can be restored anytime by the Store Manager.
+            </p>
+            <div>
+              <label className="block text-xs font-bold text-gray-700 mb-1">Reason for Deletion</label>
+              <input
+                type="text"
+                value={deletionReason}
+                onChange={(e) => setDeletionReason(e.target.value)}
+                placeholder="e.g. Duplicate entry, incorrect PO selected, canceled delivery..."
+                className="w-full p-2.5 bg-gray-50 border border-gray-200 rounded-xl text-xs text-gray-900 focus:outline-none focus:border-rose-500"
+              />
+            </div>
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setDeletionModalGrn(null)}
+                className="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-full text-xs font-bold cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (!isStoreManager) {
+                    setFeedback({ type: 'error', text: 'Unauthorized: Only Store Manager has permission to delete GRN records.' });
+                    setDeletionModalGrn(null);
+                    return;
+                  }
+                  try {
+                    deleteGrn(deletionModalGrn.id || deletionModalGrn.grnNumber, deletionReason || 'Deleted by Store Manager');
+                    setFeedback({ type: 'success', text: `GRN ${deletionModalGrn.grnNumber} moved to Deleted Records archive.` });
+                    setDeletionModalGrn(null);
+                  } catch (err) {
+                    setFeedback({ type: 'error', text: err.message });
+                  }
+                }}
+                className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-full text-xs font-bold transition-all shadow-xs cursor-pointer active:scale-95"
+              >
+                Move to Deleted
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {assignRackGrn && (
         <div 
-          onClick={() => setSelectedGrnForQc(null)}
+          onClick={() => setAssignRackGrn(null)}
           className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto animate-in fade-in duration-200"
         >
           <div 
             onClick={(e) => e.stopPropagation()}
-            className="relative w-full max-w-2xl bg-white rounded-3xl shadow-2xl border border-gray-100 overflow-hidden my-auto max-h-[92vh] flex flex-col animate-in zoom-in-95 duration-200"
+            className="relative w-full max-w-lg bg-white rounded-3xl shadow-2xl border border-gray-100 overflow-hidden my-auto flex flex-col animate-in zoom-in-95 duration-200"
           >
             {/* Modal Header */}
-            <div className="p-5 sm:p-6 border-b border-gray-100 flex items-center justify-between bg-gradient-to-r from-emerald-50/60 via-teal-50/40 to-white">
-              <div className="flex items-center gap-3">
-                <div className="w-11 h-11 rounded-2xl bg-emerald-600 text-white flex items-center justify-center shadow-md">
-                  <ShieldCheck className="w-6 h-6" />
-                </div>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <h2 className="text-base sm:text-lg font-bold text-gray-900 font-mono">
-                      QC Inward Inspection & Putaway
-                    </h2>
-                    <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
-                      Step 7: QC & Disposition
-                    </span>
+            {(() => {
+              const isRejected = (assignRackGrn.status || '').toUpperCase() === 'REJECTED' || (assignRackGrn.status || '').toUpperCase() === 'RJST' || (assignRackGrn.qcStatus || '').toUpperCase() === 'RJST';
+              return (
+                <div className={`p-5 sm:p-6 border-b border-gray-100 flex items-center justify-between ${
+                  isRejected 
+                    ? 'bg-gradient-to-r from-rose-50/70 via-red-50/40 to-white' 
+                    : 'bg-gradient-to-r from-emerald-50/70 via-teal-50/40 to-white'
+                }`}>
+                  <div className="flex items-center gap-3">
+                    <div className={`w-10 h-10 rounded-2xl flex items-center justify-center shadow-md text-white ${
+                      isRejected ? 'bg-rose-600' : 'bg-emerald-600'
+                    }`}>
+                      <MapPin className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <h3 className="text-base font-bold text-gray-900">
+                        {isRejected ? 'Assign Quarantine / Red Bin Rack' : 'Assign Stores Warehouse Rack'}
+                      </h3>
+                      <p className="text-xs text-gray-500 mt-0.5">
+                        Allocate {isRejected ? 'Red Bin defect quarantine' : 'putaway'} coordinates for {assignRackGrn.itemCode || assignRackGrn.code || assignRackGrn.grnNumber}
+                      </p>
+                    </div>
                   </div>
-                  <p className="text-xs text-gray-500 mt-0.5">
-                    Physical consignment inspection for {selectedGrnForQc.grnNumber} (PO: {selectedGrnForQc.poNumber})
-                  </p>
-                </div>
-              </div>
 
-              <button
-                type="button"
-                onClick={() => setSelectedGrnForQc(null)}
-                className="w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-600 flex items-center justify-center transition-all cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
+                  <button
+                    type="button"
+                    onClick={() => setAssignRackGrn(null)}
+                    className="w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-600 flex items-center justify-center transition-all cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              );
+            })()}
 
             {/* Modal Body */}
-            <form onSubmit={handleQcSubmit} className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-5">
-              {/* Material Details Banner */}
-              <div className="p-4 rounded-2xl bg-gray-50 border border-gray-200 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-                <div>
-                  <span className="text-[10px] uppercase font-bold text-gray-400 block">ITEM & DRAWING</span>
-                  <span className="font-mono font-bold text-gray-900 block">{selectedGrnForQc.itemCode}</span>
-                  <span className="text-[11px] text-gray-500 truncate block">{selectedGrnForQc.itemName}</span>
-                </div>
-                <div>
-                  <span className="text-[10px] uppercase font-bold text-gray-400 block">INWARD QUANTITY</span>
-                  <span className="font-mono font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200 inline-block mt-0.5">
-                    +{selectedGrnForQc.receivedQuantity} {selectedGrnForQc.uom || 'NOS'}
-                  </span>
-                  <span className="text-[10px] font-mono text-gray-400 block mt-0.5">{selectedGrnForQc.batchNumber}</span>
-                </div>
-                <div>
-                  <span className="text-[10px] uppercase font-bold text-gray-400 block">SUPPLIER</span>
-                  <span className="font-semibold text-gray-800 block truncate">{selectedGrnForQc.vendorName}</span>
-                  <span className="text-[10px] font-mono text-gray-400">{selectedGrnForQc.vendorCode}</span>
-                </div>
-                <div>
-                  <span className="text-[10px] uppercase font-bold text-gray-400 block">CHALLAN & INV</span>
-                  <span className="font-mono text-[11px] text-gray-700 block">DC: {selectedGrnForQc.supplierDcNo || 'DC-891'}</span>
-                  <span className="font-mono text-[10px] text-gray-400 block">INV: {selectedGrnForQc.supplierInvoiceNo || 'INV-104'}</span>
-                </div>
-              </div>
-
-              {/* Inspection Disposition Decision: OKST vs RJST */}
-              <div>
-                <label className="block text-xs font-bold text-gray-800 uppercase tracking-wider mb-2">
-                  Quality Disposition Decision *
-                </label>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <label className={`p-4 rounded-2xl border-2 cursor-pointer transition-all flex items-start gap-3 ${
-                    qcForm.result === 'OKST'
-                      ? 'border-emerald-600 bg-emerald-50/50 shadow-xs'
-                      : 'border-gray-200 bg-white hover:bg-gray-50'
-                  }`}>
-                    <input
-                      type="radio"
-                      name="qcResult"
-                      value="OKST"
-                      checked={qcForm.result === 'OKST'}
-                      onChange={() => setQcForm({ ...qcForm, result: 'OKST', rackLocation: 'RCK-A-01' })}
-                      className="mt-0.5 text-emerald-600 focus:ring-emerald-500"
-                    />
+            {(() => {
+              const isRejected = (assignRackGrn.status || '').toUpperCase() === 'REJECTED' || (assignRackGrn.status || '').toUpperCase() === 'RJST' || (assignRackGrn.qcStatus || '').toUpperCase() === 'RJST';
+              return (
+                <form onSubmit={handleAssignRackSubmit} className="p-5 sm:p-6 space-y-4">
+                  <div className="p-3.5 rounded-2xl bg-gray-50 border border-gray-200 grid grid-cols-2 gap-3 text-xs">
                     <div>
-                      <div className="font-bold text-xs text-emerald-950 flex items-center gap-1.5">
-                        <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                        <span>OKST (Accepted Conforming)</span>
-                      </div>
-                      <p className="text-[11px] text-gray-500 mt-1">
-                        100% dimensions conforming to drawing. Release to Stores rack and trigger label printing.
-                      </p>
+                      <span className="text-[10px] text-gray-400 font-bold uppercase block">ITEM DETAILS</span>
+                      <span className="font-mono font-bold text-gray-900">{assignRackGrn.itemCode || assignRackGrn.code}</span>
+                      <span className="text-[11px] text-gray-500 block truncate">{assignRackGrn.itemName || assignRackGrn.name}</span>
                     </div>
-                  </label>
-
-                  <label className={`p-4 rounded-2xl border-2 cursor-pointer transition-all flex items-start gap-3 ${
-                    qcForm.result === 'RJST'
-                      ? 'border-rose-600 bg-rose-50/50 shadow-xs'
-                      : 'border-gray-200 bg-white hover:bg-gray-50'
-                  }`}>
-                    <input
-                      type="radio"
-                      name="qcResult"
-                      value="RJST"
-                      checked={qcForm.result === 'RJST'}
-                      onChange={() => setQcForm({ ...qcForm, result: 'RJST', rackLocation: 'RED-BIN-01' })}
-                      className="mt-0.5 text-rose-600 focus:ring-rose-500"
-                    />
                     <div>
-                      <div className="font-bold text-xs text-rose-950 flex items-center gap-1.5">
-                        <AlertCircle className="w-4 h-4 text-rose-600" />
-                        <span>RJST (Rejected Non-Conforming)</span>
-                      </div>
-                      <p className="text-[11px] text-gray-500 mt-1">
-                        Material defective. Segregate in Quarantine Red Bin rack and block from assembly.
-                      </p>
+                      <span className="text-[10px] text-gray-400 font-bold uppercase block">
+                        {isRejected ? 'RJST REJECTED QUANTITY' : 'CONFORMING STORES STOCK'}
+                      </span>
+                      <span className={`font-mono font-bold px-2 py-0.5 rounded border inline-block ${
+                        isRejected 
+                          ? 'text-rose-700 bg-rose-50 border-rose-200' 
+                          : 'text-emerald-700 bg-emerald-50 border-emerald-200'
+                      }`}>
+                        +{assignRackGrn.okstQty || assignRackGrn.currentStock || assignRackGrn.receivedQuantity || 1} {assignRackGrn.uom || 'NOS'}
+                      </span>
+                      <span className="text-[10px] text-gray-400 block mt-0.5 font-mono">
+                        Current: {assignRackGrn.assignedRack || assignRackGrn.rackLocation || 'Unassigned'}
+                      </span>
                     </div>
-                  </label>
-                </div>
-              </div>
-
-              {/* Dynamic Routing Fields Based on OKST vs RJST */}
-              {qcForm.result === 'OKST' ? (
-                <div className="p-4 rounded-2xl bg-emerald-50/70 border border-emerald-200/80 space-y-3">
-                  <div className="flex items-center justify-between">
-                    <label className="block text-xs font-bold text-emerald-950">
-                      Stores Putaway Rack Location (OKST) *
-                    </label>
-                    <span className="text-[10px] font-bold text-emerald-700 bg-emerald-100/80 px-2 py-0.5 rounded-full">
-                      STORES Zone
-                    </span>
                   </div>
-                  <select
-                    value={qcForm.rackLocation}
-                    onChange={(e) => setQcForm({ ...qcForm, rackLocation: e.target.value })}
-                    className="w-full px-3.5 py-2.5 bg-white border border-emerald-300 rounded-xl text-xs font-mono font-bold text-[#272727] focus:outline-none focus:border-emerald-600"
-                  >
-                    {racks.filter(r => !r.code.includes('RED')).map(r => (
-                      <option key={r.id || r.code} value={r.code}>
-                        {r.code} ({r.zone} • Shelf: {r.shelf} • Bin: {r.bin} - {r.category})
-                      </option>
-                    ))}
-                    {racks.filter(r => !r.code.includes('RED')).length === 0 && (
-                      <>
-                        <option value="RCK-A-01">RCK-A-01 (Stores Main Bay - S-1 / B-1 - Mechanical Castings)</option>
-                        <option value="RCK-A-02">RCK-A-02 (Stores Main Bay - S-1 / B-2 - Impellers & Rotors)</option>
-                        <option value="RCK-B-01">RCK-B-01 (Stores Precision Bay - S-2 / B-1 - Shafts)</option>
-                        <option value="RCK-B-02">RCK-B-02 (Stores Precision Bay - S-2 / B-2 - Gaskets & Seals)</option>
-                        <option value="RCK-C-01">RCK-C-01 (Stores Electrical Bay - S-3 / B-1 - Motors)</option>
-                      </>
-                    )}
-                  </select>
-
-                  <label className="flex items-center gap-2 pt-1 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={qcForm.printLabelsOnApproval}
-                      onChange={(e) => setQcForm({ ...qcForm, printLabelsOnApproval: e.target.checked })}
-                      className="rounded text-emerald-600 focus:ring-emerald-500"
-                    />
-                    <span className="text-xs font-semibold text-emerald-900">
-                      Print 2D Barcode Labels with Putaway Rack Barcode immediately upon release
-                    </span>
-                  </label>
-                </div>
-              ) : (
-                <div className="p-4 rounded-2xl bg-rose-50/70 border border-rose-200/80 space-y-3">
-                  <div className="flex items-center justify-between">
-                    <label className="block text-xs font-bold text-rose-950">
-                      Red Bin Rack / Quarantine Location (RJST) *
-                    </label>
-                    <span className="text-[10px] font-bold text-rose-700 bg-rose-100 px-2 py-0.5 rounded-full">
-                      REDBIN Zone (Blocked)
-                    </span>
-                  </div>
-                  <select
-                    value={qcForm.rackLocation}
-                    onChange={(e) => setQcForm({ ...qcForm, rackLocation: e.target.value })}
-                    className="w-full px-3.5 py-2.5 bg-white border border-rose-300 rounded-xl text-xs font-mono font-bold text-[#272727] focus:outline-none focus:border-rose-600"
-                  >
-                    <option value="RED-BIN-01">RED-BIN-01 (Quarantine Red Bin - Shelf R-1 / Bin RB-1 - Inward Rejects)</option>
-                    <option value="RED-BIN-02">RED-BIN-02 (Quarantine Red Bin - Shelf R-1 / Bin RB-2 - MRB Hold)</option>
-                    {racks.filter(r => r.code.includes('RED')).map(r => (
-                      <option key={r.id || r.code} value={r.code}>
-                        {r.code} ({r.zone} • {r.shelf} / {r.bin})
-                      </option>
-                    ))}
-                  </select>
 
                   <div>
-                    <label className="block text-xs font-bold text-rose-950 mb-1">
-                      Defect Reason *
+                    <label className="block text-xs font-bold text-gray-800 mb-1.5">
+                      Select Target {isRejected ? 'Quarantine / Red Bin' : 'Warehouse'} Rack *
                     </label>
-                    <select
-                      value={qcForm.defectReason}
-                      onChange={(e) => setQcForm({ ...qcForm, defectReason: e.target.value })}
-                      className="w-full px-3.5 py-2 bg-white border border-rose-300 rounded-xl text-xs font-semibold text-gray-800 focus:outline-none focus:border-rose-600"
-                    >
-                      <option value="Dimensional tolerance exceeded (+0.08mm bore oversize)">Dimensional tolerance exceeded (+0.08mm bore oversize)</option>
-                      <option value="Surface blowholes & casting porosity on flange face">Surface blowholes & casting porosity on flange face</option>
-                      <option value="Hardness below specification (HRC 38 measured vs 45 min)">Hardness below specification (HRC 38 measured vs 45 min)</option>
-                      <option value="Material Test Certificate (MTC) chemical mismatch">Material Test Certificate (MTC) chemical mismatch</option>
-                      <option value="Shipping transit damage / severe distortion">Shipping transit damage / severe distortion</option>
-                    </select>
+                    <SearchableSelect
+                      value={assignRackValue}
+                      onChange={(val) => setAssignRackValue(val)}
+                      options={
+                        isRejected ? [
+                          { value: 'RED-BIN-01', label: 'RED-BIN-01', sublabel: 'Quarantine Zone • Scrap Bin 1' },
+                          { value: 'RED-BIN-02', label: 'RED-BIN-02', sublabel: 'Quarantine Zone • Scrap Bin 2' },
+                          { value: 'QUARANTINE-01', label: 'QUARANTINE-01', sublabel: 'Inward Inspection Holding Bay' },
+                          { value: 'QUARANTINE-02', label: 'QUARANTINE-02', sublabel: 'Heavy Castings Staging' },
+                          ...racks.filter(r => r.code.includes('RED') || r.zone === 'REDBIN').map(r => ({
+                            value: r.code,
+                            label: r.code,
+                            sublabel: `${r.zone} • Shelf: ${r.shelf}`
+                          }))
+                        ] : racks.filter(r => !r.code.includes('RED')).map(r => ({
+                          value: r.code,
+                          label: r.code,
+                          sublabel: `${r.zone} • Shelf: ${r.shelf} • Bin: ${r.bin} - ${r.category}`
+                        }))
+                      }
+                      placeholder={`-- Select Target ${isRejected ? 'Quarantine' : 'Warehouse'} Rack --`}
+                      searchPlaceholder="Search rack / bin..."
+                      className="w-full"
+                    />
+                    <p className="text-[11px] text-gray-500 mt-1">
+                      Assigned rack will immediately update the component inventory location and stock records.
+                    </p>
                   </div>
-                </div>
-              )}
 
-              {/* Inspector & Remarks */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-gray-700 mb-1">
-                    QC Inspector Sign-Off *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={qcForm.inspectorName}
-                    onChange={(e) => setQcForm({ ...qcForm, inspectorName: e.target.value })}
-                    className="w-full px-3.5 py-2 bg-gray-50 border border-gray-300 rounded-xl text-xs font-bold text-gray-900 focus:outline-none focus:border-[#272727]"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-gray-700 mb-1">
-                    Inspection Remarks
-                  </label>
-                  <input
-                    type="text"
-                    value={qcForm.remarks}
-                    onChange={(e) => setQcForm({ ...qcForm, remarks: e.target.value })}
-                    placeholder="e.g. Verified with vernier caliper & visual comparator"
-                    className="w-full px-3.5 py-2 bg-gray-50 border border-gray-300 rounded-xl text-xs text-gray-800 focus:outline-none focus:border-[#272727]"
-                  />
-                </div>
-              </div>
-
-              {/* Action Buttons */}
-              <div className="flex items-center justify-between pt-4 border-t border-gray-100">
-                <button
-                  type="button"
-                  onClick={() => setSelectedGrnForQc(null)}
-                  className="px-4 py-2 bg-gray-100 text-gray-700 rounded-full text-xs font-semibold hover:bg-gray-200 cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className={`px-6 py-2.5 rounded-full text-xs font-bold text-white shadow-md active:scale-95 transition-all cursor-pointer ${
-                    qcForm.result === 'OKST'
-                      ? 'bg-emerald-600 hover:bg-emerald-700'
-                      : 'bg-rose-600 hover:bg-rose-700'
-                  }`}
-                >
-                  Confirm QC Disposition & Move Stock →
-                </button>
-              </div>
-            </form>
+                  <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-gray-100">
+                    <button
+                      type="button"
+                      onClick={() => setAssignRackGrn(null)}
+                      className="px-4 py-2 bg-gray-100 text-gray-700 rounded-full text-xs font-semibold hover:bg-gray-200 cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      className={`px-5 py-2 text-white rounded-full text-xs font-bold shadow-md active:scale-95 cursor-pointer transition-all ${
+                        isRejected ? 'bg-rose-600 hover:bg-rose-700' : 'bg-emerald-600 hover:bg-emerald-700'
+                      }`}
+                    >
+                      Confirm Rack Assignment →
+                    </button>
+                  </div>
+                </form>
+              );
+            })()}
           </div>
         </div>
       )}
-
-      {/* Barcode Label Printing Modal */}
-      <BarcodeLabelModal
-        isOpen={printModalOpen}
-        onClose={() => setPrintModalOpen(false)}
-        components={componentsToPrint}
-      />
     </div>
   );
 };

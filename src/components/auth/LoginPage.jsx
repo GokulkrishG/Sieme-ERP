@@ -49,13 +49,16 @@ export const LoginPage = () => {
     { title: 'Production Manager', email: 'arun.prod@sieme.com', pass: 'Sieme@123', role: 'MO Approvals & Schedule', dept: 'PRODUCTION', badge: 'Manager' },
     { title: 'Production Operator', email: 'manoj.prod@sieme.com', pass: 'Sieme@123', role: 'Barcodes & Loading', dept: 'PRODUCTION', badge: 'Operator' },
     { title: 'Purchase Manager', email: 'priya.purchase@sieme.com', pass: 'Sieme@123', role: 'PR & PO Sign-off', dept: 'PROCUREMENT', badge: 'Manager' },
-    { title: 'Purchase Creator', email: 'anand.purchase@sieme.com', pass: 'Sieme@123', role: 'Drafts PR & PO', dept: 'PROCUREMENT', badge: 'Procurement' },
+    { title: 'Purchase Staff', email: 'anand.purchase@sieme.com', pass: 'Sieme@123', role: 'Drafts PR & PO', dept: 'PROCUREMENT', badge: 'Procurement' },
     { title: 'Stores Manager', email: 'raghav.stores@sieme.com', pass: 'Sieme@123', role: 'Inventory & Racks', dept: 'STORES', badge: 'Manager' },
     { title: 'Stores Inward', email: 'karthik.stores@sieme.com', pass: 'Sieme@123', role: 'GRN & Barcode Print', dept: 'STORES', badge: 'Inward' },
-    { title: 'Quality Manager', email: 'deepak.qc@sieme.com', pass: 'Sieme@123', role: 'OKST/RJST Disposition', dept: 'QUALITY', badge: 'Manager' },
-    { title: 'QC Inspector', email: 'suresh.qc@sieme.com', pass: 'Sieme@123', role: 'Dimensional Inspections', dept: 'QUALITY', badge: 'Inspector' },
+    { title: 'IQC Inspector', email: 'suresh.qc@sieme.com', pass: 'Sieme@123', role: 'Inward Quality Inspections & OKST Releases', dept: 'QUALITY', badge: 'IQC' },
     { title: 'Engineering Manager', email: 'vikram.m@sieme.com', pass: 'Sieme@123', role: 'Item & BOM Sign-off', dept: 'ENGINEERING', badge: 'Technical' },
-    { title: 'Engineering Creator', email: 'rajesh.eng@sieme.com', pass: 'Sieme@123', role: 'Drafts Item & BOM', dept: 'ENGINEERING', badge: 'Design' },
+    { title: 'Engineering Staff', email: 'rajesh.eng@sieme.com', pass: 'Sieme@123', role: 'Drafts Item & BOM', dept: 'ENGINEERING', badge: 'Design' },
+    { title: 'Sales Manager', email: 'sanjay.sales@sieme.com', pass: 'Sieme@123', role: 'Customer Orders & Invoices', dept: 'SALES', badge: 'Manager' },
+    { title: 'Sales Staff', email: 'ananya.sales@sieme.com', pass: 'Sieme@123', role: 'Quotation & Order Entry', dept: 'SALES', badge: 'Sales' },
+    { title: 'Dispatch Manager', email: 'murugan.dispatch@sieme.com', pass: 'Sieme@123', role: 'DC & Gatepass Sign-off', dept: 'DISPATCH', badge: 'Manager' },
+    { title: 'Dispatch Staff', email: 'dinesh.fg@sieme.com', pass: 'Sieme@123', role: 'Packing & Shipment DC', dept: 'DISPATCH', badge: 'Logistics' },
     { title: 'Assembly Operator', email: 'venkat.assembly@sieme.com', pass: 'Sieme@123', role: 'Pump Assembly & Tests', dept: 'PRODUCTION', badge: 'Assembly' },
     { title: 'Job Work Manager', email: 'subbu.jw@sieme.com', pass: 'Sieme@123', role: 'Subcontracting & DCs', dept: 'PROCUREMENT', badge: 'Subcon' }
   ];
@@ -131,7 +134,7 @@ export const LoginPage = () => {
     if (result.success) {
       setIsSuccess(true);
       setTimeout(() => {
-        const dest = getRoleDefaultRoute(result.employee.role);
+        const dest = getRoleDefaultRoute(result.employee?.role);
         navigate(dest);
       }, 500);
     } else {
@@ -189,33 +192,35 @@ export const LoginPage = () => {
             </span>
           </div>
 
-          {/* Quick Credential Fill Helper Chips */}
-          <div className="mb-6 p-3.5 rounded-2xl bg-[#F8FAFC] border border-[#E2E8F0] space-y-2.5 shadow-2xs">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[10.5px] font-bold text-gray-600 uppercase tracking-wider">
-              <span className="flex items-center gap-1.5">
-                <KeyRound className="w-3.5 h-3.5 text-[#0066FF]" />
-                Demo Credentials (Click to Auto-Fill)
+          {/* Quick Credential Fill Helper Chips (Clean Aligned 2-Column Cards) */}
+          <div className="mb-6 p-4 rounded-2xl bg-[#F8FAFC] border border-[#E2E8F0] space-y-3 shadow-2xs">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-200/60 pb-2.5">
+              <span className="flex items-center gap-2 text-xs font-bold text-slate-800">
+                <KeyRound className="w-4 h-4 text-[#2563EB]" />
+                <span>Demo Credentials (Click to Auto-Fill)</span>
               </span>
               
-              {/* Department Selector Pills */}
-              <div className="flex items-center gap-1 overflow-x-auto pb-1 sm:pb-0">
+              {/* Department Selector Filter Pills */}
+              <div className="flex items-center gap-1.5 flex-wrap">
                 {[
-                  { id: 'ALL', label: 'All Roles' },
+                  { id: 'ALL', label: 'All' },
                   { id: 'ADMIN', label: 'Admin' },
-                  { id: 'PRODUCTION', label: 'Production' },
+                  { id: 'PRODUCTION', label: 'Prod' },
                   { id: 'PROCUREMENT', label: 'Purchase' },
                   { id: 'STORES', label: 'Stores' },
-                  { id: 'QUALITY', label: 'Quality' },
-                  { id: 'ENGINEERING', label: 'Engineering' }
+                  { id: 'QUALITY', label: 'IQC' },
+                  { id: 'ENGINEERING', label: 'Eng' },
+                  { id: 'SALES', label: 'Sales' },
+                  { id: 'DISPATCH', label: 'Dispatch' }
                 ].map(dept => (
                   <button
                     key={dept.id}
                     type="button"
                     onClick={() => setDemoDeptFilter(dept.id)}
-                    className={`px-2 py-0.5 rounded-full text-[9px] font-bold transition-all ${
+                    className={`px-2.5 py-1 rounded-lg text-[10px] font-bold transition-all cursor-pointer ${
                       demoDeptFilter === dept.id
-                        ? 'bg-[#272727] text-white shadow-2xs'
-                        : 'bg-white text-gray-600 border border-gray-200 hover:bg-gray-100'
+                        ? 'bg-[#2563EB] text-white shadow-xs'
+                        : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
                     }`}
                   >
                     {dept.label}
@@ -224,23 +229,29 @@ export const LoginPage = () => {
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2 max-h-[170px] overflow-y-auto pr-1">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-[190px] overflow-y-auto pr-1">
               {filteredDemoCredentials.map((cred) => (
                 <button
                   key={cred.email}
                   type="button"
                   onClick={() => handleQuickFill(cred.email, cred.pass)}
-                  className="p-2 rounded-xl bg-white border border-gray-200 hover:border-indigo-500 hover:bg-indigo-50/40 text-left transition-all active:scale-95 group shadow-2xs flex flex-col justify-between"
-                  title={`Click to fill ${cred.title} credentials`}
+                  className="p-2.5 rounded-xl bg-white border border-slate-200/80 hover:border-blue-500 hover:bg-blue-50/50 text-left transition-all active:scale-[0.98] group shadow-2xs flex flex-col justify-between cursor-pointer"
+                  title={`Click to auto-fill ${cred.title} credentials`}
                 >
-                  <div className="flex items-center justify-between gap-1">
-                    <span className="text-[11px] font-bold text-gray-800 group-hover:text-indigo-900 block truncate">{cred.title}</span>
-                    <span className="text-[8.5px] text-indigo-700 font-bold bg-indigo-50 px-1 py-0.2 rounded border border-indigo-100 flex-shrink-0">{cred.badge}</span>
+                  <div className="flex items-center justify-between gap-1.5">
+                    <span className="text-xs font-bold text-slate-900 group-hover:text-blue-700 truncate">
+                      {cred.title}
+                    </span>
+                    <span className="text-[9px] font-bold text-blue-700 bg-blue-50 border border-blue-200 px-1.5 py-0.5 rounded-md shrink-0">
+                      {cred.badge}
+                    </span>
                   </div>
-                  <span className="text-[10px] text-gray-500 font-mono block truncate mt-0.5">{cred.email}</span>
-                  <div className="flex items-center justify-between text-[8.5px] text-gray-400 font-mono mt-0.5">
-                    <span>Pass: {cred.pass}</span>
-                    <span className="text-[8px] text-gray-500 font-sans uppercase font-semibold">{cred.role}</span>
+                  <span className="text-[10.5px] text-slate-600 font-mono truncate mt-1 block">
+                    {cred.email}
+                  </span>
+                  <div className="flex items-center justify-between text-[9.5px] text-slate-500 font-mono mt-1 pt-1 border-t border-slate-100">
+                    <span className="font-semibold text-slate-700">Pass: {cred.pass}</span>
+                    <span className="text-[9px] text-slate-500 font-sans uppercase font-bold tracking-tight">{cred.dept}</span>
                   </div>
                 </button>
               ))}

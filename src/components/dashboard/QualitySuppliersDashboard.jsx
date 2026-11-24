@@ -236,7 +236,7 @@ export const QualitySuppliersDashboard = ({ onOpenScanner, onOpenRoleModal }) =>
         <div className="bg-white rounded-[20px] p-4 sm:p-5 border border-[#E9EEF4] shadow-2xs flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between">
-              <h3 className="text-xs font-bold text-[#1F1F1F]">QC Status</h3>
+              <h3 className="text-xs font-bold text-[#1F1F1F]">IQC Status</h3>
               <span className="text-[10px] text-gray-400 font-semibold">lot breakdown</span>
             </div>
 

@@ -2,6 +2,7 @@ import React from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { useErpStore } from '../../store/useErpStore';
 import { ROUTE_PERMISSIONS, ADMIN_MASTER_ROLES } from '../../types/permissions';
+import { getRoleDefaultRoute } from './RoleRedirect';
 
 export const ProtectedRoute = ({ children }) => {
   const currentEmployee = useErpStore((s) => s.currentEmployee);
@@ -21,9 +22,12 @@ export const ProtectedRoute = ({ children }) => {
     return children;
   }
 
-  // Domain rule: Engineering users see only their own portal and are prevented from root overview
-  if ((currentPath === '/' || currentPath === '/overview') && activeRole.startsWith('ENGINEERING_')) {
-    return <Navigate to="/engineering" replace />;
+  // Domain rule: Operators and Department Staff see only their own portal and are prevented from root overview
+  if (currentPath === '/' || currentPath === '/overview') {
+    const defaultRoute = getRoleDefaultRoute(activeRole);
+    if (defaultRoute && defaultRoute !== '/overview' && defaultRoute !== '/') {
+      return <Navigate to={defaultRoute} replace />;
+    }
   }
 
   // Enforce Route-Level Access Control against direct URL entry
@@ -32,32 +36,8 @@ export const ProtectedRoute = ({ children }) => {
   if (routeConfig) {
     // Role check against authorized access list
     if (!routeConfig.allowedRoles.includes(activeRole)) {
-      // Prevent unauthorized URL access: redirect to designated landing portal
-      if (activeRole.startsWith('ENGINEERING_')) {
-        return <Navigate to="/engineering" replace />;
-      }
-      if (activeRole.startsWith('PURCHASE_')) {
-        return <Navigate to="/procurement" replace />;
-      }
-      if (activeRole.startsWith('STORES_')) {
-        return <Navigate to="/inventory" replace />;
-      }
-      if (activeRole.startsWith('QC_') || activeRole.startsWith('QUALITY_')) {
-        return <Navigate to="/quality" replace />;
-      }
-      if (activeRole.startsWith('PRODUCTION_')) {
-        return <Navigate to="/production" replace />;
-      }
-      if (activeRole.startsWith('JOB_WORK_')) {
-        return <Navigate to="/job-work" replace />;
-      }
-      if (activeRole.startsWith('ASSEMBLY_')) {
-        return <Navigate to="/traceability" replace />;
-      }
-      if (activeRole.startsWith('FINISHED_GOODS_')) {
-        return <Navigate to="/procurement" replace />;
-      }
-      return <Navigate to="/login" replace />;
+      const fallbackRoute = getRoleDefaultRoute(activeRole);
+      return <Navigate to={fallbackRoute || '/login'} replace />;
     }
   }
 

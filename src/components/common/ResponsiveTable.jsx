@@ -39,16 +39,9 @@ export const ResponsiveTable = ({
     return true;
   });
 
-  // Filter visible columns based on responsive breakpoints
-  const visibleColumns = roleAllowedColumns.filter(col => {
-    if (col.priority === 1) return true;
-    if (col.priority === 2 && windowWidth >= 1024) return true;
-    if (col.priority === 3 && windowWidth >= 768) return true;
-    return false;
-  });
-
-  // Columns hidden by responsive priority that will be placed into row detail
-  const hiddenColumns = roleAllowedColumns.filter(col => !visibleColumns.includes(col));
+  // Filter visible columns: show all role-allowed columns on desktop / tablet
+  const visibleColumns = roleAllowedColumns;
+  const hiddenColumns = [];
 
   const toggleRowExpand = (id) => {
     setExpandedRowId(prev => prev === id ? null : id);
@@ -85,7 +78,18 @@ export const ResponsiveTable = ({
   };
 
   const renderCellValue = (row, col) => {
-    const val = row[col.key];
+    let val = row[col.key];
+    if (val === null || val === undefined) {
+      if (col.key === 'qty' && row.quantity !== undefined) val = row.quantity;
+      else if (col.key === 'quantity' && row.qty !== undefined) val = row.qty;
+      else if (col.key === 'item' && (row.itemName || row.itemCode || row.description)) val = row.itemName || row.description || row.itemCode;
+      else if (col.key === 'value' && (row.totalAmount || row.tiedCapital || row.amount)) val = row.totalAmount || row.tiedCapital || row.amount;
+      else if (col.key === 'supplier' && (row.vendorName || row.vendor || row.supplierName)) val = row.vendorName || row.vendor || row.supplierName;
+      else if (col.key === 'grnNo' && row.grnNumber) val = row.grnNumber;
+      else if (col.key === 'grnNumber' && row.grnNo) val = row.grnNo;
+      else if (col.key === 'poNo' && row.poNumber) val = row.poNumber;
+      else if (col.key === 'poNumber' && row.poNo) val = row.poNo;
+    }
     if (val === null || val === undefined) return <span className="text-gray-300">—</span>;
 
     if (col.type === 'money') {
@@ -225,118 +229,117 @@ export const ResponsiveTable = ({
         {/* Sticky Header Row */}
         <thead>
           <tr className="bg-[#F8FAFC] border-b border-gray-200/80 text-[10px] font-extrabold text-gray-500 uppercase tracking-wider sticky top-0 z-20 shadow-2xs">
-            <th className="py-3 px-3.5 w-8"></th>
-            {visibleColumns.map((col, idx) => (
+            {visibleColumns.map((col) => (
               <th 
                 key={col.key} 
                 style={{ minWidth: col.minWidth || '100px' }}
-                className={`py-3 px-4 ${col.align === 'right' ? 'text-right' : (col.align === 'center' ? 'text-center' : 'text-left')} ${
-                  idx === 0 ? 'sticky left-0 bg-[#F8FAFC] z-20 border-r border-gray-200/60' : ''
-                }`}
+                className={`py-3 px-4 ${col.align === 'right' ? 'text-right' : (col.align === 'center' ? 'text-center' : 'text-left')}`}
               >
                 {col.label}
               </th>
             ))}
+            {actions && actions.length > 0 && (
+              <th className="py-3 px-4 text-center font-extrabold text-gray-500 uppercase tracking-wider text-[10px] min-w-[140px]">
+                Actions
+              </th>
+            )}
           </tr>
         </thead>
 
         {/* Table Body */}
         <tbody className="divide-y divide-gray-100 bg-white">
           {data.map((row, idx) => {
-            const isExpanded = expandedRowId === (row.id || idx);
+            const hasTimeline = Array.isArray(row.timeline) && row.timeline.length > 0;
+            const isExpanded = hasTimeline && expandedRowId === (row.id || idx);
 
             return (
               <React.Fragment key={row.id || idx}>
                 <tr 
-                  onClick={() => toggleRowExpand(row.id || idx)}
-                  className={`hover:bg-blue-50/40 transition-colors cursor-pointer group ${
+                  onClick={() => {
+                    if (hasTimeline) toggleRowExpand(row.id || idx);
+                  }}
+                  className={`hover:bg-blue-50/40 transition-colors ${hasTimeline ? 'cursor-pointer' : ''} ${
                     isExpanded ? 'bg-blue-50/60 font-semibold' : ''
                   }`}
                 >
-                  {/* Expand Chevron Column */}
-                  <td className="py-3 px-3.5 text-gray-400 group-hover:text-blue-600 w-8">
-                    {isExpanded ? (
-                      <ChevronDown className="w-3.5 h-3.5" />
-                    ) : (
-                      <ChevronRight className="w-3.5 h-3.5" />
-                    )}
-                  </td>
-
-                  {/* Dynamic Cell Rendering */}
-                  {visibleColumns.map((col, cIdx) => (
+                  {/* Dynamic Cell Rendering without overlapping sticky headers */}
+                  {visibleColumns.map((col) => (
                     <td 
                       key={col.key}
-                      className={`py-3 px-4 ${col.align === 'right' ? 'text-right' : (col.align === 'center' ? 'text-center' : 'text-left')} ${
-                        cIdx === 0 ? 'sticky left-0 bg-white group-hover:bg-blue-50/40 z-10 border-r border-gray-100' : ''
-                      }`}
+                      className={`py-3 px-4 ${col.align === 'right' ? 'text-right' : (col.align === 'center' ? 'text-center' : 'text-left')}`}
                     >
                       {renderCellValue(row, col)}
                     </td>
                   ))}
+
+                  {/* Direct Row Level Action Buttons (e.g. Approve & Reject for PR) */}
+                  {actions && actions.length > 0 && (
+                    <td className="py-3 px-4 text-center">
+                      <div className="flex items-center justify-center gap-1.5" onClick={(e) => e.stopPropagation()}>
+                        {actions.map((act) => {
+                          const statusUpper = String(row.status || '').toUpperCase();
+                          const isApproved = statusUpper === 'APPROVED';
+                          const isRejected = statusUpper === 'REJECTED';
+                          const isApproveBtn = act.toLowerCase().includes('approve');
+                          const isRejectBtn = act.toLowerCase().includes('reject');
+
+                          if (isApproved && isApproveBtn) {
+                            return (
+                              <span key={act} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-bold">
+                                ✓ Approved
+                              </span>
+                            );
+                          }
+                          if (isRejected && isRejectBtn) {
+                            return (
+                              <span key={act} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-rose-50 text-rose-700 border border-rose-200 text-[11px] font-bold">
+                                ✕ Rejected
+                              </span>
+                            );
+                          }
+
+                          return (
+                            <button
+                              key={act}
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                if (onAction) onAction(act, row);
+                              }}
+                              className={`px-3 py-1 rounded-full text-xs font-bold transition-all shadow-2xs active:scale-95 ${
+                                isApproveBtn 
+                                  ? 'bg-emerald-600 hover:bg-emerald-700 text-white' 
+                                  : (isRejectBtn 
+                                      ? 'bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200' 
+                                      : 'bg-[#0F172A] hover:bg-black text-white')
+                              }`}
+                            >
+                              {act}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </td>
+                  )}
                 </tr>
 
-                {/* Expanded Row Detail Pane */}
-                {isExpanded && (
+                {/* Expanded Row Detail Pane (ONLY rendered when record has an actual timeline) */}
+                {isExpanded && hasTimeline && (
                   <tr className="bg-gray-50/70 border-b border-gray-200">
-                    <td colSpan={visibleColumns.length + 1} className="p-4 sm:p-5">
-                      <div className="space-y-4">
-                        
-                        {/* Hidden Priority Columns */}
-                        {hiddenColumns.length > 0 && (
-                          <div>
-                            <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block mb-2">
-                              Additional Record Parameters
-                            </span>
-                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-white p-3.5 rounded-xl border border-gray-200">
-                              {hiddenColumns.map(hCol => (
-                                <div key={hCol.key}>
-                                  <span className="text-[10px] text-gray-400 block">{hCol.label}</span>
-                                  <span className="text-xs font-semibold text-gray-900 block mt-0.5">
-                                    {renderCellValue(row, hCol)}
-                                  </span>
-                                </div>
-                              ))}
+                    <td colSpan={visibleColumns.length + (actions?.length ? 1 : 0)} className="p-4 sm:p-5">
+                      <div className="bg-white p-3.5 rounded-xl border border-gray-200 space-y-2">
+                        <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block">
+                          Immutable Forensic Audit Timeline
+                        </span>
+                        <div className="space-y-1.5">
+                          {row.timeline.map((t, tidx) => (
+                            <div key={tidx} className="flex items-center gap-3 text-xs">
+                              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 flex-shrink-0" />
+                              <span className="font-mono text-[10.5px] text-gray-400 w-36 flex-shrink-0">{t.time}</span>
+                              <span className="text-gray-700">{t.event}</span>
                             </div>
-                          </div>
-                        )}
-
-                        {/* Second-by-Second Event Timeline */}
-                        {row.timeline && (
-                          <div className="bg-white p-3.5 rounded-xl border border-gray-200 space-y-2">
-                            <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block">
-                              Immutable Forensic Audit Timeline
-                            </span>
-                            <div className="space-y-1.5">
-                              {row.timeline.map((t, tidx) => (
-                                <div key={tidx} className="flex items-center gap-3 text-xs">
-                                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 flex-shrink-0" />
-                                  <span className="font-mono text-[10.5px] text-gray-400 w-36 flex-shrink-0">{t.time}</span>
-                                  <span className="text-gray-700">{t.event}</span>
-                                </div>
-                              ))}
-                            </div>
-                          </div>
-                        )}
-
-                        {/* Row Level Action Buttons */}
-                        {actions && actions.length > 0 && (
-                          <div className="flex items-center gap-2 pt-1">
-                            {actions.map((act) => (
-                              <button
-                                key={act}
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  if (onAction) onAction(act, row);
-                                  else alert(`Action "${act}" executed on ${row.id || 'record'}`);
-                                }}
-                                className="px-3 py-1.5 rounded-full bg-[#0F172A] text-white text-xs font-bold hover:bg-black transition-all shadow-2xs active:scale-95"
-                              >
-                                {act}
-                              </button>
-                            ))}
-                          </div>
-                        )}
-
+                          ))}
+                        </div>
                       </div>
                     </td>
                   </tr>

@@ -6,7 +6,7 @@ import { ROLES } from '../../types/roles';
 export const RegisterEmployeeModal = ({ isOpen, onClose }) => {
   const [regName, setRegName] = useState('');
   const [regEmail, setRegEmail] = useState('');
-  const [regRole, setRegRole] = useState('ENGINEERING_CREATOR');
+  const [regRole, setRegRole] = useState('ENGINEERING_STAFF');
   const [regPassword, setRegPassword] = useState('Sieme@123');
   const [message, setMessage] = useState(null);
   const [createdCredentials, setCreatedCredentials] = useState(null);
@@ -19,7 +19,7 @@ export const RegisterEmployeeModal = ({ isOpen, onClose }) => {
   if (!isOpen) return null;
 
   const isAdmin = activeRole === 'SUPER_ADMIN' || activeRole === 'ADMIN' || activeRole === 'CEO';
-  const operationalRoles = Object.values(ROLES).filter((r) => r.id !== 'SUPER_ADMIN');
+  const operationalRoles = Object.values(ROLES).filter((r) => r.id !== 'SUPER_ADMIN' && !r.deprecated);
 
   const normalizedInputEmail = regEmail.trim().toLowerCase();
   const duplicateExistingEmp = normalizedInputEmail

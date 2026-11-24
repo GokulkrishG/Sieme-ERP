@@ -1,6 +1,8 @@
-﻿import React, { useState, useMemo } from 'react';
+﻿import React, { useState, useMemo, useEffect } from 'react';
 import { 
   RotateCw,
+  Download,
+  History,
   Boxes, 
   Layers, 
   Plus, 
@@ -9,6 +11,7 @@ import {
   Clock, 
   FileText, 
   AlertCircle,
+  AlertTriangle,
   Eye,
   Filter,
   Check,
@@ -20,6 +23,7 @@ import {
   ShoppingCart,
   Package,
   ShieldCheck,
+  ShieldAlert,
   Coins,
   Send,
   Barcode,
@@ -29,15 +33,48 @@ import {
   Building,
   Tag,
   ArrowRight,
+  ArrowLeft,
   Factory,
   ChevronRight,
   RotateCcw,
-  Archive
+  Archive,
+  LayoutGrid,
+  FileSpreadsheet,
+  BarChart3
 } from 'lucide-react';
+import SearchableSelect from '../common/SearchableSelect';
+import { DateRangePicker } from '../common/DateRangePicker';
+import { ColumnVisibilityDropdown } from '../common/ColumnVisibilityDropdown';
+import { exportTableToExcel } from '../../services/excelExportService';
+import { getAvailableReports, generateReportDataset } from '../../services/reportGenerationService';
 import { useErpStore } from '../../store/useErpStore';
 import { StatusBadge } from '../common/StatusBadge';
 import { EmptyState } from '../common/EmptyState';
 import { FinseraBreadcrumb } from '../layout/FinseraBreadcrumb';
+
+// Table Column Visibility Configurations
+const ITEM_TABLE_COLUMNS = [
+  { key: 'code', label: 'Item Code' },
+  { key: 'name', label: 'Item Name & Description' },
+  { key: 'type', label: 'Type / Category' },
+  { key: 'model', label: 'Pump Model & Family' },
+  { key: 'uom', label: 'UOM' },
+  { key: 'cost', label: 'Std Cost' },
+  { key: 'status', label: 'Status' },
+  { key: 'createdBy', label: 'Created By' },
+  { key: 'lifecycle', label: 'Lifecycle & Usages' }
+];
+
+const BOM_TABLE_COLUMNS = [
+  { key: 'bomNumber', label: 'BOM Number' },
+  { key: 'model', label: 'Pump Model & Description' },
+  { key: 'revision', label: 'Revision' },
+  { key: 'baseQty', label: 'Base Qty' },
+  { key: 'components', label: 'Components' },
+  { key: 'status', label: 'Status' },
+  { key: 'createdBy', label: 'Created By' },
+  { key: 'lifecycle', label: 'Lifecycle & Usages' }
+];
 
 // Available Optional Field Definitions matching the screenshot categories
 const OPTIONAL_FIELDS_CONFIG = {
@@ -192,6 +229,7 @@ const OPTIONAL_BOM_FIELDS_CONFIG = {
 export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackupModal, onOpenTestGuide }) => {
   const todayIso = new Date().toISOString().split('T')[0];
   // Global ERP Store state
+  const storeState = useErpStore();
   const items = useErpStore((s) => s.items || []);
   const boms = useErpStore((s) => s.boms || []);
   const deletedItems = useErpStore((s) => s.deletedItems || []);
@@ -221,6 +259,174 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
   const effectiveRole = activeRole || currentEmployee?.role || 'ENGINEERING_CREATOR';
   const isManager = effectiveRole === 'ENGINEERING_MANAGER' || effectiveRole === 'ENGINEERING_HEAD' || effectiveRole === 'ADMIN' || effectiveRole === 'SUPER_ADMIN' || effectiveRole === 'CEO';
   const isCreator = effectiveRole === 'ENGINEERING_CREATOR' || isManager;
+  const canCreate = isCreator || isManager;
+
+  // Dedicated Creator / Manager Sidebar Navigation state
+  // section: 'overview' | 'approvals' | 'item-master' | 'bom' | 'reports'
+  const [creatorNavSection, setCreatorNavSection] = useState('overview');
+  // subSection: 'all' | 'create' | 'draft' | 'pending' | 'approved' | 'rejected' | 'pending-items' | 'pending-boms' | 'item-report' | 'bom-report' | 'approval-report' | 'revision-report'
+  const [creatorSubSection, setCreatorSubSection] = useState('all');
+
+  // Accordion state for dropdown sub-sections in sidebar (collapsible menus)
+  const [openSidebarMenus, setOpenSidebarMenus] = useState({
+    approvals: true,
+    itemMaster: true,
+    bom: false,
+    reports: false
+  });
+
+  const [isSidebarOpen, setIsSidebarOpen] = useState(true);
+
+  const toggleSidebarMenu = (menuKey) => {
+    setOpenSidebarMenus(prev => ({
+      ...prev,
+      [menuKey]: !prev[menuKey]
+    }));
+  };
+
+  const handleCreatorNav = (section, subSection = 'all') => {
+    setCreatorNavSection(section);
+    setCreatorSubSection(subSection);
+
+    if (section === 'overview') {
+      // Stay on overview
+    } else if (section === 'approvals') {
+      if (subSection === 'pending-boms') {
+        setActiveTab('boms');
+        setStatusFilter('PENDING_APPROVAL');
+      } else {
+        setActiveTab('items');
+        setStatusFilter('PENDING_APPROVAL');
+      }
+    } else if (section === 'item-master') {
+      setActiveTab('items');
+      if (subSection === 'create') {
+        handleOpenCreateItem();
+      } else if (subSection === 'draft') {
+        setStatusFilter('DRAFT');
+      } else if (subSection === 'pending') {
+        setStatusFilter('PENDING_APPROVAL');
+      } else if (subSection === 'approved') {
+        setStatusFilter('APPROVED');
+      } else if (subSection === 'rejected') {
+        setStatusFilter('REJECTED');
+      } else if (subSection === 'deleted') {
+        setStatusFilter('DELETED');
+      } else {
+        setStatusFilter('ALL');
+      }
+    } else if (section === 'bom') {
+      setActiveTab('boms');
+      if (subSection === 'create') {
+        handleOpenCreateBom();
+      } else if (subSection === 'draft') {
+        setStatusFilter('DRAFT');
+      } else if (subSection === 'pending') {
+        setStatusFilter('PENDING_APPROVAL');
+      } else if (subSection === 'approved') {
+        setStatusFilter('APPROVED');
+      } else if (subSection === 'rejected') {
+        setStatusFilter('REJECTED');
+      } else if (subSection === 'deleted') {
+        setStatusFilter('DELETED');
+      } else {
+        setStatusFilter('ALL');
+      }
+    } else if (section === 'reports') {
+      const repId = (subSection || 'item_master_report').replace(/-/g, '_');
+      setActiveReportId(repId);
+      setReportSearchQuery('');
+      setReportPage(1);
+      setOpenSidebarMenus(prev => ({ ...prev, reports: true }));
+    }
+  };
+
+  // Live Clock Tick & Dynamic Greeting for Overview
+  const [currentTime, setCurrentTime] = useState(new Date());
+  useEffect(() => {
+    const timer = setInterval(() => setCurrentTime(new Date()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const getGreeting = (date) => {
+    const hour = date.getHours();
+    if (hour < 12) return 'Good morning';
+    if (hour < 17) return 'Good afternoon';
+    return 'Good evening';
+  };
+
+  const formattedTime = currentTime.toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric'
+  }) + ', ' + currentTime.toLocaleTimeString('en-GB', {
+    hour12: false
+  });
+
+  // Reports State
+  const [itemVisibleColumns, setItemVisibleColumns] = useState(ITEM_TABLE_COLUMNS.map(c => c.key));
+  const [bomVisibleColumns, setBomVisibleColumns] = useState(BOM_TABLE_COLUMNS.map(c => c.key));
+  const [activeReportId, setActiveReportId] = useState('item_master_report');
+  const [reportDateRange, setReportDateRange] = useState(null);
+  const [reportSearchQuery, setReportSearchQuery] = useState('');
+  const [reportVisibleColumns, setReportVisibleColumns] = useState([]);
+  const [reportPage, setReportPage] = useState(1);
+
+  const engineeringReportConfigs = useMemo(() => {
+    return getAvailableReports('engineering');
+  }, []);
+
+  const activeReportConfig = useMemo(() => {
+    return engineeringReportConfigs.find(c => c.id === activeReportId) || engineeringReportConfigs[0];
+  }, [engineeringReportConfigs, activeReportId]);
+
+  React.useEffect(() => {
+    if (activeReportConfig?.columns) {
+      setReportVisibleColumns(activeReportConfig.columns.map(c => c.key));
+      setReportPage(1);
+    }
+  }, [activeReportId, activeReportConfig]);
+
+  const reportDataset = useMemo(() => {
+    return generateReportDataset('engineering', activeReportId, storeState, reportDateRange);
+  }, [activeReportId, storeState, reportDateRange]);
+
+  const reportRawData = reportDataset?.rows || [];
+
+  const filteredReportRows = useMemo(() => {
+    if (!reportSearchQuery.trim()) return reportRawData;
+    const q = reportSearchQuery.toLowerCase();
+    return reportRawData.filter(row => {
+      return Object.values(row).some(val => 
+        String(val || '').toLowerCase().includes(q)
+      );
+    });
+  }, [reportRawData, reportSearchQuery]);
+
+  const handleExportReportExcel = () => {
+    if (!activeReportConfig) return;
+    try {
+      const metadata = {
+        module: 'Engineering',
+        reportName: activeReportConfig.title,
+        generatedAt: new Date().toLocaleString(),
+        generatedBy: `${currentEmployee?.name || 'Engineer'} (${isManager ? 'Engineering Manager' : 'Engineering Staff'})`
+      };
+      const columnsToExport = activeReportConfig.columns.filter(c =>
+        reportVisibleColumns.length === 0 || reportVisibleColumns.includes(c.key)
+      );
+      exportTableToExcel(
+        activeReportConfig.filename || activeReportConfig.id,
+        columnsToExport,
+        filteredReportRows,
+        metadata
+      );
+      setFeedback({ type: 'success', message: `Exported ${filteredReportRows.length} report rows to Excel.` });
+    } catch (e) {
+      console.error('Export error:', e);
+      setFeedback({ type: 'error', message: 'Failed to export report to Excel.' });
+    }
+  };
 
   // Navigation & Filter state
   const [activeTab, setActiveTab] = useState('items'); // 'items' | 'boms'
@@ -1028,46 +1234,11 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
   }, [boms, deletedBoms, statusFilter, searchQuery]);
 
   return (
-    <div className="px-3 sm:px-6 py-4 pb-28 lg:pb-12 max-w-[1600px] mx-auto space-y-4 sm:space-y-6">
+    <div className="min-h-screen bg-[#F4F4F4] flex flex-col font-sans p-3 sm:p-5 pb-24">
       
-      {/* Top Breadcrumb & Clean Header (Unified & free of duplicate titles/pills matching user pic) */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-1.5 text-[11px] text-[#888888] font-medium mb-1">
-            <span>Workspaces</span>
-            <ChevronRight className="w-3 h-3 text-gray-400" />
-            <span className="text-purple-700 font-semibold">Engineering</span>
-          </div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#1F1F1F]">
-            Engineering & Item Master
-          </h1>
-          <p className="text-xs sm:text-sm text-gray-500 mt-0.5">
-            Design item master specifications, Bills of Material (BOM), and Maker-Checker approval governance.
-          </p>
-        </div>
-
-        {/* Single Essential Role Capsule & Create Action */}
-        <div className="flex items-center gap-3">
-          <div className="px-3.5 py-1.5 rounded-2xl bg-white border border-gray-200/80 shadow-xs flex items-center gap-2">
-            <div className={`w-2 h-2 rounded-full ${isManager ? 'bg-purple-600 animate-pulse' : 'bg-blue-600'}`} />
-            <span className="text-xs font-bold text-gray-800">
-              {isManager ? 'Engineering Manager (Checker)' : 'Engineering Creator (Maker)'}
-            </span>
-          </div>
-
-          <button
-            onClick={activeTab === 'items' ? handleOpenCreateItem : handleOpenCreateBom}
-            className="flex items-center gap-2 px-4 py-2 rounded-2xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 text-white text-xs font-bold shadow-md shadow-purple-500/20 active:scale-95 transition-all cursor-pointer"
-          >
-            <Plus className="w-4 h-4" />
-            <span>{activeTab === 'items' ? 'Create New Item' : 'Create New BOM'}</span>
-          </button>
-        </div>
-      </div>
-
       {/* User Feedback Toast */}
       {feedback && (
-        <div className={`p-3.5 rounded-2xl text-xs font-medium flex items-center justify-between border ${
+        <div className={`p-3.5 rounded-2xl text-xs font-medium flex items-center justify-between border mb-4 shrink-0 ${
           feedback.type === 'error' ? 'bg-red-50 text-red-800 border-red-200' :
           feedback.type === 'info' ? 'bg-blue-50 text-blue-800 border-blue-200' :
           'bg-emerald-50 text-emerald-800 border-emerald-200'
@@ -1082,105 +1253,1216 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
         </div>
       )}
 
-      {/* Main Container Card */}
-      <div className="bg-white rounded-3xl border border-gray-200/80 shadow-sm overflow-hidden flex flex-col">
+      {/* Main Container: Full-Height Sidebar + Flex-1 Content Area */}
+      <div className="flex-1 min-h-0 flex gap-5 items-stretch relative">
         
-        {/* Navigation Tabs (Item Master vs BOM) */}
-        <div className="flex items-center justify-between px-6 pt-5 pb-3 border-b border-gray-100 flex-wrap gap-4">
-          <div className="flex items-center gap-2 bg-gray-100/70 p-1 rounded-2xl">
-            <button
-              onClick={() => setActiveTab('items')}
-              className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all ${
-                activeTab === 'items'
-                  ? 'bg-white text-purple-700 shadow-sm'
-                  : 'text-gray-600 hover:text-gray-900'
-              }`}
-            >
-              <Boxes className="w-4 h-4" />
-              <span>Item Master</span>
-              <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                activeTab === 'items' ? 'bg-purple-100 text-purple-800' : 'bg-gray-200 text-gray-700'
-              }`}>
-                {items.length}
-              </span>
-            </button>
-
-            <button
-              onClick={() => setActiveTab('boms')}
-              className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all ${
-                activeTab === 'boms'
-                  ? 'bg-white text-purple-700 shadow-sm'
-                  : 'text-gray-600 hover:text-gray-900'
-              }`}
-            >
-              <Layers className="w-4 h-4" />
-              <span>Bill of Materials (BOM)</span>
-              <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                activeTab === 'boms' ? 'bg-purple-100 text-purple-800' : 'bg-gray-200 text-gray-700'
-              }`}>
-                {boms.length}
-              </span>
-            </button>
+        {/* =================================================================== */}
+        {/* LEFT SIDEBAR (Top to Bottom, Matching Purchase Portal Pattern)      */}
+        {/* =================================================================== */}
+        <aside className={`${
+          isSidebarOpen ? 'w-64 sm:w-72 min-w-[256px]' : 'w-16 min-w-[64px]'
+        } bg-white rounded-3xl border border-gray-200/80 shadow-xs flex flex-col transition-all duration-300 relative z-20 shrink-0 h-full overflow-hidden select-none`}>
+          
+          {/* Sidebar Header with Workspace Brand + Collapse Arrow */}
+          <div className="p-3.5 border-b border-gray-100 flex items-center justify-between bg-gradient-to-r from-purple-50/50 via-white to-white shrink-0">
+            {isSidebarOpen ? (
+              <div className="flex items-center justify-between w-full min-w-0">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-purple-700 via-indigo-600 to-purple-500 text-white flex items-center justify-center shrink-0 shadow-sm shadow-purple-500/20">
+                    <Boxes className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-xs font-black text-gray-900 tracking-tight leading-none truncate">
+                        SIEME Engineering
+                      </span>
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" title="Active Module"></span>
+                    </div>
+                    <span className="text-[10px] text-purple-700 font-semibold leading-none mt-1 block truncate">
+                      {isManager ? 'Engineering Manager' : 'Engineering Staff'}
+                    </span>
+                  </div>
+                </div>
+                
+                <button
+                  type="button"
+                  onClick={() => setIsSidebarOpen(false)}
+                  title="Collapse sidebar"
+                  className="p-1.5 rounded-xl text-gray-400 hover:text-purple-700 hover:bg-purple-100/70 transition-all cursor-pointer shrink-0 ml-1"
+                >
+                  <ChevronRight className="w-4 h-4 rotate-180" />
+                </button>
+              </div>
+            ) : (
+              <div className="w-full flex flex-col items-center gap-2">
+                <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-purple-700 via-indigo-600 to-purple-500 text-white flex items-center justify-center shadow-sm">
+                  <Boxes className="w-4 h-4" />
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsSidebarOpen(true)}
+                  title="Expand sidebar"
+                  className="p-1 rounded-lg text-gray-400 hover:text-purple-700 hover:bg-purple-100/70 transition-all cursor-pointer"
+                >
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+              </div>
+            )}
           </div>
 
-          {/* Search Box + Refresh Button (Near Search as requested) */}
-          <div className="flex items-center gap-2 w-full sm:w-auto">
-            <div className="relative w-full sm:w-72">
-              <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
+          {/* Navigation Body */}
+          <div className="p-3.5 flex-1 space-y-4 overflow-y-auto">
+            
+            {/* Section 1: WORKSPACE */}
+            <div className="space-y-1">
+              {isSidebarOpen && (
+                <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400 px-3 block mb-1">
+                  Workspace
+                </span>
+              )}
+              <button
+                type="button"
+                onClick={() => handleCreatorNav('overview')}
+                title="Overview"
+                className={`w-full flex items-center ${isSidebarOpen ? 'gap-3 px-3.5' : 'justify-center px-2'} py-2.5 rounded-2xl text-xs font-bold transition-all cursor-pointer text-left ${
+                  creatorNavSection === 'overview'
+                    ? 'bg-purple-100/70 text-purple-900 shadow-2xs font-extrabold'
+                    : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
+                }`}
+              >
+                <LayoutGrid className="w-4 h-4 text-purple-700 shrink-0" />
+                {isSidebarOpen && <span>Overview</span>}
+              </button>
+            </div>
+
+            {/* Section 2: APPROVAL QUEUE (Manager / Admin Exclusive) */}
+            {isManager && (
+              <div className="space-y-1">
+                {isSidebarOpen ? (
+                  <button
+                    type="button"
+                    onClick={() => toggleSidebarMenu('approvals')}
+                    className="w-full flex items-center justify-between px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-amber-600 hover:text-amber-800 transition-colors cursor-pointer text-left"
+                  >
+                    <div className="flex items-center gap-1.5">
+                      <ShieldCheck className="w-3.5 h-3.5 text-amber-600" />
+                      <span>Approval Queue</span>
+                    </div>
+                    <div className="flex items-center gap-1">
+                      <span className="text-[9px] font-black px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800">
+                        {itemCounts.pending + bomCounts.pending}
+                      </span>
+                      <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${openSidebarMenus.approvals ? 'rotate-180 text-amber-600' : 'text-gray-400'}`} />
+                    </div>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => handleCreatorNav('approvals', 'pending-items')}
+                    title="Approval Queue"
+                    className={`w-full flex justify-center p-2.5 rounded-2xl text-xs transition-all cursor-pointer relative ${
+                      creatorNavSection === 'approvals' ? 'bg-amber-100 text-amber-900' : 'text-gray-600 hover:bg-gray-100'
+                    }`}
+                  >
+                    <ShieldCheck className="w-4 h-4 text-amber-600" />
+                    {(itemCounts.pending + bomCounts.pending) > 0 && (
+                      <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
+                    )}
+                  </button>
+                )}
+
+                {isSidebarOpen && openSidebarMenus.approvals && (
+                  <div className="space-y-0.5 pl-2 border-l-2 border-amber-200/60 ml-3">
+                    <button
+                      type="button"
+                      onClick={() => handleCreatorNav('approvals', 'pending-items')}
+                      className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${
+                        creatorNavSection === 'approvals' && creatorSubSection === 'pending-items'
+                          ? 'bg-amber-100/80 text-amber-900 font-bold'
+                          : 'text-gray-700 hover:bg-gray-50'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2">
+                        <Clock className="w-3.5 h-3.5 text-amber-600" />
+                        <span>Pending Items</span>
+                      </div>
+                      <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-amber-200/70 text-amber-900">
+                        {itemCounts.pending}
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => handleCreatorNav('approvals', 'pending-boms')}
+                      className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${
+                        creatorNavSection === 'approvals' && creatorSubSection === 'pending-boms'
+                          ? 'bg-amber-100/80 text-amber-900 font-bold'
+                          : 'text-gray-700 hover:bg-gray-50'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2">
+                        <Clock className="w-3.5 h-3.5 text-amber-600" />
+                        <span>Pending BOMs</span>
+                      </div>
+                      <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-amber-200/70 text-amber-900">
+                        {bomCounts.pending}
+                      </span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Section 3: ITEM MASTER (Accordion - NO NUMBER on parent header) */}
+            <div className="space-y-1">
+              {isSidebarOpen ? (
+                <button
+                  type="button"
+                  onClick={() => toggleSidebarMenu('itemMaster')}
+                  className="w-full flex items-center justify-between px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-gray-500 hover:text-purple-700 transition-colors cursor-pointer text-left"
+                >
+                  <div className="flex items-center gap-1.5">
+                    <Boxes className="w-3.5 h-3.5 text-purple-700" />
+                    <span>Item Master</span>
+                  </div>
+                  <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${openSidebarMenus.itemMaster ? 'rotate-180 text-purple-700' : 'text-gray-400'}`} />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => handleCreatorNav('item-master', 'all')}
+                  title="Item Master"
+                  className={`w-full flex justify-center p-2 rounded-xl text-xs transition-all cursor-pointer ${
+                    creatorNavSection === 'item-master' ? 'bg-purple-100/70 text-purple-900 font-bold' : 'text-gray-600 hover:bg-gray-50'
+                  }`}
+                >
+                  <Boxes className="w-4 h-4 text-purple-700" />
+                </button>
+              )}
+
+              {isSidebarOpen && openSidebarMenus.itemMaster && (
+                <div className="space-y-0.5 pl-2 border-l-2 border-purple-200/60 ml-3">
+                  <button
+                    type="button"
+                    onClick={() => handleCreatorNav('item-master', 'create')}
+                    className="w-full flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-semibold text-purple-700 hover:bg-purple-50 transition-all cursor-pointer text-left"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Create Item</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handleCreatorNav('item-master', 'all')}
+                    className={`w-full flex items-center justify-between px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${
+                      creatorNavSection === 'item-master' && creatorSubSection === 'all'
+                        ? 'bg-purple-100/80 text-purple-900 font-bold shadow-2xs'
+                        : 'text-gray-700 hover:bg-gray-50 hover:text-gray-900'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2 truncate">
+                      <Boxes className="w-3.5 h-3.5 text-gray-400 shrink-0" />
+                      <span className="truncate">All Items</span>
+                    </div>
+                    <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-gray-100 text-gray-600 shrink-0">
+                      {itemCounts.all}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handleCreatorNav('item-master', 'draft')}
+                    className={`w-full flex items-center justify-between px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${
+                      creatorNavSection === 'item-master' && creatorSubSection === 'draft'
+                        ? 'bg-blue-100 text-blue-950 font-bold shadow-2xs border border-blue-300/50'
+                        : 'text-gray-700 hover:bg-gray-50 hover:text-gray-900'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2 truncate">
+                      <Edit3 className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                      <span className="truncate">Drafts</span>
+                    </div>
+                    <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-blue-100 text-blue-800 shrink-0">
+                      {itemCounts.draft}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handleCreatorNav('item-master', 'pending')}
+                    className={`w-full flex items-center justify-between px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${
+                      creatorNavSection === 'item-master' && creatorSubSection === 'pending'
+                        ? 'bg-amber-100 text-amber-950 font-bold shadow-2xs border border-amber-300/50'
+                        : 'text-gray-700 hover:bg-gray-50 hover:text-gray-900'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2 truncate">
+                      <Clock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                      <span className="truncate">Pending Approval</span>
+                    </div>
+                    <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-amber-100 text-amber-800 shrink-0">
+                      {itemCounts.pending}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handleCreatorNav('item-master', 'approved')}
+                    className={`w-full flex items-center justify-between px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${
+                      creatorNavSection === 'item-master' && creatorSubSection === 'approved'
+                        ? 'bg-emerald-100 text-emerald-950 font-bold shadow-2xs border border-emerald-300/50'
+                        : 'text-gray-700 hover:bg-gray-50 hover:text-gray-900'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2 truncate">
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                      <span className="truncate">Approved Items</span>
+                    </div>
+                    <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-emerald-100 text-emerald-800 shrink-0">
+                      {itemCounts.approved}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handleCreatorNav('item-master', 'rejected')}
+                    className={`w-full flex items-center justify-between px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${
+                      creatorNavSection === 'item-master' && creatorSubSection === 'rejected'
+                        ? 'bg-rose-100 text-rose-950 font-bold shadow-2xs border border-rose-300/50'
+                        : 'text-gray-700 hover:bg-gray-50 hover:text-gray-900'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2 truncate">
+                      <XCircle className="w-3.5 h-3.5 text-rose-600 shrink-0" />
+                      <span className="truncate font-semibold text-rose-800">Rejected Items</span>
+                    </div>
+                    <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-rose-100 text-rose-800 shrink-0">
+                      {itemCounts.rejected}
+                    </span>
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* Section 4: BILL OF MATERIALS (Accordion - NO NUMBER on parent header) */}
+            <div className="space-y-1">
+              {isSidebarOpen ? (
+                <button
+                  type="button"
+                  onClick={() => toggleSidebarMenu('bom')}
+                  className="w-full flex items-center justify-between px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-gray-500 hover:text-purple-700 transition-colors cursor-pointer text-left"
+                >
+                  <div className="flex items-center gap-1.5">
+                    <Layers className="w-3.5 h-3.5 text-purple-700" />
+                    <span>Bill of Materials</span>
+                  </div>
+                  <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${openSidebarMenus.bom ? 'rotate-180 text-purple-700' : 'text-gray-400'}`} />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => handleCreatorNav('bom', 'all')}
+                  title="Bill of Materials"
+                  className={`w-full flex justify-center p-2 rounded-xl text-xs transition-all cursor-pointer ${
+                    creatorNavSection === 'bom' ? 'bg-purple-100/70 text-purple-900 font-bold' : 'text-gray-600 hover:bg-gray-50'
+                  }`}
+                >
+                  <Layers className="w-4 h-4 text-purple-700" />
+                </button>
+              )}
+
+              {isSidebarOpen && openSidebarMenus.bom && (
+                <div className="space-y-0.5 pl-2 border-l-2 border-purple-200/60 ml-3">
+                  <button
+                    type="button"
+                    onClick={() => handleCreatorNav('bom', 'create')}
+                    className="w-full flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-semibold text-purple-700 hover:bg-purple-50 transition-all cursor-pointer text-left"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Create BOM</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handleCreatorNav('bom', 'all')}
+                    className={`w-full flex items-center justify-between px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${
+                      creatorNavSection === 'bom' && creatorSubSection === 'all'
+                        ? 'bg-purple-100/80 text-purple-900 font-bold shadow-2xs'
+                        : 'text-gray-700 hover:bg-gray-50 hover:text-gray-900'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2 truncate">
+                      <Layers className="w-3.5 h-3.5 text-gray-400 shrink-0" />
+                      <span className="truncate">All BOMs</span>
+                    </div>
+                    <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-gray-100 text-gray-600 shrink-0">
+                      {bomCounts.all}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handleCreatorNav('bom', 'draft')}
+                    className={`w-full flex items-center justify-between px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${
+                      creatorNavSection === 'bom' && creatorSubSection === 'draft'
+                        ? 'bg-blue-100 text-blue-950 font-bold shadow-2xs border border-blue-300/50'
+                        : 'text-gray-700 hover:bg-gray-50 hover:text-gray-900'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2 truncate">
+                      <Edit3 className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                      <span className="truncate">Drafts</span>
+                    </div>
+                    <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-blue-100 text-blue-800 shrink-0">
+                      {bomCounts.draft}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handleCreatorNav('bom', 'pending')}
+                    className={`w-full flex items-center justify-between px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${
+                      creatorNavSection === 'bom' && creatorSubSection === 'pending'
+                        ? 'bg-amber-100 text-amber-950 font-bold shadow-2xs border border-amber-300/50'
+                        : 'text-gray-700 hover:bg-gray-50 hover:text-gray-900'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2 truncate">
+                      <Clock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                      <span className="truncate">Pending Approval</span>
+                    </div>
+                    <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-amber-100 text-amber-800 shrink-0">
+                      {bomCounts.pending}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handleCreatorNav('bom', 'approved')}
+                    className={`w-full flex items-center justify-between px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${
+                      creatorNavSection === 'bom' && creatorSubSection === 'approved'
+                        ? 'bg-emerald-100 text-emerald-950 font-bold shadow-2xs border border-emerald-300/50'
+                        : 'text-gray-700 hover:bg-gray-50 hover:text-gray-900'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2 truncate">
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                      <span className="truncate">Approved BOMs</span>
+                    </div>
+                    <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-emerald-100 text-emerald-800 shrink-0">
+                      {bomCounts.approved}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handleCreatorNav('bom', 'rejected')}
+                    className={`w-full flex items-center justify-between px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${
+                      creatorNavSection === 'bom' && creatorSubSection === 'rejected'
+                        ? 'bg-rose-100 text-rose-950 font-bold shadow-2xs border border-rose-300/50'
+                        : 'text-gray-700 hover:bg-gray-50 hover:text-gray-900'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2 truncate">
+                      <XCircle className="w-3.5 h-3.5 text-rose-600 shrink-0" />
+                      <span className="truncate font-semibold text-rose-800">Rejected BOMs</span>
+                    </div>
+                    <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-rose-100 text-rose-800 shrink-0">
+                      {bomCounts.rejected}
+                    </span>
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* Section 5: REPORTS (Accordion) */}
+            <div className="space-y-1">
+              {isSidebarOpen ? (
+                <button
+                  type="button"
+                  onClick={() => toggleSidebarMenu('reports')}
+                  className="w-full flex items-center justify-between px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-gray-500 hover:text-purple-700 transition-colors cursor-pointer text-left"
+                >
+                  <div className="flex items-center gap-1.5">
+                    <FileSpreadsheet className="w-3.5 h-3.5 text-purple-700" />
+                    <span>Engineering Reports</span>
+                  </div>
+                  <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${openSidebarMenus.reports ? 'rotate-180 text-purple-700' : 'text-gray-400'}`} />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => handleCreatorNav('reports', 'item_master_report')}
+                  title="Engineering Reports"
+                  className={`w-full flex justify-center p-2 rounded-xl text-xs transition-all cursor-pointer ${
+                    creatorNavSection === 'reports' ? 'bg-purple-100/70 text-purple-900 font-bold' : 'text-gray-600 hover:bg-gray-50'
+                  }`}
+                >
+                  <FileSpreadsheet className="w-4 h-4 text-purple-700" />
+                </button>
+              )}
+
+              {isSidebarOpen && openSidebarMenus.reports && (
+                <div className="space-y-0.5 pl-2 border-l-2 border-purple-200/60 ml-3">
+                  <button
+                    type="button"
+                    onClick={() => handleCreatorNav('reports', 'item_master_report')}
+                    className={`w-full flex items-center justify-between px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${
+                      creatorNavSection === 'reports' && activeReportId === 'item_master_report'
+                        ? 'bg-purple-100/80 text-purple-900 font-bold shadow-2xs'
+                        : 'text-gray-700 hover:bg-gray-50 hover:text-gray-900'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2 truncate">
+                      <FileText className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                      <span className="truncate">Item Master Register</span>
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handleCreatorNav('reports', 'bom_summary_report')}
+                    className={`w-full flex items-center justify-between px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${
+                      creatorNavSection === 'reports' && activeReportId === 'bom_summary_report'
+                        ? 'bg-purple-100/80 text-purple-900 font-bold shadow-2xs'
+                        : 'text-gray-700 hover:bg-gray-50 hover:text-gray-900'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2 truncate">
+                      <Layers className="w-3.5 h-3.5 text-purple-600 shrink-0" />
+                      <span className="truncate">BOM Specifications</span>
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handleCreatorNav('reports', 'approval_status_report')}
+                    className={`w-full flex items-center justify-between px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${
+                      creatorNavSection === 'reports' && activeReportId === 'approval_status_report'
+                        ? 'bg-purple-100/80 text-purple-900 font-bold shadow-2xs'
+                        : 'text-gray-700 hover:bg-gray-50 hover:text-gray-900'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2 truncate">
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                      <span className="truncate">Approval Audit Trail</span>
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handleCreatorNav('reports', 'revision_history_report')}
+                    className={`w-full flex items-center justify-between px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${
+                      creatorNavSection === 'reports' && activeReportId === 'revision_history_report'
+                        ? 'bg-purple-100/80 text-purple-900 font-bold shadow-2xs'
+                        : 'text-gray-700 hover:bg-gray-50 hover:text-gray-900'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2 truncate">
+                      <History className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                      <span className="truncate">ECN & Revision History</span>
+                    </div>
+                  </button>
+                </div>
+              )}
+            </div>
+
+          </div>
+        </aside>
+
+        {/* =================================================================== */}
+        {/* RIGHT MAIN CONTENT AREA                                            */}
+        {/* =================================================================== */}
+        <div className="flex-1 min-w-0 space-y-5">
+          
+          {creatorNavSection === 'overview' ? (
+            /* =============================================================== */
+            /* 1. OVERVIEW WORKSPACE                                          */
+            /* =============================================================== */
+            <div className="space-y-5 animate-in fade-in duration-200">
+              
+              {/* Attention Alert: ONLY for Engineering Staff (not shown to Manager) */}
+              {!isManager && (itemCounts.rejected > 0 || bomCounts.rejected > 0) && (
+                <div className="p-4 rounded-3xl bg-rose-50/90 border border-rose-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">
+                  <div className="flex items-center gap-3.5">
+                    <div className="w-10 h-10 rounded-2xl bg-rose-100 text-rose-700 flex items-center justify-center shrink-0 border border-rose-200">
+                      <AlertTriangle className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <p className="text-xs font-black text-rose-900">
+                        Action Required: {itemCounts.rejected > 0 ? `${itemCounts.rejected} Rejected Item(s)` : ''}
+                        {itemCounts.rejected > 0 && bomCounts.rejected > 0 ? ' & ' : ''}
+                        {bomCounts.rejected > 0 ? `${bomCounts.rejected} Rejected BOM(s)` : ''}
+                      </p>
+                      <p className="text-[11px] text-rose-700 font-medium mt-0.5">
+                        Engineering Manager returned items with audit remarks. Open the rejected sections to review remarks, rectify, and resubmit for approval.
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {itemCounts.rejected > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => handleCreatorNav('item-master', 'rejected')}
+                        className="px-3.5 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold shadow-2xs transition-all cursor-pointer whitespace-nowrap"
+                      >
+                        Review Items ({itemCounts.rejected})
+                      </button>
+                    )}
+                    {bomCounts.rejected > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => handleCreatorNav('bom', 'rejected')}
+                        className="px-3.5 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold shadow-2xs transition-all cursor-pointer whitespace-nowrap"
+                      >
+                        Review BOMs ({bomCounts.rejected})
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* Greeting Header */}
+              <div className="bg-white rounded-3xl border border-gray-200/80 p-5 sm:p-6 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="flex items-start gap-4">
+                  <div className="w-12 h-12 rounded-2xl bg-white text-purple-700 border border-purple-200/80 shadow-xs flex items-center justify-center shrink-0">
+                    <Boxes className="w-6 h-6" />
+                  </div>
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2.5 flex-wrap">
+                      <h1 className="text-xl sm:text-2xl font-black text-gray-900 tracking-tight">
+                        {getGreeting(currentTime)}, {currentEmployee?.name || (isManager ? 'Vikram Malhotra' : 'Rajesh Sharma')}!
+                      </h1>
+                      <span className="px-3 py-1 rounded-full bg-purple-100 text-purple-800 text-xs font-bold border border-purple-200">
+                        {isManager ? 'Engineering Manager' : 'Engineering Staff'}
+                      </span>
+                    </div>
+                    <p className="text-xs text-gray-500">
+                      Engineering specifications, Bills of Material (BOM), and Maker-Checker approval governance.
+                    </p>
+                    <div className="flex items-center gap-2 mt-1 text-[11px] font-mono text-gray-500">
+                      <Clock className="w-3.5 h-3.5 text-purple-600" />
+                      <span>Current Time: {formattedTime}</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2.5 flex-wrap">
+                  <button
+                    type="button"
+                    onClick={handleOpenCreateItem}
+                    className="flex items-center gap-1.5 px-4 py-2.5 rounded-2xl bg-purple-700 hover:bg-purple-800 text-white text-xs font-bold shadow-md shadow-purple-500/20 active:scale-95 transition-all cursor-pointer"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>Create Item</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleOpenCreateBom}
+                    className="flex items-center gap-1.5 px-4 py-2.5 rounded-2xl bg-white hover:bg-gray-50 text-gray-800 text-xs font-bold border border-gray-200 shadow-2xs active:scale-95 transition-all cursor-pointer"
+                  >
+                    <Plus className="w-4 h-4 text-purple-600" />
+                    <span>Create BOM</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* 4 KPI Cards */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div 
+                  onClick={() => handleCreatorNav('item-master', 'all')}
+                  className="bg-white rounded-3xl border border-gray-200/80 p-5 shadow-xs hover:border-purple-300 hover:shadow-md transition-all cursor-pointer group flex flex-col justify-between"
+                >
+                  <div className="flex items-start justify-between">
+                    <span className="text-xs font-bold text-gray-900">Total Items</span>
+                    <div className="w-9 h-9 rounded-2xl bg-purple-50 text-purple-600 flex items-center justify-center shrink-0">
+                      <Boxes className="w-4 h-4" />
+                    </div>
+                  </div>
+                  <div className="mt-3">
+                    <div className="text-3xl font-black text-gray-900">{itemCounts.all}</div>
+                    <div className="text-xs text-gray-500 font-medium mt-0.5">Active item definitions</div>
+                  </div>
+                  <div className="mt-4 pt-3 border-t border-gray-100 flex items-center justify-between text-xs font-bold text-purple-700">
+                    <span>View items</span>
+                    <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
+                  </div>
+                </div>
+
+                <div 
+                  onClick={() => handleCreatorNav('item-master', 'draft')}
+                  className="bg-white rounded-3xl border border-gray-200/80 p-5 shadow-xs hover:border-blue-300 hover:shadow-md transition-all cursor-pointer group flex flex-col justify-between"
+                >
+                  <div className="flex items-start justify-between">
+                    <span className="text-xs font-bold text-gray-900">Draft Workflows</span>
+                    <div className="w-9 h-9 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+                      <Edit3 className="w-4 h-4" />
+                    </div>
+                  </div>
+                  <div className="mt-3">
+                    <div className="text-3xl font-black text-gray-900">{itemCounts.draft + bomCounts.draft}</div>
+                    <div className="text-xs text-gray-500 font-medium mt-0.5">{itemCounts.draft} Items · {bomCounts.draft} BOMs</div>
+                  </div>
+                  <div className="mt-4 pt-3 border-t border-gray-100 flex items-center justify-between text-xs font-bold text-blue-700">
+                    <span>Open drafts</span>
+                    <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
+                  </div>
+                </div>
+
+                <div 
+                  onClick={() => handleCreatorNav('item-master', 'pending')}
+                  className="bg-white rounded-3xl border border-amber-200/80 p-5 shadow-xs hover:border-amber-300 hover:shadow-md transition-all cursor-pointer group flex flex-col justify-between"
+                >
+                  <div className="flex items-start justify-between">
+                    <span className="text-xs font-bold text-gray-900">Awaiting Manager Approval</span>
+                    <div className="w-9 h-9 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
+                      <Clock className="w-4 h-4" />
+                    </div>
+                  </div>
+                  <div className="mt-3">
+                    <div className="text-3xl font-black text-amber-700">{itemCounts.pending + bomCounts.pending}</div>
+                    <div className="text-xs text-gray-500 font-medium mt-0.5">{itemCounts.pending} Items · {bomCounts.pending} BOMs</div>
+                  </div>
+                  <div className="mt-4 pt-3 border-t border-amber-100 flex items-center justify-between text-xs font-bold text-amber-700">
+                    <span>Review queue</span>
+                    <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
+                  </div>
+                </div>
+
+                <div 
+                  onClick={() => handleCreatorNav('item-master', 'approved')}
+                  className="bg-white rounded-3xl border border-emerald-200/80 p-5 shadow-xs hover:border-emerald-300 hover:shadow-md transition-all cursor-pointer group flex flex-col justify-between"
+                >
+                  <div className="flex items-start justify-between">
+                    <span className="text-xs font-bold text-gray-900">Approved & Released</span>
+                    <div className="w-9 h-9 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+                      <CheckCircle2 className="w-4 h-4" />
+                    </div>
+                  </div>
+                  <div className="mt-3">
+                    <div className="text-3xl font-black text-emerald-700">{itemCounts.approved + bomCounts.approved}</div>
+                    <div className="text-xs text-gray-500 font-medium mt-0.5">{itemCounts.approved} Items · {bomCounts.approved} BOMs</div>
+                  </div>
+                  <div className="mt-4 pt-3 border-t border-emerald-100 flex items-center justify-between text-xs font-bold text-emerald-700">
+                    <span>Production ready</span>
+                    <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
+                  </div>
+                </div>
+              </div>
+
+              {/* Manager Governance: Rejected & Deleted Audit Telemetry */}
+              {isManager && (
+                <div className="mt-2 space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-xs font-black uppercase tracking-wider text-gray-600 flex items-center gap-1.5">
+                      <ShieldAlert className="w-4 h-4 text-purple-700" />
+                      <span>Manager Audit & Exception Tracking</span>
+                    </h3>
+                    <span className="text-[11px] font-mono font-bold text-gray-500">
+                      {itemCounts.rejected + bomCounts.rejected + deletedItems.length + deletedBoms.length} Exception Records
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    {/* Rejected Items & BOMs Card */}
+                    <div
+                      onClick={() => handleCreatorNav('item-master', 'rejected')}
+                      className="bg-white rounded-3xl border border-rose-200/90 p-5 shadow-xs hover:border-rose-400 hover:shadow-md transition-all cursor-pointer group flex flex-col justify-between"
+                    >
+                      <div className="flex items-start justify-between">
+                        <div>
+                          <span className="text-[11px] font-extrabold uppercase tracking-wider text-rose-700">
+                            Returned to Staff
+                          </span>
+                          <h4 className="text-sm font-bold text-gray-900 mt-0.5">Rejected Items & BOMs</h4>
+                        </div>
+                        <div className="w-10 h-10 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0 border border-rose-100 group-hover:scale-105 transition-transform">
+                          <XCircle className="w-5 h-5" />
+                        </div>
+                      </div>
+
+                      <div className="mt-3">
+                        <div className="text-3xl font-black text-rose-700 tracking-tight">
+                          {itemCounts.rejected + bomCounts.rejected}
+                        </div>
+                        <div className="text-xs text-gray-500 font-medium mt-0.5">
+                          Returned with manager rectification remarks
+                        </div>
+                      </div>
+
+                      <div className="mt-4 pt-3 border-t border-rose-100/80 flex items-center justify-between text-xs">
+                        <div className="flex items-center gap-2">
+                          <span className="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 font-bold text-[10px]">
+                            {itemCounts.rejected} Items
+                          </span>
+                          <span className="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 font-bold text-[10px]">
+                            {bomCounts.rejected} BOMs
+                          </span>
+                        </div>
+                        <span className="text-rose-700 font-bold flex items-center gap-1 group-hover:translate-x-0.5 transition-transform">
+                          <span>Review</span>
+                          <ArrowRight className="w-3.5 h-3.5" />
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Deleted Records Audit Log Card */}
+                    <div
+                      onClick={() => handleCreatorNav('item-master', 'deleted')}
+                      className="bg-white rounded-3xl border border-gray-200/90 p-5 shadow-xs hover:border-gray-400 hover:shadow-md transition-all cursor-pointer group flex flex-col justify-between"
+                    >
+                      <div className="flex items-start justify-between">
+                        <div>
+                          <span className="text-[11px] font-extrabold uppercase tracking-wider text-gray-500">
+                            Immutable Audit Log
+                          </span>
+                          <h4 className="text-sm font-bold text-gray-900 mt-0.5">Deleted Items & BOMs</h4>
+                        </div>
+                        <div className="w-10 h-10 rounded-2xl bg-gray-100 text-gray-700 flex items-center justify-center shrink-0 border border-gray-200 group-hover:scale-105 transition-transform">
+                          <Trash2 className="w-5 h-5" />
+                        </div>
+                      </div>
+
+                      <div className="mt-3">
+                        <div className="text-3xl font-black text-gray-900 tracking-tight">
+                          {deletedItems.length + deletedBoms.length}
+                        </div>
+                        <div className="text-xs text-gray-500 font-medium mt-0.5">
+                          Preserved with actor justification & timestamps
+                        </div>
+                      </div>
+
+                      <div className="mt-4 pt-3 border-t border-gray-100 flex items-center justify-between text-xs">
+                        <div className="flex items-center gap-2">
+                          <span className="px-2 py-0.5 rounded-full bg-gray-100 text-gray-800 font-bold text-[10px]">
+                            {deletedItems.length} Deleted Items
+                          </span>
+                          <span className="px-2 py-0.5 rounded-full bg-gray-100 text-gray-800 font-bold text-[10px]">
+                            {deletedBoms.length} Deleted BOMs
+                          </span>
+                        </div>
+                        <span className="text-gray-700 font-bold flex items-center gap-1 group-hover:translate-x-0.5 transition-transform">
+                          <span>Audit Trail</span>
+                          <ArrowRight className="w-3.5 h-3.5" />
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Quick Actions Row */}
+              <div className="bg-white rounded-3xl border border-gray-200/80 p-5 sm:p-6 shadow-xs">
+                <h3 className="text-sm font-bold text-gray-900 mb-3.5">Quick Actions</h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                  <div 
+                    onClick={handleOpenCreateItem}
+                    className="p-4 rounded-2xl border border-gray-200/80 hover:border-purple-300 hover:shadow-xs transition-all cursor-pointer flex items-center justify-between group"
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className="w-10 h-10 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center shrink-0">
+                        <Plus className="w-5 h-5" />
+                      </div>
+                      <div>
+                        <h4 className="text-sm font-bold text-gray-900">Create Item</h4>
+                        <p className="text-xs text-gray-500">Add new specification</p>
+                      </div>
+                    </div>
+                    <ArrowRight className="w-4 h-4 text-gray-400 group-hover:text-purple-600 group-hover:translate-x-1 transition-all" />
+                  </div>
+
+                  <div 
+                    onClick={handleOpenCreateBom}
+                    className="p-4 rounded-2xl border border-gray-200/80 hover:border-purple-300 hover:shadow-xs transition-all cursor-pointer flex items-center justify-between group"
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className="w-10 h-10 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center shrink-0">
+                        <Layers className="w-5 h-5" />
+                      </div>
+                      <div>
+                        <h4 className="text-sm font-bold text-gray-900">Create BOM</h4>
+                        <p className="text-xs text-gray-500">Define assembly tree</p>
+                      </div>
+                    </div>
+                    <ArrowRight className="w-4 h-4 text-gray-400 group-hover:text-purple-600 group-hover:translate-x-1 transition-all" />
+                  </div>
+
+                  <div 
+                    onClick={() => handleCreatorNav('item-master', 'all')}
+                    className="p-4 rounded-2xl border border-gray-200/80 hover:border-purple-300 hover:shadow-xs transition-all cursor-pointer flex items-center justify-between group"
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+                        <Eye className="w-5 h-5" />
+                      </div>
+                      <div>
+                        <h4 className="text-sm font-bold text-gray-900">Edit Items</h4>
+                        <p className="text-xs text-gray-500">Edit and browse item master</p>
+                      </div>
+                    </div>
+                    <ArrowRight className="w-4 h-4 text-gray-400 group-hover:text-purple-600 group-hover:translate-x-1 transition-all" />
+                  </div>
+
+                  <div 
+                    onClick={() => handleCreatorNav('reports', 'item-master-report')}
+                    className="p-4 rounded-2xl border border-gray-200/80 hover:border-purple-300 hover:shadow-xs transition-all cursor-pointer flex items-center justify-between group"
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className="w-10 h-10 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center shrink-0">
+                        <FileSpreadsheet className="w-5 h-5" />
+                      </div>
+                      <div>
+                        <h4 className="text-sm font-bold text-gray-900">View Reports</h4>
+                        <p className="text-xs text-gray-500">Export registers & logs</p>
+                      </div>
+                    </div>
+                    <ArrowRight className="w-4 h-4 text-gray-400 group-hover:text-purple-600 group-hover:translate-x-1 transition-all" />
+                  </div>
+                </div>
+              </div>
+
+            </div>
+          ) : creatorNavSection === 'reports' ? (
+            /* =============================================================== */
+            /* 2. DEDICATED INLINE ENGINEERING REPORTS WORKSPACE               */
+            /* =============================================================== */
+            <div className="bg-white rounded-3xl border border-gray-200/80 p-5 sm:p-6 shadow-sm space-y-4 animate-in fade-in duration-200">
+              {/* Row 1: Back Navigation Bar */}
+              <div className="flex items-center justify-between pb-3 border-b border-gray-100 flex-wrap gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <button
+                    type="button"
+                    onClick={() => handleCreatorNav('overview')}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-purple-100 text-gray-700 hover:text-purple-900 text-xs font-bold transition-all active:scale-95 cursor-pointer shadow-2xs border border-gray-200 group shrink-0"
+                    title="Back to Overview Dashboard"
+                  >
+                    <ArrowLeft className="w-3.5 h-3.5 transition-transform group-hover:-translate-x-0.5 text-gray-600" />
+                    <span>Back to Overview</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleCreatorNav('item-master', 'all')}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-purple-100 text-purple-700 hover:text-purple-900 text-xs font-bold transition-all active:scale-95 cursor-pointer shadow-2xs border border-purple-200 group shrink-0"
+                    title="Go to Item Master"
+                  >
+                    <Boxes className="w-3.5 h-3.5 text-purple-600" />
+                    <span>Go to Items</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleCreatorNav('bom', 'all')}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-indigo-100 text-indigo-700 hover:text-indigo-900 text-xs font-bold transition-all active:scale-95 cursor-pointer shadow-2xs border border-indigo-200 group shrink-0"
+                    title="Go to Bill of Materials"
+                  >
+                    <Layers className="w-3.5 h-3.5 text-indigo-600" />
+                    <span>Go to BOMs</span>
+                  </button>
+                </div>
+                <span className="text-xs font-bold px-2.5 py-1 rounded-xl bg-purple-50 text-purple-700 border border-purple-200/60">
+                  Engineering Reports & Registers
+                </span>
+              </div>
+
+              {/* Row 2: Title, Description, Report Switcher & Horizon */}
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-gray-100">
+                <div className="flex items-start gap-3">
+                  <div className="w-10 h-10 rounded-2xl bg-purple-50 text-purple-700 flex items-center justify-center border border-purple-100 shrink-0 mt-0.5">
+                    <FileSpreadsheet className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h3 className="text-base font-extrabold text-gray-900">
+                      {activeReportConfig.title}
+                    </h3>
+                    <p className="text-xs text-gray-500 mt-0.5">
+                      {activeReportConfig.description}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Report Switcher & Date Horizon */}
+                <div className="flex flex-wrap items-center gap-3">
+                  <div className="flex items-center gap-2">
+                    <span className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">Report:</span>
+                    <select
+                      value={activeReportId}
+                      onChange={(e) => {
+                        const newId = e.target.value;
+                        setActiveReportId(newId);
+                        setCreatorSubSection(newId);
+                      }}
+                      className="text-xs font-bold bg-white border border-gray-200 rounded-xl px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 shadow-2xs cursor-pointer text-gray-800"
+                    >
+                      {engineeringReportConfigs.map(rep => (
+                        <option key={rep.id} value={rep.id}>{rep.title}</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <span className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">Horizon:</span>
+                    <DateRangePicker
+                      value={reportDateRange}
+                      onChange={(range) => setReportDateRange(range)}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Sub-bar: Search, Count, Column Visibility, Download Excel */}
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                <div className="relative flex-1 max-w-sm">
+                  <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+                  <input
+                    type="text"
+                    value={reportSearchQuery}
+                    onChange={(e) => {
+                      setReportSearchQuery(e.target.value);
+                      setReportPage(1);
+                    }}
+                    placeholder="Search in report table..."
+                    className="w-full pl-9 pr-3 py-1.5 rounded-xl border border-gray-200 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 font-medium"
+                  />
+                </div>
+
+                <div className="flex items-center gap-2.5 flex-wrap">
+                  <div className="text-xs text-gray-500 font-medium">
+                    Showing <span className="font-bold text-gray-900">{filteredReportRows.length}</span> records
+                  </div>
+
+                  <ColumnVisibilityDropdown
+                    columns={activeReportConfig.columns}
+                    visibleKeys={reportVisibleColumns}
+                    onToggleKey={(key) => {
+                      setReportVisibleColumns(prev =>
+                        prev.includes(key)
+                          ? (prev.length > 1 ? prev.filter(k => k !== key) : prev)
+                          : [...prev, key]
+                      );
+                    }}
+                    onShowAll={() => {
+                      setReportVisibleColumns(activeReportConfig.columns.map(c => c.key));
+                    }}
+                    onReset={() => {
+                      setReportVisibleColumns(activeReportConfig.columns.map(c => c.key));
+                    }}
+                    label="Columns"
+                  />
+
+                  <button
+                    type="button"
+                    onClick={handleExportReportExcel}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-all shadow-2xs active:scale-95 cursor-pointer"
+                    title="Export Current Report to Excel"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>Export to Excel</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Table Area */}
+              <div className="overflow-x-auto border border-gray-100 rounded-2xl">
+                {filteredReportRows.length === 0 ? (
+                  <div className="p-10 text-center text-gray-400 text-xs">
+                    No records match the current filters or date horizon.
+                  </div>
+                ) : (
+                  <table className="w-full text-left text-xs border-collapse">
+                    <thead>
+                      <tr className="bg-gray-50/80 border-b border-gray-200 text-gray-600 font-bold uppercase text-[10px] tracking-wider">
+                        {activeReportConfig.columns
+                          .filter(col => reportVisibleColumns.includes(col.key))
+                          .map(col => (
+                            <th key={col.key} className="px-4 py-3 whitespace-nowrap">
+                              {col.label}
+                            </th>
+                          ))}
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-100">
+                      {filteredReportRows.slice((reportPage - 1) * 20, reportPage * 20).map((row, rIdx) => (
+                        <tr key={rIdx} className="hover:bg-purple-50/30 transition-colors">
+                          {activeReportConfig.columns
+                            .filter(col => reportVisibleColumns.includes(col.key))
+                            .map(col => {
+                              const val = row[col.key];
+                              return (
+                                <td key={col.key} className="px-4 py-3 whitespace-nowrap font-medium text-gray-700">
+                                  {col.key === 'status' ? (
+                                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                      String(val).toUpperCase() === 'APPROVED' ? 'bg-emerald-100 text-emerald-800' :
+                                      String(val).toUpperCase().includes('PENDING') ? 'bg-amber-100 text-amber-800' :
+                                      String(val).toUpperCase() === 'REJECTED' ? 'bg-rose-100 text-rose-800' :
+                                      'bg-gray-100 text-gray-700'
+                                    }`}>
+                                      {val || '-'}
+                                    </span>
+                                  ) : (
+                                    <span>{val !== undefined && val !== null ? String(val) : '-'}</span>
+                                  )}
+                                </td>
+                              );
+                            })}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+              </div>
+
+              {/* Pagination Controls */}
+              {filteredReportRows.length > 20 && (
+                <div className="flex items-center justify-between pt-2 text-xs text-gray-500">
+                  <span>Page {reportPage} of {Math.ceil(filteredReportRows.length / 20)}</span>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      disabled={reportPage <= 1}
+                      onClick={() => setReportPage(p => Math.max(1, p - 1))}
+                      className="px-2.5 py-1 rounded-lg border border-gray-200 text-xs font-semibold disabled:opacity-40 disabled:cursor-not-allowed hover:bg-gray-50 cursor-pointer"
+                    >
+                      Previous
+                    </button>
+                    <button
+                      disabled={reportPage >= Math.ceil(filteredReportRows.length / 20)}
+                      onClick={() => setReportPage(p => p + 1)}
+                      className="px-2.5 py-1 rounded-lg border border-gray-200 text-xs font-semibold disabled:opacity-40 disabled:cursor-not-allowed hover:bg-gray-50 cursor-pointer"
+                    >
+                      Next
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          ) : (
+            /* =============================================================== */
+            /* 3. SUB-SECTION WORKSPACE (Item Master / BOM / Approval Queue)    */
+            /* =============================================================== */
+            <div className="space-y-4 animate-in fade-in duration-200">
+              
+              {/* ROW 1: Back Navigation Button */}
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleCreatorNav('overview')}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-white hover:bg-gray-100 text-gray-700 text-xs font-bold border border-gray-200 shadow-2xs transition-all active:scale-95 cursor-pointer"
+                    title="Back to Overview"
+                  >
+                    <ArrowLeft className="w-3.5 h-3.5 text-gray-600" />
+                    <span>Back to Overview</span>
+                  </button>
+
+                  {creatorNavSection === 'approvals' && (
+                    <span className="text-xs font-extrabold text-amber-800 bg-amber-50 px-2.5 py-1 rounded-xl border border-amber-200 flex items-center gap-1.5">
+                      <ShieldCheck className="w-3.5 h-3.5 text-amber-600" />
+                      Approval Queue
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              {/* ROW 2 & TABLE: Render the table container */}
+              {/* Main Container Card */}
+      <div className="bg-white rounded-3xl border border-gray-200/80 shadow-sm overflow-hidden flex flex-col">
+        
+        {/* Sub-Section Table Header (Clean Header matching Purchase & Stores modules; left sidebar controls active section) */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-6 py-4 border-b border-gray-100">
+          <div>
+            <div className="flex items-center gap-2.5">
+              <div className="w-8 h-8 rounded-xl bg-purple-50 text-purple-700 flex items-center justify-center border border-purple-100 shrink-0">
+                {activeTab === 'items' ? <Boxes className="w-4 h-4" /> : <Layers className="w-4 h-4" />}
+              </div>
+              <div className="flex items-center gap-2">
+                <h3 className="text-base font-bold text-gray-900">
+                  {activeTab === 'items'
+                    ? (statusFilter === 'DELETED'
+                        ? 'Deleted Item Masters (Audit Log)'
+                        : statusFilter === 'REJECTED'
+                        ? 'Rejected Item Masters (Action Required)'
+                        : statusFilter === 'PENDING_APPROVAL'
+                        ? 'Item Masters Pending Approval'
+                        : statusFilter === 'APPROVED'
+                        ? 'Approved Item Masters (Production Ready)'
+                        : statusFilter === 'DRAFT'
+                        ? 'Draft Item Specifications'
+                        : 'Item Master Register')
+                    : (statusFilter === 'DELETED'
+                        ? 'Deleted BOMs (Audit Log)'
+                        : statusFilter === 'REJECTED'
+                        ? 'Rejected Bills of Materials (Action Required)'
+                        : statusFilter === 'PENDING_APPROVAL'
+                        ? 'Bills of Materials Pending Approval'
+                        : statusFilter === 'APPROVED'
+                        ? 'Approved Bills of Materials (Production Ready)'
+                        : statusFilter === 'DRAFT'
+                        ? 'Draft Bills of Materials'
+                        : 'Bill of Materials (BOM) Master')}
+                </h3>
+                <span className="px-2.5 py-0.5 rounded-full bg-purple-100 text-purple-800 text-[11px] font-bold">
+                  {activeTab === 'items' ? `${filteredItems.length} Records` : `${filteredBoms.length} Records`}
+                </span>
+              </div>
+            </div>
+            <p className="text-xs text-gray-500 mt-1 pl-10.5">
+              {activeTab === 'items'
+                ? 'Standardized part codes, descriptions, drawing revisions & material specifications.'
+                : 'Assembly hierarchy structures, child part quantities, revision tracking & operational notes.'}
+            </p>
+          </div>
+
+          {/* Search Box + Refresh Button + Filter Columns */}
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <div className="relative w-full sm:w-64">
+              <Search className="w-3.5 h-3.5 absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder={activeTab === 'items' ? "Search code, name, model..." : "Search BOM or model..."}
-                className="w-full pl-9 pr-4 py-2 bg-gray-50 hover:bg-gray-100/80 focus:bg-white rounded-2xl text-xs border border-gray-200 focus:outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 transition-all"
+                placeholder={activeTab === 'items' ? "Search item code, name, model..." : "Search BOM code, model..."}
+                className="w-full pl-9 pr-7 py-1.5 bg-gray-50 hover:bg-gray-100/80 focus:bg-white rounded-full text-xs text-gray-800 placeholder-gray-400 border border-gray-200 focus:outline-none focus:border-purple-500 transition-all"
               />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 cursor-pointer"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              )}
             </div>
 
             <button
               type="button"
               onClick={handleRefreshTable}
-              className="flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-white border border-gray-200 text-xs font-bold text-gray-700 hover:bg-gray-50 hover:text-purple-700 shadow-2xs transition-all active:scale-95 cursor-pointer flex-shrink-0"
+              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white border border-gray-200 text-xs font-bold text-gray-700 hover:bg-gray-50 hover:text-purple-700 shadow-2xs transition-all active:scale-95 cursor-pointer shrink-0"
               title="Refresh Table Data"
             >
               <RotateCw className={`w-3.5 h-3.5 ${isRefreshingTable ? 'animate-spin text-purple-600' : 'text-gray-500'}`} />
               <span>Refresh</span>
             </button>
+
+            <ColumnVisibilityDropdown
+              columns={activeTab === 'items' ? ITEM_TABLE_COLUMNS : BOM_TABLE_COLUMNS}
+              visibleKeys={activeTab === 'items' ? itemVisibleColumns : bomVisibleColumns}
+              onToggleKey={(key) => {
+                if (activeTab === 'items') {
+                  setItemVisibleColumns(prev => prev.includes(key) ? (prev.length > 1 ? prev.filter(k => k !== key) : prev) : [...prev, key]);
+                } else {
+                  setBomVisibleColumns(prev => prev.includes(key) ? (prev.length > 1 ? prev.filter(k => k !== key) : prev) : [...prev, key]);
+                }
+              }}
+              onShowAll={() => {
+                if (activeTab === 'items') setItemVisibleColumns(ITEM_TABLE_COLUMNS.map(c => c.key));
+                else setBomVisibleColumns(BOM_TABLE_COLUMNS.map(c => c.key));
+              }}
+              onReset={() => {
+                if (activeTab === 'items') setItemVisibleColumns(ITEM_TABLE_COLUMNS.map(c => c.key));
+                else setBomVisibleColumns(BOM_TABLE_COLUMNS.map(c => c.key));
+              }}
+              label="Filter Columns"
+            />
           </div>
-        </div>
-
-        {/* Filter Chips Bar (All, Draft, Pending, Approved, Rejected) */}
-        <div className="px-6 py-3 bg-gray-50/50 border-b border-gray-100 flex items-center gap-2 overflow-x-auto text-xs">
-          <span className="text-gray-400 font-semibold text-[11px] mr-1 flex items-center gap-1">
-            <Filter className="w-3.5 h-3.5" /> Filter:
-          </span>
-
-          {[
-            { id: 'ALL', label: 'All Records', count: activeTab === 'items' ? itemCounts.all : bomCounts.all },
-            { id: 'DRAFT', label: 'Draft', count: activeTab === 'items' ? itemCounts.draft : bomCounts.draft },
-            { id: 'PENDING_APPROVAL', label: 'Pending Approval', count: activeTab === 'items' ? itemCounts.pending : bomCounts.pending, badgeColor: 'bg-amber-100 text-amber-800' },
-            { id: 'APPROVED', label: 'Approved', count: activeTab === 'items' ? itemCounts.approved : bomCounts.approved, badgeColor: 'bg-emerald-100 text-emerald-800' },
-            { id: 'REJECTED', label: 'Rejected', count: activeTab === 'items' ? itemCounts.rejected : bomCounts.rejected, badgeColor: 'bg-rose-100 text-rose-800' },
-            ...(isManager ? [
-              { id: 'DELETED', label: 'Deleted Tracking', count: activeTab === 'items' ? itemCounts.deleted : bomCounts.deleted, badgeColor: 'bg-red-100 text-red-800' }
-            ] : [])
-          ].map(chip => (
-            <button
-              key={chip.id}
-              onClick={() => setStatusFilter(chip.id)}
-              className={`px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1.5 transition-all whitespace-nowrap cursor-pointer ${
-                statusFilter === chip.id
-                  ? 'bg-purple-600 text-white shadow-sm'
-                  : 'bg-white text-gray-600 hover:bg-gray-100 border border-gray-200/80'
-              }`}
-            >
-              <span>{chip.label}</span>
-              <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
-                statusFilter === chip.id ? 'bg-purple-800/40 text-white' : chip.badgeColor || 'bg-gray-100 text-gray-600'
-              }`}>
-                {chip.count}
-              </span>
-            </button>
-          ))}
         </div>
 
         {/* ========================================================= */}
@@ -1201,15 +2483,15 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
               <table className="w-full text-left text-xs border-collapse min-w-[950px]">
                 <thead>
                   <tr className="bg-gray-50/75 border-b border-gray-200/80 text-gray-500 font-semibold tracking-wider uppercase text-[10px]">
-                    <th className="py-3 px-4 sticky left-0 bg-gray-50/95 z-10">Item Code</th>
-                    <th className="py-3 px-4">Item Name & Description</th>
-                    <th className="py-3 px-4">Type / Category</th>
-                    <th className="py-3 px-4">Pump Model & Family</th>
-                    <th className="py-3 px-4">UOM</th>
-                    <th className="py-3 px-4">Std Cost</th>
-                    <th className="py-3 px-4">Status</th>
-                    <th className="py-3 px-4">Created By</th>
-                    {isManager && (
+                    {itemVisibleColumns.includes('code') && <th className="py-3 px-4 sticky left-0 bg-gray-50/95 z-10">Item Code</th>}
+                    {itemVisibleColumns.includes('name') && <th className="py-3 px-4">Item Name & Description</th>}
+                    {itemVisibleColumns.includes('type') && <th className="py-3 px-4">Type / Category</th>}
+                    {itemVisibleColumns.includes('model') && <th className="py-3 px-4">Pump Model & Family</th>}
+                    {itemVisibleColumns.includes('uom') && <th className="py-3 px-4">UOM</th>}
+                    {itemVisibleColumns.includes('cost') && <th className="py-3 px-4">Std Cost</th>}
+                    {itemVisibleColumns.includes('status') && <th className="py-3 px-4">Status</th>}
+                    {itemVisibleColumns.includes('createdBy') && <th className="py-3 px-4">Created By</th>}
+                    {isManager && itemVisibleColumns.includes('lifecycle') && (
                       <th className="py-3 px-4">Lifecycle & Usages</th>
                     )}
                     <th className="py-3 px-4 text-right">Actions</th>
@@ -1227,65 +2509,81 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
                       <tr key={item.id || code} className="hover:bg-purple-50/30 transition-colors">
                         
                         {/* Item Code */}
-                        <td className="py-3.5 px-4 font-mono font-bold text-purple-900 sticky left-0 bg-white hover:bg-purple-50/30 z-10 whitespace-nowrap">
-                          <div className="flex items-center gap-1.5">
-                            <span className="w-1.5 h-1.5 rounded-full bg-purple-500" />
-                            <span>{code}</span>
-                          </div>
-                        </td>
+                        {itemVisibleColumns.includes('code') && (
+                          <td className="py-3.5 px-4 font-mono font-bold text-purple-900 sticky left-0 bg-white hover:bg-purple-50/30 z-10 whitespace-nowrap">
+                            <div className="flex items-center gap-1.5">
+                              <span className="w-1.5 h-1.5 rounded-full bg-purple-500" />
+                              <span>{code}</span>
+                            </div>
+                          </td>
+                        )}
 
                         {/* Name & Desc */}
-                        <td className="py-3.5 px-4 max-w-xs">
-                          <p className="font-bold text-gray-900 truncate">{name}</p>
-                          <p className="text-[11px] text-gray-500 truncate">{item.description || 'No description'}</p>
-                        </td>
+                        {itemVisibleColumns.includes('name') && (
+                          <td className="py-3.5 px-4 max-w-xs">
+                            <p className="font-bold text-gray-900 truncate">{name}</p>
+                            <p className="text-[11px] text-gray-500 truncate">{item.description || 'No description'}</p>
+                          </td>
+                        )}
 
                         {/* Type / Category */}
-                        <td className="py-3.5 px-4 whitespace-nowrap">
-                          <span className="px-2 py-0.5 rounded-md bg-gray-100 text-gray-700 text-[11px] font-medium mr-1.5">
-                            {item.type || item.item_type || 'Component'}
-                          </span>
-                          <span className="text-gray-500 text-[11px]">
-                            {item.category || item.item_category || 'Mechanical'}
-                          </span>
-                        </td>
+                        {itemVisibleColumns.includes('type') && (
+                          <td className="py-3.5 px-4 whitespace-nowrap">
+                            <span className="px-2 py-0.5 rounded-md bg-gray-100 text-gray-700 text-[11px] font-medium mr-1.5">
+                              {item.type || item.item_type || 'Component'}
+                            </span>
+                            <span className="text-gray-500 text-[11px]">
+                              {item.category || item.item_category || 'Mechanical'}
+                            </span>
+                          </td>
+                        )}
 
                         {/* Pump Model */}
-                        <td className="py-3.5 px-4 whitespace-nowrap">
-                          <div className="text-gray-900 font-semibold">{model}</div>
-                          <div className="text-[10px] text-gray-400 truncate max-w-[150px]">{family}</div>
-                        </td>
+                        {itemVisibleColumns.includes('model') && (
+                          <td className="py-3.5 px-4 whitespace-nowrap">
+                            <div className="text-gray-900 font-semibold">{model}</div>
+                            <div className="text-[10px] text-gray-400 truncate max-w-[150px]">{family}</div>
+                          </td>
+                        )}
 
                         {/* UOM */}
-                        <td className="py-3.5 px-4 whitespace-nowrap font-medium text-gray-600">
-                          {item.uom || item.stock_uom || 'Nos'}
-                        </td>
+                        {itemVisibleColumns.includes('uom') && (
+                          <td className="py-3.5 px-4 whitespace-nowrap font-medium text-gray-600">
+                            {item.uom || item.stock_uom || 'Nos'}
+                          </td>
+                        )}
 
                         {/* Std Cost */}
-                        <td className="py-3.5 px-4 whitespace-nowrap font-mono font-semibold text-gray-800">
-                          ₹ {(item.standardCost || item.standard_cost || item.purchase_price || 0).toLocaleString('en-IN')}
-                        </td>
+                        {itemVisibleColumns.includes('cost') && (
+                          <td className="py-3.5 px-4 whitespace-nowrap font-mono font-semibold text-gray-800">
+                            ₹ {(item.standardCost || item.standard_cost || item.purchase_price || 0).toLocaleString('en-IN')}
+                          </td>
+                        )}
 
                         {/* Status */}
-                        <td className="py-3.5 px-4 whitespace-nowrap">
-                          <StatusBadge status={status} />
-                          {status === 'REJECTED' && item.rejectionReason && (
-                            <p className="text-[10px] text-rose-600 mt-0.5 truncate max-w-[120px]" title={item.rejectionReason}>
-                              {item.rejectionReason}
-                            </p>
-                          )}
-                        </td>
+                        {itemVisibleColumns.includes('status') && (
+                          <td className="py-3.5 px-4 whitespace-nowrap">
+                            <StatusBadge status={status} />
+                            {status === 'REJECTED' && item.rejectionReason && (
+                              <p className="text-[10px] text-rose-600 mt-0.5 truncate max-w-[120px]" title={item.rejectionReason}>
+                                {item.rejectionReason}
+                              </p>
+                            )}
+                          </td>
+                        )}
 
                         {/* Created By */}
-                        <td className="py-3.5 px-4 whitespace-nowrap text-gray-500 text-[11px]">
-                          <div>{item.createdBy || 'Engineering Creator'}</div>
-                          <div className="text-[10px] text-gray-400">
-                            {item.createdAt ? new Date(item.createdAt).toLocaleDateString('en-IN') : '16 Nov 2026'}
-                          </div>
-                        </td>
+                        {itemVisibleColumns.includes('createdBy') && (
+                          <td className="py-3.5 px-4 whitespace-nowrap text-gray-500 text-[11px]">
+                            <div>{item.createdBy || 'Engineering Creator'}</div>
+                            <div className="text-[10px] text-gray-400">
+                              {item.createdAt ? new Date(item.createdAt).toLocaleDateString('en-IN') : '16 Nov 2026'}
+                            </div>
+                          </td>
+                        )}
 
                         {/* Lifecycle & Usages Column (Manager Audit) */}
-                        {isManager && (
+                        {isManager && itemVisibleColumns.includes('lifecycle') && (
                           <td className="py-3.5 px-4 whitespace-nowrap text-xs">
                             {statusFilter === 'DELETED' ? (
                               <div className="space-y-0.5 text-left">
@@ -1507,14 +2805,14 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
               <table className="w-full text-left text-xs border-collapse">
                 <thead>
                   <tr className="bg-gray-50/75 border-b border-gray-200/80 text-gray-500 font-semibold tracking-wider uppercase text-[10px]">
-                    <th className="py-3 px-4 sticky left-0 bg-gray-50/95 z-10">BOM Number</th>
-                    <th className="py-3 px-4">Pump Model & Description</th>
-                    <th className="py-3 px-4">Revision</th>
-                    <th className="py-3 px-4">Base Qty</th>
-                    <th className="py-3 px-4">Components</th>
-                    <th className="py-3 px-4">Status</th>
-                    <th className="py-3 px-4">Created By</th>
-                    {isManager && (
+                    {bomVisibleColumns.includes('bomNumber') && <th className="py-3 px-4 sticky left-0 bg-gray-50/95 z-10">BOM Number</th>}
+                    {bomVisibleColumns.includes('model') && <th className="py-3 px-4">Pump Model & Description</th>}
+                    {bomVisibleColumns.includes('revision') && <th className="py-3 px-4">Revision</th>}
+                    {bomVisibleColumns.includes('baseQty') && <th className="py-3 px-4">Base Qty</th>}
+                    {bomVisibleColumns.includes('components') && <th className="py-3 px-4">Components</th>}
+                    {bomVisibleColumns.includes('status') && <th className="py-3 px-4">Status</th>}
+                    {bomVisibleColumns.includes('createdBy') && <th className="py-3 px-4">Created By</th>}
+                    {isManager && bomVisibleColumns.includes('lifecycle') && (
                       <th className="py-3 px-4">Lifecycle & Usages</th>
                     )}
                     <th className="py-3 px-4 text-right">Actions</th>
@@ -1526,47 +2824,61 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
                     return (
                       <tr key={bom.id || bom.bomNumber} className="hover:bg-purple-50/30 transition-colors">
                         
-                        <td className="py-3.5 px-4 font-mono font-bold text-purple-900 sticky left-0 bg-white hover:bg-purple-50/30 z-10 whitespace-nowrap">
-                          {bom.bomNumber}
-                        </td>
+                        {bomVisibleColumns.includes('bomNumber') && (
+                          <td className="py-3.5 px-4 font-mono font-bold text-purple-900 sticky left-0 bg-white hover:bg-purple-50/30 z-10 whitespace-nowrap">
+                            {bom.bomNumber}
+                          </td>
+                        )}
 
-                        <td className="py-3.5 px-4 max-w-xs">
-                          <p className="font-bold text-gray-900">{bom.productModel}</p>
-                          <p className="text-[11px] text-gray-500 truncate">{bom.description || 'Assembly specification'}</p>
-                        </td>
+                        {bomVisibleColumns.includes('model') && (
+                          <td className="py-3.5 px-4 max-w-xs">
+                            <p className="font-bold text-gray-900">{bom.productModel}</p>
+                            <p className="text-[11px] text-gray-500 truncate">{bom.description || 'Assembly specification'}</p>
+                          </td>
+                        )}
 
-                        <td className="py-3.5 px-4 whitespace-nowrap font-medium text-gray-600">
-                          {bom.revision || 'Rev 1.0'}
-                        </td>
+                        {bomVisibleColumns.includes('revision') && (
+                          <td className="py-3.5 px-4 whitespace-nowrap font-medium text-gray-600">
+                            {bom.revision || 'Rev 1.0'}
+                          </td>
+                        )}
 
-                        <td className="py-3.5 px-4 whitespace-nowrap font-medium text-gray-800">
-                          {bom.baseQuantity || 1} {bom.uom || 'Nos'}
-                        </td>
+                        {bomVisibleColumns.includes('baseQty') && (
+                          <td className="py-3.5 px-4 whitespace-nowrap font-medium text-gray-800">
+                            {bom.baseQuantity || 1} {bom.uom || 'Nos'}
+                          </td>
+                        )}
 
-                        <td className="py-3.5 px-4 whitespace-nowrap">
-                          <span className="px-2.5 py-1 rounded-full bg-purple-50 text-purple-700 font-semibold text-[11px] border border-purple-100">
-                            {bom.components?.length || 0} sub-components
-                          </span>
-                        </td>
+                        {bomVisibleColumns.includes('components') && (
+                          <td className="py-3.5 px-4 whitespace-nowrap">
+                            <span className="px-2.5 py-1 rounded-full bg-purple-50 text-purple-700 font-semibold text-[11px] border border-purple-100">
+                              {bom.components?.length || 0} sub-components
+                            </span>
+                          </td>
+                        )}
 
-                        <td className="py-3.5 px-4 whitespace-nowrap">
-                          <StatusBadge status={status} />
-                          {status === 'REJECTED' && bom.rejectionReason && (
-                            <p className="text-[10px] text-rose-600 mt-0.5 truncate max-w-[120px]" title={bom.rejectionReason}>
-                              {bom.rejectionReason}
-                            </p>
-                          )}
-                        </td>
+                        {bomVisibleColumns.includes('status') && (
+                          <td className="py-3.5 px-4 whitespace-nowrap">
+                            <StatusBadge status={status} />
+                            {status === 'REJECTED' && bom.rejectionReason && (
+                              <p className="text-[10px] text-rose-600 mt-0.5 truncate max-w-[120px]" title={bom.rejectionReason}>
+                                {bom.rejectionReason}
+                              </p>
+                            )}
+                          </td>
+                        )}
 
-                        <td className="py-3.5 px-4 whitespace-nowrap text-gray-500 text-[11px]">
-                          <div>{bom.createdBy || 'Engineering Creator'}</div>
-                          <div className="text-[10px] text-gray-400">
-                            {bom.createdAt ? new Date(bom.createdAt).toLocaleDateString('en-IN') : '16 Nov 2026'}
-                          </div>
-                        </td>
+                        {bomVisibleColumns.includes('createdBy') && (
+                          <td className="py-3.5 px-4 whitespace-nowrap text-gray-500 text-[11px]">
+                            <div>{bom.createdBy || 'Engineering Creator'}</div>
+                            <div className="text-[10px] text-gray-400">
+                              {bom.createdAt ? new Date(bom.createdAt).toLocaleDateString('en-IN') : '16 Nov 2026'}
+                            </div>
+                          </td>
+                        )}
 
                         {/* Lifecycle & Usages Column (Manager Audit) */}
-                        {isManager && (
+                        {isManager && bomVisibleColumns.includes('lifecycle') && (
                           <td className="py-3.5 px-4 whitespace-nowrap text-xs">
                             {statusFilter === 'DELETED' ? (
                               <div className="space-y-0.5 text-left">
@@ -1760,6 +3072,12 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
           </div>
         )}
 
+      </div>
+
+            </div>
+          )}
+
+        </div>
       </div>
 
       {/* =================================================================== */}
@@ -2330,15 +3648,17 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
 
                   <div>
                     <label className="block text-[11px] font-bold text-gray-700 mb-1">Product Model *</label>
-                    <select
+                    <SearchableSelect
                       value={bomForm.productModel}
-                      onChange={(e) => setBomForm({ ...bomForm, productModel: e.target.value })}
-                      className="w-full px-3 py-2 bg-white rounded-xl text-xs border border-gray-200"
-                    >
-                      {['1530', '1575', '1515', '1143L', '1115T', 'CA105', 'CA102', 'WRA', 'FSCMP-M', 'FSCMP-S', 'FIPP', 'FAPP'].map(m => (
-                        <option key={m} value={m}>{m}</option>
-                      ))}
-                    </select>
+                      onChange={(val) => setBomForm({ ...bomForm, productModel: val })}
+                      options={['1530', '1575', '1515', '1143L', '1115T', 'CA105', 'CA102', 'WRA', 'FSCMP-M', 'FSCMP-S', 'FIPP', 'FAPP'].map(m => ({
+                        value: m,
+                        label: `Model ${m}`
+                      }))}
+                      placeholder="Select Model..."
+                      searchPlaceholder="Search model..."
+                      buttonClassName="py-2 px-3 bg-white text-xs border-gray-200 rounded-xl"
+                    />
                   </div>
 
                   <div>

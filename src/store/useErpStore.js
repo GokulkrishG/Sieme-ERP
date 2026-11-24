@@ -1,9 +1,9 @@
 import { create } from 'zustand';
-import { initialErpState } from './defaultState';
-import { INITIAL_ENTERPRISE_SEED } from './seedData';
-import { INITIAL_PURCHASE_REQUISITIONS } from './initialPurchaseRequisitions';
-import { INITIAL_PURCHASE_ORDERS } from './initialPurchaseOrders';
-import { INITIAL_PARTNERS } from './initialPartners';
+import { initialErpState } from './defaultState.js';
+import { INITIAL_ENTERPRISE_SEED } from './seedData.js';
+import { INITIAL_PURCHASE_REQUISITIONS } from './initialPurchaseRequisitions.js';
+import { INITIAL_PURCHASE_ORDERS } from './initialPurchaseOrders.js';
+import { INITIAL_PARTNERS } from './initialPartners.js';
 import { 
   INITIAL_ACCEPTED_MATERIALS, 
   INITIAL_REJECTED_MATERIALS, 
@@ -11,7 +11,213 @@ import {
   INITIAL_STOCK_LEDGER, 
   INITIAL_QC_INSPECTIONS,
   INITIAL_CORP_PARTNERS 
-} from './initialSeedMaterials';
+} from './initialSeedMaterials.js';
+import { INITIAL_JW_RETURNS } from './jobWorkProductionSeed.js';
+import { INITIAL_SEEDED_GRNS } from './initialGrns.js';
+import { INITIAL_COMPONENT_IDENTITIES } from './initialComponentIdentities.js';
+
+export const DEFAULT_DELETED_ITEMS = [
+  {
+    id: 'ITM-DEL-001',
+    code: 'FT-LEGACY-001',
+    item_code: 'FT-LEGACY-001',
+    name: 'Legacy Gland Packing Seal Ring (Obsolete)',
+    category: 'Mechanical',
+    type: 'Raw Material',
+    productFamily: 'Glandless Transformer Oil Pump',
+    productModel: '1520',
+    uom: 'NOS',
+    standardCost: 450,
+    minSafetyStock: 0,
+    currentStock: 0,
+    status: 'DELETED',
+    isDeleted: true,
+    deletedBy: 'Vikram Patel (ENG-MGR)',
+    deletedAt: '2026-02-12T14:20:00.000Z',
+    deletionReason: 'Superseded by mechanical face seal standard DIN EN 12756; model 1520 phased out.',
+    createdAt: '2025-10-15T09:00:00.000Z'
+  },
+  {
+    id: 'ITM-DEL-002',
+    code: 'FT-TEST-999',
+    item_code: 'FT-TEST-999',
+    name: 'Prototype Cast Iron Impeller Blank (V1 Trial)',
+    category: 'Precision Machined',
+    type: 'Raw Material',
+    productFamily: 'Centrifugal Process Pump',
+    productModel: 'CP-100',
+    uom: 'NOS',
+    standardCost: 1850,
+    minSafetyStock: 0,
+    currentStock: 0,
+    status: 'DELETED',
+    isDeleted: true,
+    deletedBy: 'Vikram Patel (ENG-MGR)',
+    deletedAt: '2026-02-28T11:45:00.000Z',
+    deletionReason: 'Failed destructive stress test during hydro testing; replaced by forged steel blank.',
+    createdAt: '2026-01-10T11:00:00.000Z'
+  }
+];
+
+export const DEFAULT_DELETED_BOMS = [
+  {
+    id: 'BOM-DEL-001',
+    bomNumber: 'BOM-1520-LEGACY',
+    bomCode: 'BOM-1520-LEGACY',
+    bom_no: 'BOM-1520-LEGACY',
+    parentItemId: 'ITM-DEL-001',
+    parentItemCode: 'FT-1520-ASM',
+    parentItemName: 'Transformer Oil Pump Assembly 1520',
+    productModel: '1520',
+    revision: '0',
+    version: '0',
+    description: 'Legacy Model 1520 Pump BOM - Revision 0 (Archived)',
+    bomType: 'Manufacturing',
+    baseQuantity: 1,
+    unit: 'NOS',
+    base_uom: 'NOS',
+    status: 'DELETED',
+    isDeleted: true,
+    deletedBy: 'Vikram Patel (ENG-MGR)',
+    deletedAt: '2026-02-14T16:30:00.000Z',
+    deletionReason: 'Product end-of-life phase out effective Q4 2025. Phased into 1530 standard series.',
+    components: [],
+    operations: []
+  },
+  {
+    id: 'BOM-DEL-002',
+    bomNumber: 'BOM-PILOT-EXP',
+    bomCode: 'BOM-PILOT-EXP',
+    bom_no: 'BOM-PILOT-EXP',
+    parentItemId: 'ITM-TEST-999',
+    parentItemCode: 'FT-CP-100-EXP',
+    parentItemName: 'Process Pump CP-100 Experimental Trial',
+    productModel: 'CP-100',
+    revision: 'X1',
+    version: 'X1',
+    description: 'Experimental Pilot Assembly BOM with high-viscosity trial impellers',
+    bomType: 'Manufacturing',
+    baseQuantity: 1,
+    unit: 'NOS',
+    base_uom: 'NOS',
+    status: 'DELETED',
+    isDeleted: true,
+    deletedBy: 'Vikram Patel (ENG-MGR)',
+    deletedAt: '2026-03-01T10:15:00.000Z',
+    deletionReason: 'Pilot trial concluded; experimental parameters merged into master production BOM.',
+    components: [],
+    operations: []
+  }
+];
+
+export const DEFAULT_DELETED_PRS = [
+  {
+    id: 'PR0099',
+    requisitionNo: 'PR-2026-0099',
+    requisitionDate: '2026-01-18',
+    requestedBy: 'EMP002',
+    department: 'Production',
+    plant: 'Bangalore Plant',
+    parentItemCode: 'FT-1530-CAS',
+    parentItemName: 'Pump Casing Casting',
+    priority: 'NORMAL',
+    status: 'DELETED',
+    deletedBy: 'Priya Nair (Manager)',
+    deletedAt: '2026-01-20T10:15:00Z',
+    deletionReason: 'Obsolete material requirement; design revision v2 eliminates this line.',
+    lines: [
+      {
+        lineId: 'PR0099-L01',
+        itemCode: 'FT-1530-CAS',
+        itemName: 'Pump Casing Casting',
+        requestedQty: 10,
+        uom: 'NOS',
+        unitCostEstimate: 12000,
+        estimatedTotal: 120000
+      }
+    ]
+  }
+];
+
+export const DEFAULT_DELETED_POS = [
+  {
+    id: 'PO0099',
+    poNumber: 'PO-2026-0099',
+    orderDate: '2026-01-19',
+    requisitionNo: 'PR-2026-0010',
+    vendorName: 'Apex Mechanical Works',
+    vendorCode: 'VEN002',
+    totalQuantity: 15,
+    totalAmount: 180000,
+    expectedDeliveryDate: '2026-02-15',
+    buyer: 'Purchase Staff',
+    status: 'DELETED',
+    deletedBy: 'Priya Nair (Manager)',
+    deletedAt: '2026-01-21T15:40:00Z',
+    deletionReason: 'Duplicate order entry created inadvertently during system trial.',
+    lines: [
+      {
+        itemCode: 'FT-1530-CAS',
+        itemName: 'Pump Casing',
+        orderedQty: 15,
+        unitPrice: 12000,
+        lineTotal: 180000
+      }
+    ]
+  }
+];
+
+export const DEFAULT_DELETED_GRNS = [
+  {
+    id: 'GRN-DEL-001',
+    grnNumber: 'GRN-2026-0065',
+    poId: 'PO-003',
+    poNumber: 'PO-2026-003',
+    vendorCode: 'VEN004',
+    vendorName: 'Shakti Steel & Shaft Works',
+    itemCode: 'FT-FAPP-SHA',
+    itemName: 'Process Pump Shaft EN-8',
+    receivedQuantity: 12,
+    uom: 'Nos',
+    status: 'DELETED',
+    isDeleted: true,
+    deletedBy: 'Ramesh Patel (Store Manager)',
+    deletedAt: '2026-11-14T11:20:00.000Z',
+    deletionReason: 'Supplier delivery challan mismatch; duplicate entry recorded.',
+    previousStatus: 'PENDING_STORE_APPROVAL',
+    rackLocation: 'QUARANTINE-01'
+  }
+];
+
+export const DEFAULT_PENDING_JW_RETURNS = [
+  {
+    id: 'JWR-GRN-2026-0003',
+    returnNumber: 'JWR-GRN-2026-0003',
+    dcNumber: 'DC-2026-0003',
+    jwMoNumber: 'JW-MO-2026-0003',
+    vendorId: 'VEN002',
+    vendorName: 'Apex Mechanical Works',
+    returnDate: '2026-11-20',
+    supplierDcIn: 'DC-APEX-891',
+    supplierInvoiceNo: 'INV-APEX-442',
+    sentQuantity: 8,
+    returnedQuantity: 8,
+    acceptedQuantity: 0,
+    rejectedQuantity: 0,
+    reworkQuantity: 0,
+    pendingQuantity: 8,
+    reconciliationStatus: 'PENDING_IQC',
+    status: 'QC_PENDING',
+    source: 'JOB_WORK',
+    outputItemCode: 'FT-IMP-01',
+    outputItemName: 'Precision CNC Milled Impeller',
+    uom: 'NOS',
+    rackLocation: 'STAGING-INWARD',
+    receivedBy: 'Ramesh Patel (Store)',
+    inspectedBy: null,
+    timestamp: '2026-11-20T10:30:00Z'
+  }
+];
 
 const STORAGE_KEY = 'flowtech_erp_storage_v2';
 
@@ -72,8 +278,93 @@ const hydratePO = (po) => {
 };
 
 // Load stored state if available, otherwise initialize with realistic enterprise seed data
+const hydrateItemStatus = (item) => {
+  const code = (item.code || item.item_code || '').toUpperCase();
+  if (code === 'FT-CA105-MOT' || code === 'FT-1115T-MOT' || code === 'FT-WRA-MOT' || code === 'FT-FSCMPS-STA') {
+    return {
+      ...item,
+      status: 'PENDING_APPROVAL',
+      createdBy: item.createdBy || 'Rajesh Sharma (ENG-STAFF)',
+      createdAt: item.createdAt || '2026-03-04T09:30:00.000Z',
+      submittedBy: 'Rajesh Sharma (ENG-STAFF)',
+      submittedAt: '2026-03-04T09:30:00.000Z'
+    };
+  }
+  if (code === 'FT-CA105-SHA' || code === 'FT-1115T-SHA' || code === 'FT-WRA-SHA') {
+    return {
+      ...item,
+      status: 'REJECTED',
+      createdBy: item.createdBy || 'Priya Nair (ENG-STAFF)',
+      createdAt: item.createdAt || '2026-03-02T11:00:00.000Z',
+      rejectedBy: 'Vikram Patel (ENG-MGR)',
+      rejectedAt: '2026-03-03T15:30:00.000Z',
+      rejectionReason: 'Runout tolerance exceeds allowable 0.02mm limit on non-drive end per drawing standard.'
+    };
+  }
+  if (code === 'FT-CA105-CAS' || code === 'FT-1143L-MOT') {
+    return {
+      ...item,
+      status: 'DRAFT',
+      createdBy: 'Rajesh Sharma (ENG-STAFF)',
+      createdAt: '2026-03-04T11:00:00.000Z'
+    };
+  }
+  return item;
+};
+
+const hydrateBomStatus = (bom) => {
+  const num = (bom.bomNumber || bom.bomCode || bom.bom_no || bom.id || '').toUpperCase();
+  if (num === 'BOM-1530-D' || num === 'BOM-1575-C' || num === 'BOM-1515-B' || num === 'BOM-1143L-B') {
+    return {
+      ...bom,
+      status: 'PENDING_APPROVAL',
+      createdBy: bom.createdBy || 'Rajesh Sharma (ENG-STAFF)',
+      createdAt: bom.createdAt || '2026-03-04T10:15:00.000Z',
+      submittedBy: 'Rajesh Sharma (ENG-STAFF)',
+      submittedAt: '2026-03-04T10:15:00.000Z'
+    };
+  }
+  if (num === 'BOM-1530-E' || num === 'BOM-1575-D' || num === 'BOM-1515-C') {
+    return {
+      ...bom,
+      status: 'REJECTED',
+      createdBy: bom.createdBy || 'Priya Nair (ENG-STAFF)',
+      createdAt: bom.createdAt || '2026-03-02T14:00:00.000Z',
+      rejectedBy: 'Vikram Patel (ENG-MGR)',
+      rejectedAt: '2026-03-03T16:45:00.000Z',
+      rejectionReason: num === 'BOM-1530-E'
+        ? 'Motor assembly sub-line sequence missing dynamic balancing operation step.'
+        : 'Component quantity discrepancy in casing assembly vs approved drawing Rev 3.2.'
+    };
+  }
+  if (num === 'BOM-1530-F' || num === 'BOM-1575-E') {
+    return {
+      ...bom,
+      status: 'DRAFT',
+      createdBy: 'Rajesh Sharma (ENG-STAFF)',
+      createdAt: '2026-03-04T11:30:00.000Z'
+    };
+  }
+  return bom;
+};
+
 const loadInitialState = () => {
-  if (typeof window === 'undefined') return { ...initialErpState, ...INITIAL_ENTERPRISE_SEED, racks: DEFAULT_RACKS };
+  if (typeof window === 'undefined') {
+    return {
+      ...initialErpState,
+      ...INITIAL_ENTERPRISE_SEED,
+      items: INITIAL_ENTERPRISE_SEED.items.map(hydrateItemStatus),
+      boms: INITIAL_ENTERPRISE_SEED.boms.map(hydrateBomStatus),
+      purchaseRequisitions: INITIAL_PURCHASE_REQUISITIONS,
+      purchaseOrders: INITIAL_PURCHASE_ORDERS.map(hydratePO),
+      racks: DEFAULT_RACKS,
+      deletedPurchaseRequisitions: DEFAULT_DELETED_PRS,
+      deletedPurchaseOrders: DEFAULT_DELETED_POS,
+      deletedGrns: DEFAULT_DELETED_GRNS,
+      deletedItems: DEFAULT_DELETED_ITEMS,
+      deletedBoms: DEFAULT_DELETED_BOMS
+    };
+  }
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) {
@@ -81,14 +372,20 @@ const loadInitialState = () => {
       const seeded = {
         ...initialErpState,
         ...INITIAL_ENTERPRISE_SEED,
+        items: INITIAL_ENTERPRISE_SEED.items.map(hydrateItemStatus),
+        boms: INITIAL_ENTERPRISE_SEED.boms.map(hydrateBomStatus),
         vendors: INITIAL_PARTNERS,
         purchaseOrders: INITIAL_PURCHASE_ORDERS.map(hydratePO),
+        purchaseRequisitions: INITIAL_PURCHASE_REQUISITIONS,
         racks: DEFAULT_RACKS,
         stockAdjustments: INITIAL_STOCK_ADJUSTMENTS,
         okstReleases: INITIAL_ACCEPTED_MATERIALS,
         rjstRecords: INITIAL_REJECTED_MATERIALS,
         stockLedger: INITIAL_STOCK_LEDGER,
         qcInspections: INITIAL_QC_INSPECTIONS,
+        deletedGrns: DEFAULT_DELETED_GRNS,
+        deletedItems: DEFAULT_DELETED_ITEMS,
+        deletedBoms: DEFAULT_DELETED_BOMS,
         activeRole: 'ADMIN' // Default to CEO/Admin overview
       };
       saveStateToStorage(seeded);
@@ -109,25 +406,143 @@ const loadInitialState = () => {
     const parsedItems = parsed.items || [];
     const existingItemCodes = new Set(parsedItems.map(i => (i.code || i.item_code)?.toUpperCase()));
     const missingSeedItems = INITIAL_ENTERPRISE_SEED.items.filter(i => !existingItemCodes.has((i.code || i.item_code)?.toUpperCase()));
-    const reconciledItems = [...parsedItems, ...missingSeedItems];
+    let reconciledItems = [...parsedItems, ...missingSeedItems];
+
+    // Ensure demonstrative Items have PENDING_APPROVAL, REJECTED, and DRAFT statuses for testing engineering workflows
+    const hasPendingItem = reconciledItems.some(i => (i.status || '').toUpperCase() === 'PENDING_APPROVAL');
+    const hasRejectedItem = reconciledItems.some(i => (i.status || '').toUpperCase() === 'REJECTED');
+    const hasDraftItem = reconciledItems.some(i => (i.status || '').toUpperCase() === 'DRAFT');
+
+    if (!hasPendingItem || !hasRejectedItem || !hasDraftItem) {
+      reconciledItems = reconciledItems.map((item) => {
+        const code = (item.code || item.item_code || '').toUpperCase();
+        // 4 items awaiting Engineering Manager approval
+        if (code === 'FT-CA105-MOT' || code === 'FT-1115T-MOT' || code === 'FT-WRA-MOT' || code === 'FT-FSCMPS-STA') {
+          return {
+            ...item,
+            status: 'PENDING_APPROVAL',
+            createdBy: item.createdBy || 'Rajesh Sharma (ENG-STAFF)',
+            createdAt: item.createdAt || '2026-03-04T09:30:00.000Z',
+            submittedBy: 'Rajesh Sharma (ENG-STAFF)',
+            submittedAt: '2026-03-04T09:30:00.000Z'
+          };
+        }
+        // 3 rejected items with detailed engineering rejection reasons
+        if (code === 'FT-CA105-SHA' || code === 'FT-1115T-SHA' || code === 'FT-WRA-SHA') {
+          return {
+            ...item,
+            status: 'REJECTED',
+            createdBy: item.createdBy || 'Priya Nair (ENG-STAFF)',
+            createdAt: item.createdAt || '2026-03-02T11:00:00.000Z',
+            rejectedBy: 'Vikram Patel (ENG-MGR)',
+            rejectedAt: '2026-03-03T15:30:00.000Z',
+            rejectionReason: 'Runout tolerance exceeds allowable 0.02mm limit on non-drive end per drawing standard.'
+          };
+        }
+        // 2 draft items
+        if (code === 'FT-CA105-CAS' || code === 'FT-1143L-MOT') {
+          return {
+            ...item,
+            status: 'DRAFT',
+            createdBy: 'Rajesh Sharma (ENG-STAFF)',
+            createdAt: '2026-03-04T11:00:00.000Z'
+          };
+        }
+        return item;
+      });
+    }
 
     // Reconcile boms: keep all user-added boms plus all 70 seed boms
     const parsedBoms = parsed.boms || [];
     const existingBomCodes = new Set(parsedBoms.map(b => (b.bomNumber || b.bomCode || b.bom_no || b.id)?.toUpperCase()));
     const missingSeedBoms = INITIAL_ENTERPRISE_SEED.boms.filter(b => !existingBomCodes.has((b.bomNumber || b.bomCode || b.bom_no || b.id)?.toUpperCase()));
-    const reconciledBoms = [...parsedBoms, ...missingSeedBoms];
+    let reconciledBoms = [...parsedBoms, ...missingSeedBoms];
+
+    // Ensure demonstrative BOMs have PENDING_APPROVAL, REJECTED, and DRAFT statuses for testing engineering workflows
+    const hasPendingBom = reconciledBoms.some(b => (b.status || '').toUpperCase() === 'PENDING_APPROVAL');
+    const hasRejectedBom = reconciledBoms.some(b => (b.status || '').toUpperCase() === 'REJECTED');
+    const hasDraftBom = reconciledBoms.some(b => (b.status || '').toUpperCase() === 'DRAFT');
+
+    if (!hasPendingBom || !hasRejectedBom || !hasDraftBom) {
+      reconciledBoms = reconciledBoms.map((bom) => {
+        const num = (bom.bomNumber || bom.bomCode || bom.bom_no || bom.id || '').toUpperCase();
+        // 4 BOMs awaiting Engineering Manager approval
+        if (num === 'BOM-1530-D' || num === 'BOM-1575-C' || num === 'BOM-1515-B' || num === 'BOM-1143L-B') {
+          return {
+            ...bom,
+            status: 'PENDING_APPROVAL',
+            createdBy: bom.createdBy || 'Rajesh Sharma (ENG-STAFF)',
+            createdAt: bom.createdAt || '2026-03-04T10:15:00.000Z',
+            submittedBy: 'Rajesh Sharma (ENG-STAFF)',
+            submittedAt: '2026-03-04T10:15:00.000Z'
+          };
+        }
+        // 3 rejected BOMs with detailed engineering rejection reasons
+        if (num === 'BOM-1530-E' || num === 'BOM-1575-D' || num === 'BOM-1515-C') {
+          return {
+            ...bom,
+            status: 'REJECTED',
+            createdBy: bom.createdBy || 'Priya Nair (ENG-STAFF)',
+            createdAt: bom.createdAt || '2026-03-02T14:00:00.000Z',
+            rejectedBy: 'Vikram Patel (ENG-MGR)',
+            rejectedAt: '2026-03-03T16:45:00.000Z',
+            rejectionReason: num === 'BOM-1530-E'
+              ? 'Motor assembly sub-line sequence missing dynamic balancing operation step.'
+              : 'Component quantity discrepancy in casing assembly vs approved drawing Rev 3.2.'
+          };
+        }
+        // 2 draft BOMs
+        if (num === 'BOM-1530-F' || num === 'BOM-1575-E') {
+          return {
+            ...bom,
+            status: 'DRAFT',
+            createdBy: 'Rajesh Sharma (ENG-STAFF)',
+            createdAt: '2026-03-04T11:30:00.000Z'
+          };
+        }
+        return bom;
+      });
+    }
 
     // Reconcile purchase orders: keep all user-added POs plus 43 comprehensive enterprise seed POs
     const parsedPOs = parsed.purchaseOrders || [];
     const existingPONumbers = new Set(parsedPOs.map(p => (p.poNumber || p.id)?.toUpperCase()));
     const missingSeedPOs = INITIAL_PURCHASE_ORDERS.filter(p => !existingPONumbers.has((p.poNumber || p.id)?.toUpperCase()));
-    const reconciledPOs = [...parsedPOs, ...missingSeedPOs].map(hydratePO);
+    let reconciledPOs = [...parsedPOs, ...missingSeedPOs].map(hydratePO);
+    // Ensure at least one demonstrative rejected PO is available for Purchase Staff
+    if (!reconciledPOs.some(p => (p.status || '').toUpperCase() === 'REJECTED')) {
+      reconciledPOs = reconciledPOs.map(p => {
+        if (p.id === 'PO0005' || p.poNumber === 'PO-2026-0005') {
+          return {
+            ...p,
+            status: 'REJECTED',
+            rejectionReason: 'Vendor payment terms of 100% advance rejected; finance policy mandates 30 days credit.',
+            rejectedBy: 'Priya Nair (Manager)'
+          };
+        }
+        return p;
+      });
+    }
 
-    // Reconcile grns: keep all user-added GRNs plus seed GRNs
+    // Reconcile grns: keep all user-added GRNs plus 37 comprehensive enterprise seed GRNs
     const parsedGRNs = parsed.grns || [];
-    const existingGRNNumbers = new Set(parsedGRNs.map(g => (g.grnNumber || g.id)?.toUpperCase()));
-    const missingSeedGRNs = (INITIAL_ENTERPRISE_SEED.grns || []).filter(g => !existingGRNNumbers.has((g.grnNumber || g.id)?.toUpperCase()));
-    const reconciledGRNs = [...parsedGRNs, ...missingSeedGRNs];
+    const existingGRNNumbers = new Set(parsedGRNs.map(g => (g.grnNumber || g.id || g.grn_number)?.toUpperCase()));
+    const missingSeedGRNs = INITIAL_SEEDED_GRNS.filter(g => !existingGRNNumbers.has((g.grnNumber || g.id || g.grn_number)?.toUpperCase()));
+    let reconciledGRNs = [...parsedGRNs, ...missingSeedGRNs];
+    // Ensure demonstrative GRNs are awaiting Store Manager approval for testing
+    if (!reconciledGRNs.some(g => (g.status || '').toUpperCase() === 'PENDING_STORE_APPROVAL')) {
+      reconciledGRNs = reconciledGRNs.map((g, idx) => {
+        if (idx < 3 || g.id === 'GRN0001' || g.id === 'GRN0002' || g.id === 'GRN0003') {
+          return {
+            ...g,
+            status: 'PENDING_STORE_APPROVAL',
+            storeApprovalStatus: 'PENDING',
+            qcStatus: 'AWAITING_STORE_APPROVAL'
+          };
+        }
+        return g;
+      });
+    }
 
     // Reconcile racks: ensure standard warehouse and red bin racks are populated
     const parsedRacks = parsed.racks || [];
@@ -137,7 +552,21 @@ const loadInitialState = () => {
     const parsedPRs = parsed.purchaseRequisitions || [];
     const existingPRNos = new Set(parsedPRs.map(pr => (pr.requisitionNo || pr.id)?.toUpperCase()));
     const missingSeedPRs = INITIAL_PURCHASE_REQUISITIONS.filter(pr => !existingPRNos.has((pr.requisitionNo || pr.id)?.toUpperCase()));
-    const reconciledPRs = [...parsedPRs, ...missingSeedPRs];
+    let reconciledPRs = [...parsedPRs, ...missingSeedPRs];
+    // Ensure at least one demonstrative rejected PR is available for Purchase Staff
+    if (!reconciledPRs.some(pr => (pr.status || '').toUpperCase() === 'REJECTED')) {
+      reconciledPRs = reconciledPRs.map(pr => {
+        if (pr.id === 'PR0005' || pr.requisitionNo === 'PR-2026-0005') {
+          return {
+            ...pr,
+            status: 'REJECTED',
+            rejectionReason: 'Unit rate exceeds approved budget cap by 15%; renegotiate quote with Apex Mechanical.',
+            rejectedBy: 'Priya Nair (Manager)'
+          };
+        }
+        return pr;
+      });
+    }
 
     // Reconcile vendors/partners: Strictly official Korva partners (24 partners: VEN001-VEN005 & SUB001-SUB019)
     const mockVendorCodes = new Set(['V1', 'V2', 'V3', 'V4', 'VND-LAKSHMI-01', 'VND-SHAKTI-02', 'VND-AMBA-03', 'VND-PREC-04']);
@@ -170,10 +599,10 @@ const loadInitialState = () => {
     const missingSeedRjst = INITIAL_REJECTED_MATERIALS.filter(r => !existingRjstIds.has((r.rjst_id || r.rjst_no || r.id)?.toUpperCase()));
     const reconciledRjst = [...parsedRjst, ...missingSeedRjst];
 
-    // Reconcile Stock Ledger (SL0001 - SL0013)
+    // Reconcile Stock Ledger (SL0001 - SL0019)
     const parsedLedger = parsed.stockLedger || [];
-    const existingLedgerIds = new Set(parsedLedger.map(l => (l.ledger_id || l.id)?.toUpperCase()));
-    const missingSeedLedger = INITIAL_STOCK_LEDGER.filter(l => !existingLedgerIds.has((l.ledger_id || l.id)?.toUpperCase()));
+    const existingLedgerIds = new Set(parsedLedger.map(l => (l.stock_ledger_id || l.ledger_id || l.id)?.toUpperCase()));
+    const missingSeedLedger = INITIAL_STOCK_LEDGER.filter(l => !existingLedgerIds.has((l.stock_ledger_id || l.ledger_id || l.id)?.toUpperCase()));
     const reconciledLedger = [...parsedLedger, ...missingSeedLedger];
 
     // Reconcile QC Inspections (QCI0001 - QCI0010)
@@ -182,6 +611,21 @@ const loadInitialState = () => {
     const missingSeedQC = INITIAL_QC_INSPECTIONS.filter(q => !existingQCIds.has((q.inspection_id || q.id)?.toUpperCase()));
     const reconciledQC = [...parsedQC, ...missingSeedQC];
 
+    // Reconcile Job Work Returns
+    const parsedJwReturns = parsed.jobWorkReturns || [];
+    const existingJwReturnIds = new Set(parsedJwReturns.map(r => (r.returnNumber || r.id)?.toUpperCase()));
+    const missingSeedJwReturns = (INITIAL_JW_RETURNS || []).filter(r => !existingJwReturnIds.has((r.returnNumber || r.id)?.toUpperCase()));
+    let reconciledJwReturns = [...parsedJwReturns, ...missingSeedJwReturns];
+    if (!reconciledJwReturns.some(r => (r.status || '').toUpperCase() === 'QC_PENDING' || (r.status || '').toUpperCase() === 'AWAITING_IQC')) {
+      reconciledJwReturns = [...DEFAULT_PENDING_JW_RETURNS, ...reconciledJwReturns];
+    }
+
+    // Reconcile Component Piece Serial Identities
+    const parsedComps = parsed.componentIdentities || [];
+    const existingCompIds = new Set(parsedComps.map(c => (c.componentId || c.id)?.toUpperCase()));
+    const missingSeedComps = INITIAL_COMPONENT_IDENTITIES.filter(c => !existingCompIds.has((c.componentId || c.id)?.toUpperCase()));
+    const reconciledComps = [...parsedComps, ...missingSeedComps];
+
     return {
       ...initialErpState,
       ...INITIAL_ENTERPRISE_SEED,
@@ -189,19 +633,23 @@ const loadInitialState = () => {
       employees: reconciledEmployees,
       items: reconciledItems,
       boms: reconciledBoms,
-      deletedItems: parsed.deletedItems || [],
-      deletedBoms: parsed.deletedBoms || [],
+      deletedItems: (parsed.deletedItems && parsed.deletedItems.length > 0) ? parsed.deletedItems : DEFAULT_DELETED_ITEMS,
+      deletedBoms: (parsed.deletedBoms && parsed.deletedBoms.length > 0) ? parsed.deletedBoms : DEFAULT_DELETED_BOMS,
       vendors: reconciledVendors,
       purchaseRequisitions: reconciledPRs,
-      deletedPurchaseRequisitions: parsed.deletedPurchaseRequisitions || [],
+      deletedPurchaseRequisitions: (parsed.deletedPurchaseRequisitions && parsed.deletedPurchaseRequisitions.length > 0) ? parsed.deletedPurchaseRequisitions : DEFAULT_DELETED_PRS,
       purchaseOrders: reconciledPOs,
+      deletedPurchaseOrders: (parsed.deletedPurchaseOrders && parsed.deletedPurchaseOrders.length > 0) ? parsed.deletedPurchaseOrders : DEFAULT_DELETED_POS,
       grns: reconciledGRNs,
+      deletedGrns: (parsed.deletedGrns && parsed.deletedGrns.length > 0) ? parsed.deletedGrns : DEFAULT_DELETED_GRNS,
+      componentIdentities: reconciledComps,
       racks: reconciledRacks,
       stockAdjustments: reconciledSAs,
       okstReleases: reconciledOkst,
       rjstRecords: reconciledRjst,
       stockLedger: reconciledLedger,
       qcInspections: reconciledQC,
+      jobWorkReturns: reconciledJwReturns,
       settings: { ...initialErpState.settings, ...(parsed.settings || {}) }
     };
   } catch (err) {
@@ -223,7 +671,9 @@ const saveStateToStorage = (state) => {
       purchaseRequisitions: state.purchaseRequisitions,
       deletedPurchaseRequisitions: state.deletedPurchaseRequisitions || [],
       purchaseOrders: state.purchaseOrders,
+      deletedPurchaseOrders: state.deletedPurchaseOrders || [],
       grns: state.grns,
+      deletedGrns: state.deletedGrns || [],
       receiptBatches: state.receiptBatches,
       componentIdentities: state.componentIdentities,
       racks: state.racks,
@@ -284,7 +734,9 @@ export const useErpStore = create((set, get) => ({
       purchaseRequisitions: refreshed.purchaseRequisitions || state.purchaseRequisitions || [],
       deletedPurchaseRequisitions: refreshed.deletedPurchaseRequisitions || state.deletedPurchaseRequisitions || [],
       purchaseOrders: refreshed.purchaseOrders || state.purchaseOrders,
+      deletedPurchaseOrders: refreshed.deletedPurchaseOrders || state.deletedPurchaseOrders || [],
       grns: refreshed.grns || state.grns,
+      deletedGrns: refreshed.deletedGrns || state.deletedGrns || [],
       notifications: refreshed.notifications || state.notifications,
       auditLogs: refreshed.auditLogs || state.auditLogs
     }));
@@ -475,7 +927,10 @@ export const useErpStore = create((set, get) => ({
     const strippedUser = cleanUser.replace(/[-\s_]/g, '');
 
     // Source of truth: sync with latest persisted employees from LocalStorage without dropping in-memory state
-    let allEmployees = [...get().employees];
+    let allEmployees = [...(get().employees || (INITIAL_ENTERPRISE_SEED && INITIAL_ENTERPRISE_SEED.employees) || [])];
+    if (allEmployees.length === 0 && INITIAL_ENTERPRISE_SEED && Array.isArray(INITIAL_ENTERPRISE_SEED.employees)) {
+      allEmployees = [...INITIAL_ENTERPRISE_SEED.employees];
+    }
     if (typeof window !== 'undefined') {
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
@@ -932,8 +1387,60 @@ export const useErpStore = create((set, get) => ({
       rejectionReason: null
     };
 
+    // Automatically generate linked Purchase Requisition (PR) from newly created BOM
+    const prSeq = (get().purchaseRequisitions || []).length + 1;
+    const reqId = `PR${String(prSeq).padStart(4, '0')}`;
+    const requisitionNo = `PR-${new Date().getFullYear()}-${String(prSeq).padStart(4, '0')}`;
+    const prLines = (newBOM.components || []).map((c, idx) => ({
+      lineId: `${reqId}-L${String(idx + 1).padStart(2, '0')}`,
+      requisitionId: reqId,
+      bomId: newBOM.bomNumber,
+      bomLineId: c.itemId || `BOM-LINE-${idx + 1}`,
+      parentItemId: newBOM.itemCode || '',
+      itemId: c.itemId || c.id || c.itemCode || `ITM-${idx + 1}`,
+      itemCode: c.itemCode || c.code || `COMP-${idx + 1}`,
+      itemName: c.itemName || c.name || `Component ${idx + 1}`,
+      productionQty: Number(newBOM.baseQuantity || 1),
+      qtyPerBom: Number(c.quantity || c.qtyPerBom || 1),
+      requestedQty: Number(c.quantity || c.qtyPerBom || 1) * Number(newBOM.baseQuantity || 1),
+      uom: c.uom || 'NOS',
+      requiredDate: new Date(Date.now() + 7 * 86400000).toISOString().split('T')[0],
+      unitCostEstimate: Number(c.unitCost || c.standardCost || 0) || 500,
+      estimatedLineValue: (Number(c.quantity || c.qtyPerBom || 1) * Number(newBOM.baseQuantity || 1)) * (Number(c.unitCost || c.standardCost || 0) || 500),
+      lineStatus: 'PENDING_APPROVAL'
+    }));
+
+    const totalEstimatedValue = prLines.reduce((sum, l) => sum + (l.estimatedLineValue || 0), 0);
+    const totalQuantity = prLines.reduce((sum, l) => sum + (l.requestedQty || 0), 0);
+
+    const linkedPR = {
+      id: reqId,
+      requisitionNo,
+      requisitionDate: new Date().toISOString().split('T')[0],
+      requestedBy: currentEmp ? currentEmp.id : 'EMP004',
+      requestedByName: currentEmp ? currentEmp.name : 'Engineering System',
+      department: 'Engineering',
+      plant: 'Bangalore Plant',
+      parentItemId: newBOM.itemCode || '',
+      parentItemCode: newBOM.itemCode || newBOM.productModel || '',
+      parentItemName: newBOM.itemName || newBOM.productModel || '',
+      bomId: newBOM.bomNumber,
+      requiredDate: new Date(Date.now() + 7 * 86400000).toISOString().split('T')[0],
+      priority: 'NORMAL',
+      status: 'PENDING_APPROVAL',
+      remarks: `Requirement derived from ${newBOM.bomNumber} (${newBOM.productModel || newBOM.itemName || 'Engineering BOM'})`,
+      lines: prLines,
+      totalEstimatedValue,
+      totalQuantity,
+      itemCount: prLines.length,
+      createdAt: new Date().toISOString(),
+      createdBy: currentEmp ? currentEmp.name : 'Engineering System',
+      createdById: currentEmp ? currentEmp.id : null
+    };
+
     get()._updateAndSave((state) => ({
       boms: [newBOM, ...state.boms],
+      purchaseRequisitions: [linkedPR, ...state.purchaseRequisitions],
       notifications: [
         {
           id: `NOTIF-${Date.now()}`,
@@ -941,6 +1448,15 @@ export const useErpStore = create((set, get) => ({
           targetRole: 'ENGINEERING_MANAGER',
           title: initialStatus === 'DRAFT' ? 'BOM Draft Created' : 'BOM Pending Approval',
           message: `BOM ${newBOM.bomNumber} for ${newBOM.productModel} (${initialStatus}) by ${newBOM.createdBy}`,
+          timestamp: new Date().toISOString(),
+          read: false
+        },
+        {
+          id: `NOTIF-${Date.now()}-PR`,
+          department: 'Purchase',
+          targetRole: 'PURCHASE_MANAGER',
+          title: 'PR Generated from BOM',
+          message: `Requisition ${requisitionNo} automatically generated from BOM ${newBOM.bomNumber} awaiting Purchase Manager approval.`,
           timestamp: new Date().toISOString(),
           read: false
         },
@@ -1348,7 +1864,49 @@ export const useErpStore = create((set, get) => ({
           };
         }
         return pr;
-      })
+      }),
+      notifications: [
+        {
+          id: `NOTIF-${Date.now()}`,
+          department: 'Purchase',
+          targetRole: 'PURCHASE_STAFF',
+          title: 'Requisition Returned / Rejected',
+          message: `${prId} was rejected by ${rejectorName}: "${reason || 'Needs revision'}"`,
+          timestamp: new Date().toISOString(),
+          read: false
+        },
+        ...state.notifications
+      ]
+    }));
+  },
+
+  rejectPO: (poId, rejectorEmp, reason) => {
+    const rejectorName = rejectorEmp ? (rejectorEmp.name || rejectorEmp) : 'Purchase Manager';
+    get()._updateAndSave((state) => ({
+      purchaseOrders: (state.purchaseOrders || []).map(po => {
+        if (po.id === poId || po.poNumber === poId) {
+          return {
+            ...po,
+            status: 'REJECTED',
+            rejectionReason: reason || 'Specifications, pricing, or terms require revision.',
+            rejectedBy: rejectorName,
+            rejectedAt: new Date().toISOString()
+          };
+        }
+        return po;
+      }),
+      notifications: [
+        {
+          id: `NOTIF-${Date.now()}`,
+          department: 'Purchase',
+          targetRole: 'PURCHASE_STAFF',
+          title: 'Purchase Order Returned / Rejected',
+          message: `${poId} was rejected by ${rejectorName}: "${reason || 'Needs revision'}"`,
+          timestamp: new Date().toISOString(),
+          read: false
+        },
+        ...state.notifications
+      ]
     }));
   },
 
@@ -1366,6 +1924,101 @@ export const useErpStore = create((set, get) => ({
     get()._updateAndSave((state) => ({
       purchaseRequisitions: state.purchaseRequisitions.filter(pr => pr.id !== prId && pr.requisitionNo !== prId),
       deletedPurchaseRequisitions: [deletedRecord, ...(state.deletedPurchaseRequisitions || [])]
+    }));
+  },
+
+  
+  deletePO: (poId, reason) => {
+    const poToDelete = (get().purchaseOrders || []).find(p => p.id === poId || p.poNumber === poId);
+    if (!poToDelete) return;
+    const currentEmp = get().currentEmployee;
+    const deletedRecord = {
+      ...poToDelete,
+      status: 'DELETED',
+      deletedAt: new Date().toISOString(),
+      deletedBy: currentEmp ? currentEmp.name : 'Purchase Manager',
+      deletionReason: reason || 'Cancelled / Voided Purchase Order'
+    };
+    get()._updateAndSave((state) => ({
+      purchaseOrders: (state.purchaseOrders || []).filter(p => p.id !== poId && p.poNumber !== poId),
+      deletedPurchaseOrders: [deletedRecord, ...(state.deletedPurchaseOrders || [])]
+    }));
+  },
+
+  restorePO: (poId) => {
+    const poToRestore = (get().deletedPurchaseOrders || []).find(p => p.id === poId || p.poNumber === poId);
+    if (!poToRestore) return;
+    const restoredRecord = {
+      ...poToRestore,
+      status: 'PENDING_APPROVAL',
+      restoredAt: new Date().toISOString()
+    };
+    get()._updateAndSave((state) => ({
+      deletedPurchaseOrders: (state.deletedPurchaseOrders || []).filter(p => p.id !== poId && p.poNumber !== poId),
+      purchaseOrders: [restoredRecord, ...(state.purchaseOrders || [])]
+    }));
+  },
+
+  resubmitPurchaseRequisition: (prId, employee, resubmitNotes) => {
+    const staffName = employee ? (employee.name || employee) : 'Purchase Staff';
+    get()._updateAndSave((state) => ({
+      purchaseRequisitions: (state.purchaseRequisitions || []).map(pr => {
+        if (pr.id === prId || pr.requisitionNo === prId) {
+          return {
+            ...pr,
+            status: 'PENDING_APPROVAL',
+            resubmittedAt: new Date().toISOString(),
+            resubmittedBy: staffName,
+            resubmitNotes: resubmitNotes || 'Requisition rectified and resubmitted for manager approval.',
+            rejectionReason: null,
+            lines: (pr.lines || []).map(l => ({ ...l, lineStatus: 'PENDING' }))
+          };
+        }
+        return pr;
+      }),
+      notifications: [
+        {
+          id: `NOTIF-${Date.now()}`,
+          department: 'Purchase',
+          targetRole: 'PURCHASE_MANAGER',
+          title: 'Rectified Requisition Resubmitted',
+          message: `${prId} rectified by ${staffName} and resubmitted for manager review.`,
+          timestamp: new Date().toISOString(),
+          read: false
+        },
+        ...state.notifications
+      ]
+    }));
+  },
+
+  resubmitPO: (poId, employee, resubmitNotes) => {
+    const staffName = employee ? (employee.name || employee) : 'Purchase Staff';
+    get()._updateAndSave((state) => ({
+      purchaseOrders: (state.purchaseOrders || []).map(p => {
+        if (p.id === poId || p.poNumber === poId) {
+          return {
+            ...p,
+            status: 'PENDING_APPROVAL',
+            resubmittedAt: new Date().toISOString(),
+            resubmittedBy: staffName,
+            resubmitNotes: resubmitNotes || 'Purchase order terms rectified and resubmitted for sign-off.',
+            rejectionReason: null
+          };
+        }
+        return p;
+      }),
+      notifications: [
+        {
+          id: `NOTIF-${Date.now()}`,
+          department: 'Purchase',
+          targetRole: 'PURCHASE_MANAGER',
+          title: 'Purchase Order Resubmitted',
+          message: `${poId} rectified by ${staffName} and resubmitted for manager review.`,
+          timestamp: new Date().toISOString(),
+          read: false
+        },
+        ...state.notifications
+      ]
     }));
   },
 
@@ -1551,11 +2204,13 @@ export const useErpStore = create((set, get) => ({
       receivedQuantity: receivedQty,
       uom,
       batchNumber,
-      status: 'QC_PENDING',
-      qcStatus: 'QC_PENDING',
+      status: 'PENDING_STORE_APPROVAL',
+      qcStatus: 'AWAITING_STORE_APPROVAL',
+      storeApprovalStatus: 'PENDING',
+      approvalQueue: 'STORE_MANAGER',
       zone: 'QUARANTINE',
       rackLocation: receiptData.rackLocation || 'QUARANTINE-01',
-      receivedBy: currentEmp ? currentEmp.name : 'Stores Inward',
+      receivedBy: currentEmp ? currentEmp.name : 'Stores Inward Staff',
       receivedAt: timestamp,
       remarks: receiptData.remarks || ''
     };
@@ -1600,7 +2255,7 @@ export const useErpStore = create((set, get) => ({
           supplierDc: newGRN.supplierDcNo,
           receivedDate: timestamp,
           // Three Independent Status Dimensions:
-          qualityStatus: 'QC_PENDING',
+          qualityStatus: 'PENDING_STORE_APPROVAL',
           custodyLocation: newGRN.rackLocation,
           lifecycleStatus: 'RECEIVED',
           currentRack: newGRN.rackLocation,
@@ -1623,12 +2278,12 @@ export const useErpStore = create((set, get) => ({
           sourceLocation: `Vendor: ${vendorName}`,
           destinationLocation: comp.currentRack,
           type: 'GOODS_RECEIPT',
-          qualityState: 'QC_PENDING',
+          qualityState: 'PENDING_STORE_APPROVAL',
           lifecycleState: 'RECEIVED',
-          employee: currentEmp ? currentEmp.name : 'Stores Inward',
+          employee: currentEmp ? currentEmp.name : 'Stores Inward Staff',
           timestamp,
           linkedDocument: `${grnNumber} (PO: ${po.poNumber})`,
-          remarks: `Inward receipt of piece ${i}/${receivedQty} staged in Quarantine`
+          remarks: `Inward receipt of piece ${i}/${receivedQty} staged in Quarantine awaiting Store Manager approval`
         });
       }
     } else {
@@ -1643,12 +2298,12 @@ export const useErpStore = create((set, get) => ({
         sourceLocation: `Vendor: ${vendorName}`,
         destinationLocation: newGRN.rackLocation,
         type: 'GOODS_RECEIPT',
-        qualityState: 'QC_PENDING',
+        qualityState: 'PENDING_STORE_APPROVAL',
         lifecycleState: 'RECEIVED',
-        employee: currentEmp ? currentEmp.name : 'Stores Inward',
+        employee: currentEmp ? currentEmp.name : 'Stores Inward Staff',
         timestamp,
         linkedDocument: `${grnNumber} (PO: ${po.poNumber})`,
-        remarks: `Inward batch receipt of ${receivedQty} ${uom} staged in Quarantine`
+        remarks: `Inward batch receipt of ${receivedQty} ${uom} staged in Quarantine awaiting Store Manager approval`
       });
     }
 
@@ -1671,10 +2326,10 @@ export const useErpStore = create((set, get) => ({
       notifications: [
         {
           id: `NOTIF-${Date.now()}`,
-          department: 'Quality',
-          targetRole: 'QC_INSPECTOR',
-          title: 'Material Awaiting Inward QC Inspection',
-          message: `${receivedQty} units of ${itemCode} (${batchNumber}) received under ${grnNumber}`,
+          department: 'Stores',
+          targetRole: 'STORES_LEAD',
+          title: 'GRN Awaiting Store Manager Approval',
+          message: `${newGRN.grnNumber} (${newGRN.itemCode}, ${newGRN.receivedQuantity} ${newGRN.uom}) inwarded. Requires Store Manager sign-off before routing to IQC.`,
           timestamp,
           read: false
         },
@@ -1685,9 +2340,174 @@ export const useErpStore = create((set, get) => ({
     return { grn: newGRN, batch: newBatch, components: newComponents };
   },
 
-  qcInspectGRN: ({ grnId, result, rackLocation, defectReason, remarks, inspectorName }) => {
+  approveGrnByStoreManager: (grnId, notes = '') => {
+    const currentEmp = get().currentEmployee;
+    const activeRole = get().activeRole;
+    const timestamp = new Date().toISOString();
     const grn = get().grns.find(g => g.id === grnId || g.grnNumber === grnId);
-    if (!grn) throw new Error('Goods Receipt Note (GRN) not found.');
+    if (!grn) throw new Error('GRN not found.');
+
+    get()._updateAndSave((state) => ({
+      grns: state.grns.map(g => {
+        if (g.id === grn.id || g.grnNumber === grn.grnNumber) {
+          return {
+            ...g,
+            status: 'QC_PENDING',
+            qcStatus: 'QC_PENDING',
+            storeApprovalStatus: 'APPROVED',
+            approvedByStoreManager: currentEmp?.name || activeRole || 'Stores Manager',
+            storeApprovedAt: timestamp,
+            approvalNotes: notes
+          };
+        }
+        return g;
+      }),
+      componentIdentities: (state.componentIdentities || []).map(c => {
+        if (c.grnId === grn.id || c.grnNumber === grn.grnNumber) {
+          return {
+            ...c,
+            qualityStatus: 'QC_PENDING'
+          };
+        }
+        return c;
+      }),
+      notifications: [
+        {
+          id: `NOTIF-${Date.now()}`,
+          department: 'Quality',
+          targetRole: 'QC_INSPECTOR',
+          title: `GRN Approved by Store Manager: Staged for IQC`,
+          message: `${grn.grnNumber} approved by Store Manager. Ready for IQC inspection.`,
+          timestamp,
+          read: false,
+          type: 'SUCCESS'
+        },
+        ...(state.notifications || [])
+      ]
+    }));
+
+    return { grnNumber: grn.grnNumber, status: 'QC_PENDING' };
+  },
+
+  rejectGrnByStoreManager: (grnId, rejectionReason = 'Consignment rejected during Store Manager verification') => {
+    const currentEmp = get().currentEmployee;
+    const activeRole = get().activeRole;
+    const timestamp = new Date().toISOString();
+    const grn = get().grns.find(g => g.id === grnId || g.grnNumber === grnId);
+    if (!grn) throw new Error('GRN not found.');
+
+    get()._updateAndSave((state) => ({
+      grns: state.grns.map(g => {
+        if (g.id === grn.id || g.grnNumber === grn.grnNumber) {
+          return {
+            ...g,
+            status: 'REJECTED',
+            qcStatus: 'STORE_REJECTED',
+            storeApprovalStatus: 'REJECTED',
+            rejectionReason,
+            rejectedBy: currentEmp?.name || activeRole || 'Stores Manager',
+            rejectedAt: timestamp
+          };
+        }
+        return g;
+      }),
+      componentIdentities: (state.componentIdentities || []).map(c => {
+        if (c.grnId === grn.id || c.grnNumber === grn.grnNumber) {
+          return {
+            ...c,
+            qualityStatus: 'REJECTED'
+          };
+        }
+        return c;
+      }),
+      notifications: [
+        {
+          id: `NOTIF-${Date.now()}`,
+          department: 'Stores',
+          targetRole: 'STORES_LEAD',
+          title: `GRN Rejected by Store Manager`,
+          message: `${grn.grnNumber} rejected: ${rejectionReason}`,
+          timestamp,
+          read: false,
+          type: 'WARNING'
+        },
+        ...(state.notifications || [])
+      ]
+    }));
+
+    return { grnNumber: grn.grnNumber, status: 'REJECTED' };
+  },
+
+  deleteGrn: (grnId, reason = 'Archived by Stores/Engineering Manager') => {
+    const currentEmp = get().currentEmployee;
+    const timestamp = new Date().toISOString();
+    const grn = get().grns.find(g => g.id === grnId || g.grnNumber === grnId);
+    if (!grn) throw new Error('GRN not found.');
+
+    const deletedRecord = {
+      ...grn,
+      status: 'DELETED',
+      deletedAt: timestamp,
+      deletedBy: currentEmp?.name || 'Authorized Manager',
+      deletionReason: reason,
+      previousStatus: grn.status
+    };
+
+    get()._updateAndSave((state) => ({
+      grns: (state.grns || []).filter(g => g.id !== grn.id && g.grnNumber !== grn.grnNumber),
+      deletedGrns: [deletedRecord, ...(state.deletedGrns || [])]
+    }));
+
+    return { grnNumber: grn.grnNumber };
+  },
+
+  restoreGrn: (grnId) => {
+    const deletedGrn = (get().deletedGrns || []).find(g => g.id === grnId || g.grnNumber === grnId);
+    if (!deletedGrn) throw new Error('Deleted GRN not found.');
+
+    const restoredGrn = {
+      ...deletedGrn,
+      status: deletedGrn.previousStatus || 'PENDING_STORE_APPROVAL',
+      deletedAt: null,
+      deletedBy: null,
+      deletionReason: null
+    };
+
+    get()._updateAndSave((state) => ({
+      deletedGrns: (state.deletedGrns || []).filter(g => g.id !== deletedGrn.id && g.grnNumber !== deletedGrn.grnNumber),
+      grns: [restoredGrn, ...(state.grns || [])]
+    }));
+
+    return { grnNumber: restoredGrn.grnNumber };
+  },
+
+  qcInspectGRN: ({ grnId, result, rackLocation, defectReason, remarks, inspectorName }) => {
+    let grn = get().grns.find(g => g.id === grnId || g.grnNumber === grnId);
+    let jwReturn = null;
+    let isJobWork = false;
+
+    if (!grn) {
+      jwReturn = (get().jobWorkReturns || []).find(r => r.id === grnId || r.returnNumber === grnId);
+      if (jwReturn) {
+        isJobWork = true;
+        grn = {
+          id: jwReturn.id,
+          grnNumber: jwReturn.returnNumber,
+          poNumber: jwReturn.dcNumber || jwReturn.jwMoNumber || 'JW-DC-2026-0003',
+          itemCode: jwReturn.outputItemCode || 'FT-IMP-01',
+          itemName: jwReturn.outputItemName || 'Precision CNC Milled Impeller',
+          batchNumber: `BATCH-JW-${(jwReturn.returnNumber || '').slice(-4)}`,
+          vendorName: jwReturn.vendorName || 'Apex Mechanical Works',
+          receivedQuantity: Number(jwReturn.returnedQuantity || 8),
+          uom: jwReturn.uom || 'NOS',
+          status: 'QC_PENDING',
+          source: 'JOB_WORK',
+          rackLocation: jwReturn.rackLocation || 'STAGING-INWARD'
+        };
+      }
+    }
+
+    if (!grn) throw new Error('Consignment record (GRN / Job Work Return) not found.');
 
     const timestamp = new Date().toISOString();
     const currentEmp = get().currentEmployee;
@@ -1740,7 +2560,7 @@ export const useErpStore = create((set, get) => ({
     };
 
     // 3. Update related componentIdentities
-    const updatedComponents = get().componentIdentities.map(c => {
+    let updatedComponents = get().componentIdentities.map(c => {
       if (c.grnNumber === grn.grnNumber || c.grnId === grn.id || c.batchNumber === grn.batchNumber) {
         return {
           ...c,
@@ -1753,6 +2573,36 @@ export const useErpStore = create((set, get) => ({
       }
       return c;
     });
+
+    if (isOkst) {
+      const hasMatchingPieces = updatedComponents.some(c => c.grnNumber === grn.grnNumber || c.grnId === grn.id);
+      if (!hasMatchingPieces) {
+        const pieceCount = Math.min(Number(grn.receivedQuantity) || 1, 10);
+        const newPieces = Array.from({ length: pieceCount }, (_, idx) => {
+          const serialId = `PIECE-${grn.itemCode}-${(grn.batchNumber || 'B01')}-${String(idx + 1).padStart(3, '0')}`;
+          return {
+            id: `CMP-${Date.now()}-${idx}`,
+            componentId: serialId,
+            itemId: grn.itemId || grn.itemCode,
+            itemCode: grn.itemCode,
+            itemName: grn.itemName,
+            batchNumber: grn.batchNumber || 'BATCH-001',
+            grnNumber: grn.grnNumber,
+            grnId: grn.id,
+            poNumber: grn.poNumber,
+            vendorName: grn.vendorName,
+            receivedDate: timestamp.split('T')[0],
+            qualityStatus: 'OKST',
+            custodyLocation: assignedRack,
+            lifecycleStatus: 'STORED',
+            currentRack: assignedRack,
+            qrBarcode: `2D-DM-${serialId}`,
+            qcRecordId: newQcRecord.id
+          };
+        });
+        updatedComponents = [...newPieces, ...updatedComponents];
+      }
+    }
 
     // 4. Update GRN
     const updatedGrns = get().grns.map(g => {
@@ -1840,6 +2690,17 @@ export const useErpStore = create((set, get) => ({
     get()._updateAndSave((state) => ({
       qcInspections: [newQcRecord, ...state.qcInspections],
       grns: updatedGrns,
+      jobWorkReturns: isJobWork 
+        ? (state.jobWorkReturns || []).map(r => (r.id === grn.id || r.returnNumber === grn.grnNumber) ? {
+            ...r,
+            status: isOkst ? 'IQC_COMPLETED' : 'RJST',
+            acceptedQuantity: isOkst ? grn.receivedQuantity : 0,
+            rejectedQuantity: isOkst ? 0 : grn.receivedQuantity,
+            inspectedBy: inspector,
+            inspectionDate: timestamp,
+            defectReason: isOkst ? '' : defectReason
+          } : r)
+        : (state.jobWorkReturns || []),
       componentIdentities: updatedComponents,
       transactions: [newTx, ...state.transactions],
       okstReleases: isOkst ? [newOkstRelease, ...(state.okstReleases || [])] : (state.okstReleases || []),
@@ -1950,9 +2811,13 @@ export const useErpStore = create((set, get) => ({
     const comp = get().componentIdentities.find(c => c.componentId === componentId);
     if (!comp) throw new Error(`Component ${componentId} not found.`);
 
-    const newQualityStatus = result === 'OKST' ? 'OKST' : 'RJST';
-    const newCustody = result === 'OKST' ? (targetLocation || 'STORES_RACK') : 'QUARANTINE';
-    const newLifecycle = result === 'OKST' ? 'STORED' : 'STORED';
+    const isOkst = result === 'OKST' || result === 'APPROVED';
+    const newQualityStatus = isOkst ? 'OKST' : 'RJST';
+    const assignedRack = isOkst ? (targetLocation || comp.currentRack || 'RCK-A-01') : 'RED-BIN-01';
+    const targetZone = isOkst ? 'STORES' : 'REDBIN';
+    const newLifecycle = isOkst ? 'STORED' : 'BLOCKED';
+
+    const inspector = currentEmp ? currentEmp.name : 'Suresh Kumar (QC Inspector)';
 
     const newInspection = {
       id: `QC-${Date.now()}`,
@@ -1964,12 +2829,14 @@ export const useErpStore = create((set, get) => ({
       vendorName: comp.vendorName,
       result: newQualityStatus,
       measuredValues: measuredValues || {},
-      defectReason: result === 'RJST' ? defectReason : '',
+      defectReason: !isOkst ? (defectReason || 'Dimensional out of tolerance / visual flaw') : '',
       sampleQuantity: sampleQuantity || 1,
-      inspector: currentEmp ? currentEmp.name : 'QC Inspector',
+      assignedRack,
+      targetZone,
+      inspector,
       inspectorId: currentEmp ? currentEmp.id : null,
       inspectedAt: timestamp,
-      remarks: remarks || ''
+      remarks: remarks || (isOkst ? '100% dimensions and physical tolerances conforming.' : 'Defective lot. Segregated into Red Bin quarantine.')
     };
 
     const newTx = {
@@ -1977,17 +2844,89 @@ export const useErpStore = create((set, get) => ({
       transactionId: `TX-QC-${Date.now()}`,
       materialId: componentId,
       batchId: comp.batchNumber,
-      quantity: 1,
-      uom: 'PCS',
-      sourceLocation: comp.custodyLocation,
-      destinationLocation: newCustody,
-      type: 'QC_INSPECTION',
+      quantity: sampleQuantity || 1,
+      uom: comp.uom || 'NOS',
+      sourceLocation: comp.custodyLocation || 'QUARANTINE',
+      destinationLocation: assignedRack,
+      type: isOkst ? 'QC_RELEASE_OKST' : 'QC_REJECT_RJST',
       qualityState: newQualityStatus,
       lifecycleState: newLifecycle,
-      employee: currentEmp ? currentEmp.name : 'QC Inspector',
+      employee: inspector,
       timestamp,
       linkedDocument: newInspection.inspectionNumber,
-      remarks: `QC Inspection result: ${newQualityStatus}${defectReason ? ` (${defectReason})` : ''}`
+      remarks: isOkst ? `Putaway to rack ${assignedRack}` : `Moved to Red Bin ${assignedRack}: ${defectReason || 'Defective'}`
+    };
+
+    // Find parent GRN to synchronize inward status & putaway location with Inventory
+    const matchingGrn = get().grns.find(g => 
+      (g.grnNumber && g.grnNumber === comp.grnNumber) || 
+      (g.batchNumber && g.batchNumber === comp.batchNumber) ||
+      (g.id && g.id === comp.grnId)
+    );
+
+    // Build OKST Release or RJST Record for live ledger reconciliation
+    let newOkstRelease = null;
+    let newRjstRecord = null;
+    if (isOkst) {
+      newOkstRelease = {
+        id: `OKST-${Date.now()}`,
+        okst_release_id: `OKST-${Date.now()}`,
+        release_no: `OKST-2026-${String((get().okstReleases || []).length + 1).padStart(4, '0')}`,
+        releaseNo: `OKST-2026-${String((get().okstReleases || []).length + 1).padStart(4, '0')}`,
+        qc_inspection_id: newInspection.id,
+        grn_id: matchingGrn?.id || comp.grnId || 'GRN-MANUAL',
+        grn_no: matchingGrn?.grnNumber || comp.grnNumber || 'GRN-MANUAL',
+        item_id: comp.itemId || comp.itemCode,
+        item_code: comp.itemCode,
+        itemCode: comp.itemCode,
+        item_name: comp.itemName,
+        itemName: comp.itemName,
+        released_qty: sampleQuantity || 1,
+        releasedQuantity: sampleQuantity || 1,
+        uom: comp.uom || 'NOS',
+        release_location: assignedRack,
+        releaseLocation: assignedRack,
+        release_date: timestamp.split('T')[0],
+        released_by: inspector,
+        status: 'APPROVED',
+        release_status: 'Released'
+      };
+    } else {
+      newRjstRecord = {
+        id: `RJST-${Date.now()}`,
+        rjst_id: `RJST-${Date.now()}`,
+        rjst_no: `RJST-2026-${String((get().rjstRecords || []).length + 1).padStart(4, '0')}`,
+        qc_inspection_id: newInspection.id,
+        grn_id: matchingGrn?.id || comp.grnId || 'GRN-MANUAL',
+        grn_no: matchingGrn?.grnNumber || comp.grnNumber || 'GRN-MANUAL',
+        item_id: comp.itemId || comp.itemCode,
+        item_code: comp.itemCode,
+        item_name: comp.itemName,
+        rejected_qty: sampleQuantity || 1,
+        uom: comp.uom || 'NOS',
+        quarantine_rack: assignedRack,
+        defect_reason: defectReason || 'Dimensional out of tolerance',
+        status: 'QUARANTINE_REDBIN',
+        disposition: 'PENDING_VENDOR_RETURN'
+      };
+    }
+
+    // Post to Immutable Stock Ledger (Double-Entry Movement)
+    const currentBalance = (get().stockLedger?.length > 0 ? (get().stockLedger[0].balance_qty || 100) : 100);
+    const newStockLedgerEntry = {
+      ledger_id: `SL-${Date.now()}`,
+      id: `SL-${Date.now()}`,
+      date: timestamp,
+      item_code: comp.itemCode,
+      item_name: comp.itemName,
+      transaction_type: isOkst ? 'QC_RELEASE_OKST' : 'DEFECT_QUARANTINE_RJST',
+      reference_doc: `${newInspection.inspectionNumber} (${matchingGrn ? matchingGrn.grnNumber : comp.componentId})`,
+      from_location: 'QUARANTINE',
+      to_location: assignedRack,
+      qty_in: isOkst ? (sampleQuantity || 1) : 0,
+      qty_out: isOkst ? 0 : (sampleQuantity || 1),
+      balance_qty: isOkst ? currentBalance + (sampleQuantity || 1) : currentBalance,
+      recorded_by: inspector
     };
 
     get()._updateAndSave((state) => ({
@@ -1995,19 +2934,33 @@ export const useErpStore = create((set, get) => ({
       componentIdentities: state.componentIdentities.map(c => c.componentId === componentId ? {
         ...c,
         qualityStatus: newQualityStatus,
-        custodyLocation: newCustody,
+        custodyLocation: assignedRack,
         lifecycleStatus: newLifecycle,
         qcRecordId: newInspection.id,
-        currentRack: newCustody
+        currentRack: assignedRack
       } : c),
+      grns: matchingGrn ? state.grns.map(g => (g.id === matchingGrn.id || g.grnNumber === matchingGrn.grnNumber) ? {
+        ...g,
+        status: isOkst ? 'APPROVED' : 'REJECTED',
+        qcStatus: newQualityStatus,
+        rackLocation: assignedRack,
+        zone: targetZone,
+        inspectedAt: timestamp,
+        inspectedBy: inspector,
+        defectReason: isOkst ? '' : defectReason,
+        qcRecordId: newInspection.id
+      } : g) : state.grns,
+      stockLedger: [newStockLedgerEntry, ...(state.stockLedger || [])],
+      okstReleases: newOkstRelease ? [newOkstRelease, ...(state.okstReleases || [])] : (state.okstReleases || []),
+      rjstRecords: newRjstRecord ? [newRjstRecord, ...(state.rjstRecords || [])] : (state.rjstRecords || []),
       transactions: [newTx, ...state.transactions],
       notifications: [
         {
           id: `NOTIF-${Date.now()}`,
-          department: newQualityStatus === 'OKST' ? 'Production' : 'Stores',
-          targetRole: newQualityStatus === 'OKST' ? 'PRODUCTION_PLANNER' : 'STORES_INWARD',
-          title: `QC Decision: ${newQualityStatus} for ${componentId}`,
-          message: `${comp.itemCode} piece inspected. Result: ${newQualityStatus}`,
+          department: isOkst ? 'Stores' : 'Stores',
+          targetRole: isOkst ? 'STORES_INWARD' : 'STORES_MANAGER',
+          title: `QC Decision: ${newQualityStatus} for ${comp.itemCode}`,
+          message: `${comp.itemCode} inspected (${newQualityStatus}). Putaway routed to ${assignedRack}.`,
           timestamp,
           read: false
         },
@@ -2073,57 +3026,88 @@ export const useErpStore = create((set, get) => ({
   // RJST Option A: Vendor Return
   createVendorReturn: (returnData) => {
     const { componentId, reason } = returnData;
-    const comp = get().componentIdentities.find(c => c.componentId === componentId);
-    if (!comp) throw new Error('Component not found.');
-    if (comp.qualityStatus !== 'RJST') {
-      throw new Error(`Only RJST (Rejected) material can be returned to vendor. Current: ${comp.qualityStatus}`);
+    const cleanId = (componentId || '').trim();
+
+    // Check componentIdentities
+    const comp = get().componentIdentities.find(c => 
+      c.componentId === cleanId || c.id === cleanId
+    );
+
+    // Also check rjstRecords
+    const rjstRec = (get().rjstRecords || []).find(r => 
+      (r.id || '').toUpperCase() === cleanId.toUpperCase() ||
+      (r.rjst_no || '').toUpperCase() === cleanId.toUpperCase() ||
+      (r.rejection_no || '').toUpperCase() === cleanId.toUpperCase() ||
+      (r.rjst_record_id || '').toUpperCase() === cleanId.toUpperCase()
+    );
+
+    if (!comp && !rjstRec) {
+      throw new Error(`Record ${cleanId} not found in RJST quarantine.`);
     }
 
     const currentEmp = get().currentEmployee;
     const timestamp = new Date().toISOString();
-    const returnDcNo = `RET-DC-${new Date().getFullYear()}-${String(get().vendorReturns.length + 1).padStart(3, '0')}`;
+    const returnDcNo = `RET-DC-${new Date().getFullYear()}-${String(((get().vendorReturns || []).length + 1)).padStart(3, '0')}`;
+
+    const itemCode = comp?.itemCode || rjstRec?.item_code || rjstRec?.itemCode || 'FT-RJST-PART';
+    const itemName = comp?.itemName || rjstRec?.item_name || rjstRec?.itemName || 'Quarantined Material';
+    const vendorName = comp?.vendorName || rjstRec?.vendorName || rjstRec?.partner_id || 'Apex Mechanical Works';
+    const vendorId = comp?.vendorId || rjstRec?.vendorId || rjstRec?.partner_id || 'VEN-001';
+    const batchId = comp?.batchNumber || rjstRec?.batch_number || rjstRec?.batchId || rjstRec?.grn_no || 'BATCH-RET';
+    const sourceLoc = comp?.custodyLocation || rjstRec?.quarantine_location || rjstRec?.rackLocation || 'RED_BIN_QUARANTINE';
 
     const newReturn = {
       id: `RET-${Date.now()}`,
       returnDcNo,
-      componentId,
-      itemId: comp.itemId,
-      itemCode: comp.itemCode,
-      vendorName: comp.vendorName,
-      vendorId: comp.vendorId,
-      reason: reason || comp.defectReason || 'Defective - Rejected at QC',
+      componentId: cleanId,
+      rjstNo: rjstRec?.rjst_no || rjstRec?.rejection_no || cleanId,
+      itemId: comp?.itemId || rjstRec?.item_id || 'ITM-001',
+      itemCode,
+      itemName,
+      vendorName,
+      vendorId,
+      reason: reason || comp?.defectReason || rjstRec?.rejection_reason || rjstRec?.defect_reason || 'Defective - Rejected at QC',
       status: 'DISPATCHED_TO_VENDOR',
-      processedBy: currentEmp ? currentEmp.name : 'Stores Manager',
+      processedBy: currentEmp ? currentEmp.name : (get().activeRole || 'Stores / QC Officer'),
       timestamp
     };
 
     const newTx = {
       id: `TX-${Date.now()}`,
       transactionId: `TX-RET-${Date.now()}`,
-      materialId: componentId,
-      batchId: comp.batchNumber,
+      materialId: cleanId,
+      batchId,
       quantity: 1,
       uom: 'PCS',
-      sourceLocation: comp.custodyLocation,
-      destinationLocation: `Vendor Return: ${comp.vendorName}`,
+      sourceLocation: sourceLoc,
+      destinationLocation: `Vendor Return: ${vendorName}`,
       type: 'VENDOR_RETURN',
       qualityState: 'RJST',
       lifecycleState: 'RETURNED',
-      employee: currentEmp ? currentEmp.name : 'Stores Manager',
+      employee: currentEmp ? currentEmp.name : (get().activeRole || 'Stores / QC Officer'),
       timestamp,
       linkedDocument: returnDcNo,
       remarks: `Material returned to vendor: ${newReturn.reason}`
     };
 
     get()._updateAndSave((state) => ({
-      vendorReturns: [newReturn, ...state.vendorReturns],
-      componentIdentities: state.componentIdentities.map(c => c.componentId === componentId ? {
-        ...c,
-        custodyLocation: 'CUSTOMER', // In vendor custody
-        lifecycleStatus: 'RETURNED',
-        currentRack: `RETURNED_TO_VENDOR_${comp.vendorName}`
-      } : c),
-      transactions: [newTx, ...state.transactions]
+      vendorReturns: [newReturn, ...(state.vendorReturns || [])],
+      // Remove from active RJST records so it leaves Red Bin Quarantine
+      rjstRecords: (state.rjstRecords || []).filter(r => 
+        (r.id || '').toUpperCase() !== cleanId.toUpperCase() &&
+        (r.rjst_no || '').toUpperCase() !== cleanId.toUpperCase() &&
+        (r.rejection_no || '').toUpperCase() !== cleanId.toUpperCase() &&
+        (r.rjst_record_id || '').toUpperCase() !== cleanId.toUpperCase()
+      ),
+      componentIdentities: (state.componentIdentities || []).map(c => 
+        (c.componentId === cleanId || c.id === cleanId) ? {
+          ...c,
+          custodyLocation: 'CUSTOMER',
+          lifecycleStatus: 'RETURNED',
+          currentRack: `RETURNED_TO_VENDOR_${vendorName}`
+        } : c
+      ),
+      transactions: [newTx, ...(state.transactions || [])]
     }));
 
     return newReturn;
@@ -2132,55 +3116,84 @@ export const useErpStore = create((set, get) => ({
   // RJST Option B: Scrap
   createScrapRecord: (scrapData) => {
     const { componentId, reason, disposalMethod } = scrapData;
-    const comp = get().componentIdentities.find(c => c.componentId === componentId);
-    if (!comp) throw new Error('Component not found.');
-    if (comp.qualityStatus !== 'RJST') {
-      throw new Error(`Only RJST material can be scrapped. Current: ${comp.qualityStatus}`);
+    const cleanId = (componentId || '').trim();
+
+    // Check componentIdentities
+    const comp = get().componentIdentities.find(c => 
+      c.componentId === cleanId || c.id === cleanId
+    );
+
+    // Also check rjstRecords
+    const rjstRec = (get().rjstRecords || []).find(r => 
+      (r.id || '').toUpperCase() === cleanId.toUpperCase() ||
+      (r.rjst_no || '').toUpperCase() === cleanId.toUpperCase() ||
+      (r.rejection_no || '').toUpperCase() === cleanId.toUpperCase() ||
+      (r.rjst_record_id || '').toUpperCase() === cleanId.toUpperCase()
+    );
+
+    if (!comp && !rjstRec) {
+      throw new Error(`Item ${cleanId} not found in RJST quarantine.`);
     }
 
     const currentEmp = get().currentEmployee;
     const timestamp = new Date().toISOString();
-    const scrapAuthNo = `SCRAP-${new Date().getFullYear()}-${String(get().scrapRecords.length + 1).padStart(3, '0')}`;
+    const scrapAuthNo = `SCRAP-${new Date().getFullYear()}-${String(((get().scrapRecords || []).length + 1)).padStart(3, '0')}`;
+
+    const itemCode = comp?.itemCode || rjstRec?.item_code || rjstRec?.itemCode || 'FT-RJST-PART';
+    const itemName = comp?.itemName || rjstRec?.item_name || rjstRec?.itemName || 'Quarantined Material';
+    const batchId = comp?.batchNumber || rjstRec?.batch_number || rjstRec?.batchId || rjstRec?.grn_no || 'BATCH-RJST';
+    const sourceLoc = comp?.custodyLocation || rjstRec?.quarantine_location || rjstRec?.rackLocation || 'RED_BIN_QUARANTINE';
 
     const newScrap = {
       id: `SCR-${Date.now()}`,
       scrapAuthNo,
-      componentId,
-      itemCode: comp.itemCode,
+      componentId: cleanId,
+      rjstNo: rjstRec?.rjst_no || rjstRec?.rejection_no || cleanId,
+      itemCode,
+      itemName,
       reason: reason || 'Non-recoverable manufacturing defect',
       disposalMethod: disposalMethod || 'Metal Foundry Recycling',
       status: 'SCRAPPED',
-      authorizedBy: currentEmp ? currentEmp.name : 'Quality Supervisor',
+      authorizedBy: currentEmp ? currentEmp.name : (get().activeRole || 'Quality Supervisor'),
       timestamp
     };
 
     const newTx = {
       id: `TX-${Date.now()}`,
       transactionId: `TX-SCRAP-${Date.now()}`,
-      materialId: componentId,
-      batchId: comp.batchNumber,
+      materialId: cleanId,
+      batchId,
       quantity: 1,
       uom: 'PCS',
-      sourceLocation: comp.custodyLocation,
+      sourceLocation: sourceLoc,
       destinationLocation: 'SCRAP_YARD',
       type: 'SCRAP',
       qualityState: 'RJST',
       lifecycleState: 'SCRAPPED',
-      employee: currentEmp ? currentEmp.name : 'Quality Supervisor',
+      employee: currentEmp ? currentEmp.name : (get().activeRole || 'Quality Supervisor'),
       timestamp,
       linkedDocument: scrapAuthNo,
       remarks: `Component scrapped: ${newScrap.reason}`
     };
 
     get()._updateAndSave((state) => ({
-      scrapRecords: [newScrap, ...state.scrapRecords],
-      componentIdentities: state.componentIdentities.map(c => c.componentId === componentId ? {
-        ...c,
-        custodyLocation: 'SCRAP',
-        lifecycleStatus: 'SCRAPPED',
-        currentRack: 'SCRAP_YARD'
-      } : c),
-      transactions: [newTx, ...state.transactions]
+      scrapRecords: [newScrap, ...(state.scrapRecords || [])],
+      // Remove from rjstRecords so it is permanently removed from the active RJST Quarantine table
+      rjstRecords: (state.rjstRecords || []).filter(r => 
+        (r.id || '').toUpperCase() !== cleanId.toUpperCase() &&
+        (r.rjst_no || '').toUpperCase() !== cleanId.toUpperCase() &&
+        (r.rejection_no || '').toUpperCase() !== cleanId.toUpperCase() &&
+        (r.rjst_record_id || '').toUpperCase() !== cleanId.toUpperCase()
+      ),
+      componentIdentities: (state.componentIdentities || []).map(c => 
+        (c.componentId === cleanId || c.id === cleanId) ? {
+          ...c,
+          custodyLocation: 'SCRAP',
+          lifecycleStatus: 'SCRAPPED',
+          currentRack: 'SCRAP_YARD'
+        } : c
+      ),
+      transactions: [newTx, ...(state.transactions || [])]
     }));
 
     return newScrap;

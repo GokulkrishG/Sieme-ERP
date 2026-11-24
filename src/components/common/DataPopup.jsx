@@ -18,10 +18,131 @@ import { useErpStore } from '../../store/useErpStore';
 import { POPUP_REGISTRY } from '../../services/popupRegistry';
 import { ResponsiveTable } from './ResponsiveTable';
 import { exportTableToExcel } from '../../services/excelExportService';
+import { resolveDynamicPopupConfig } from '../../services/dynamicPopupResolver';
+
+// Comprehensive semantic item-to-chip matcher across all Admin sections
+const itemMatchesChip = (item, chipId) => {
+  if (!chipId || chipId === 'all') return true;
+
+  // 1. Direct explicit chip tag
+  if (item._chip && item._chip === chipId) return true;
+  if (Array.isArray(item._chips) && item._chips.includes(chipId)) return true;
+
+  const key = String(chipId).toLowerCase().trim();
+  const combinedText = [
+    item.status,
+    item.transactionType,
+    item.type,
+    item.exceptionType,
+    item.category,
+    item.severity,
+    item.zone,
+    item.user,
+    item.qualityStatus,
+    item.disposition,
+    item.notes,
+    item.title,
+    item.department
+  ].filter(Boolean).join(' ').toLowerCase();
+  const itemDays = Number(item.daysInactive || item.daysPending || item.daysOverdue || item.days || 0);
+
+  // 2. Inactive & Ageing brackets (e.g. Slow Moving Stock)
+  if (key === 'age_90_180' || key.includes('90-180') || key.includes('90_180')) {
+    return item._is90to180 || (itemDays >= 90 && itemDays < 180);
+  }
+  if (key === 'age_180plus' || key.includes('180plus') || key.includes('180+') || key.includes('180_plus')) {
+    return item._is180Plus || itemDays >= 180;
+  }
+  if (key.includes('<30') || key.includes('30d') || key === 'b30') {
+    return itemDays < 30;
+  }
+
+  // 3. User IDs (normalize hyphen vs underscore, e.g. u_str_01 <-> U-STR-01)
+  if (key.startsWith('u_') || key.startsWith('u-')) {
+    const normChip = key.replace(/[_-]/g, '');
+    const normUser = String(item.user || '').toLowerCase().replace(/[_-]/g, '');
+    return normUser.includes(normChip);
+  }
+
+  // 4. Audit Exceptions & Discrepancies
+  if (key === 'invoice_match' || key.includes('invoice')) {
+    return combinedText.includes('invoice');
+  }
+  if (key === 'qc_inspection' || key.includes('qc')) {
+    return combinedText.includes('qc') || combinedText.includes('rjst');
+  }
+  if (key === 'pr_approval' || key.includes('pr')) {
+    return combinedText.includes('pr') || item._isPR;
+  }
+  if (key === 'po_approval' || key.includes('po')) {
+    return combinedText.includes('po') || item._isPO;
+  }
+  if (key === 'issue' || key.includes('wip') || key.includes('issue')) {
+    return combinedText.includes('issue') || combinedText.includes('wip');
+  }
+
+  // 5. Material Disposition (Rework vs Scrap)
+  if (key === 'rework') {
+    return combinedText.includes('rework');
+  }
+  if (key === 'scrap') {
+    return combinedText.includes('scrap');
+  }
+  if (key === 'mrb') {
+    return combinedText.includes('mrb');
+  }
+
+  // 6. Procurement & Operational Statuses
+  if (key === 'partial') {
+    return item._isPartial || combinedText.includes('partial') || (Number(item.receivedQty) > 0 && Number(item.pendingQty) > 0);
+  }
+  if (key === 'overdue') {
+    return item._isOverdue || combinedText.includes('overdue') || (Number(item.daysOverdue) > 0 && (item.pendingQty === undefined || Number(item.pendingQty) > 0));
+  }
+  if (key === 'on_time' || key === 'ontime') {
+    return item._isOnTime || combinedText.includes('on time') || combinedText.includes('ontime') || (Number(item.daysOverdue) === 0 && !combinedText.includes('overdue'));
+  }
+  if (key === 'value' || key === 'high_value') {
+    const val = Number(item.value) || Number(item.totalAmount) || Number(item.tiedCapital) || 0;
+    return val >= 100000;
+  }
+  if (key === 'critical') {
+    return combinedText.includes('critical') || item._isCritical || (item.currentStock !== undefined && item.minStock !== undefined && item.currentStock < item.minStock * 0.5);
+  }
+  if (key === 'urgent' || key === 'low') {
+    return combinedText.includes('urgent') || combinedText.includes('low') || item._isWarning || (item.currentStock !== undefined && item.minStock !== undefined && item.currentStock < item.minStock);
+  }
+  if (key === 'pending') {
+    return combinedText.includes('pending') || combinedText.includes('awaiting') || item._isPending;
+  }
+  if (key === 'backlog') {
+    return item.daysPending >= 2 || combinedText.includes('backlog');
+  }
+  if (key === 'okst') {
+    return combinedText.includes('okst') || combinedText.includes('approved') || combinedText.includes('conforming') || item.qualityStatus === 'OKST' || item.code === 'STORES';
+  }
+  if (key === 'rjst' || key === 'redbin') {
+    return combinedText.includes('rjst') || combinedText.includes('rejected') || combinedText.includes('red bin') || item.qualityStatus === 'RJST' || item.code === 'REDBIN';
+  }
+  if (key === 'subcon') {
+    return combinedText.includes('subcon') || item.code === 'SUBCON' || (item.zone || '').includes('Subcontractor');
+  }
+  if (key === 'wip') {
+    return combinedText.includes('wip') || item.code === 'WIP' || (item.zone || '').includes('WIP');
+  }
+  if (key === 'pump' || key === 'fg') {
+    return combinedText.includes('pump') || combinedText.includes('finished') || item.code === 'PUMP' || (item.zone || '').includes('Finished');
+  }
+
+  // 7. General fallback: match cleaned chip name
+  const clean = key.replace(/_/g, ' ');
+  return combinedText.includes(key) || combinedText.includes(clean);
+};
 
 export const DataPopup = () => {
   const { isOpen, popupId, context, closePopup } = useDataPopup();
   const activeRole = useErpStore((s) => s.activeRole);
+  const storeState = useErpStore();
 
   const [activeChipFilter, setActiveChipFilter] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
@@ -33,20 +154,35 @@ export const DataPopup = () => {
   
   const modalRef = useRef(null);
 
-  const config = POPUP_REGISTRY[popupId] || (popupId ? {
-    title: context?.title || 'Data Audit Details',
-    subtitle: 'System verified records and operational parameters',
-    section: 'overview',
-    chips: [],
-    columns: [
-      { key: 'id', label: 'Reference ID', type: 'link', align: 'left', minWidth: '120px', priority: 1 },
-      { key: 'title', label: 'Item / Event', type: 'text', align: 'left', minWidth: '180px', priority: 1 },
-      { key: 'status', label: 'Status', type: 'status', align: 'center', minWidth: '110px', priority: 1 }
-    ],
-    data: context?.data || [
-      { id: 'REC-01', title: context?.title || 'Active Operational Record', status: 'Conforming' }
-    ]
-  } : null);
+  // Dynamically resolve real operational data from the live ERP store across all modules
+  const config = useMemo(() => {
+    if (!popupId) return null;
+    return resolveDynamicPopupConfig(popupId, storeState, context);
+  }, [popupId, storeState, context]);
+
+  // Dynamically compute accurate live counts for all chips (eliminating static numbers)
+  // Hook is called unconditionally before any early return!
+  const dynamicChips = useMemo(() => {
+    if (!config?.chips) return [];
+    const dataList = config.data || [];
+    return config.chips.map(chip => {
+      const realCount = chip.id === 'all'
+        ? dataList.length
+        : dataList.filter(item => itemMatchesChip(item, chip.id)).length;
+
+      // Clean static hardcoded number brackets from chip labels (e.g. "Total Exceptions (48)" -> "Total Exceptions")
+      const cleanLabel = (chip.label || '')
+        .replace(/\s*\(\d+\)/g, '')
+        .replace(/^\d+\s+/, '') // e.g. "04 Invoice Match" -> "Invoice Match"
+        .trim();
+
+      return {
+        ...chip,
+        label: cleanLabel || chip.label,
+        count: realCount
+      };
+    });
+  }, [config]);
 
   // Sync initial chip filter from context if provided
   useEffect(() => {
@@ -70,17 +206,27 @@ export const DataPopup = () => {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, closePopup]);
 
+  // Handle row actions (e.g. Approve & Reject on Purchase Requisitions)
+  const handleTableAction = (action, row) => {
+    if (action === 'Approve') {
+      if (storeState.approvePurchaseRequisition) {
+        storeState.approvePurchaseRequisition(row.id || row.prNumber, { name: 'Admin Master' }, 'Approved by Administrator');
+      }
+    } else if (action === 'Reject') {
+      if (storeState.rejectPurchaseRequisition) {
+        storeState.rejectPurchaseRequisition(row.id || row.prNumber, { name: 'Admin Master' }, 'Rejected during Admin Review');
+      }
+    }
+  };
+
+  // ONLY return after all React hooks have run unconditionally
   if (!isOpen || !config) return null;
 
   // Filter Data
   const filteredData = (config.data || []).filter(item => {
     // 1. Chip status filter
     if (activeChipFilter && activeChipFilter !== 'all') {
-      const itemStatus = String(item.status || item.severity || item.zone || item.type || item.user || '').toLowerCase();
-      const chipKey = String(activeChipFilter).toLowerCase();
-      if (!itemStatus.includes(chipKey)) {
-        return false;
-      }
+      if (!itemMatchesChip(item, activeChipFilter)) return false;
     }
 
     // 2. Search query filter across all column fields
@@ -177,20 +323,20 @@ export const DataPopup = () => {
         </div>
 
         {/* ============================================================ */}
-        {/* 2. SUMMARY FILTER CHIPS (Fixed, up to 4; sum = table total)   */}
+        {/* 2. SUMMARY FILTER CHIPS (Live dynamic counts; 0 if empty)     */}
         {/* ============================================================ */}
-        {config.chips && config.chips.length > 0 && (
+        {dynamicChips && dynamicChips.length > 0 && (
           <div className="px-4 sm:px-5 py-2.5 bg-[#FAFBFD] border-b border-gray-100 flex items-center gap-2 overflow-x-auto no-scrollbar flex-shrink-0">
             <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider mr-1 flex-shrink-0">
               Filters:
             </span>
-            {config.chips.map(chip => {
+            {dynamicChips.map(chip => {
               const isActive = activeChipFilter === chip.id;
               return (
                 <button
                   key={chip.id}
                   onClick={() => handleChipClick(chip)}
-                  className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all flex items-center gap-1.5 whitespace-nowrap active:scale-95 ${
+                  className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all flex items-center gap-1.5 whitespace-nowrap active:scale-95 cursor-pointer ${
                     isActive
                       ? 'bg-[#0F172A] text-white shadow-xs'
                       : 'bg-white text-gray-700 border border-gray-200 hover:bg-gray-50'
@@ -323,6 +469,7 @@ export const DataPopup = () => {
             data={paginatedData}
             userRole={activeRole || 'SUPER_ADMIN'}
             actions={config.actions || []}
+            onAction={handleTableAction}
           />
         </div>
 

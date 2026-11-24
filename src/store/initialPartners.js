@@ -627,5 +627,31 @@ export const INITIAL_PARTNERS = [
     partner_status: "Active",
     rating: "Grade A",
     record_basis: "Illustrative synthetic partner record; verify before use"
+  },
+  {
+    id: "JW-01",
+    code: "JW-01",
+    partner_id: "JW-01",
+    partner_code: "JW-01",
+    name: "Bangalore Die Cast Works",
+    partner_name: "Bangalore Die Cast Works",
+    partner_type: "Subcontractor",
+    category: "Subcontractor / Job Work",
+    contactPerson: "Anand Murthy",
+    contact_person: "Anand Murthy",
+    phone: "+91 98450 12015",
+    email: "anand@bangalorediecast.com",
+    address: "Plot 42, 3rd Phase, Peenya Industrial Area, Bengaluru",
+    city: "Bengaluru",
+    state: "Karnataka",
+    country: "India",
+    gstin: "29AABCB1234F1Z5",
+    paymentTerms: "Net 30",
+    payment_terms: "Net 30",
+    currency: "INR",
+    status: "APPROVED",
+    partner_status: "Active",
+    rating: "Grade A",
+    record_basis: "Authorized Subcontractor for Rotor & Shaft Assembly (JW-01)"
   }
 ];

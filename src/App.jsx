@@ -1,13 +1,14 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { FinseraHeader } from './components/layout/FinseraHeader';
-import { MobileNavigation } from './components/layout/MobileNavigation';
 import { UniversalScannerModal } from './components/scanner/UniversalScannerModal';
 import { RoleSwitcherModal } from './components/layout/RoleSwitcherModal';
 import { RegisterEmployeeModal } from './components/layout/RegisterEmployeeModal';
 import { BackupRestoreModal } from './components/layout/BackupRestoreModal';
 import { AcceptanceTestWalkthrough } from './components/common/AcceptanceTestWalkthrough';
 import { DataPopup } from './components/common/DataPopup';
+import { initCrossTabConcurrencySync } from './services/concurrencyService.js';
+import { useErpStore } from './store/useErpStore.js';
 
 // Auth Pages & Guards
 import { LoginPage } from './components/auth/LoginPage';
@@ -18,6 +19,18 @@ import { OverviewDashboard } from './components/dashboard/OverviewDashboard';
 import { SectionShell } from './components/layout/SectionShell';
 import { AdminPortal } from './components/portals/AdminPortal';
 import { EngineeringPortal } from './components/portals/EngineeringPortal';
+import { PurchasePortal } from './components/portals/PurchasePortal';
+
+// Direct KPI Dashboards for Admin
+import { InventoryAnalyticsDashboard } from './components/dashboard/InventoryAnalyticsDashboard';
+import { ProductionDashboard } from './components/dashboard/ProductionDashboard';
+import { JobWorkDashboard } from './components/dashboard/JobWorkDashboard';
+import { QualitySuppliersDashboard } from './components/dashboard/QualitySuppliersDashboard';
+import { ProcurementDashboard } from './components/dashboard/ProcurementDashboard';
+import { FinancialExposureDashboard } from './components/dashboard/FinancialExposureDashboard';
+import { AlertsDashboard } from './components/dashboard/AlertsDashboard';
+import { AccountabilityDashboard } from './components/dashboard/AccountabilityDashboard';
+import { TraceabilityExplorer } from './components/traceability/TraceabilityExplorer';
 
 function AppContent() {
   const location = useLocation();
@@ -29,6 +42,17 @@ function AppContent() {
   const [roleModalTab, setRoleModalTab] = useState('simulate');
   const [isBackupModalOpen, setIsBackupModalOpen] = useState(false);
   const [isTestGuideOpen, setIsTestGuideOpen] = useState(false);
+
+  const activeRole = useErpStore((s) => s.activeRole);
+  const isAdmin = activeRole === 'SUPER_ADMIN' || activeRole === 'ADMIN' || activeRole === 'CEO';
+
+  // Real-time Cross-Tab Multi-Creator Concurrency Synchronization
+  useEffect(() => {
+    const cleanup = initCrossTabConcurrencySync('flowtech_erp_storage_v2', () => {
+      useErpStore.getState().reloadFromStorage();
+    });
+    return cleanup;
+  }, []);
 
   const sharedProps = {
     onOpenScanner: () => setIsScannerOpen(true),
@@ -55,12 +79,17 @@ function AppContent() {
           {/* Public Login Route */}
           <Route path="/login" element={<LoginPage />} />
 
-          {/* 1. OVERVIEW (Executive Command Center - Single Screen Viewport) */}
+          {/* 1. OVERVIEW (Operations Command Center with Prompt 8 Sidebar) */}
           <Route
             path="/"
             element={
               <ProtectedRoute>
-                <OverviewDashboard {...sharedProps} />
+                <SectionShell 
+                  sectionKey="overview" 
+                  title="Overview" 
+                  subtitle="Sieme Korva Operations Command Center · Real-time telemetry" 
+                  {...sharedProps} 
+                />
               </ProtectedRoute>
             }
           />
@@ -68,7 +97,12 @@ function AppContent() {
             path="/overview"
             element={
               <ProtectedRoute>
-                <OverviewDashboard {...sharedProps} />
+                <SectionShell 
+                  sectionKey="overview" 
+                  title="Overview" 
+                  subtitle="Sieme Korva Operations Command Center · Real-time telemetry" 
+                  {...sharedProps} 
+                />
               </ProtectedRoute>
             }
           />
@@ -78,12 +112,11 @@ function AppContent() {
             path="/procurement"
             element={
               <ProtectedRoute>
-                <SectionShell 
-                  sectionKey="procurement" 
-                  title="Procurement" 
-                  subtitle="Vendor Management, Purchase Requisitions & Orders" 
-                  {...sharedProps} 
-                />
+                {isAdmin ? (
+                  <ProcurementDashboard {...sharedProps} />
+                ) : (
+                  <PurchasePortal {...sharedProps} />
+                )}
               </ProtectedRoute>
             }
           />
@@ -93,12 +126,16 @@ function AppContent() {
             path="/inventory"
             element={
               <ProtectedRoute>
-                <SectionShell 
-                  sectionKey="inventory" 
-                  title="Inventory" 
-                  subtitle="Stores Management, Stock Valuation & Immutable Ledger" 
-                  {...sharedProps} 
-                />
+                {isAdmin ? (
+                  <InventoryAnalyticsDashboard {...sharedProps} />
+                ) : (
+                  <SectionShell 
+                    sectionKey="inventory" 
+                    title="Inventory" 
+                    subtitle="Stores Management, Stock Valuation & Immutable Ledger" 
+                    {...sharedProps} 
+                  />
+                )}
               </ProtectedRoute>
             }
           />
@@ -108,12 +145,16 @@ function AppContent() {
             path="/production"
             element={
               <ProtectedRoute>
-                <SectionShell 
-                  sectionKey="production" 
-                  title="Production" 
-                  subtitle="Manufacturing Orders, Material Requisitions & Shop Floor WIP" 
-                  {...sharedProps} 
-                />
+                {isAdmin ? (
+                  <ProductionDashboard {...sharedProps} />
+                ) : (
+                  <SectionShell 
+                    sectionKey="production" 
+                    title="Production" 
+                    subtitle="Manufacturing Orders, Material Requisitions & Shop Floor WIP" 
+                    {...sharedProps} 
+                  />
+                )}
               </ProtectedRoute>
             }
           />
@@ -123,12 +164,16 @@ function AppContent() {
             path="/job-work"
             element={
               <ProtectedRoute>
-                <SectionShell 
-                  sectionKey="job-work" 
-                  title="Job Work" 
-                  subtitle="Subcontracting Orders, Outward DCs & Material Reconciliation" 
-                  {...sharedProps} 
-                />
+                {isAdmin ? (
+                  <JobWorkDashboard {...sharedProps} />
+                ) : (
+                  <SectionShell 
+                    sectionKey="job-work" 
+                    title="Job Work" 
+                    subtitle="Subcontracting Orders, Outward DCs & Material Reconciliation" 
+                    {...sharedProps} 
+                  />
+                )}
               </ProtectedRoute>
             }
           />
@@ -138,12 +183,16 @@ function AppContent() {
             path="/traceability"
             element={
               <ProtectedRoute>
-                <SectionShell 
-                  sectionKey="traceability" 
-                  title="Pump Traceability" 
-                  subtitle="Component Genealogy, Pump Assembly & Quality Testing" 
-                  {...sharedProps} 
-                />
+                {isAdmin ? (
+                  <TraceabilityExplorer {...sharedProps} />
+                ) : (
+                  <SectionShell 
+                    sectionKey="traceability" 
+                    title="Pump Traceability" 
+                    subtitle="Component Genealogy, Pump Assembly & Quality Testing" 
+                    {...sharedProps} 
+                  />
+                )}
               </ProtectedRoute>
             }
           />
@@ -153,12 +202,16 @@ function AppContent() {
             path="/quality"
             element={
               <ProtectedRoute>
-                <SectionShell 
-                  sectionKey="quality" 
-                  title="Quality & Suppliers" 
-                  subtitle="Inward Inspections, OKST Releases & RJST Red Bin Management" 
-                  {...sharedProps} 
-                />
+                {isAdmin ? (
+                  <QualitySuppliersDashboard {...sharedProps} />
+                ) : (
+                  <SectionShell 
+                    sectionKey="quality" 
+                    title="Incoming Quality Control (IQC)" 
+                    subtitle="Inward Inspections, OKST Releases & RJST Red Bin Management" 
+                    {...sharedProps} 
+                  />
+                )}
               </ProtectedRoute>
             }
           />
@@ -168,12 +221,16 @@ function AppContent() {
             path="/financial"
             element={
               <ProtectedRoute>
-                <SectionShell 
-                  sectionKey="financial" 
-                  title="Financial Exposure" 
-                  subtitle="Purchase Price Variance, Zonal Stock Valuation & Commitments" 
-                  {...sharedProps} 
-                />
+                {isAdmin ? (
+                  <FinancialExposureDashboard {...sharedProps} />
+                ) : (
+                  <SectionShell 
+                    sectionKey="financial" 
+                    title="Financial Exposure" 
+                    subtitle="Purchase Price Variance, Zonal Stock Valuation & Commitments" 
+                    {...sharedProps} 
+                  />
+                )}
               </ProtectedRoute>
             }
           />
@@ -183,12 +240,16 @@ function AppContent() {
             path="/alerts"
             element={
               <ProtectedRoute>
-                <SectionShell 
-                  sectionKey="alerts" 
-                  title="Open Alerts" 
-                  subtitle="Critical Shortages, Overdue POs & Blocked Stock Notices" 
-                  {...sharedProps} 
-                />
+                {isAdmin ? (
+                  <AlertsDashboard {...sharedProps} />
+                ) : (
+                  <SectionShell 
+                    sectionKey="alerts" 
+                    title="Open Alerts" 
+                    subtitle="Critical Shortages, Overdue POs & Blocked Stock Notices" 
+                    {...sharedProps} 
+                  />
+                )}
               </ProtectedRoute>
             }
           />
@@ -198,12 +259,16 @@ function AppContent() {
             path="/accountability"
             element={
               <ProtectedRoute>
-                <SectionShell 
-                  sectionKey="accountability" 
-                  title="Accountability" 
-                  subtitle="Maker-Checker Queue, Immutable Audit Logs & Role Governance" 
-                  {...sharedProps} 
-                />
+                {isAdmin ? (
+                  <AccountabilityDashboard {...sharedProps} />
+                ) : (
+                  <SectionShell 
+                    sectionKey="accountability" 
+                    title="Accountability" 
+                    subtitle="Maker-Checker Queue, Immutable Audit Logs & Role Governance" 
+                    {...sharedProps} 
+                  />
+                )}
               </ProtectedRoute>
             }
           />
@@ -213,17 +278,17 @@ function AppContent() {
             path="/settings"
             element={
               <ProtectedRoute>
-                <AdminPortal {...sharedProps} />
+                <OverviewDashboard {...sharedProps} />
               </ProtectedRoute>
             }
           />
 
-          {/* ADMIN PORTAL & OVERVIEW ROUTES */}
+          {/* ADMIN PORTAL & OVERVIEW ROUTES (Direct Dashboard, No Side Menu Bar) */}
           <Route
             path="/admin"
             element={
               <ProtectedRoute>
-                <Navigate to="/overview" replace />
+                <OverviewDashboard {...sharedProps} />
               </ProtectedRoute>
             }
           />
@@ -231,7 +296,7 @@ function AppContent() {
             path="/admin/overview"
             element={
               <ProtectedRoute>
-                <Navigate to="/overview" replace />
+                <OverviewDashboard {...sharedProps} />
               </ProtectedRoute>
             }
           />
@@ -254,22 +319,31 @@ function AppContent() {
             }
           />
 
+          {/* Sales Portal */}
+          <Route
+            path="/sales"
+            element={
+              <ProtectedRoute>
+                <SectionShell 
+                  sectionKey="sales" 
+                  title="Sales & Dispatch" 
+                  subtitle="Customers, Sales Orders & Customer Dispatches" 
+                  {...sharedProps} 
+                />
+              </ProtectedRoute>
+            }
+          />
+
           {/* Legacy Route Redirects */}
           <Route path="/purchase" element={<Navigate to="/procurement" replace />} />
           <Route path="/stores" element={<Navigate to="/inventory" replace />} />
           <Route path="/assembly" element={<Navigate to="/traceability?tab=assembly" replace />} />
-          <Route path="/sales" element={<Navigate to="/procurement?tab=orders" replace />} />
           <Route path="/ledger" element={<Navigate to="/inventory?tab=ledger" replace />} />
 
           {/* Fallback to login or overview */}
           <Route path="*" element={<Navigate to="/overview" replace />} />
         </Routes>
       </main>
-
-      {/* Mobile Floating Pill Navigation */}
-      {!isAuthPage && (
-        <MobileNavigation onOpenScanner={() => setIsScannerOpen(true)} />
-      )}
 
       {/* Global Modals & Dialogs */}
       <UniversalScannerModal
