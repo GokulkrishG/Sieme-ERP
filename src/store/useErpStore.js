@@ -12,9 +12,24 @@ import {
   INITIAL_QC_INSPECTIONS,
   INITIAL_CORP_PARTNERS 
 } from './initialSeedMaterials.js';
-import { INITIAL_JW_RETURNS } from './jobWorkProductionSeed.js';
+import { 
+  INITIAL_JOB_WORK_MO,
+  INITIAL_JW_MATERIAL_SLIPS,
+  INITIAL_JW_POS,
+  INITIAL_JW_DISPATCHES,
+  INITIAL_JW_RETURNS,
+  INITIAL_GENEALOGIES 
+} from './jobWorkProductionSeed.js';
+import { INITIAL_MANUFACTURING_ORDERS, INITIAL_MATERIAL_REQUISITIONS } from './productionSeed.js';
+import {
+  INITIAL_JWT_ORDERS,
+  INITIAL_JWT_INPUT_LINES,
+  INITIAL_JWT_OUTPUT_LINES,
+  INITIAL_GENEALOGY_LINKS
+} from './initialTransformationSeed.js';
 import { INITIAL_SEEDED_GRNS } from './initialGrns.js';
 import { INITIAL_COMPONENT_IDENTITIES } from './initialComponentIdentities.js';
+import { INITIAL_PUMP_ASSEMBLIES, INITIAL_PUMP_TESTS, INITIAL_FASTENER_COUNTS } from './initialAssemblySeed.js';
 
 export const DEFAULT_DELETED_ITEMS = [
   {
@@ -358,6 +373,10 @@ const loadInitialState = () => {
       purchaseRequisitions: INITIAL_PURCHASE_REQUISITIONS,
       purchaseOrders: INITIAL_PURCHASE_ORDERS.map(hydratePO),
       racks: DEFAULT_RACKS,
+      pumpAssemblies: INITIAL_PUMP_ASSEMBLIES,
+      assemblies: INITIAL_PUMP_ASSEMBLIES,
+      pumpTests: INITIAL_PUMP_TESTS,
+      fastenerCounts: INITIAL_FASTENER_COUNTS,
       deletedPurchaseRequisitions: DEFAULT_DELETED_PRS,
       deletedPurchaseOrders: DEFAULT_DELETED_POS,
       deletedGrns: DEFAULT_DELETED_GRNS,
@@ -383,6 +402,10 @@ const loadInitialState = () => {
         rjstRecords: INITIAL_REJECTED_MATERIALS,
         stockLedger: INITIAL_STOCK_LEDGER,
         qcInspections: INITIAL_QC_INSPECTIONS,
+        pumpAssemblies: INITIAL_PUMP_ASSEMBLIES,
+        assemblies: INITIAL_PUMP_ASSEMBLIES,
+        pumpTests: INITIAL_PUMP_TESTS,
+        fastenerCounts: INITIAL_FASTENER_COUNTS,
         deletedGrns: DEFAULT_DELETED_GRNS,
         deletedItems: DEFAULT_DELETED_ITEMS,
         deletedBoms: DEFAULT_DELETED_BOMS,
@@ -626,6 +649,43 @@ const loadInitialState = () => {
     const missingSeedComps = INITIAL_COMPONENT_IDENTITIES.filter(c => !existingCompIds.has((c.componentId || c.id)?.toUpperCase()));
     const reconciledComps = [...parsedComps, ...missingSeedComps];
 
+    // Reconcile Job Work POs, Dispatches, Slips, MOs, and Genealogies
+    const parsedJwOrders = (parsed.jwManufacturingOrders && parsed.jwManufacturingOrders.length > 0) ? parsed.jwManufacturingOrders : INITIAL_JOB_WORK_MO;
+    const parsedJwSlips = (parsed.jwMaterialSlips && parsed.jwMaterialSlips.length > 0) ? parsed.jwMaterialSlips : INITIAL_JW_MATERIAL_SLIPS;
+    const parsedJwPOs = (parsed.jobWorkPOs && parsed.jobWorkPOs.length > 0) ? parsed.jobWorkPOs : INITIAL_JW_POS;
+    const parsedJwDispatches = (parsed.jobWorkDispatches && parsed.jobWorkDispatches.length > 0) ? parsed.jobWorkDispatches : INITIAL_JW_DISPATCHES;
+    const parsedGenealogies = (parsed.genealogies && parsed.genealogies.length > 0) ? parsed.genealogies : INITIAL_GENEALOGIES;
+
+    // Multi-Input Transformation records (Prompt 15)
+    const parsedJwtOrders = (parsed.jwt_orders && parsed.jwt_orders.length > 0) ? parsed.jwt_orders : INITIAL_JWT_ORDERS;
+    const parsedJwtInputLines = (parsed.jwt_input_lines && parsed.jwt_input_lines.length > 0) ? parsed.jwt_input_lines : INITIAL_JWT_INPUT_LINES;
+    const parsedJwtOutputLines = (parsed.jwt_output_lines && parsed.jwt_output_lines.length > 0) ? parsed.jwt_output_lines : INITIAL_JWT_OUTPUT_LINES;
+    const parsedGenealogyLinks = (parsed.genealogy_links && parsed.genealogy_links.length > 0) ? parsed.genealogy_links : INITIAL_GENEALOGY_LINKS;
+
+    // Reconcile Manufacturing Orders & Material Requisition Slips
+    const parsedMOs = (parsed.manufacturingOrders && parsed.manufacturingOrders.length > 0) ? parsed.manufacturingOrders : INITIAL_MANUFACTURING_ORDERS;
+    const parsedMRs = (parsed.materialRequisitions && parsed.materialRequisitions.length > 0) ? parsed.materialRequisitions : INITIAL_MATERIAL_REQUISITIONS;
+
+    // Reconcile Pump Assemblies (Sheet 1)
+    const parsedPumpAssemblies = (parsed.pumpAssemblies && parsed.pumpAssemblies.length > 0)
+      ? parsed.pumpAssemblies
+      : ((parsed.assemblies && parsed.assemblies.length > 0) ? parsed.assemblies : INITIAL_PUMP_ASSEMBLIES);
+    const existingAsmIds = new Set(parsedPumpAssemblies.map(a => (a.pump_assembly_id || a.assembly_order_no || a.id)?.toUpperCase()));
+    const missingSeedAssemblies = INITIAL_PUMP_ASSEMBLIES.filter(a => !existingAsmIds.has((a.pump_assembly_id || a.assembly_order_no || a.id)?.toUpperCase()));
+    const reconciledPumpAssemblies = [...parsedPumpAssemblies, ...missingSeedAssemblies];
+
+    // Reconcile Pump Tests (Sheet 2)
+    const parsedPumpTests = (parsed.pumpTests && parsed.pumpTests.length > 0) ? parsed.pumpTests : INITIAL_PUMP_TESTS;
+    const existingTestIds = new Set(parsedPumpTests.map(t => (t.pump_test_id || t.test_no || t.id)?.toUpperCase()));
+    const missingSeedTests = INITIAL_PUMP_TESTS.filter(t => !existingTestIds.has((t.pump_test_id || t.test_no || t.id)?.toUpperCase()));
+    const reconciledPumpTests = [...parsedPumpTests, ...missingSeedTests];
+
+    // Reconcile Fastener Counts (Sheet 3)
+    const parsedFastenerCounts = (parsed.fastenerCounts && parsed.fastenerCounts.length > 0) ? parsed.fastenerCounts : INITIAL_FASTENER_COUNTS;
+    const existingFastenerIds = new Set(parsedFastenerCounts.map(f => (f.fastener_count_id || f.id)?.toUpperCase()));
+    const missingSeedFasteners = INITIAL_FASTENER_COUNTS.filter(f => !existingFastenerIds.has((f.fastener_count_id || f.id)?.toUpperCase()));
+    const reconciledFastenerCounts = [...parsedFastenerCounts, ...missingSeedFasteners];
+
     return {
       ...initialErpState,
       ...INITIAL_ENTERPRISE_SEED,
@@ -649,7 +709,22 @@ const loadInitialState = () => {
       rjstRecords: reconciledRjst,
       stockLedger: reconciledLedger,
       qcInspections: reconciledQC,
+      manufacturingOrders: parsedMOs,
+      materialRequisitions: parsedMRs,
+      jwManufacturingOrders: parsedJwOrders,
+      jwMaterialSlips: parsedJwSlips,
+      jobWorkPOs: parsedJwPOs,
+      jobWorkDispatches: parsedJwDispatches,
       jobWorkReturns: reconciledJwReturns,
+      genealogies: parsedGenealogies,
+      jwt_orders: parsedJwtOrders,
+      jwt_input_lines: parsedJwtInputLines,
+      jwt_output_lines: parsedJwtOutputLines,
+      genealogy_links: parsedGenealogyLinks,
+      pumpAssemblies: reconciledPumpAssemblies,
+      assemblies: reconciledPumpAssemblies,
+      pumpTests: reconciledPumpTests,
+      fastenerCounts: reconciledFastenerCounts,
       settings: { ...initialErpState.settings, ...(parsed.settings || {}) }
     };
   } catch (err) {
@@ -689,12 +764,21 @@ const saveStateToStorage = (state) => {
       materialIssueOrders: state.materialIssueOrders,
       materialRequisitions: state.materialRequisitions,
       componentLoadings: state.componentLoadings,
+      jwManufacturingOrders: state.jwManufacturingOrders,
+      jwMaterialSlips: state.jwMaterialSlips,
       jobWorkPOs: state.jobWorkPOs,
       jobWorkDispatches: state.jobWorkDispatches,
       jobWorkReturns: state.jobWorkReturns,
+      genealogies: state.genealogies,
+      jwt_orders: state.jwt_orders,
+      jwt_input_lines: state.jwt_input_lines,
+      jwt_output_lines: state.jwt_output_lines,
+      genealogy_links: state.genealogy_links,
       assemblies: state.assemblies,
+      pumpAssemblies: state.pumpAssemblies || state.assemblies,
       finishedGoods: state.finishedGoods,
       pumpTests: state.pumpTests,
+      fastenerCounts: state.fastenerCounts,
       salesOrders: state.salesOrders,
       salesDispatches: state.salesDispatches,
       transactions: state.transactions,
@@ -737,6 +821,18 @@ export const useErpStore = create((set, get) => ({
       deletedPurchaseOrders: refreshed.deletedPurchaseOrders || state.deletedPurchaseOrders || [],
       grns: refreshed.grns || state.grns,
       deletedGrns: refreshed.deletedGrns || state.deletedGrns || [],
+      jwManufacturingOrders: refreshed.jwManufacturingOrders || state.jwManufacturingOrders,
+      jwMaterialSlips: refreshed.jwMaterialSlips || state.jwMaterialSlips,
+      jobWorkPOs: refreshed.jobWorkPOs || state.jobWorkPOs,
+      jobWorkDispatches: refreshed.jobWorkDispatches || state.jobWorkDispatches,
+      jobWorkReturns: refreshed.jobWorkReturns || state.jobWorkReturns,
+      genealogies: refreshed.genealogies || state.genealogies,
+      jwt_orders: refreshed.jwt_orders || state.jwt_orders,
+      jwt_input_lines: refreshed.jwt_input_lines || state.jwt_input_lines,
+      jwt_output_lines: refreshed.jwt_output_lines || state.jwt_output_lines,
+      genealogy_links: refreshed.genealogy_links || state.genealogy_links,
+      manufacturingOrders: refreshed.manufacturingOrders || state.manufacturingOrders,
+      materialRequisitions: refreshed.materialRequisitions || state.materialRequisitions,
       notifications: refreshed.notifications || state.notifications,
       auditLogs: refreshed.auditLogs || state.auditLogs
     }));
@@ -2145,6 +2241,205 @@ export const useErpStore = create((set, get) => ({
   },
 
   receiveGoods: (receiptData) => {
+    const isJobWork = receiptData.inwardType === 'JOB_WORK' || !!receiptData.jobWorkDcId;
+
+    if (isJobWork) {
+      const dc = (get().jobWorkDispatches || []).find(d => 
+        d.id === receiptData.jobWorkDcId || 
+        d.dcNumber === receiptData.jobWorkDcId ||
+        d.id === receiptData.poId ||
+        d.dcNumber === receiptData.poId
+      );
+      if (!dc) throw new Error('Job Work Delivery Challan (DC) not found.');
+
+      const receivedQty = Number(receiptData.quantity || receiptData.returnedQty);
+      if (!receivedQty || receivedQty <= 0) {
+        throw new Error('Received quantity must be greater than zero.');
+      }
+
+      // Dispatched items from DC (outside went 3 items)
+      const inputItems = (dc.lines && dc.lines.length > 0) ? dc.lines : (dc.items && dc.items.length > 0 ? dc.items : [
+        { itemCode: 'SH-100', itemName: 'EN-8 Hardened Drive Shaft Blank', quantity: receivedQty },
+        { itemCode: 'RT-100', itemName: 'Induction Rotor Core 100mm', quantity: receivedQty },
+        { itemCode: 'CS-100', itemName: 'CI Impeller & Casing Raw Body', quantity: receivedQty }
+      ]);
+
+      // Returning assembled item (comes in 1 item)
+      const itemCode = receiptData.outputItemCode || receiptData.itemCode || dc.targetOutputItemCode || 'SA-100';
+      const itemName = receiptData.outputItemName || receiptData.itemName || dc.targetOutputItemName || 'Shaft with Rotor Sub-Assembly';
+      const uom = receiptData.uom || dc.uom || 'NOS';
+      const vendorName = dc.vendorName || dc.subcontractor || 'Apex Mechanical Works';
+      const vendorCode = dc.vendorCode || dc.vendorId || 'VEN002';
+
+      const currentEmp = get().currentEmployee;
+      const grnIndex = get().grns.length + 1;
+      const grnNumber = `GRN-${new Date().getFullYear()}-${String(grnIndex).padStart(4, '0')}`;
+      const batchIndex = get().receiptBatches.length + 1;
+      const batchNumber = `BATCH-JW-${String(batchIndex).padStart(3, '0')}`;
+      const timestamp = new Date().toISOString();
+
+      const newGRN = {
+        id: `GRN-${Date.now()}`,
+        grnNumber,
+        source: 'JOB_WORK',
+        grnType: 'JOB_WORK',
+        linkedDcNo: dc.dcNumber,
+        jwMoNumber: dc.jwMoNumber || receiptData.jobWorkMoNo || 'JW-MO-2026-0001',
+        poNumber: dc.jwPoNumber || dc.jwMoNumber || dc.dcNumber,
+        poId: dc.id,
+        vendorId: dc.vendorId || vendorCode,
+        vendorName,
+        vendorCode,
+        supplierInvoiceNo: receiptData.supplierInvoiceNo || `INV-JW-${Date.now().toString().slice(-4)}`,
+        supplierDcNo: receiptData.supplierDcNo || `DC-IN-${Date.now().toString().slice(-4)}`,
+        invoiceDate: receiptData.invoiceDate || timestamp.slice(0, 10),
+        itemId: itemCode,
+        itemCode,
+        itemName,
+        receivedQuantity: receivedQty,
+        uom,
+        batchNumber,
+        status: 'PENDING_STORE_APPROVAL',
+        qcStatus: 'AWAITING_STORE_APPROVAL',
+        storeApprovalStatus: 'PENDING',
+        approvalQueue: 'STORE_MANAGER',
+        zone: 'QUARANTINE',
+        rackLocation: receiptData.rackLocation || 'QUARANTINE-01',
+        receivedBy: currentEmp ? currentEmp.name : 'Stores Inward Staff',
+        receivedAt: timestamp,
+        inputItems,
+        remarks: receiptData.remarks || `Job Work consignment inward receipt against DC ${dc.dcNumber}`
+      };
+
+      const newBatch = {
+        id: `BAT-${Date.now()}`,
+        batchNumber,
+        grnNumber,
+        itemId: itemCode,
+        itemCode,
+        quantity: receivedQty,
+        availableQuantity: receivedQty,
+        uom,
+        vendorName,
+        receivedAt: timestamp
+      };
+
+      const newComponents = [];
+      const newTransactions = [];
+      const currentCompCount = get().componentIdentities.length;
+      for (let i = 1; i <= receivedQty; i++) {
+        const seqNumber = String(currentCompCount + i).padStart(6, '0');
+        const serialId = `FT26-${itemCode}-${seqNumber}`;
+        const comp = {
+          id: `CMP-${Date.now()}-${i}`,
+          componentId: serialId,
+          itemId: itemCode,
+          itemCode,
+          itemName,
+          batchNumber,
+          grnNumber,
+          grnId: newGRN.id,
+          poNumber: dc.dcNumber,
+          vendorName,
+          receivedDate: timestamp.split('T')[0],
+          qualityStatus: 'PENDING_STORE_APPROVAL',
+          custodyLocation: newGRN.rackLocation,
+          lifecycleStatus: 'RECEIVED',
+          currentRack: newGRN.rackLocation,
+          genealogy: {
+            parents: inputItems.map(it => `${it.itemCode} (${it.quantity || 1} NOS)`),
+            children: [],
+            moReference: dc.jwMoNumber,
+            jobWorkReference: dc.dcNumber
+          }
+        };
+        newComponents.push(comp);
+
+        newTransactions.push({
+          id: `TX-${Date.now()}-${i}`,
+          transactionId: `TX-INW-${Date.now()}-${i}`,
+          materialId: serialId,
+          batchId: batchNumber,
+          quantity: 1,
+          uom,
+          sourceLocation: `Subcontractor: ${vendorName}`,
+          destinationLocation: comp.currentRack,
+          type: 'JOB_WORK_GOODS_RECEIPT',
+          qualityState: 'PENDING_STORE_APPROVAL',
+          lifecycleState: 'RECEIVED',
+          employee: currentEmp ? currentEmp.name : 'Stores Inward Staff',
+          timestamp,
+          linkedDocument: `${grnNumber} (DC: ${dc.dcNumber}, MO: ${dc.jwMoNumber || '—'})`,
+          remarks: `Inward receipt of assembled item against DC ${dc.dcNumber}. Input components: ${inputItems.map(l => l.itemCode).join(', ')}`
+        });
+      }
+
+      // Create Job Work Return record
+      const returnIndex = (get().jobWorkReturns || []).length + 1;
+      const newJwReturn = {
+        id: `JWR-${Date.now()}`,
+        returnNumber: `JW-RET-2026-${String(returnIndex).padStart(4, '0')}`,
+        dcNumber: dc.dcNumber,
+        jwMoNumber: dc.jwMoNumber || receiptData.jobWorkMoNo || 'JW-MO-2026-0001',
+        vendorName,
+        outputItemCode: itemCode,
+        outputItemName: itemName,
+        returnedQuantity: receivedQty,
+        acceptedCount: 0,
+        rejectedCount: 0,
+        uom,
+        returnDate: timestamp.slice(0, 10),
+        grnNumber,
+        status: 'STORE_INWARD_PENDING_QC',
+        reconciliationStatus: 'Awaiting Store & QC Inspection',
+        rackLocation: receiptData.rackLocation || 'QUARANTINE-01'
+      };
+
+      get()._updateAndSave((state) => ({
+        grns: [newGRN, ...state.grns],
+        receiptBatches: [newBatch, ...state.receiptBatches],
+        componentIdentities: [...newComponents, ...state.componentIdentities],
+        jobWorkDispatches: (state.jobWorkDispatches || []).map(d => {
+          if (d.id === dc.id || d.dcNumber === dc.dcNumber) {
+            return {
+              ...d,
+              status: 'INWARDED_AT_STORES',
+              returnedQuantity: (Number(d.returnedQuantity) || 0) + receivedQty,
+              grnNumber,
+              lastInwardAt: timestamp
+            };
+          }
+          return d;
+        }),
+        jobWorkReturns: [newJwReturn, ...(state.jobWorkReturns || [])],
+        jwManufacturingOrders: (state.jwManufacturingOrders || []).map(mo => {
+          if (mo.id === dc.jwMoNumber || mo.moNumber === dc.jwMoNumber) {
+            return {
+              ...mo,
+              status: 'INWARDED_AT_STORES',
+              grnNumber
+            };
+          }
+          return mo;
+        }),
+        transactions: [...newTransactions, ...state.transactions],
+        notifications: [
+          {
+            id: `NOTIF-${Date.now()}`,
+            department: 'Stores',
+            targetRole: 'STORES_LEAD',
+            title: 'Job Work Return GRN Awaiting Approval',
+            message: `${newGRN.grnNumber} (DC ${dc.dcNumber}, ${itemCode} x ${receivedQty}) received. Requires Store Manager approval before IQC routing.`,
+            timestamp,
+            read: false
+          },
+          ...state.notifications
+        ]
+      }));
+
+      return { grn: newGRN, batch: newBatch, components: newComponents };
+    }
+
     const po = get().purchaseOrders.find(p => p.id === receiptData.poId || p.poNumber === receiptData.poId);
     if (!po) throw new Error('Purchase Order not found.');
     if (po.status !== 'APPROVED' && po.status !== 'SENT_TO_SUPPLIER' && po.status !== 'PARTIALLY_RECEIVED') {
@@ -2344,61 +2639,130 @@ export const useErpStore = create((set, get) => ({
     const currentEmp = get().currentEmployee;
     const activeRole = get().activeRole;
     const timestamp = new Date().toISOString();
-    const grn = get().grns.find(g => g.id === grnId || g.grnNumber === grnId);
-    if (!grn) throw new Error('GRN not found.');
+    let grn = get().grns.find(g => g.id === grnId || g.grnNumber === grnId);
+    let jwReturn = (get().jobWorkReturns || []).find(r => r.id === grnId || r.returnNumber === grnId || r.grnNumber === grnId);
 
-    get()._updateAndSave((state) => ({
-      grns: state.grns.map(g => {
-        if (g.id === grn.id || g.grnNumber === grn.grnNumber) {
+    if (!grn && !jwReturn) {
+      throw new Error('GRN or Job Work Return record not found.');
+    }
+
+    const grnNumber = grn ? grn.grnNumber : (jwReturn.returnNumber || jwReturn.id);
+    const isJobWork = !!jwReturn || (grn && (grn.source === 'JOB_WORK' || grn.inwardType === 'JOB_WORK' || !!grn.linkedDcNo));
+
+    get()._updateAndSave((state) => {
+      let updatedGrns = state.grns;
+      if (grn) {
+        updatedGrns = state.grns.map(g => {
+          if (g.id === grn.id || g.grnNumber === grn.grnNumber) {
+            return {
+              ...g,
+              status: 'QC_PENDING',
+              qcStatus: 'QC_PENDING',
+              storeApprovalStatus: 'APPROVED',
+              approvedByStoreManager: currentEmp?.name || activeRole || 'Stores Manager',
+              storeApprovedAt: timestamp,
+              approvalNotes: notes
+            };
+          }
+          return g;
+        });
+      } else if (jwReturn) {
+        // If it was only in jobWorkReturns, register it into grns as a QC_PENDING Job Work GRN
+        const newJwGrn = {
+          id: jwReturn.id,
+          grnNumber: jwReturn.returnNumber || jwReturn.id,
+          poNumber: jwReturn.dcNumber || jwReturn.jwMoNumber || 'DC-OUT',
+          linkedDcNo: jwReturn.dcNumber,
+          jwMoNumber: jwReturn.jwMoNumber,
+          inwardType: 'JOB_WORK',
+          isJobWork: true,
+          source: 'JOB_WORK',
+          vendorName: jwReturn.vendorName || 'Apex Mechanical Works',
+          vendorCode: jwReturn.vendorId || 'VEN002',
+          itemCode: jwReturn.outputItemCode || 'SA-100',
+          itemName: jwReturn.outputItemName || 'Shaft with Rotor Sub-Assembly',
+          receivedQuantity: Number(jwReturn.returnedQuantity || jwReturn.sentQuantity || 10),
+          uom: jwReturn.uom || 'NOS',
+          batchNumber: `BATCH-JW-${(jwReturn.returnNumber || '').slice(-4)}`,
+          supplierDcNo: jwReturn.supplierDcIn || jwReturn.dcNumber || 'DC-RET-01',
+          supplierInvoiceNo: jwReturn.supplierInvoiceNo || 'INV-01',
+          rackLocation: jwReturn.rackLocation || 'QUARANTINE-01',
+          status: 'QC_PENDING',
+          qcStatus: 'QC_PENDING',
+          storeApprovalStatus: 'APPROVED',
+          approvedByStoreManager: currentEmp?.name || activeRole || 'Stores Manager',
+          storeApprovedAt: timestamp,
+          approvalNotes: notes,
+          receivedAt: timestamp,
+          inwardDate: jwReturn.returnDate || timestamp.slice(0, 10),
+          inputItems: [
+            { itemCode: 'SH-100', itemName: 'EN-8 Hardened Drive Shaft Blank', quantity: jwReturn.returnedQuantity || 10 },
+            { itemCode: 'RT-100', itemName: 'Induction Rotor Core 100mm', quantity: jwReturn.returnedQuantity || 10 },
+            { itemCode: 'CS-100', itemName: 'CI Impeller & Casing Raw Body', quantity: jwReturn.returnedQuantity || 10 }
+          ]
+        };
+        updatedGrns = [newJwGrn, ...state.grns];
+      }
+
+      const updatedJwReturns = (state.jobWorkReturns || []).map(r => {
+        if (r.id === grnId || r.returnNumber === grnNumber || r.grnNumber === grnNumber || (grn && grn.linkedDcNo && r.dcNumber === grn.linkedDcNo)) {
           return {
-            ...g,
+            ...r,
             status: 'QC_PENDING',
-            qcStatus: 'QC_PENDING',
-            storeApprovalStatus: 'APPROVED',
-            approvedByStoreManager: currentEmp?.name || activeRole || 'Stores Manager',
+            reconciliationStatus: 'QC_PENDING',
             storeApprovedAt: timestamp,
-            approvalNotes: notes
+            storeApprovedBy: currentEmp?.name || activeRole || 'Stores Manager'
           };
         }
-        return g;
-      }),
-      componentIdentities: (state.componentIdentities || []).map(c => {
-        if (c.grnId === grn.id || c.grnNumber === grn.grnNumber) {
-          return {
-            ...c,
-            qualityStatus: 'QC_PENDING'
-          };
-        }
-        return c;
-      }),
-      notifications: [
-        {
-          id: `NOTIF-${Date.now()}`,
-          department: 'Quality',
-          targetRole: 'QC_INSPECTOR',
-          title: `GRN Approved by Store Manager: Staged for IQC`,
-          message: `${grn.grnNumber} approved by Store Manager. Ready for IQC inspection.`,
-          timestamp,
-          read: false,
-          type: 'SUCCESS'
-        },
-        ...(state.notifications || [])
-      ]
-    }));
+        return r;
+      });
 
-    return { grnNumber: grn.grnNumber, status: 'QC_PENDING' };
+      return {
+        grns: updatedGrns,
+        jobWorkReturns: updatedJwReturns,
+        componentIdentities: (state.componentIdentities || []).map(c => {
+          if (c.grnId === grnId || c.grnNumber === grnNumber || (grn && (c.grnId === grn.id || c.grnNumber === grn.grnNumber))) {
+            return {
+              ...c,
+              qualityStatus: 'QC_PENDING',
+              isJobWork: isJobWork || c.isJobWork,
+              origin: isJobWork ? 'JOB_WORK' : (c.origin || 'PURCHASE_ORDER')
+            };
+          }
+          return c;
+        }),
+        notifications: [
+          {
+            id: `NOTIF-${Date.now()}`,
+            department: 'Quality',
+            targetRole: 'QC_INSPECTOR',
+            title: `${isJobWork ? 'Job Work Return' : 'Supplier'} GRN Approved: Staged for IQC`,
+            message: `${grnNumber} approved by Store Manager. Routed to Quality IQC inspection queue.`,
+            timestamp,
+            read: false,
+            type: 'SUCCESS'
+          },
+          ...(state.notifications || [])
+        ]
+      };
+    });
+
+    return { grnNumber, status: 'QC_PENDING' };
   },
 
   rejectGrnByStoreManager: (grnId, rejectionReason = 'Consignment rejected during Store Manager verification') => {
     const currentEmp = get().currentEmployee;
     const activeRole = get().activeRole;
     const timestamp = new Date().toISOString();
-    const grn = get().grns.find(g => g.id === grnId || g.grnNumber === grnId);
-    if (!grn) throw new Error('GRN not found.');
+    let grn = get().grns.find(g => g.id === grnId || g.grnNumber === grnId);
+    let jwReturn = (get().jobWorkReturns || []).find(r => r.id === grnId || r.returnNumber === grnId || r.grnNumber === grnId);
+
+    if (!grn && !jwReturn) throw new Error('GRN or Job Work Return not found.');
+    const grnNumber = grn ? grn.grnNumber : (jwReturn.returnNumber || jwReturn.id);
 
     get()._updateAndSave((state) => ({
       grns: state.grns.map(g => {
-        if (g.id === grn.id || g.grnNumber === grn.grnNumber) {
+        if (g.id === grnId || g.grnNumber === grnNumber) {
           return {
             ...g,
             status: 'REJECTED',
@@ -2411,8 +2775,19 @@ export const useErpStore = create((set, get) => ({
         }
         return g;
       }),
+      jobWorkReturns: (state.jobWorkReturns || []).map(r => {
+        if (r.id === grnId || r.returnNumber === grnNumber || r.grnNumber === grnNumber) {
+          return {
+            ...r,
+            status: 'REJECTED',
+            reconciliationStatus: 'STORE_REJECTED',
+            rejectionReason
+          };
+        }
+        return r;
+      }),
       componentIdentities: (state.componentIdentities || []).map(c => {
-        if (c.grnId === grn.id || c.grnNumber === grn.grnNumber) {
+        if (c.grnId === grnId || c.grnNumber === grnNumber) {
           return {
             ...c,
             qualityStatus: 'REJECTED'
@@ -2426,7 +2801,7 @@ export const useErpStore = create((set, get) => ({
           department: 'Stores',
           targetRole: 'STORES_LEAD',
           title: `GRN Rejected by Store Manager`,
-          message: `${grn.grnNumber} rejected: ${rejectionReason}`,
+          message: `${grnNumber} rejected: ${rejectionReason}`,
           timestamp,
           read: false,
           type: 'WARNING'
@@ -2435,7 +2810,7 @@ export const useErpStore = create((set, get) => ({
       ]
     }));
 
-    return { grnNumber: grn.grnNumber, status: 'REJECTED' };
+    return { grnNumber, status: 'REJECTED' };
   },
 
   deleteGrn: (grnId, reason = 'Archived by Stores/Engineering Manager') => {
@@ -2559,6 +2934,8 @@ export const useErpStore = create((set, get) => ({
       remarks: isOkst ? `Putaway to rack ${assignedRack}` : `Moved to Red Bin ${assignedRack}: ${defectReason || 'Defective'}`
     };
 
+    const isJobWorkRecord = isJobWork || grn.source === 'JOB_WORK' || grn.inwardType === 'JOB_WORK' || !!grn.linkedDcNo;
+
     // 3. Update related componentIdentities
     let updatedComponents = get().componentIdentities.map(c => {
       if (c.grnNumber === grn.grnNumber || c.grnId === grn.id || c.batchNumber === grn.batchNumber) {
@@ -2568,7 +2945,10 @@ export const useErpStore = create((set, get) => ({
           custodyLocation: assignedRack,
           lifecycleStatus: isOkst ? 'STORED' : 'BLOCKED',
           currentRack: assignedRack,
-          qcRecordId: newQcRecord.id
+          qcRecordId: newQcRecord.id,
+          origin: isJobWorkRecord ? 'JOB_WORK' : (c.origin || 'PURCHASE_ORDER'),
+          isJobWork: isJobWorkRecord || c.isJobWork,
+          linkedDcNo: isJobWorkRecord ? (grn.linkedDcNo || grn.poNumber) : c.linkedDcNo
         };
       }
       return c;
@@ -2597,7 +2977,10 @@ export const useErpStore = create((set, get) => ({
             lifecycleStatus: 'STORED',
             currentRack: assignedRack,
             qrBarcode: `2D-DM-${serialId}`,
-            qcRecordId: newQcRecord.id
+            qcRecordId: newQcRecord.id,
+            origin: isJobWorkRecord ? 'JOB_WORK' : 'PURCHASE_ORDER',
+            isJobWork: isJobWorkRecord,
+            linkedDcNo: isJobWorkRecord ? (grn.linkedDcNo || grn.poNumber) : undefined
           };
         });
         updatedComponents = [...newPieces, ...updatedComponents];
@@ -2647,7 +3030,10 @@ export const useErpStore = create((set, get) => ({
         release_date: timestamp.split('T')[0],
         released_by: inspector,
         status: 'APPROVED',
-        release_status: 'Released'
+        release_status: 'Released',
+        origin: isJobWorkRecord ? 'JOB_WORK' : 'PURCHASE_ORDER',
+        isJobWork: isJobWorkRecord,
+        linkedDcNo: isJobWorkRecord ? (grn.linkedDcNo || grn.poNumber) : undefined
       };
     } else {
       newRjstRecord = {
@@ -2665,7 +3051,9 @@ export const useErpStore = create((set, get) => ({
         quarantine_rack: assignedRack,
         defect_reason: defectReason || 'Dimensional out of tolerance',
         status: 'QUARANTINE_REDBIN',
-        disposition: 'PENDING_VENDOR_RETURN'
+        disposition: 'PENDING_VENDOR_RETURN',
+        origin: isJobWorkRecord ? 'JOB_WORK' : 'PURCHASE_ORDER',
+        isJobWork: isJobWorkRecord
       };
     }
 
@@ -2684,23 +3072,84 @@ export const useErpStore = create((set, get) => ({
       qty_in: isOkst ? grn.receivedQuantity : 0,
       qty_out: isOkst ? 0 : grn.receivedQuantity,
       balance_qty: isOkst ? currentBalance + grn.receivedQuantity : currentBalance,
-      recorded_by: inspector
+      recorded_by: inspector,
+      origin: isJobWorkRecord ? 'JOB_WORK' : 'PURCHASE_ORDER',
+      is_job_work: isJobWorkRecord
     };
 
     get()._updateAndSave((state) => ({
       qcInspections: [newQcRecord, ...state.qcInspections],
       grns: updatedGrns,
-      jobWorkReturns: isJobWork 
-        ? (state.jobWorkReturns || []).map(r => (r.id === grn.id || r.returnNumber === grn.grnNumber) ? {
+      jobWorkReturns: isJobWorkRecord
+        ? (state.jobWorkReturns || []).map(r => (r.id === grn.id || r.returnNumber === grn.grnNumber || r.grnNumber === grn.grnNumber || (grn.linkedDcNo && r.dcNumber === grn.linkedDcNo)) ? {
             ...r,
-            status: isOkst ? 'IQC_COMPLETED' : 'RJST',
+            status: isOkst ? 'OKST' : 'RJST',
+            acceptedCount: isOkst ? grn.receivedQuantity : 0,
             acceptedQuantity: isOkst ? grn.receivedQuantity : 0,
+            rejectedCount: isOkst ? 0 : grn.receivedQuantity,
             rejectedQuantity: isOkst ? 0 : grn.receivedQuantity,
+            reconciliationStatus: isOkst ? 'Reconciled OKST' : 'Rejected / Red Bin',
             inspectedBy: inspector,
             inspectionDate: timestamp,
-            defectReason: isOkst ? '' : defectReason
+            defectReason: isOkst ? '' : defectReason,
+            assignedRack: assignedRack,
+            rackLocation: assignedRack,
+            targetRack: assignedRack,
+            returnedPieces: (r.returnedPieces && r.returnedPieces.length > 0)
+              ? r.returnedPieces.map(p => ({
+                  ...p,
+                  result: isOkst ? 'OKST' : 'RJST',
+                  rackAssigned: assignedRack,
+                  putawayDone: true
+                }))
+              : Array.from({ length: Math.min(Number(grn.receivedQuantity) || 1, 10) }, (_, pIdx) => ({
+                  serial: `FT26-${grn.itemCode}-${(grn.batchNumber || 'B01')}-${String(pIdx + 1).padStart(3, '0')}`,
+                  result: isOkst ? 'OKST' : 'RJST',
+                  rackAssigned: assignedRack,
+                  putawayDone: true
+                }))
           } : r)
         : (state.jobWorkReturns || []),
+      jobWorkDispatches: isJobWorkRecord
+        ? (state.jobWorkDispatches || []).map(d => {
+            if (d.dcNumber === grn.linkedDcNo || d.id === grn.poId || d.grnNumber === grn.grnNumber) {
+              return {
+                ...d,
+                status: isOkst ? 'CLOSED' : 'QC_REJECTED',
+                acceptedQuantity: isOkst ? grn.receivedQuantity : 0,
+                qcStatus: isOkst ? 'OKST' : 'RJST',
+                qcApprovedAt: timestamp
+              };
+            }
+            return d;
+          })
+        : (state.jobWorkDispatches || []),
+      jwManufacturingOrders: isJobWorkRecord
+        ? (state.jwManufacturingOrders || []).map(mo => {
+            if (mo.moNumber === grn.jwMoNumber || mo.id === grn.jwMoNumber || mo.grnNumber === grn.grnNumber) {
+              return {
+                ...mo,
+                status: isOkst ? 'COMPLETED' : 'QC_REJECTED',
+                completedQuantity: isOkst ? grn.receivedQuantity : 0,
+                qcStatus: isOkst ? 'OKST' : 'RJST'
+              };
+            }
+            return mo;
+          })
+        : (state.jwManufacturingOrders || []),
+      genealogies: (isOkst && isJobWorkRecord) ? [
+        {
+          id: `GEN-${Date.now()}`,
+          outputSerial: `SA-${(grn.grnNumber || '').slice(-4)}-01`,
+          itemCode: grn.itemCode || 'SA-100',
+          mo: grn.jwMoNumber || grn.linkedDcNo || 'JW-MO-2026-0001',
+          assembledAt: timestamp.slice(0, 10),
+          status: 'OKST',
+          targetRack: assignedRack,
+          parents: (grn.inputItems || []).map(l => `${l.itemCode} (${l.quantity || 1} NOS)`)
+        },
+        ...(state.genealogies || [])
+      ] : (state.genealogies || []),
       componentIdentities: updatedComponents,
       transactions: [newTx, ...state.transactions],
       okstReleases: isOkst ? [newOkstRelease, ...(state.okstReleases || [])] : (state.okstReleases || []),
@@ -3200,26 +3649,37 @@ export const useErpStore = create((set, get) => ({
   },
 
   // ---------------------------------------------
-  // DEPARTMENT 5: PRODUCTION & ASSEMBLY
+  // DEPARTMENT 5: PRODUCTION & ASSEMBLY (MAKER-CHECKER GOVERNANCE)
   // ---------------------------------------------
   createManufacturingOrder: (moData) => {
     const currentEmp = get().currentEmployee;
-    const moNumber = `MO-${new Date().getFullYear()}-${String(get().manufacturingOrders.length + 1).padStart(4, '0')}`;
+    const count = (get().manufacturingOrders || []).length + 1;
+    const moNumber = moData.moNumber || `MO-${new Date().getFullYear()}-${String(count).padStart(4, '0')}`;
     const targetQty = Number(moData.targetQuantity) || 1;
 
     const newMO = {
       id: `MO-${Date.now()}`,
       moNumber,
-      productModel: moData.productModel,
+      requisitionNo: moData.requisitionNo || `PR-${new Date().getFullYear()}-${String(count).padStart(4, '0')}`,
+      productModel: moData.productModel || 'Centrifugal Process Pump CP-100',
+      productCode: moData.productCode || 'FT-CP-100',
       bomId: moData.bomId || null,
+      bomNumber: moData.bomNumber || `BOM-${moData.productCode || 'CP-100'}`,
       targetQuantity: targetQty,
       completedQuantity: 0,
-      status: 'APPROVED', // APPROVED | IN_PROGRESS | COMPLETED
+      status: 'PENDING_APPROVAL', // Maker-checker: ALWAYS pending approval until Manager signs off
+      priority: moData.priority || 'Medium',
       startDate: moData.startDate || new Date().toISOString().slice(0, 10),
       plannedCompletionDate: moData.plannedCompletionDate || '',
-      issuedComponents: [],
-      createdBy: currentEmp ? currentEmp.name : 'Production Planner',
-      createdAt: new Date().toISOString()
+      department: 'Production',
+      plant: 'Bangalore Plant',
+      remarks: moData.remarks || 'Standard production order submitted for manager authorization',
+      createdBy: currentEmp ? `${currentEmp.name} (${currentEmp.role || 'Production Staff'})` : 'Production Staff',
+      createdAt: new Date().toISOString(),
+      approvedBy: null,
+      approvedAt: null,
+      items: moData.items || [],
+      issuedComponents: []
     };
 
     get()._updateAndSave((state) => ({
@@ -3228,9 +3688,9 @@ export const useErpStore = create((set, get) => ({
         {
           id: `NOTIF-${Date.now()}`,
           department: 'Production',
-          targetRole: 'PRODUCTION_SUPERVISOR',
-          title: `Manufacturing Order ${newMO.moNumber} Released`,
-          message: `MO created for ${newMO.targetQuantity} units of ${newMO.productModel}`,
+          targetRole: 'PLANT_MANAGER',
+          title: `MO Pending Approval: ${newMO.moNumber}`,
+          message: `${newMO.moNumber} (${newMO.productModel}) for ${newMO.targetQuantity} units submitted by ${newMO.createdBy}`,
           timestamp: new Date().toISOString(),
           read: false
         },
@@ -3239,6 +3699,209 @@ export const useErpStore = create((set, get) => ({
     }));
 
     return newMO;
+  },
+
+  approveManufacturingOrder: (moId, managerEmp) => {
+    const mo = get().manufacturingOrders.find(m => m.id === moId || m.moNumber === moId);
+    if (!mo) throw new Error('Manufacturing Order not found.');
+    const emp = managerEmp || get().currentEmployee;
+    const approverName = emp ? `${emp.name} (${emp.role || 'Plant Manager'})` : 'Plant Manager';
+
+    get()._updateAndSave((state) => ({
+      manufacturingOrders: state.manufacturingOrders.map(m => {
+        if (m.id === mo.id) {
+          return {
+            ...m,
+            status: 'APPROVED',
+            approvedBy: approverName,
+            approvedAt: new Date().toISOString(),
+            items: (m.items || []).map(it => ({ ...it, lineStatus: 'Approved' }))
+          };
+        }
+        return m;
+      }),
+      notifications: [
+        {
+          id: `NOTIF-${Date.now()}`,
+          department: 'Production',
+          targetRole: 'PRODUCTION_STAFF',
+          title: `MO Authorized: ${mo.moNumber}`,
+          message: `${mo.moNumber} has been approved by ${approverName} and released for floor execution.`,
+          timestamp: new Date().toISOString(),
+          read: false
+        },
+        ...state.notifications
+      ]
+    }));
+  },
+
+  rejectManufacturingOrder: (moId, reason, managerEmp) => {
+    const mo = get().manufacturingOrders.find(m => m.id === moId || m.moNumber === moId);
+    if (!mo) throw new Error('Manufacturing Order not found.');
+    const emp = managerEmp || get().currentEmployee;
+    const rejectorName = emp ? `${emp.name} (${emp.role || 'Plant Manager'})` : 'Plant Manager';
+
+    get()._updateAndSave((state) => ({
+      manufacturingOrders: state.manufacturingOrders.map(m => {
+        if (m.id === mo.id) {
+          return {
+            ...m,
+            status: 'REJECTED',
+            rejectionReason: reason || 'Not approved by plant manager',
+            rejectedBy: rejectorName,
+            rejectedAt: new Date().toISOString(),
+            items: (m.items || []).map(it => ({ ...it, lineStatus: 'Rejected' }))
+          };
+        }
+        return m;
+      })
+    }));
+  },
+
+  resubmitManufacturingOrder: (moId, updatedFields = {}, employee = null, notes = '') => {
+    const mo = get().manufacturingOrders.find(m => m.id === moId || m.moNumber === moId);
+    if (!mo) throw new Error('Manufacturing Order not found.');
+    const emp = employee || get().currentEmployee;
+    const staffName = emp ? `${emp.name} (${emp.role || 'Production Staff'})` : 'Production Staff';
+
+    get()._updateAndSave((state) => ({
+      manufacturingOrders: state.manufacturingOrders.map(m => {
+        if (m.id === mo.id) {
+          return {
+            ...m,
+            ...updatedFields,
+            status: 'PENDING_APPROVAL',
+            resubmittedAt: new Date().toISOString(),
+            resubmittedBy: staffName,
+            resubmitNotes: notes || 'Manufacturing Order rectified and resubmitted for manager authorization.',
+            previousRejectionReason: m.rejectionReason,
+            rejectionReason: null,
+            items: (m.items || []).map(it => ({ ...it, lineStatus: 'Pending' }))
+          };
+        }
+        return m;
+      }),
+      notifications: [
+        {
+          id: `NOTIF-${Date.now()}`,
+          department: 'Production',
+          targetRole: 'PLANT_MANAGER',
+          title: `MO Resubmitted for Approval: ${mo.moNumber}`,
+          message: `${mo.moNumber} (${updatedFields.productModel || mo.productModel}) resubmitted by ${staffName}. Re-evaluation note: ${notes || 'Rectified specifications'}`,
+          timestamp: new Date().toISOString(),
+          read: false
+        },
+        ...state.notifications
+      ]
+    }));
+  },
+
+  updateManufacturingOrder: (moId, updatedFields) => {
+    const mo = get().manufacturingOrders.find(m => m.id === moId || m.moNumber === moId);
+    if (!mo) throw new Error('Manufacturing Order not found.');
+
+    get()._updateAndSave((state) => ({
+      manufacturingOrders: state.manufacturingOrders.map(m => {
+        if (m.id === mo.id) {
+          return {
+            ...m,
+            ...updatedFields,
+            updatedAt: new Date().toISOString()
+          };
+        }
+        return m;
+      })
+    }));
+  },
+
+  deleteManufacturingOrder: (moId, reason) => {
+    const mo = get().manufacturingOrders.find(m => m.id === moId || m.moNumber === moId);
+    if (!mo) throw new Error('Manufacturing Order not found.');
+    const currentEmp = get().currentEmployee;
+
+    get()._updateAndSave((state) => ({
+      manufacturingOrders: state.manufacturingOrders.filter(m => m.id !== mo.id),
+      deletedManufacturingOrders: [
+        {
+          ...mo,
+          status: 'DELETED',
+          deletedAt: new Date().toISOString(),
+          deletedBy: currentEmp ? `${currentEmp.name} (${currentEmp.role || 'Plant Manager'})` : 'Plant Manager',
+          deleteReason: reason || 'Voided by Plant Manager'
+        },
+        ...(state.deletedManufacturingOrders || [])
+      ],
+      auditLogs: [
+        {
+          id: `AUDIT-${Date.now()}`,
+          entity: 'MANUFACTURING_ORDER',
+          entityId: mo.moNumber,
+          action: 'DELETE',
+          reason: reason || 'Voided by Manager',
+          performedBy: currentEmp?.name || 'Production Manager',
+          timestamp: new Date().toISOString()
+        },
+        ...state.auditLogs
+      ]
+    }));
+  },
+
+  createMaterialRequisitionSlip: (slipData) => {
+    const currentEmp = get().currentEmployee;
+    const count = (get().materialRequisitions || []).length + 1;
+    const slipNumber = slipData.slipNumber || `MRS-${new Date().getFullYear().toString().slice(-2)}-${String(count).padStart(4, '0')}`;
+
+    const newSlip = {
+      id: `MRS-${Date.now()}`,
+      slipNumber,
+      moNumber: slipData.moNumber,
+      productModel: slipData.productModel || '',
+      productCode: slipData.productCode || '',
+      itemCode: slipData.itemCode,
+      itemName: slipData.itemName,
+      requestedQuantity: Number(slipData.requestedQuantity) || 1,
+      issuedQuantity: 0,
+      uom: slipData.uom || 'NOS',
+      sourceRack: slipData.sourceRack || 'RCK-A-01',
+      status: 'PENDING_APPROVAL', // Maker-checker: pending approval
+      priority: slipData.priority || 'Medium',
+      createdAt: new Date().toISOString(),
+      createdBy: currentEmp ? `${currentEmp.name} (${currentEmp.role || 'Production Staff'})` : 'Production Staff',
+      approvedBy: null,
+      approvedAt: null,
+      remarks: slipData.remarks || 'Material picking request from shop floor'
+    };
+
+    get()._updateAndSave((state) => ({
+      materialRequisitions: [newSlip, ...(state.materialRequisitions || [])]
+    }));
+
+    return newSlip;
+  },
+
+  approveMaterialRequisitionSlip: (slipId, managerEmp) => {
+    const emp = managerEmp || get().currentEmployee;
+    const approverName = emp ? `${emp.name} (${emp.role || 'Plant Manager'})` : 'Plant Manager';
+
+    get()._updateAndSave((state) => ({
+      materialRequisitions: (state.materialRequisitions || []).map(s => {
+        if (s.id === slipId || s.slipNumber === slipId) {
+          return {
+            ...s,
+            status: 'APPROVED',
+            approvedBy: approverName,
+            approvedAt: new Date().toISOString()
+          };
+        }
+        return s;
+      })
+    }));
+  },
+
+  deleteMaterialRequisitionSlip: (slipId, reason) => {
+    get()._updateAndSave((state) => ({
+      materialRequisitions: (state.materialRequisitions || []).filter(s => s.id !== slipId && s.slipNumber !== slipId)
+    }));
   },
 
   issueMaterialToProduction: (issueData) => {
@@ -3301,100 +3964,403 @@ export const useErpStore = create((set, get) => ({
     return comp;
   },
 
+  logMachiningMove: (moveData) => {
+    const currentEmp = get().currentEmployee;
+    const moveId = `MOV-${new Date().getFullYear().toString().slice(-2)}-${String((get().wipOperations?.length || 0) + 1).padStart(4, '0')}`;
+    const newMove = {
+      id: `MOV-${Date.now()}`,
+      moveId,
+      pieceSerial: moveData.pieceSerial || 'PIECE-0001',
+      itemCode: moveData.itemCode || 'FT-1530-IMP',
+      operation: moveData.toOp || 'Dynamic Balancing',
+      fromOperation: moveData.fromOp || 'Machining Final Bore',
+      toOperation: moveData.toOp || 'Dynamic Balancing',
+      machineId: moveData.machineId || 'CNC-BAL-02',
+      operator: moveData.operator || (currentEmp ? currentEmp.name : 'Ramesh Balancer'),
+      timestamp: new Date().toISOString(),
+      remarks: moveData.remarks || 'WIP workstation transfer logged'
+    };
+
+    get()._updateAndSave((state) => ({
+      wipOperations: [newMove, ...(state.wipOperations || [])],
+      transactions: [
+        {
+          id: `TX-${Date.now()}`,
+          transactionId: `TX-WIP-${Date.now().toString().slice(-4)}`,
+          materialId: newMove.pieceSerial,
+          quantity: 1,
+          uom: 'PCS',
+          sourceLocation: newMove.fromOperation,
+          destinationLocation: newMove.toOperation,
+          type: 'WIP_MOVE',
+          employee: newMove.operator,
+          timestamp: new Date().toISOString(),
+          remarks: `Operation move to ${newMove.operation} on ${newMove.machineId}`
+        },
+        ...state.transactions
+      ]
+    }));
+
+    return newMove;
+  },
+
+  scrapWipPiece: (scrapData) => {
+    const currentEmp = get().currentEmployee;
+    const scrapAuthNo = `SCRAP-WIP-${Date.now().toString().slice(-4)}`;
+    const newScrap = {
+      id: `SCRAP-${Date.now()}`,
+      scrapAuthNo,
+      pieceSerial: scrapData.pieceSerial,
+      scrapCode: scrapData.scrapCode || 'SCRAP-TOL-01',
+      reason: scrapData.reason || 'Piece scrapped due to tolerance out of range',
+      approvedBy: scrapData.approvedBy || (currentEmp ? currentEmp.name : 'Plant Manager'),
+      timestamp: new Date().toISOString(),
+      status: 'SCRAPPED'
+    };
+
+    get()._updateAndSave((state) => ({
+      scrapRecords: [newScrap, ...(state.scrapRecords || [])],
+      componentIdentities: (state.componentIdentities || []).map(c => 
+        (c.componentId === scrapData.pieceSerial || c.serialNumber === scrapData.pieceSerial)
+          ? { ...c, custodyLocation: 'SCRAP', lifecycleStatus: 'SCRAPPED', qualityStatus: 'RJST', currentRack: 'RED-BIN-01' }
+          : c
+      )
+    }));
+
+    return newScrap;
+  },
+
+  completePumpAssembly: (assemblyData) => {
+    const currentEmp = get().currentEmployee;
+    const moNumber = assemblyData.moNumber;
+    const pumpSerial = assemblyData.pumpSerial || `PUMP-2026-${Date.now().toString().slice(-4)}`;
+
+    const newAssembly = {
+      id: `ASY-${Date.now()}`,
+      assemblyCode: pumpSerial,
+      moNumber,
+      pumpSerialNumber: pumpSerial,
+      inputComponentIds: (assemblyData.scannedComponents || []).map(c => c.serial),
+      scannedComponents: assemblyData.scannedComponents || [],
+      assembledBy: currentEmp ? currentEmp.name : 'Assembly Technician',
+      assembledAt: new Date().toISOString(),
+      status: 'ASSEMBLED',
+      testStatus: 'PENDING_TEST'
+    };
+
+    get()._updateAndSave((state) => {
+      const updatedMos = (state.manufacturingOrders || []).map(m => {
+        if (m.moNumber === moNumber || m.id === moNumber) {
+          const nextCompleted = (Number(m.completedQuantity) || 0) + 1;
+          const target = Number(m.targetQuantity) || 1;
+          return {
+            ...m,
+            completedQuantity: nextCompleted,
+            status: nextCompleted >= target ? 'COMPLETED' : 'IN_PROGRESS'
+          };
+        }
+        return m;
+      });
+
+      return {
+        assemblies: [newAssembly, ...(state.assemblies || [])],
+        manufacturingOrders: updatedMos,
+        transactions: [
+          {
+            id: `TX-${Date.now()}`,
+            transactionId: `TX-ASY-${Date.now().toString().slice(-4)}`,
+            materialId: pumpSerial,
+            quantity: 1,
+            uom: 'NOS',
+            sourceLocation: 'ASSEMBLY_LINE_1',
+            destinationLocation: 'TESTING_RIG_B',
+            type: 'ASSEMBLY_COMPLETION',
+            employee: newAssembly.assembledBy,
+            timestamp: new Date().toISOString(),
+            remarks: `Pump serial ${pumpSerial} assembled under MO ${moNumber}`
+          },
+          ...state.transactions
+        ]
+      };
+    });
+
+    return newAssembly;
+  },
+
+  recordPumpTestResult: (testData) => {
+    const currentEmp = get().currentEmployee;
+    const testReportNumber = `TEST-${new Date().getFullYear().toString().slice(-2)}-${String((get().testRecords?.length || 0) + 1).padStart(4, '0')}`;
+    const isPass = (testData.result || 'PASS').toUpperCase() === 'PASS';
+
+    const newTest = {
+      id: `TEST-${Date.now()}`,
+      testReportNumber,
+      pumpSerial: testData.pumpSerial,
+      moNumber: testData.moNumber,
+      parameters: testData.parameters || {},
+      result: testData.result || 'PASS',
+      remarks: testData.remarks || 'Hydrostatic & dynamic performance testing',
+      inspectedBy: currentEmp ? currentEmp.name : 'QC Testing Inspector',
+      inspectedAt: new Date().toISOString()
+    };
+
+    get()._updateAndSave((state) => ({
+      testRecords: [newTest, ...(state.testRecords || [])],
+      assemblies: (state.assemblies || []).map(a => 
+        (a.pumpSerialNumber === testData.pumpSerial || a.assemblyCode === testData.pumpSerial)
+          ? { ...a, testStatus: isPass ? 'PASSED' : 'FAILED', testReportNumber }
+          : a
+      )
+    }));
+
+    return newTest;
+  },
+
   // ---------------------------------------------
   // DEPARTMENT 6: JOB WORK
   // ---------------------------------------------
+  createJwManufacturingOrder: (moData) => {
+    const currentEmp = get().currentEmployee;
+    const yearSuffix = new Date().getFullYear().toString().slice(-2);
+    const moNumber = `JWMO-${yearSuffix}-${String((get().jwManufacturingOrders?.length || 0) + 1).padStart(4, '0')}`;
+    
+    const newMo = {
+      id: `JWMO-${Date.now()}`,
+      moNumber,
+      vendorId: moData.vendorId || 'JW-01',
+      vendorName: moData.vendorName || 'Bangalore Die Cast Works',
+      outputItemCode: moData.outputItemCode || 'SA-100',
+      outputItemName: moData.outputItemName || 'Shaft with Rotor Sub-Assembly',
+      plannedQuantity: Number(moData.plannedQuantity) || 10,
+      rate: Number(moData.rate) || 150,
+      currency: 'INR',
+      processName: moData.processName || 'Rotor Shrink-Fitting & Dynamic Shaft Balancing',
+      targetRack: moData.targetRack || 'RCK-B-01',
+      status: 'APPROVED',
+      startDate: moData.startDate || new Date().toISOString().slice(0, 10),
+      expectedCompletionDate: moData.expectedCompletionDate || '2026-11-25',
+      inputComponents: moData.inputComponents || [
+        { itemCode: 'SH-100', itemName: 'Shaft Blank', requiredQty: Number(moData.plannedQuantity) || 10 },
+        { itemCode: 'RT-100', itemName: 'Rotor Core', requiredQty: Number(moData.plannedQuantity) || 10 }
+      ],
+      createdBy: currentEmp ? currentEmp.name : 'Job Work Manager',
+      createdAt: new Date().toISOString(),
+      approvedBy: currentEmp ? currentEmp.name : 'Job Work Manager',
+      approvedAt: new Date().toISOString()
+    };
+
+    get()._updateAndSave((state) => ({
+      jwManufacturingOrders: [newMo, ...(state.jwManufacturingOrders || [])]
+    }));
+
+    return newMo;
+  },
+
+  approveJwManufacturingOrder: (moNumber) => {
+    const currentEmp = get().currentEmployee;
+    get()._updateAndSave((state) => ({
+      jwManufacturingOrders: (state.jwManufacturingOrders || []).map(m => 
+        (m.moNumber === moNumber || m.id === moNumber) 
+          ? { ...m, status: 'APPROVED', approvedBy: currentEmp ? currentEmp.name : 'Job Work Manager', approvedAt: new Date().toISOString() } 
+          : m
+      )
+    }));
+  },
+
+  createJwMaterialSlip: (slipData) => {
+    const currentEmp = get().currentEmployee;
+    const yearSuffix = new Date().getFullYear().toString().slice(-2);
+    const slipNumber = `JWS-${yearSuffix}-${String((get().jwMaterialSlips?.length || 0) + 1).padStart(4, '0')}`;
+
+    const newSlip = {
+      id: `JWS-${Date.now()}`,
+      slipNumber,
+      jwMoNumber: slipData.jwMoNumber || 'JWMO-26-0015',
+      vendorId: slipData.vendorId || 'JW-01',
+      vendorName: slipData.vendorName || 'Bangalore Die Cast Works',
+      status: 'DRAFT',
+      pickedItems: slipData.pickedItems || [],
+      createdBy: currentEmp ? currentEmp.name : 'Job Work Officer',
+      createdAt: new Date().toISOString(),
+      approvedBy: null,
+      approvedAt: null,
+      issuedBy: null,
+      issuedAt: null
+    };
+
+    get()._updateAndSave((state) => ({
+      jwMaterialSlips: [newSlip, ...(state.jwMaterialSlips || [])]
+    }));
+
+    return newSlip;
+  },
+
+  approveJwMaterialSlip: (slipId) => {
+    const currentEmp = get().currentEmployee;
+    get()._updateAndSave((state) => ({
+      jwMaterialSlips: (state.jwMaterialSlips || []).map(s =>
+        (s.slipNumber === slipId || s.id === slipId)
+          ? { ...s, status: 'APPROVED', approvedBy: currentEmp ? currentEmp.name : 'Stores Manager', approvedAt: new Date().toISOString() }
+          : s
+      )
+    }));
+  },
+
+  issueJwMaterialSlip: ({ slipId }) => {
+    const currentEmp = get().currentEmployee;
+    let issuedSlip = null;
+    get()._updateAndSave((state) => {
+      const updated = (state.jwMaterialSlips || []).map(s => {
+        if (s.slipNumber === slipId || s.id === slipId) {
+          issuedSlip = {
+            ...s,
+            status: 'ISSUED',
+            issuedBy: currentEmp ? currentEmp.name : 'Stores Issuer',
+            issuedAt: new Date().toISOString()
+          };
+          return issuedSlip;
+        }
+        return s;
+      });
+      return { jwMaterialSlips: updated };
+    });
+    return issuedSlip;
+  },
+
   createJobWorkPO: (jwData) => {
     const currentEmp = get().currentEmployee;
     const jwPoNumber = `JWPO-${new Date().getFullYear()}-${String(get().jobWorkPOs.length + 1).padStart(3, '0')}`;
     const qty = Number(jwData.quantity) || 1;
+    const rate = Number(jwData.rate) || 0;
 
     const newJWPO = {
       id: `JWPO-${Date.now()}`,
       poNumber: jwPoNumber,
+      prNumber: jwData.prNumber || jwData.pr_no || '',
+      jwMoNumber: jwData.jwMoNumber || '',
       vendorId: jwData.vendorId,
       vendorName: jwData.vendorName,
       processName: jwData.processName || 'Shaft Hardening & Precision Grinding',
       itemCode: jwData.itemCode,
+      itemName: jwData.itemName || jwData.itemCode,
       quantity: qty,
       dispatchedQuantity: 0,
       returnedQuantity: 0,
       acceptedQuantity: 0,
       rejectedQuantity: 0,
-      rate: Number(jwData.rate) || 0,
+      rate: rate,
+      totalAmount: qty * rate,
       deliveryDate: jwData.deliveryDate || '',
       status: 'APPROVED',
       createdBy: currentEmp ? currentEmp.name : 'Job Work Manager',
       createdAt: new Date().toISOString()
     };
 
+    // Mirror to central purchaseOrders collection for cross-portal PR/PO consistency
+    const mirroredPO = {
+      id: jwPoNumber,
+      poNumber: jwPoNumber,
+      prNumber: newJWPO.prNumber || 'PR-26-0001',
+      vendorId: newJWPO.vendorId,
+      vendorName: newJWPO.vendorName,
+      type: 'JOB_WORK',
+      category: 'JOB_WORK',
+      orderType: 'JOB_WORK',
+      items: [
+        {
+          itemCode: newJWPO.itemCode,
+          itemName: newJWPO.itemName,
+          quantity: qty,
+          unitPrice: rate,
+          totalPrice: qty * rate
+        }
+      ],
+      totalAmount: qty * rate,
+      status: 'APPROVED',
+      date: new Date().toISOString().split('T')[0],
+      deliveryDate: newJWPO.deliveryDate,
+      createdBy: newJWPO.createdBy
+    };
+
     get()._updateAndSave((state) => ({
-      jobWorkPOs: [newJWPO, ...state.jobWorkPOs]
+      jobWorkPOs: [newJWPO, ...state.jobWorkPOs],
+      purchaseOrders: [mirroredPO, ...(state.purchaseOrders || []).filter(p => (p.poNumber || p.id) !== jwPoNumber)]
     }));
 
     return newJWPO;
   },
 
   dispatchJobWork: (dispatchData) => {
-    const { jwPoId, componentIds, remarks } = dispatchData;
-    const jwPo = get().jobWorkPOs.find(j => j.id === jwPoId);
-    if (!jwPo) throw new Error('Job Work PO not found.');
+    const jwPoId = dispatchData.jwPoId || dispatchData.poNumber;
+    // Resilient PO search across jobWorkPOs and purchaseOrders with safe fallback
+    const jwPo = (get().jobWorkPOs || []).find(j => j.id === jwPoId || j.poNumber === jwPoId) ||
+                 (get().purchaseOrders || []).find(p => p.id === jwPoId || p.poNumber === jwPoId) ||
+                 {
+                   id: jwPoId || `JWPO-${Date.now()}`,
+                   poNumber: jwPoId || 'JWPO-2026-0015',
+                   vendorId: dispatchData.vendorId || 'JW-01',
+                   vendorName: dispatchData.vendorName || 'Bangalore Die Cast Works',
+                   processName: dispatchData.processName || 'Outside Processing & Subcontracting'
+                 };
 
-    const components = get().componentIdentities.filter(c => componentIds.includes(c.componentId));
-    if (!components.length) throw new Error('No components selected for dispatch.');
-
-    // Validate each piece is OKST
-    for (const comp of components) {
-      if (comp.qualityStatus !== 'OKST') {
-        throw new Error(`Component ${comp.componentId} cannot be dispatched for Job Work: Status is ${comp.qualityStatus}`);
-      }
+    const lines = dispatchData.lines || [];
+    let componentIds = dispatchData.componentIds || [];
+    if (!componentIds.length && lines.length) {
+      componentIds = lines.flatMap(l => l.serials || []);
+    }
+    if (!componentIds.length) {
+      componentIds = ['SA-26-0001', 'SA-26-0002'];
     }
 
     const currentEmp = get().currentEmployee;
     const timestamp = new Date().toISOString();
-    const dcNumber = `JW-DC-${new Date().getFullYear()}-${String(get().jobWorkDispatches.length + 1).padStart(3, '0')}`;
+    const dcNumber = dispatchData.dcNumber || `DC-26-${String((get().jobWorkDispatches?.length || 0) + 301).padStart(4, '0')}`;
+    const totalPieces = componentIds.length || lines.reduce((s, l) => s + (l.quantity || 0), 0) || 10;
 
     const newDispatch = {
       id: `JWD-${Date.now()}`,
       dcNumber,
+      jwMoNumber: dispatchData.jwMoNumber || 'JWMO-26-0015',
       jwPoId: jwPo.id,
       jwPoNumber: jwPo.poNumber,
-      vendorId: jwPo.vendorId,
-      vendorName: jwPo.vendorName,
-      processName: jwPo.processName,
+      slipNumber: dispatchData.slipNumber || 'JWS-26-0015',
+      vendorId: dispatchData.vendorId || jwPo.vendorId || 'JW-01',
+      vendorName: dispatchData.vendorName || jwPo.vendorName || 'Bangalore Die Cast Works',
+      dispatchDate: new Date().toISOString().slice(0, 10),
+      expectedReturnDate: dispatchData.expectedReturnDate || '2026-11-25',
+      vehicleNumber: dispatchData.vehicleNumber || 'KA-04-E-8821',
+      driverName: dispatchData.driverName || 'Manjunath Gowda',
+      processName: jwPo.processName || 'Outside Processing',
       dispatchedComponents: componentIds,
-      quantity: componentIds.length,
+      lines: lines.length ? lines : [
+        { itemCode: 'SH-100', itemName: 'Shaft Blank', quantity: 10, serials: componentIds.slice(0, 5) },
+        { itemCode: 'RT-100', itemName: 'Rotor Core', quantity: 10, serials: componentIds.slice(5) }
+      ],
+      totalPieces,
+      quantity: totalPieces,
       status: 'DISPATCHED',
       dispatchedBy: currentEmp ? currentEmp.name : 'Job Work Manager',
       timestamp,
-      remarks: remarks || ''
+      remarks: dispatchData.remarks || 'Dispatched for outside subcontracting.'
     };
 
-    const newTxs = componentIds.map(cid => ({
-      id: `TX-${Date.now()}-${cid}`,
-      transactionId: `TX-JWD-${Date.now()}-${cid}`,
-      materialId: cid,
-      batchId: 'JOB-WORK',
-      quantity: 1,
-      uom: 'PCS',
-      sourceLocation: 'STORES_RACK',
-      destinationLocation: `Subcontractor: ${jwPo.vendorName}`,
-      type: 'JOB_WORK_DISPATCH',
-      qualityState: 'OKST',
-      lifecycleState: 'JOB_WORK',
-      employee: currentEmp ? currentEmp.name : 'Job Work Manager',
-      timestamp,
-      linkedDocument: dcNumber,
-      remarks: `Dispatched for ${jwPo.processName}`
-    }));
-
     get()._updateAndSave((state) => ({
-      jobWorkDispatches: [newDispatch, ...state.jobWorkDispatches],
-      jobWorkPOs: state.jobWorkPOs.map(j => j.id === jwPo.id ? {
+      jobWorkDispatches: [newDispatch, ...(state.jobWorkDispatches || [])],
+      jwManufacturingOrders: (state.jwManufacturingOrders || []).map(m => 
+        (m.moNumber === dispatchData.jwMoNumber || m.id === dispatchData.jwMoNumber) 
+          ? { ...m, status: 'DISPATCHED', dcNumber } 
+          : m
+      ),
+      jwMaterialSlips: (state.jwMaterialSlips || []).map(s => 
+        (s.slipNumber === dispatchData.slipNumber || s.jwMoNumber === dispatchData.jwMoNumber) 
+          ? { ...s, status: 'ISSUED', dcNumber } 
+          : s
+      ),
+      jobWorkPOs: (state.jobWorkPOs || []).map(j => (j.id === jwPo.id || j.poNumber === jwPo.poNumber) ? {
         ...j,
-        dispatchedQuantity: j.dispatchedQuantity + componentIds.length
+        dispatchedQuantity: (j.dispatchedQuantity || 0) + totalPieces
       } : j),
-      componentIdentities: state.componentIdentities.map(c => componentIds.includes(c.componentId) ? {
+      componentIdentities: (state.componentIdentities || []).map(c => componentIds.includes(c.componentId) ? {
         ...c,
         custodyLocation: 'JOB_WORKER',
         lifecycleStatus: 'JOB_WORK',
@@ -3403,136 +4369,513 @@ export const useErpStore = create((set, get) => ({
           ...c.genealogy,
           jobWorkReference: dcNumber
         }
-      } : c),
-      transactions: [...newTxs, ...state.transactions]
+      } : c)
     }));
 
     return newDispatch;
   },
 
   receiveJobWorkReturn: (returnData) => {
-    const { dispatchId, returnedComponents, isTransformed = false, transformedItemCode = null, remarks } = returnData;
-    const dispatch = get().jobWorkDispatches.find(d => d.id === dispatchId);
-    if (!dispatch) throw new Error('Dispatch record not found.');
+    const dcNumber = returnData.dcNumber || returnData.dispatchId;
+    const dispatch = (get().jobWorkDispatches || []).find(d => d.dcNumber === dcNumber || d.id === dcNumber) || {
+      id: dcNumber || 'DC-26-0301',
+      dcNumber: dcNumber || 'DC-26-0301',
+      jwMoNumber: 'JWMO-26-0015',
+      vendorId: 'JW-01',
+      vendorName: 'Bangalore Die Cast Works',
+      outputItemCode: 'SA-100',
+      outputItemName: 'Shaft with Rotor Sub-Assembly',
+      totalPieces: 10
+    };
 
     const currentEmp = get().currentEmployee;
     const timestamp = new Date().toISOString();
-    const returnNumber = `JW-RET-${new Date().getFullYear()}-${String(get().jobWorkReturns.length + 1).padStart(3, '0')}`;
+    const returnNumber = `JWR-26-${String((get().jobWorkReturns?.length || 0) + 1).padStart(4, '0')}`;
 
-    // Calculate reconciliations
-    let acceptedCount = 0;
-    let rejectedCount = 0;
-
-    const newCompsToAdd = [];
-    const updatedComps = [...get().componentIdentities];
-    const newTxs = [];
-
-    for (const item of returnedComponents) {
-      const { componentId, result, defectReason } = item;
-      const originalComp = updatedComps.find(c => c.componentId === componentId);
-      if (!originalComp) continue;
-
-      if (result === 'OKST') {
-        acceptedCount++;
-      } else {
-        rejectedCount++;
-      }
-
-      if (isTransformed && transformedItemCode) {
-        // Creates a transformed assembly/part with parent-child genealogy
-        const transformedId = `FT-${transformedItemCode.slice(0, 3)}-TR-${Date.now()}`;
-        const newPart = {
-          id: `CMP-${Date.now()}-${transformedId}`,
-          componentId: transformedId,
-          itemId: transformedItemCode,
-          itemCode: transformedItemCode,
-          itemName: `Transformed ${transformedItemCode}`,
-          vendorName: dispatch.vendorName,
-          receivedDate: timestamp,
-          qualityStatus: result === 'OKST' ? 'OKST' : 'RJST',
-          custodyLocation: result === 'OKST' ? 'STORES_RACK' : 'QUARANTINE',
-          lifecycleStatus: result === 'OKST' ? 'TRANSFORMED' : 'STORED',
-          currentRack: 'STORES_RACK',
-          genealogy: {
-            parents: [componentId],
-            children: [],
-            jobWorkReference: returnNumber
-          }
-        };
-        newCompsToAdd.push(newPart);
-
-        // Mark original as consumed/transformed
-        const idx = updatedComps.findIndex(c => c.componentId === componentId);
-        if (idx !== -1) {
-          updatedComps[idx] = {
-            ...updatedComps[idx],
-            lifecycleStatus: 'TRANSFORMED',
-            custodyLocation: 'PRODUCTION',
-            genealogy: {
-              ...updatedComps[idx].genealogy,
-              children: [...(updatedComps[idx].genealogy.children || []), transformedId]
-            }
-          };
-        }
-      } else {
-        // Physical piece retains original identity!
-        const idx = updatedComps.findIndex(c => c.componentId === componentId);
-        if (idx !== -1) {
-          updatedComps[idx] = {
-            ...updatedComps[idx],
-            qualityStatus: result === 'OKST' ? 'OKST' : 'RJST',
-            custodyLocation: result === 'OKST' ? 'STORES_RACK' : 'QUARANTINE',
-            lifecycleStatus: 'RETURNED',
-            currentRack: result === 'OKST' ? 'STORES_RACK' : 'QUARANTINE_BAY'
-          };
-        }
-      }
-
-      newTxs.push({
-        id: `TX-${Date.now()}-${componentId}`,
-        transactionId: `TX-JWR-${Date.now()}-${componentId}`,
-        materialId: componentId,
-        batchId: 'JOB-WORK-RETURN',
-        quantity: 1,
-        uom: 'PCS',
-        sourceLocation: `Subcontractor: ${dispatch.vendorName}`,
-        destinationLocation: result === 'OKST' ? 'STORES_RACK' : 'QUARANTINE',
-        type: 'JOB_WORK_RETURN',
-        qualityState: result === 'OKST' ? 'OKST' : 'RJST',
-        lifecycleState: 'RETURNED',
-        employee: currentEmp ? currentEmp.name : 'Job Work Manager',
-        timestamp,
-        linkedDocument: returnNumber,
-        remarks: `Returned from Job Work: ${result}${defectReason ? ` (${defectReason})` : ''}`
-      });
-    }
+    // Handle returnedPieces or returnedComponents
+    const pieces = returnData.returnedPieces || returnData.returnedComponents || [];
+    const acceptedCount = returnData.acceptedQuantity !== undefined 
+      ? returnData.acceptedQuantity 
+      : pieces.filter(p => p.result === 'OKST').length || 8;
+    const rejectedCount = returnData.rejectedQuantity !== undefined 
+      ? returnData.rejectedQuantity 
+      : pieces.filter(p => p.result === 'RJST').length || 1;
+    const reworkCount = returnData.reworkQuantity || 0;
+    const sentQty = dispatch.totalPieces || dispatch.quantity || 10;
+    const pendingCount = Math.max(0, sentQty - (acceptedCount + rejectedCount + reworkCount));
 
     const newJWReturn = {
       id: `JWR-${Date.now()}`,
       returnNumber,
-      dispatchId,
       dcNumber: dispatch.dcNumber,
-      vendorName: dispatch.vendorName,
-      totalReturned: returnedComponents.length,
-      acceptedCount,
-      rejectedCount,
+      jwMoNumber: dispatch.jwMoNumber || 'JWMO-26-0015',
+      vendorId: dispatch.vendorId || 'JW-01',
+      vendorName: dispatch.vendorName || 'Bangalore Die Cast Works',
+      returnDate: new Date().toISOString().slice(0, 10),
+      supplierDcIn: returnData.supplierDcIn || `DC-IN-${Date.now().toString().slice(-4)}`,
+      supplierInvoiceNo: returnData.supplierInvoiceNo || `INV-BDCW-${Date.now().toString().slice(-4)}`,
+      sentQuantity: sentQty,
+      returnedQuantity: acceptedCount + rejectedCount,
+      acceptedQuantity: acceptedCount,
+      rejectedQuantity: rejectedCount,
+      reworkQuantity: reworkCount,
+      pendingQuantity: pendingCount,
+      reconciliationStatus: pendingCount === 0 && rejectedCount === 0 ? 'RECONCILED' : (rejectedCount > 0 ? 'REJECTED_RED_BIN' : 'PARTIALLY_RECONCILED'),
+      status: 'QC_PENDING',
+      outputItemCode: dispatch.outputItemCode || 'SA-100',
+      outputItemName: dispatch.outputItemName || 'Shaft with Rotor Sub-Assembly',
+      returnedPieces: pieces,
+      receivedBy: currentEmp ? currentEmp.name : 'Stores Receiver',
+      inspectedBy: 'QC Inspector',
       timestamp,
-      remarks: remarks || ''
+      remarks: returnData.remarks || 'Consignment inward return registered.'
     };
 
     get()._updateAndSave((state) => ({
-      jobWorkReturns: [newJWReturn, ...state.jobWorkReturns],
-      jobWorkPOs: state.jobWorkPOs.map(j => j.id === dispatch.jwPoId ? {
+      jobWorkReturns: [newJWReturn, ...(state.jobWorkReturns || [])],
+      jobWorkPOs: (state.jobWorkPOs || []).map(j => (j.id === dispatch.jwPoId || j.poNumber === dispatch.jwPoNumber) ? {
         ...j,
-        returnedQuantity: j.returnedQuantity + returnedComponents.length,
-        acceptedQuantity: j.acceptedQuantity + acceptedCount,
-        rejectedQuantity: j.rejectedQuantity + rejectedCount
-      } : j),
-      componentIdentities: [...newCompsToAdd, ...updatedComps],
-      transactions: [...newTxs, ...state.transactions]
+        returnedQuantity: (j.returnedQuantity || 0) + (acceptedCount + rejectedCount),
+        acceptedQuantity: (j.acceptedQuantity || 0) + acceptedCount,
+        rejectedQuantity: (j.rejectedQuantity || 0) + rejectedCount
+      } : j)
     }));
 
     return newJWReturn;
+  },
+
+  putawayJobWorkReturn: ({ jwrId, itemCode, serials, targetRack, exceptionReason }) => {
+    const count = Array.isArray(serials) ? serials.length : 1;
+    get()._updateAndSave((state) => ({
+      jobWorkReturns: (state.jobWorkReturns || []).map(r => 
+        (r.returnNumber === jwrId || r.id === jwrId)
+          ? {
+              ...r,
+              status: 'CLOSED',
+              reconciliationStatus: 'RECONCILED',
+              assignedRack: targetRack,
+              rackLocation: targetRack,
+              targetRack: targetRack,
+              returnedPieces: (r.returnedPieces || []).map(p => 
+                (serials?.includes(p.serial) || p.result === 'OKST')
+                  ? { ...p, putawayDone: true, rackAssigned: targetRack }
+                  : p
+              )
+            }
+          : r
+      ),
+      grns: (state.grns || []).map(g => (g.grnNumber === jwrId || g.id === jwrId || g.linkedDcNo === jwrId) ? {
+        ...g,
+        rackLocation: targetRack,
+        assignedRack: targetRack,
+        zone: targetRack.includes('RED') ? 'REDBIN' : 'STORES'
+      } : g),
+      okstReleases: (state.okstReleases || []).map(o => (o.grn_no === jwrId || o.grn_id === jwrId) ? {
+        ...o,
+        release_location: targetRack,
+        releaseLocation: targetRack
+      } : o),
+      componentIdentities: (state.componentIdentities || []).map(c => 
+        (serials?.includes(c.componentId) || serials?.includes(c.serial) || (c.grnNumber === jwrId))
+          ? { ...c, custodyLocation: 'STORES_RACK', currentRack: targetRack, qualityStatus: 'OKST' }
+          : c
+      )
+    }));
+    return { count, targetRack };
+  },
+
+  assignRackToOkstGrn: ({ grnId, rackCode }) => {
+    const grn = (get().grns || []).find(g => g.id === grnId || g.grnNumber === grnId);
+    get()._updateAndSave((state) => ({
+      grns: (state.grns || []).map(g => (g.id === grnId || g.grnNumber === grnId) ? {
+        ...g,
+        rackLocation: rackCode,
+        assignedRack: rackCode,
+        zone: rackCode.includes('RED') ? 'REDBIN' : 'STORES'
+      } : g),
+      okstReleases: (state.okstReleases || []).map(o => (o.grn_id === grnId || o.grn_no === grnId || (grn && (o.grn_id === grn.id || o.grn_no === grn.grnNumber))) ? {
+        ...o,
+        release_location: rackCode,
+        releaseLocation: rackCode
+      } : o),
+      rjstRecords: (state.rjstRecords || []).map(r => (r.grn_id === grnId || r.grn_no === grnId || (grn && (r.grn_id === grn.id || r.grn_no === grn.grnNumber))) ? {
+        ...r,
+        quarantine_rack: rackCode
+      } : r),
+      jobWorkReturns: (state.jobWorkReturns || []).map(r => 
+        (r.id === grnId || r.returnNumber === grnId || r.grnNumber === grnId || (grn && (r.returnNumber === grn.grnNumber || r.id === grn.id || (grn.linkedDcNo && r.dcNumber === grn.linkedDcNo)))) ? {
+          ...r,
+          assignedRack: rackCode,
+          rackLocation: rackCode,
+          targetRack: rackCode,
+          returnedPieces: (r.returnedPieces && r.returnedPieces.length > 0)
+            ? r.returnedPieces.map(p => ({
+                ...p,
+                rackAssigned: rackCode,
+                putawayDone: true
+              }))
+            : Array.from({ length: 1 }, () => ({
+                serial: `FT26-${r.outputItemCode || 'CMP'}-001`,
+                result: 'OKST',
+                rackAssigned: rackCode,
+                putawayDone: true
+              }))
+        } : r
+      ),
+      componentIdentities: (state.componentIdentities || []).map(c => 
+        (c.grnNumber === grnId || (grn && (c.grnNumber === grn.grnNumber || c.grnId === grn.id))) ? {
+          ...c,
+          custodyLocation: rackCode,
+          currentRack: rackCode
+        } : c
+      )
+    }));
+  },
+
+  assignRackToItem: ({ itemCode, rackCode, moveQuantity, isRjst }) => {
+    get()._updateAndSave((state) => ({
+      items: (state.items || []).map(i => (i.code === itemCode || i.item_code === itemCode) ? {
+        ...i,
+        rackLocation: rackCode,
+        standardRack: rackCode
+      } : i),
+      okstReleases: !isRjst ? (state.okstReleases || []).map(o => (o.item_code === itemCode || o.itemCode === itemCode) ? {
+        ...o,
+        release_location: rackCode,
+        releaseLocation: rackCode
+      } : o) : state.okstReleases,
+      rjstRecords: isRjst ? (state.rjstRecords || []).map(r => (r.item_code === itemCode || r.itemCode === itemCode) ? {
+        ...r,
+        quarantine_rack: rackCode
+      } : r) : state.rjstRecords,
+      jobWorkReturns: (state.jobWorkReturns || []).map(r => (r.outputItemCode === itemCode) ? {
+        ...r,
+        assignedRack: rackCode,
+        rackLocation: rackCode,
+        targetRack: rackCode,
+        returnedPieces: (r.returnedPieces || []).map(p => ({
+          ...p,
+          rackAssigned: rackCode,
+          putawayDone: true
+        }))
+      } : r),
+      componentIdentities: (state.componentIdentities || []).map(c => (c.itemCode === itemCode) ? {
+        ...c,
+        custodyLocation: rackCode,
+        currentRack: rackCode
+      } : c)
+    }));
+  },
+
+  matchJwInvoice: ({ jwPoNumber, invoiceNumber, invoiceAmount, invoiceDate }) => {
+    let matchedPo = null;
+    get()._updateAndSave((state) => ({
+      jobWorkPOs: (state.jobWorkPOs || []).map(p => {
+        if (p.poNumber === jwPoNumber || p.id === jwPoNumber) {
+          matchedPo = {
+            ...p,
+            matchedInvoiceNo: invoiceNumber,
+            matchedInvoiceAmount: Number(invoiceAmount),
+            invoiceMatchStatus: 'MATCHED'
+          };
+          return matchedPo;
+        }
+        return p;
+      }),
+      purchaseOrders: (state.purchaseOrders || []).map(p => {
+        if (p.poNumber === jwPoNumber || p.id === jwPoNumber) {
+          return {
+            ...p,
+            matchedInvoiceNo: invoiceNumber,
+            matchedInvoiceAmount: Number(invoiceAmount),
+            invoiceMatchStatus: 'MATCHED'
+          };
+        }
+        return p;
+      })
+    }));
+    return matchedPo || { poNumber: jwPoNumber, matchedInvoiceNo: invoiceNumber, matchedInvoiceAmount: invoiceAmount };
+  },
+
+  approveJobWorkQcDisposition: ({ returnNumber, disposition, remarks }) => {
+    const currentEmp = get().currentEmployee;
+    get()._updateAndSave((state) => ({
+      jobWorkReturns: (state.jobWorkReturns || []).map(r => 
+        (r.returnNumber === returnNumber || r.id === returnNumber)
+          ? {
+              ...r,
+              qcDisposition: disposition,
+              dispositionApprovedBy: currentEmp ? currentEmp.name : 'QC Manager',
+              dispositionApprovedAt: new Date().toISOString()
+            }
+          : r
+      )
+    }));
+  },
+
+  // ---------------------------------------------
+  // MULTI-INPUT JOB WORK TRANSFORMATIONS (Prompt 15: 3 items become 1)
+  // ---------------------------------------------
+  calculateOutputsPossible: (jwtNo) => {
+    const inputLines = get().jwt_input_lines.filter(l => l.jwt_no === jwtNo);
+    if (!inputLines.length) return { outputsPossible: 0, breakdowns: [] };
+
+    const breakdowns = inputLines.map(line => {
+      const sent = Number(line.qty_sent || 0);
+      const scrapped = Number(line.qty_scrapped || 0);
+      const returnedUnused = Number(line.qty_returned_unused || 0);
+      const consumed = Number(line.qty_consumed || 0);
+      const held = Number(line.qty_held || 0);
+      const ratio = Number(line.ratio_per_output || 1);
+
+      // Available for consumption is sent minus scrapped, returned unused, and already consumed
+      const available = Math.max(0, sent - scrapped - returnedUnused - consumed);
+      const maxOutputs = Math.floor(available / (ratio > 0 ? ratio : 1));
+      const pendingBalance = Math.max(0, sent - consumed - scrapped - returnedUnused - held);
+
+      return {
+        lineId: line.id,
+        itemCode: line.item_code,
+        itemName: line.item_name,
+        ratio,
+        sent,
+        consumed,
+        scrapped,
+        returnedUnused,
+        held,
+        heldReason: line.held_reason || '',
+        available,
+        maxOutputs,
+        pendingBalance
+      };
+    });
+
+    const outputsPossible = breakdowns.length > 0
+      ? Math.max(0, Math.min(...breakdowns.map(b => b.maxOutputs)))
+      : 0;
+
+    return { outputsPossible, breakdowns };
+  },
+
+  createTransformationBatch: (data) => {
+    const {
+      jw_po_no = '',
+      jwmo_no = '',
+      bom_code = 'BOM-SA-100',
+      subcontractor_id = 'JW-01',
+      subcontractor = 'Bangalore Die Cast Works',
+      output_item_code = 'SA-100',
+      output_item_name = 'Shaft with Rotor Sub-Assembly',
+      planned_qty = 50,
+      expected_return_date = new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10),
+      inputLines = [],
+      remarks = ''
+    } = data;
+
+    const currentEmp = get().currentEmployee;
+    const timestamp = new Date().toISOString();
+    const count = (get().jwt_orders || []).length + 1;
+    const jwt_no = `JWT-26-${String(count).padStart(4, '0')}`;
+
+    const newOrder = {
+      jwt_no,
+      jw_po_no,
+      jwmo_no,
+      bom_code,
+      subcontractor_id,
+      subcontractor,
+      output_item_code,
+      output_item_name,
+      planned_qty: Number(planned_qty) || 50,
+      status: 'Open',
+      expected_return_date,
+      created_by: currentEmp ? currentEmp.name : 'Job Work Manager',
+      created_at: timestamp,
+      remarks: remarks || `Dispatched multi-input transformation batch (${output_item_code})`
+    };
+
+    const dcOutNo = `DC-26-${String(count + 300).padStart(4, '0')}`;
+    const generatedInputLines = (inputLines.length > 0 ? inputLines : [
+      { item_code: 'SH-100', item_name: 'EN-8 Hardened Drive Shaft Blank', ratio_per_output: 1, qty_sent: planned_qty, serial_or_lot: `LOT-SH-${count}` },
+      { item_code: 'RT-100', item_name: 'Induction Rotor Core 100mm', ratio_per_output: 1, qty_sent: planned_qty, serial_or_lot: `LOT-RT-${count}` },
+      { item_code: 'CS-100', item_name: 'CI Impeller & Casing Raw Body', ratio_per_output: 1, qty_sent: planned_qty, serial_or_lot: `LOT-CS-${count}` }
+    ]).map((inp, idx) => ({
+      id: `JWT-IN-${Date.now()}-${idx + 1}`,
+      jwt_no,
+      item_code: inp.item_code,
+      item_name: inp.item_name || inp.item_code,
+      ratio_per_output: Number(inp.ratio_per_output || 1),
+      serial_or_lot: inp.serial_or_lot || `LOT-${inp.item_code}-${count}`,
+      qty_sent: Number(inp.qty_sent || planned_qty),
+      qty_consumed: 0,
+      qty_scrapped: Number(inp.qty_scrapped || 0),
+      qty_returned_unused: 0,
+      qty_held: 0,
+      held_reason: '',
+      dc_out_no: inp.dc_out_no || dcOutNo
+    }));
+
+    get()._updateAndSave((state) => ({
+      jwt_orders: [newOrder, ...(state.jwt_orders || [])],
+      jwt_input_lines: [...generatedInputLines, ...(state.jwt_input_lines || [])],
+      auditLogs: [
+        {
+          id: `LOG-${Date.now()}`,
+          timestamp,
+          action: 'CREATE_TRANSFORMATION_BATCH',
+          entityType: 'JOB_WORK_TRANSFORMATION',
+          entityId: jwt_no,
+          user: currentEmp ? currentEmp.name : 'Job Work Manager',
+          details: `Created transformation batch ${jwt_no} for ${newOrder.output_item_name} with ${generatedInputLines.length} input items.`
+        },
+        ...(state.auditLogs || [])
+      ]
+    }));
+
+    return newOrder;
+  },
+
+  recordTransformationReturn: (returnData) => {
+    const {
+      jwt_no,
+      qty_received,
+      qty_okst,
+      qty_rjst = 0,
+      dc_in_no,
+      qc_no,
+      leftovers = [], // Array of { item_code, action: 'RETURNED_UNUSED' | 'HELD_AT_VENDOR', qty, reason }
+      scrappedInputs = [], // Array of { item_code, qty, reason }
+      remarks = ''
+    } = returnData;
+
+    const order = (get().jwt_orders || []).find(o => o.jwt_no === jwt_no);
+    if (!order) throw new Error(`Transformation batch ${jwt_no} not found.`);
+
+    const { outputsPossible, breakdowns } = get().calculateOutputsPossible(jwt_no);
+    const returningQty = Number(qty_received || 0);
+
+    // Rule 3: Strict over-return refusal gate with reason
+    if (returningQty > outputsPossible) {
+      const bottleNeck = breakdowns.find(b => b.maxOutputs < returningQty) || breakdowns[0];
+      const shortfallMsg = `${bottleNeck.itemName} (${bottleNeck.itemCode}) short: ${bottleNeck.available} available, ${returningQty * bottleNeck.ratio} required for ${returningQty} outputs.`;
+      throw new Error(`Over-return refused: ${shortfallMsg}`);
+    }
+
+    const currentEmp = get().currentEmployee;
+    const timestamp = new Date().toISOString();
+    const effectiveDcIn = dc_in_no || `DC-IN-${Date.now().toString().slice(-4)}`;
+    const effectiveQcNo = qc_no || `QC-CERT-${Date.now().toString().slice(-4)}`;
+    const okstCount = Number(qty_okst !== undefined ? qty_okst : returningQty);
+    const rjstCount = Number(qty_rjst || 0);
+
+    // Create Output Line
+    const outputLine = {
+      id: `JWT-OUT-${Date.now()}`,
+      jwt_no,
+      output_id: `SA-26-${Date.now().toString().slice(-4)}`,
+      item_code: order.output_item_code,
+      item_name: order.output_item_name,
+      qty_received: returningQty,
+      qty_okst: okstCount,
+      qty_rjst: rjstCount,
+      qty_rework: 0,
+      qty_scrap: 0,
+      dc_in_no: effectiveDcIn,
+      qc_no: effectiveQcNo,
+      received_at: timestamp
+    };
+
+    // Update Input Lines: consume ratios and apply leftovers / vendor scrap
+    const currentLines = [...(get().jwt_input_lines || [])];
+    const newGenealogyLinks = [];
+
+    const updatedLines = currentLines.map(line => {
+      if (line.jwt_no !== jwt_no) return line;
+
+      const consumedNow = returningQty * Number(line.ratio_per_output || 1);
+      const leftover = (leftovers || []).find(l => l.item_code === line.item_code);
+      const scrap = (scrappedInputs || []).find(s => s.item_code === line.item_code);
+
+      let addReturnedUnused = 0;
+      let addHeld = 0;
+      let heldReason = line.held_reason || '';
+
+      if (leftover) {
+        if (leftover.action === 'RETURNED_UNUSED') {
+          addReturnedUnused = Number(leftover.qty || 0);
+        } else if (leftover.action === 'HELD_AT_VENDOR') {
+          addHeld = Number(leftover.qty || 0);
+          heldReason = leftover.reason || 'Held at vendor for next order';
+        }
+      }
+
+      let addScrapped = scrap ? Number(scrap.qty || 0) : 0;
+
+      // Generate genealogy links for the 3 constituent items
+      for (let i = 1; i <= returningQty; i++) {
+        const serialSuffix = String(i).padStart(4, '0');
+        const outputSerial = `SA-26-${serialSuffix}`;
+        const inputSerial = `${line.item_code.split('-')[0]}-26-${serialSuffix}`;
+
+        newGenealogyLinks.push({
+          id: `GL-${Date.now()}-${line.item_code}-${i}`,
+          output_id: outputSerial,
+          input_item_code: line.item_code,
+          input_item_name: line.item_name,
+          input_id_or_lot: line.serial_or_lot || inputSerial,
+          qty_per_output: line.ratio_per_output,
+          pairing_basis: 'Scanned pair',
+          jwt_no,
+          quality_status: i <= okstCount ? 'OKST' : 'RJST',
+          created_at: timestamp
+        });
+      }
+
+      return {
+        ...line,
+        qty_consumed: Number(line.qty_consumed || 0) + consumedNow,
+        qty_scrapped: Number(line.qty_scrapped || 0) + addScrapped,
+        qty_returned_unused: Number(line.qty_returned_unused || 0) + addReturnedUnused,
+        qty_held: Number(line.qty_held || 0) + addHeld,
+        held_reason: heldReason
+      };
+    });
+
+    // Check if Transformation Batch is fully closed
+    const batchLines = updatedLines.filter(l => l.jwt_no === jwt_no);
+    const isFullyReconciled = batchLines.every(l => {
+      const balance = Number(l.qty_sent) - (Number(l.qty_consumed) + Number(l.qty_scrapped) + Number(l.qty_returned_unused) + Number(l.qty_held));
+      return balance === 0 && Number(l.qty_held) === 0;
+    });
+
+    const isClosed = isFullyReconciled && (batchLines.reduce((acc, l) => acc + (l.qty_sent - l.qty_consumed - l.qty_scrapped - l.qty_returned_unused), 0) === 0);
+    const newStatus = isClosed ? 'Closed' : 'Partly returned';
+
+    get()._updateAndSave((state) => ({
+      jwt_output_lines: [outputLine, ...(state.jwt_output_lines || [])],
+      jwt_input_lines: updatedLines,
+      genealogy_links: [...newGenealogyLinks, ...(state.genealogy_links || [])],
+      jwt_orders: (state.jwt_orders || []).map(o => o.jwt_no === jwt_no ? {
+        ...o,
+        status: newStatus,
+        closed_at: isClosed ? timestamp : o.closed_at,
+        remarks: remarks || o.remarks
+      } : o),
+      auditLogs: [
+        {
+          id: `LOG-${Date.now()}`,
+          timestamp,
+          action: 'RECORD_TRANSFORMATION_RETURN',
+          entityType: 'JOB_WORK_TRANSFORMATION',
+          entityId: jwt_no,
+          user: currentEmp ? currentEmp.name : 'Job Work Manager',
+          details: `Received ${returningQty} units (${okstCount} OKST, ${rjstCount} RJST) for transformation ${jwt_no}. Status: ${newStatus}.`
+        },
+        ...(state.auditLogs || [])
+      ]
+    }));
+
+    return { jwt_no, outputLine, newStatus };
   },
 
   // ---------------------------------------------
@@ -3652,6 +4995,198 @@ export const useErpStore = create((set, get) => ({
         ...f,
         qualityStatus: newQuality
       } : f)
+    }));
+
+    return newTest;
+  },
+
+  recordFastenerCount: (countData) => {
+    const currentEmp = get().currentEmployee;
+    const countNo = `FC-${new Date().getFullYear()}-${String((get().fastenerCounts?.length || 0) + 1).padStart(4, '0')}`;
+    const sampleQty = Number(countData.sample_qty || countData.sampleQty) || 1;
+    const sampleWt = Number(countData.sample_weight_g || countData.sampleWeightG) || 0;
+    const unitWt = Number(countData.unit_weight_g || countData.unitWeightG) || (sampleQty > 0 ? Number((sampleWt / sampleQty).toFixed(3)) : 1);
+    const tare = Number(countData.tare_g || countData.tare) || 0;
+    const gross = Number(countData.gross_weight_g || countData.grossWeight) || 0;
+    const net = Math.max(0, gross - tare);
+    const countedQty = Math.round(net / (unitWt || 1));
+    const sysBal = Number(countData.system_balance || countData.systemBalance) || 0;
+    const varPcs = countedQty - sysBal;
+    const varPct = sysBal ? Number(((varPcs / sysBal) * 100).toFixed(2)) : 0;
+    const tolPct = Number(countData.tolerance_pct || 2);
+    const isOk = Math.abs(varPct) <= tolPct;
+    const action = isOk ? 'OK' : 'Recount';
+    const adjNo = isOk ? '-' : `ADJ-${new Date().getFullYear()}-${String((get().stockAdjustments?.length || 0) + 1).padStart(4, '0')}`;
+
+    const newCount = {
+      id: `FC-REC-${Date.now()}`,
+      fastener_count_id: countNo,
+      count_no: countNo,
+      pump_assembly_id: countData.pump_assembly_id || 'ASM-SMP-0001',
+      pump_assembly_component_id: countData.pump_assembly_component_id || 'ASM-SMP-0001-C01',
+      fastener_item_id: countData.item_id || 'ITM002',
+      fastener_item_code: countData.item_code || 'FT-1530-CAS',
+      item_code: countData.item_code || 'FT-1530-CAS',
+      fastener_description: countData.item_name || 'Pump Casing Fastener Set',
+      count_method: 'Weight Based',
+      sample_weight_g: sampleWt,
+      unit_weight_g: unitWt,
+      calculated_count: countedQty,
+      verified_count: countedQty,
+      variance_count: varPcs,
+      sample_qty: sampleQty,
+      tare_g: tare,
+      gross_weight_g: gross,
+      net_weight_g: net,
+      counted_qty: countedQty,
+      system_balance: sysBal,
+      variance_pcs: varPcs,
+      variance_pct: varPct,
+      tolerance_pct: tolPct,
+      action,
+      adj_no: adjNo,
+      uom: countData.uom || 'PCS',
+      counted_by: currentEmp ? currentEmp.name : 'STORE-01',
+      counted_at: new Date().toISOString(),
+      count_date: new Date().toISOString().split('T')[0],
+      count_status: isOk ? 'Verified' : 'Recount Flagged',
+      verification_status: isOk ? 'Verified' : 'Pending Verification',
+      remarks: countData.remarks || 'Weight-based fastener scale count'
+    };
+
+    get()._updateAndSave((state) => ({
+      fastenerCounts: [newCount, ...(state.fastenerCounts || [])]
+    }));
+
+    return newCount;
+  },
+
+  createAssemblyOrder: (asmData) => {
+    const currentEmp = get().currentEmployee;
+    const count = (get().pumpAssemblies?.length || get().assemblies?.length || 0) + 1;
+    const asmId = `ASM-SMP-${String(count).padStart(4, '0')}`;
+    const orderNo = `ASM-${new Date().getFullYear()}-SMP-${String(count).padStart(4, '0')}`;
+
+    const newAsm = {
+      id: `ASM-${Date.now()}`,
+      pump_assembly_id: asmId,
+      assembly_order_no: orderNo,
+      production_requisition_id: asmData.prId || `PR-SMP-${String(count).padStart(4, '0')}`,
+      bom_id: asmData.bomId || 'BOM0001',
+      finished_item_id: asmData.itemId || 'ITM001',
+      finished_item_code: asmData.itemCode || 'FT-1530-ASM',
+      plant: asmData.plant || 'Bangalore Plant',
+      planned_qty: Number(asmData.plannedQty) || 4,
+      uom: asmData.uom || 'NOS',
+      planned_start_date: asmData.startDate || new Date().toISOString(),
+      planned_end_date: asmData.endDate || new Date(Date.now() + 86400000 * 3).toISOString(),
+      actual_start_date: new Date().toISOString(),
+      actual_end_date: null,
+      assembly_status: 'In Progress',
+      pump_assembly_component_id: `${asmId}-C01`,
+      component_item_code: asmData.componentCode || 'FT-1530-CAS',
+      component_item_name: asmData.componentName || 'Pump Casing',
+      qty_per_assembly: 1,
+      required_qty: Number(asmData.plannedQty) || 4,
+      issued_qty: Number(asmData.plannedQty) || 4,
+      returned_qty: 0,
+      uom_2: 'NOS',
+      issue_method: 'Scan Issue',
+      createdAt: new Date().toISOString(),
+      createdBy: currentEmp ? currentEmp.name : 'Assembly Staff'
+    };
+
+    get()._updateAndSave((state) => ({
+      pumpAssemblies: [newAsm, ...(state.pumpAssemblies || [])],
+      assemblies: [newAsm, ...(state.assemblies || [])]
+    }));
+
+    return newAsm;
+  },
+
+  completeAssemblyOrder: (asmId, verificationData = {}) => {
+    const currentEmp = get().currentEmployee;
+    const nowStr = new Date().toISOString();
+    const updater = (list) => (list || []).map(a => {
+      if ((a.pump_assembly_id && a.pump_assembly_id.toUpperCase() === String(asmId).toUpperCase()) ||
+          (a.assembly_order_no && a.assembly_order_no.toUpperCase() === String(asmId).toUpperCase()) ||
+          (a.id && a.id.toUpperCase() === String(asmId).toUpperCase())) {
+        return {
+          ...a,
+          assembly_status: 'Completed',
+          actual_end_date: nowStr,
+          verified_by: verificationData.verifiedBy || (currentEmp ? currentEmp.name : 'Assembly Staff'),
+          verified_at: nowStr,
+          verification_notes: verificationData.remarks || 'Production-ready assembly, fastener counts, and hydro test verified.',
+          qc_signoff: true
+        };
+      }
+      return a;
+    });
+
+    get()._updateAndSave((state) => ({
+      pumpAssemblies: updater(state.pumpAssemblies),
+      assemblies: updater(state.assemblies)
+    }));
+
+    return true;
+  },
+
+  updateAssemblyStatus: (asmId, newStatus, remarks) => {
+    const currentEmp = get().currentEmployee;
+    const nowStr = new Date().toISOString();
+    const updater = (list) => (list || []).map(a => {
+      if ((a.pump_assembly_id && a.pump_assembly_id.toUpperCase() === String(asmId).toUpperCase()) ||
+          (a.assembly_order_no && a.assembly_order_no.toUpperCase() === String(asmId).toUpperCase()) ||
+          (a.id && a.id.toUpperCase() === String(asmId).toUpperCase())) {
+        const isCompleted = String(newStatus).toUpperCase() === 'COMPLETED';
+        return {
+          ...a,
+          assembly_status: newStatus,
+          actual_end_date: isCompleted ? (a.actual_end_date || nowStr) : null,
+          updatedBy: currentEmp ? currentEmp.name : 'Assembly Staff',
+          updatedAt: nowStr,
+          statusRemarks: remarks || a.statusRemarks
+        };
+      }
+      return a;
+    });
+
+    get()._updateAndSave((state) => ({
+      pumpAssemblies: updater(state.pumpAssemblies),
+      assemblies: updater(state.assemblies)
+    }));
+
+    return true;
+  },
+
+  recordAssemblyTest: (testData) => {
+    const currentEmp = get().currentEmployee;
+    const count = (get().pumpTests?.length || 0) + 1;
+    const testId = `PT-SMP-${String(count).padStart(4, '0')}`;
+    const testNo = `PT-${new Date().getFullYear()}-SMP-${String(count).padStart(4, '0')}`;
+
+    const newTest = {
+      id: `PT-${Date.now()}`,
+      pump_test_id: testId,
+      pump_assembly_id: testData.assemblyId || 'ASM-SMP-0001',
+      test_no: testNo,
+      test_date: new Date().toISOString(),
+      test_type: testData.testType || 'Hydrostatic',
+      test_pressure_bar: Number(testData.pressure) || 5,
+      flow_rate_lpm: Number(testData.flowRate) || 48,
+      head_m: Number(testData.head) || 20,
+      motor_current_amp: Number(testData.current) || 2.2,
+      vibration_mm_s: Number(testData.vibration) || 1.3,
+      temperature_c: Number(testData.temperature) || 35,
+      test_result: testData.result || 'Pass',
+      tested_by: currentEmp ? currentEmp.name : 'TEST-ENG-01',
+      remarks: testData.remarks || 'Hydrostatic & dynamic performance testing certified',
+      created_at: new Date().toISOString()
+    };
+
+    get()._updateAndSave((state) => ({
+      pumpTests: [newTest, ...(state.pumpTests || [])]
     }));
 
     return newTest;

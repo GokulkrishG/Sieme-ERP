@@ -42,9 +42,9 @@ export const ROLE_DEFAULT_ROUTES = {
   JOB_WORK_MANAGER: '/job-work',
 
   // 7. Assembly and Test
-  ASSEMBLY_STAFF: '/traceability?tab=assembly',
-  ASSEMBLY_OPERATOR: '/traceability?tab=assembly',
-  ASSEMBLY_MANAGER: '/traceability?tab=assembly',
+  ASSEMBLY_STAFF: '/traceability?tab=overview',
+  ASSEMBLY_OPERATOR: '/traceability?tab=overview',
+  ASSEMBLY_MANAGER: '/traceability?tab=overview',
 
   // 8. Sales
   SALES_STAFF: '/sales?tab=orders',

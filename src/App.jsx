@@ -337,7 +337,7 @@ function AppContent() {
           {/* Legacy Route Redirects */}
           <Route path="/purchase" element={<Navigate to="/procurement" replace />} />
           <Route path="/stores" element={<Navigate to="/inventory" replace />} />
-          <Route path="/assembly" element={<Navigate to="/traceability?tab=assembly" replace />} />
+          <Route path="/assembly" element={<Navigate to="/traceability?tab=overview" replace />} />
           <Route path="/ledger" element={<Navigate to="/inventory?tab=ledger" replace />} />
 
           {/* Fallback to login or overview */}

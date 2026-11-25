@@ -1,4 +1,19 @@
 import { INITIAL_COMPONENT_IDENTITIES } from './initialComponentIdentities.js';
+import { INITIAL_MANUFACTURING_ORDERS, INITIAL_MATERIAL_REQUISITIONS } from './productionSeed.js';
+import { 
+  INITIAL_JOB_WORK_MO, 
+  INITIAL_JW_MATERIAL_SLIPS, 
+  INITIAL_JW_POS, 
+  INITIAL_JW_DISPATCHES, 
+  INITIAL_JW_RETURNS, 
+  INITIAL_GENEALOGIES 
+} from './jobWorkProductionSeed.js';
+import {
+  INITIAL_JWT_ORDERS,
+  INITIAL_JWT_INPUT_LINES,
+  INITIAL_JWT_OUTPUT_LINES,
+  INITIAL_GENEALOGY_LINKS
+} from './initialTransformationSeed.js';
 
 // ZERO MOCK DATA - Strictly pristine empty state
 // All collections begin completely empty as requested in Part 1.
@@ -44,18 +59,23 @@ export const initialErpState = {
 
   // Department 5: Production
   productionPlans: [], // Production planning orders
-  manufacturingOrders: [], // Approved MOs
+  manufacturingOrders: INITIAL_MANUFACTURING_ORDERS || [], // Manufacturing orders (MO)
+  deletedManufacturingOrders: [], // Preserved audit tracking for deleted MOs
   materialIssueOrders: [], // Material Issue Orders (MIO)
-  materialRequisitions: [], // Material Requisition Forms (MRF)
+  materialRequisitions: INITIAL_MATERIAL_REQUISITIONS || [], // Material Requisition Slips (MRS)
   componentLoadings: [], // Scanned component loading sessions
 
   // Department 6: Job Work
-  jwManufacturingOrders: [], // Job-work manufacturing orders (JW MO)
-  jwMaterialSlips: [], // Job-work material issue slips (JW Slips)
-  jobWorkPOs: [], // Job-work purchase orders
-  jobWorkDispatches: [], // Outward DCs for job work
-  jobWorkReturns: [], // Inward returns & reconciliation
-  genealogies: [], // Input-to-output component genealogy trees
+  jwManufacturingOrders: INITIAL_JOB_WORK_MO || [], // Job-work manufacturing orders (JW MO)
+  jwMaterialSlips: INITIAL_JW_MATERIAL_SLIPS || [], // Job-work material issue slips (JW Slips)
+  jobWorkPOs: INITIAL_JW_POS || [], // Job-work purchase orders
+  jobWorkDispatches: INITIAL_JW_DISPATCHES || [], // Outward DCs for job work
+  jobWorkReturns: INITIAL_JW_RETURNS || [], // Inward returns & reconciliation
+  genealogies: INITIAL_GENEALOGIES || [], // Input-to-output component genealogy trees
+  jwt_orders: INITIAL_JWT_ORDERS || [], // Multi-input transformation batch orders (Prompt 15)
+  jwt_input_lines: INITIAL_JWT_INPUT_LINES || [], // Multi-input lines per transformation
+  jwt_output_lines: INITIAL_JWT_OUTPUT_LINES || [], // Multi-input return outputs
+  genealogy_links: INITIAL_GENEALOGY_LINKS || [], // N-input genealogy connections
 
   // Department 7: Assembly & Finished Goods
   assemblies: [], // Sub-assemblies with preserved input genealogy
