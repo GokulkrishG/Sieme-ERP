@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { 
   Factory, 
@@ -34,12 +34,280 @@ import {
   Boxes,
   PackageCheck,
   Info,
-  Trash2
+  Trash2,
+  Edit,
+  RotateCw,
+  RotateCcw,
+  Download,
+  Filter,
+  SlidersHorizontal,
+  Calendar,
+  LayoutGrid,
+  TrendingUp,
+  Award,
+  Eye
 } from 'lucide-react';
 import { useErpStore } from '../../store/useErpStore';
 import { StatusBadge } from '../common/StatusBadge';
 import { EmptyState } from '../common/EmptyState';
 import { FinseraBreadcrumb } from '../layout/FinseraBreadcrumb';
+import { 
+  getTimeBasedGreeting, 
+  formatTimestamp, 
+  getDynamicDatePresets, 
+  parseDateRangeString, 
+  isTimestampInRange,
+  getCurrentDateFormatted
+} from '../../utils/dateUtils';
+import { exportTableToExcel } from '../../services/excelExportService';
+
+// -------------------------------------------------------------
+// COLUMN VISIBILITY DROPDOWN
+// -------------------------------------------------------------
+const ColumnVisibilityDropdown = ({
+  columns = [],
+  visibleKeys = [],
+  onToggleKey,
+  onShowAll,
+  onReset,
+  label = "Filter Columns"
+}) => {
+  const [isOpen, setIsOpen] = useState(false);
+  const dropdownRef = useRef(null);
+
+  useEffect(() => {
+    const handleOutside = (e) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(e.target)) {
+        setIsOpen(false);
+      }
+    };
+    if (isOpen) {
+      document.addEventListener('mousedown', handleOutside);
+    }
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [isOpen]);
+
+  const allVisible = columns.length > 0 && visibleKeys.length === columns.length;
+
+  return (
+    <div className="relative inline-block text-left" ref={dropdownRef}>
+      <button
+        type="button"
+        onClick={() => setIsOpen(!isOpen)}
+        className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-bold transition-all active:scale-95 cursor-pointer flex-shrink-0 ${
+          allVisible
+            ? 'bg-purple-600 text-white border-purple-600 shadow-2xs'
+            : 'bg-white border-gray-200 text-gray-700 hover:bg-gray-50 hover:text-purple-700 shadow-2xs'
+        }`}
+        title="Show or hide table columns"
+      >
+        <SlidersHorizontal className="w-3.5 h-3.5" />
+        <span>{allVisible ? `All Columns (${columns.length})` : `${label} (${visibleKeys.length}/${columns.length})`}</span>
+        <ChevronDown className={`w-3 h-3 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
+      </button>
+
+      {isOpen && (
+        <div className="absolute right-0 mt-2 w-64 bg-white rounded-2xl shadow-xl border border-gray-200 p-3 z-50 animate-modal-pop text-left space-y-2 max-h-80 overflow-y-auto">
+          <div className="flex items-center justify-between pb-2 border-b border-gray-100 text-xs">
+            <span className="font-bold text-gray-800">Display Columns</span>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={onShowAll}
+                className="text-[11px] font-bold text-purple-600 hover:text-purple-800 hover:underline cursor-pointer"
+              >
+                Show All
+              </button>
+              {onReset && (
+                <>
+                  <span className="text-gray-300">|</span>
+                  <button
+                    type="button"
+                    onClick={onReset}
+                    className="text-[11px] font-semibold text-gray-500 hover:text-gray-700 hover:underline cursor-pointer"
+                  >
+                    Reset
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+
+          <div className="space-y-1.5 pt-1">
+            {columns.map(col => {
+              const isChecked = visibleKeys.includes(col.key);
+              return (
+                <label
+                  key={col.key}
+                  className="flex items-center gap-2.5 px-2 py-1.5 rounded-xl hover:bg-gray-50 cursor-pointer text-xs select-none transition-colors"
+                >
+                  <input
+                    type="checkbox"
+                    checked={isChecked}
+                    onChange={() => onToggleKey(col.key)}
+                    className="w-4 h-4 text-purple-600 rounded border-gray-300 focus:ring-purple-500 cursor-pointer"
+                  />
+                  <span className={`truncate ${isChecked ? 'text-gray-900 font-semibold' : 'text-gray-400'}`}>
+                    {col.label}
+                  </span>
+                </label>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+// Column definitions
+const MO_COLUMNS_DEF = [
+  { key: 'moNumber', label: 'MO Number' },
+  { key: 'requisitionNo', label: 'PR Ref' },
+  { key: 'productModel', label: 'Product Model' },
+  { key: 'productCode', label: 'Product Code' },
+  { key: 'targetQuantity', label: 'Target Qty' },
+  { key: 'completedQuantity', label: 'Completed' },
+  { key: 'readiness', label: 'BOM Readiness' },
+  { key: 'priority', label: 'Priority' },
+  { key: 'status', label: 'Status' },
+  { key: 'startDate', label: 'Start Date' },
+  { key: 'plannedCompletionDate', label: 'Target Date' },
+  { key: 'createdBy', label: 'Created By' },
+  { key: 'actions', label: 'Actions' }
+];
+
+const APPROVAL_MO_COLUMNS_DEF = [
+  { key: 'moNumber', label: 'MO Number' },
+  { key: 'requisitionNo', label: 'PR Reference' },
+  { key: 'productModel', label: 'Product Model' },
+  { key: 'targetQuantity', label: 'Target Qty' },
+  { key: 'priority', label: 'Priority' },
+  { key: 'startDate', label: 'Start Date' },
+  { key: 'plannedCompletionDate', label: 'Target Date' },
+  { key: 'createdBy', label: 'Submitted By' },
+  { key: 'remarks', label: 'Staff Remarks' },
+  { key: 'actions', label: 'Manager Actions' }
+];
+
+const APPROVAL_MRS_COLUMNS_DEF = [
+  { key: 'slipNumber', label: 'MRS Slip No' },
+  { key: 'moNumber', label: 'Linked MO' },
+  { key: 'itemCode', label: 'Component Code' },
+  { key: 'itemName', label: 'Description' },
+  { key: 'requestedQuantity', label: 'Requested Qty' },
+  { key: 'sourceRack', label: 'Rack' },
+  { key: 'priority', label: 'Priority' },
+  { key: 'createdBy', label: 'Requested By' },
+  { key: 'actions', label: 'Manager Actions' }
+];
+
+const MRS_COLUMNS_DEF = [
+  { key: 'slipNumber', label: 'MRS Slip No' },
+  { key: 'moNumber', label: 'Linked MO' },
+  { key: 'itemCode', label: 'Component Code' },
+  { key: 'itemName', label: 'Description' },
+  { key: 'requestedQuantity', label: 'Requested Qty' },
+  { key: 'issuedQuantity', label: 'Issued Qty' },
+  { key: 'sourceRack', label: 'Rack' },
+  { key: 'status', label: 'Status' },
+  { key: 'priority', label: 'Priority' },
+  { key: 'createdBy', label: 'Requested By' },
+  { key: 'actions', label: 'Actions' }
+];
+
+const PRODUCTION_REPORT_CONFIGS = [
+  {
+    id: 'manufacturing_orders',
+    title: 'Manufacturing Orders (MO) Daily Progress',
+    description: 'Pump assembly batches, floor loading, line velocity & completion status.',
+    filename: 'manufacturing_orders_progress',
+    columns: [
+      { key: 'moNumber', label: 'MO Number' },
+      { key: 'requisitionNo', label: 'PR Ref' },
+      { key: 'productModel', label: 'Pump Model / Variant' },
+      { key: 'productCode', label: 'Product Code' },
+      { key: 'targetQuantity', label: 'Target Qty' },
+      { key: 'completedQuantity', label: 'Completed' },
+      { key: 'status', label: 'Status' },
+      { key: 'priority', label: 'Priority' },
+      { key: 'startDate', label: 'Scheduled Date' },
+      { key: 'plannedCompletionDate', label: 'Target Date' },
+      { key: 'createdBy', label: 'Created By' },
+      { key: 'approvedBy', label: 'Approved By' }
+    ]
+  },
+  {
+    id: 'bom_readiness',
+    title: 'BOM Readiness & Kit Shortages',
+    description: 'Component bill of materials availability, stores reservation & shortages.',
+    filename: 'bom_readiness_shortages',
+    columns: [
+      { key: 'moNumber', label: 'MO Number' },
+      { key: 'productModel', label: 'Product Model' },
+      { key: 'componentCode', label: 'Component SKU' },
+      { key: 'componentName', label: 'Component Description' },
+      { key: 'requiredQty', label: 'Required Qty' },
+      { key: 'stockOnHand', label: 'Stock on Hand' },
+      { key: 'shortageQty', label: 'Shortage' },
+      { key: 'readinessState', label: 'BOM Readiness' },
+      { key: 'rackLocation', label: 'Primary Rack' },
+      { key: 'sourcingAction', label: 'Sourcing Action' }
+    ]
+  },
+  {
+    id: 'mrs_slips',
+    title: 'Material Requisition Slips (MRS) Picking & Issues',
+    description: 'Stores-to-floor component picking, BOM kit issues & shortages.',
+    filename: 'mrs_picking_issues',
+    columns: [
+      { key: 'slipNumber', label: 'MRS Slip No' },
+      { key: 'moNumber', label: 'Linked MO' },
+      { key: 'itemCode', label: 'Component Code' },
+      { key: 'itemName', label: 'Description' },
+      { key: 'requestedQuantity', label: 'Requested Qty' },
+      { key: 'issuedQuantity', label: 'Issued Qty' },
+      { key: 'sourceRack', label: 'Source Rack' },
+      { key: 'status', label: 'Status' },
+      { key: 'priority', label: 'Priority' },
+      { key: 'createdBy', label: 'Requested By' },
+      { key: 'createdAt', label: 'Created Date' }
+    ]
+  },
+  {
+    id: 'wip_moves',
+    title: 'Machining Moves & Shop Floor WIP',
+    description: 'Operation-to-operation workstation moves, scrap logging & traceability.',
+    filename: 'wip_machining_moves',
+    columns: [
+      { key: 'moveId', label: 'Move ID' },
+      { key: 'pieceSerial', label: 'Component Serial' },
+      { key: 'itemCode', label: 'Item Code' },
+      { key: 'fromOp', label: 'From Operation' },
+      { key: 'toOp', label: 'To Operation' },
+      { key: 'machineId', label: 'Workstation' },
+      { key: 'operator', label: 'Operator' },
+      { key: 'timestamp', label: 'Timestamp' }
+    ]
+  },
+  {
+    id: 'assembly_tests',
+    title: 'Assembly Station & Performance Test Logs',
+    description: '100% BOM barcode scan build, hydro & electrical test certifications.',
+    filename: 'pump_test_certifications',
+    columns: [
+      { key: 'testReportNumber', label: 'Test Cert No' },
+      { key: 'pumpSerial', label: 'Pump Serial' },
+      { key: 'moNumber', label: 'MO Ref' },
+      { key: 'flowRate', label: 'Flow Rate (m³/h)' },
+      { key: 'head', label: 'Head (m)' },
+      { key: 'current', label: 'Current (A)' },
+      { key: 'hydrostaticPressure', label: 'Hydro Pressure (bar)' },
+      { key: 'result', label: 'Result (PASS/FAIL)' },
+      { key: 'testedAt', label: 'Certification Date' }
+    ]
+  }
+];
 
 export const ProductionPortal = ({ 
   onOpenScanner, 
@@ -47,12 +315,72 @@ export const ProductionPortal = ({
   onOpenBackupModal, 
   onOpenTestGuide,
   isEmbedded = false,
-  externalTab = 'orders'
+  externalTab = 'orders',
+  externalFilter = 'ALL',
+  onSelectTab
 }) => {
   const [searchParams, setSearchParams] = useSearchParams();
   const [activeTab, setActiveTab] = useState(externalTab || 'orders');
   const [feedback, setFeedback] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
+
+  // Subsections / Filters
+  const [moSubSection, setMoSubSection] = useState('all'); // 'all' | 'pending' | 'approved' | 'in_progress' | 'completed'
+  const [approvalSubSection, setApprovalSubSection] = useState('pending-mos'); // 'pending-mos' | 'pending-mrs'
+  const [mrsSubSection, setMrsSubSection] = useState('all'); // 'all' | 'pending' | 'approved' | 'issued'
+
+  // Modals & Interactive State
+  const [isCreateMoModalOpen, setIsCreateMoModalOpen] = useState(false);
+  const [editMoModalData, setEditMoModalData] = useState(null);
+  const [rejectMoModalData, setRejectMoModalData] = useState(null);
+  const [moRejectionReasonInput, setMoRejectionReasonInput] = useState('');
+  const [deleteMoConfirmData, setDeleteMoConfirmData] = useState(null);
+  const [viewMoModalData, setViewMoModalData] = useState(null);
+  const [reevaluateMoModalData, setReevaluateMoModalData] = useState(null);
+  const [reevaluateForm, setReevaluateForm] = useState({
+    productModel: '',
+    targetQuantity: 5,
+    priority: 'Medium',
+    startDate: '',
+    plannedCompletionDate: '',
+    remarks: '',
+    notes: ''
+  });
+
+  const [isCreateMrsModalOpen, setIsCreateMrsModalOpen] = useState(false);
+  const [isIssueMrsModalOpen, setIsIssueMrsModalOpen] = useState(false);
+  const [isLogMoveModalOpen, setIsLogMoveModalOpen] = useState(false);
+  const [isScrapModalOpen, setIsScrapModalOpen] = useState(false);
+  const [isTestModalOpen, setIsTestModalOpen] = useState(false);
+  const [selectedMrsForIssue, setSelectedMrsForIssue] = useState(null);
+  const [expandedMoId, setExpandedMoId] = useState(null);
+
+  // Column Visibility States
+  const [moVisibleColumns, setMoVisibleColumns] = useState(() => MO_COLUMNS_DEF.map(c => c.key));
+  const [approvalMoVisibleColumns, setApprovalMoVisibleColumns] = useState(() => APPROVAL_MO_COLUMNS_DEF.map(c => c.key));
+  const [approvalMrsVisibleColumns, setApprovalMrsVisibleColumns] = useState(() => APPROVAL_MRS_COLUMNS_DEF.map(c => c.key));
+  const [mrsVisibleColumns, setMrsVisibleColumns] = useState(() => MRS_COLUMNS_DEF.map(c => c.key));
+
+  // Reports Workspace State
+  const [activeReportId, setActiveReportId] = useState('manufacturing_orders');
+  const [reportDateRange, setReportDateRange] = useState('All Dates (Full History)');
+  const [reportSearchQuery, setReportSearchQuery] = useState('');
+  const activeReportConfig = useMemo(() => PRODUCTION_REPORT_CONFIGS.find(r => r.id === activeReportId) || PRODUCTION_REPORT_CONFIGS[0], [activeReportId]);
+  const [reportVisibleColumns, setReportVisibleColumns] = useState(() => activeReportConfig.columns.map(c => c.key));
+
+  useEffect(() => {
+    setReportVisibleColumns(activeReportConfig.columns.map(c => c.key));
+  }, [activeReportId]);
+
+  // Real-time clock for dynamic greeting & timestamp display
+  const [currentTime, setCurrentTime] = useState(new Date());
+  useEffect(() => {
+    const timer = setInterval(() => setCurrentTime(new Date()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const greeting = getTimeBasedGreeting(currentTime);
+  const formattedTime = formatTimestamp(currentTime);
 
   const navigateToTab = (tabId) => {
     setActiveTab(tabId);
@@ -61,26 +389,69 @@ export const ProductionPortal = ({
     }
   };
 
-  // Modals & Interactive State
-  const [isCreateMoModalOpen, setIsCreateMoModalOpen] = useState(false);
-  const [isCreateMrsModalOpen, setIsCreateMrsModalOpen] = useState(false);
-  const [isIssueMrsModalOpen, setIsIssueMrsModalOpen] = useState(false);
-  const [isLogMoveModalOpen, setIsLogMoveModalOpen] = useState(false);
-  const [isScrapModalOpen, setIsScrapModalOpen] = useState(false);
-  const [isTestModalOpen, setIsTestModalOpen] = useState(false);
-  const [selectedMrsForIssue, setSelectedMrsForIssue] = useState(null);
-  const [expandedMoId, setExpandedMoId] = useState(null);
-  const [mrsSourceFilter, setMrsSourceFilter] = useState('ALL');
-
   // Sync externalTab from SectionShell
   useEffect(() => {
-    if (externalTab) {
+    if (externalTab && externalTab !== 'overview' && externalTab !== 'dashboard') {
       setActiveTab(externalTab);
+      if (externalTab === 'reports' && externalFilter && externalFilter !== 'ALL') {
+        const ef = String(externalFilter).toLowerCase();
+        if (PRODUCTION_REPORT_CONFIGS.some(r => r.id === ef)) {
+          setActiveReportId(ef);
+        }
+      }
     }
-  }, [externalTab]);
+  }, [externalTab, externalFilter]);
+
+  // Sync externalFilter (e.g. CREATE_MO from header button)
+  useEffect(() => {
+    if (externalFilter && String(externalFilter).startsWith('CREATE_MO')) {
+      setIsCreateMoModalOpen(true);
+    } else if (externalFilter && String(externalFilter).startsWith('CREATE_MRS')) {
+      setIsCreateMrsModalOpen(true);
+    } else if (externalFilter) {
+      const ef = String(externalFilter).toLowerCase();
+      if (activeTab === 'orders') {
+        setMoSubSection(ef === 'all' ? 'all' : ef);
+      } else if (activeTab === 'slips') {
+        setMrsSubSection(ef === 'all' ? 'all' : ef);
+      } else if (activeTab === 'approvals') {
+        if (ef.includes('mrs') || ef.includes('slip')) {
+          setApprovalSubSection('pending-mrs');
+        } else {
+          setApprovalSubSection('pending-mos');
+        }
+      } else if (activeTab === 'reports') {
+        if (PRODUCTION_REPORT_CONFIGS.some(r => r.id === ef)) {
+          setActiveReportId(ef);
+        }
+      }
+    }
+  }, [externalFilter, activeTab]);
+
+  // Global Escape key listener to close modals
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setIsCreateMoModalOpen(false);
+        setEditMoModalData(null);
+        setRejectMoModalData(null);
+        setDeleteMoConfirmData(null);
+        setViewMoModalData(null);
+        setReevaluateMoModalData(null);
+        setIsCreateMrsModalOpen(false);
+        setIsIssueMrsModalOpen(false);
+        setIsLogMoveModalOpen(false);
+        setIsScrapModalOpen(false);
+        setIsTestModalOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
 
   // Store bindings
   const manufacturingOrders = useErpStore((s) => s.manufacturingOrders) || [];
+  const deletedManufacturingOrders = useErpStore((s) => s.deletedManufacturingOrders) || [];
   const materialRequisitions = useErpStore((s) => s.materialRequisitions) || [];
   const wipOperations = useErpStore((s) => s.wipOperations) || [];
   const assemblies = useErpStore((s) => s.assemblies) || [];
@@ -92,16 +463,18 @@ export const ProductionPortal = ({
   const activeRole = useErpStore((s) => s.activeRole);
   const currentEmployee = useErpStore((s) => s.currentEmployee);
 
-  const effectiveRole = activeRole || currentEmployee?.role || 'PRODUCTION_STAFF';
-  const isManager = effectiveRole === 'PRODUCTION_MANAGER' || effectiveRole === 'ADMIN' || effectiveRole === 'SUPER_ADMIN' || effectiveRole === 'CEO';
+  // Role permissions
+  const effectiveRole = (activeRole || currentEmployee?.role || 'PRODUCTION_STAFF').replace(/_CREATOR/g, '_STAFF');
+  const isManager = effectiveRole === 'PRODUCTION_MANAGER' || effectiveRole === 'PLANT_MANAGER' || effectiveRole === 'ADMIN' || effectiveRole === 'SUPER_ADMIN' || effectiveRole === 'CEO' || effectiveRole?.includes('MANAGER') || effectiveRole?.includes('LEAD');
   const isStaff = !isManager;
 
   // Store actions
   const createManufacturingOrder = useErpStore((s) => s.createManufacturingOrder);
   const approveManufacturingOrder = useErpStore((s) => s.approveManufacturingOrder);
+  const rejectManufacturingOrder = useErpStore((s) => s.rejectManufacturingOrder);
+  const resubmitManufacturingOrder = useErpStore((s) => s.resubmitManufacturingOrder);
   const updateManufacturingOrder = useErpStore((s) => s.updateManufacturingOrder);
   const deleteManufacturingOrder = useErpStore((s) => s.deleteManufacturingOrder);
-  const releaseManufacturingOrder = useErpStore((s) => s.releaseManufacturingOrder);
   const createMaterialRequisitionSlip = useErpStore((s) => s.createMaterialRequisitionSlip);
   const approveMaterialRequisitionSlip = useErpStore((s) => s.approveMaterialRequisitionSlip);
   const deleteMaterialRequisitionSlip = useErpStore((s) => s.deleteMaterialRequisitionSlip);
@@ -111,38 +484,89 @@ export const ProductionPortal = ({
   const completePumpAssembly = useErpStore((s) => s.completePumpAssembly);
   const recordPumpTestResult = useErpStore((s) => s.recordPumpTestResult);
 
+  // Pending counts
+  const pendingMos = useMemo(() => manufacturingOrders.filter(m => (m.status || '').toUpperCase() === 'PENDING_APPROVAL'), [manufacturingOrders]);
+  const pendingMrs = useMemo(() => materialRequisitions.filter(s => (s.status || '').toUpperCase() === 'PENDING_APPROVAL'), [materialRequisitions]);
+  const pendingMosCount = pendingMos.length;
+  const pendingMrsCount = pendingMrs.length;
+  const pendingTotalCount = pendingMosCount + pendingMrsCount;
+
+  const rejectedMosCount = useMemo(() => manufacturingOrders.filter(m => (m.status || '').toUpperCase() === 'REJECTED').length, [manufacturingOrders]);
+  const rejectedMrsCount = useMemo(() => materialRequisitions.filter(s => (s.status || '').toUpperCase() === 'REJECTED').length, [materialRequisitions]);
+  const rejectedTotalCount = rejectedMosCount + rejectedMrsCount;
+
+  const topRejectedProductionItems = useMemo(() => {
+    const rejMos = manufacturingOrders
+      .filter(m => (m.status || '').toUpperCase() === 'REJECTED')
+      .map(m => ({
+        type: 'MO',
+        id: m.id || m.moNumber,
+        code: m.moNumber || m.id || 'MO-REF',
+        title: m.productModel || 'Manufacturing Order',
+        subtitle: `Target: ${m.targetQuantity || 0} Units`,
+        requestedBy: m.createdBy || 'Production Staff',
+        remarks: m.rejectionRemarks || m.remarks || 'Returned by manager for production schedule/material review',
+        date: m.rejectionDate || m.updatedAt || m.startDate || 'Recent',
+        targetTab: 'orders'
+      }));
+
+    const rejMrs = materialRequisitions
+      .filter(m => (m.status || '').toUpperCase() === 'REJECTED')
+      .map(m => ({
+        type: 'MRS',
+        id: m.id || m.slipNumber,
+        code: m.slipNumber || m.id || 'MRS-REF',
+        title: m.itemName || m.itemCode || 'Material Requisition Slip',
+        subtitle: `Req Qty: ${m.requestedQuantity || 0}`,
+        requestedBy: m.createdBy || 'Production Staff',
+        remarks: m.rejectionRemarks || m.remarks || 'Returned by manager for shortage/rack review',
+        date: m.rejectionDate || m.updatedAt || 'Recent',
+        targetTab: 'slips'
+      }));
+
+    return [...rejMos, ...rejMrs].slice(0, 5);
+  }, [manufacturingOrders, materialRequisitions]);
+
   // Forms
   const [moForm, setMoForm] = useState({
-    productModel: 'Centrifugal Process Pump CP-100',
-    productCode: 'FT-CP-100',
-    bomNumber: 'BOM-CP-100',
-    targetQuantity: 20,
+    productModel: 'Transformer Oil Pump Assembly',
+    productCode: 'FT-1530-ASM',
+    bomNumber: 'BOM-FT-1530',
+    targetQuantity: 5,
+    priority: 'High',
     startDate: new Date().toISOString().slice(0, 10),
-    plannedCompletionDate: '2026-11-30'
+    plannedCompletionDate: '2026-03-15',
+    remarks: 'Scheduled production run for transformer oil pump assembly'
+  });
+
+  const [editMoForm, setEditMoForm] = useState({
+    productModel: '',
+    targetQuantity: 5,
+    priority: 'Medium',
+    startDate: '',
+    plannedCompletionDate: '',
+    remarks: ''
   });
 
   const [mrsForm, setMrsForm] = useState({
-    moNumber: 'MO-26-0050',
-    itemCode: 'IM-100',
-    itemName: 'Precision CNC Milled Impeller 100',
-    requestedQuantity: 4,
-    sourceRack: 'RCK-B-02',
-    rawMaterialConversion: false,
-    rawUom: 'Roll',
-    conversionRatio: 5,
-    rawQuantity: 1
+    moNumber: 'MO-2026-0001',
+    itemCode: 'FT-1530-CAS',
+    itemName: 'Pump Casing',
+    requestedQuantity: 6,
+    sourceRack: 'RCK-A-01',
+    priority: 'High',
+    remarks: 'Material picking slip for pump casing'
   });
 
   const [issueMrsForm, setIssueMrsForm] = useState({
-    scannedSerialsText: 'IM-26-0001, IM-26-0002, IM-26-0003, IM-26-0004',
-    rackLocation: 'RCK-B-02'
+    scannedSerialsText: 'FT26-FT-1530-CAS-0001, FT26-FT-1530-CAS-0002, FT26-FT-1530-CAS-0003, FT26-FT-1530-CAS-0004, FT26-FT-1530-CAS-0005, FT26-FT-1530-CAS-0006',
+    rackLocation: 'RCK-A-01'
   });
 
   // Assembly Build Terminal state
-  const [selectedAssemblyMoNumber, setSelectedAssemblyMoNumber] = useState('');
   const [assemblyTerminal, setAssemblyTerminal] = useState({
     pumpSerial: 'PUMP-2026-SMP-0101',
-    moNumber: 'PR-2026-0001',
+    moNumber: 'MO-2026-0001',
     productModel: 'Transformer Oil Pump Assembly',
     productCode: 'FT-1530-ASM',
     shaftSerial: 'FT26-FT-1530-SHA-0001',
@@ -152,8 +576,8 @@ export const ProductionPortal = ({
 
   // Test form state
   const [testForm, setTestForm] = useState({
-    pumpSerial: 'PUMP-26-00125',
-    moNumber: 'MO-26-0050',
+    pumpSerial: 'PUMP-2026-SMP-0101',
+    moNumber: 'MO-2026-0001',
     flowRate: 12.2,
     head: 28.6,
     current: 4.5,
@@ -166,8 +590,8 @@ export const ProductionPortal = ({
 
   // WIP Move form state
   const [wipMoveForm, setWipMoveForm] = useState({
-    pieceSerial: 'IM-26-0003',
-    itemCode: 'IM-100',
+    pieceSerial: 'FT26-FT-1530-IMP-0001',
+    itemCode: 'FT-1530-IMP',
     fromOp: 'Machining Final Bore',
     toOp: 'Dynamic Balancing',
     machineId: 'CNC-BAL-02',
@@ -177,10 +601,10 @@ export const ProductionPortal = ({
 
   // Scrap form state
   const [scrapForm, setScrapForm] = useState({
-    pieceSerial: 'IM-26-0004',
+    pieceSerial: 'FT26-FT-1530-IMP-0004',
     scrapCode: 'SCRAP-TOL-01',
     reason: 'Keyway slot width oversize by 0.12mm. Exceeds tolerance limit.',
-    approvedBy: 'Production Supervisor'
+    approvedBy: 'Suresh Patil (Plant Manager)'
   });
 
   // Handlers
@@ -188,17 +612,151 @@ export const ProductionPortal = ({
     e.preventDefault();
     try {
       const mo = createManufacturingOrder(moForm);
-      setFeedback({ type: 'success', text: `Manufacturing Order ${mo.moNumber} created with readiness ${mo.readinessStatus}!` });
+      setFeedback({ 
+        type: 'success', 
+        text: isManager 
+          ? `Manufacturing Order ${mo.moNumber} created and authorized for production floor!` 
+          : `Manufacturing Order ${mo.moNumber} created successfully! Status: PENDING_APPROVAL. Waiting for Manager authorization.` 
+      });
       setIsCreateMoModalOpen(false);
+      setMoForm({
+        productModel: 'Centrifugal Process Pump CP-100',
+        productCode: 'FT-CP-100',
+        bomNumber: 'BOM-CP-100',
+        targetQuantity: 5,
+        priority: 'High',
+        startDate: new Date().toISOString().slice(0, 10),
+        plannedCompletionDate: '2026-03-15',
+        remarks: 'Scheduled production run for pump assembly'
+      });
     } catch (err) {
       setFeedback({ type: 'error', text: err.message });
     }
   };
 
-  const handleReleaseMo = (moId) => {
+  const handleDownloadMo = (mo) => {
     try {
-      releaseManufacturingOrder(moId);
-      setFeedback({ type: 'success', text: `MO ${moId} released to production floor! Material requisitions enabled.` });
+      const rows = [
+        ['Manufacturing Order', mo.moNumber],
+        ['Requisition No', mo.requisitionNo || '—'],
+        ['Product Model', mo.productModel],
+        ['Product Assembly Code', mo.productCode],
+        ['BOM Reference', mo.bomNumber || '—'],
+        ['Target Quantity', `${mo.targetQuantity} Units`],
+        ['Completed Quantity', `${mo.completedQuantity || 0} Built`],
+        ['Priority', mo.priority || 'Medium'],
+        ['Status', mo.status],
+        ['Start Date', mo.startDate || '—'],
+        ['Planned Target Date', mo.plannedCompletionDate || '—'],
+        ['Submitted By', mo.createdBy || 'Production Staff'],
+        ['Approved By', mo.approvedBy || 'Pending Manager Authorization'],
+        ['Remarks', mo.remarks || '—']
+      ];
+      const csvContent = 'data:text/csv;charset=utf-8,' + rows.map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n');
+      const encodedUri = encodeURI(csvContent);
+      const link = document.createElement('a');
+      link.setAttribute('href', encodedUri);
+      link.setAttribute('download', `${mo.moNumber}_production_traveler.csv`);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      setFeedback({ type: 'success', text: `Downloaded MO Traveler for ${mo.moNumber}` });
+    } catch (err) {
+      setFeedback({ type: 'error', text: 'Failed to download MO traveler: ' + err.message });
+    }
+  };
+
+  const handleApproveMo = (moId) => {
+    try {
+      approveManufacturingOrder(moId, currentEmployee);
+      setFeedback({ type: 'success', text: `Manufacturing Order ${moId} approved and authorized for production floor!` });
+    } catch (err) {
+      setFeedback({ type: 'error', text: err.message });
+    }
+  };
+
+  const handleRejectMo = () => {
+    if (!rejectMoModalData) return;
+    try {
+      rejectManufacturingOrder(rejectMoModalData.id || rejectMoModalData.moNumber, moRejectionReasonInput.trim() || 'Rejected by Manager', currentEmployee);
+      setFeedback({ type: 'success', text: `Manufacturing Order ${rejectMoModalData.moNumber} rejected and sent back with remarks.` });
+      setRejectMoModalData(null);
+      setMoRejectionReasonInput('');
+    } catch (err) {
+      setFeedback({ type: 'error', text: err.message });
+    }
+  };
+
+  const handleOpenReevaluateMo = (mo) => {
+    setReevaluateMoModalData(mo);
+    setReevaluateForm({
+      productModel: mo.productModel || '',
+      targetQuantity: mo.targetQuantity || 5,
+      priority: mo.priority || 'Medium',
+      startDate: mo.startDate || '',
+      plannedCompletionDate: mo.plannedCompletionDate || '',
+      remarks: mo.remarks || '',
+      notes: ''
+    });
+  };
+
+  const handleConfirmReevaluateMo = (e) => {
+    e.preventDefault();
+    if (!reevaluateMoModalData) return;
+    try {
+      resubmitManufacturingOrder(
+        reevaluateMoModalData.id || reevaluateMoModalData.moNumber,
+        {
+          productModel: reevaluateForm.productModel,
+          targetQuantity: Number(reevaluateForm.targetQuantity),
+          priority: reevaluateForm.priority,
+          startDate: reevaluateForm.startDate,
+          plannedCompletionDate: reevaluateForm.plannedCompletionDate,
+          remarks: reevaluateForm.remarks
+        },
+        currentEmployee,
+        reevaluateForm.notes.trim() || 'Rectified parameters and resubmitted for manager authorization.'
+      );
+      setFeedback({
+        type: 'success',
+        text: `MO ${reevaluateMoModalData.moNumber} re-evaluated & resubmitted for Manager approval!`
+      });
+      setReevaluateMoModalData(null);
+    } catch (err) {
+      setFeedback({ type: 'error', text: err.message });
+    }
+  };
+
+  const handleOpenEditMo = (mo) => {
+    setEditMoModalData(mo);
+    setEditMoForm({
+      productModel: mo.productModel || '',
+      targetQuantity: mo.targetQuantity || 5,
+      priority: mo.priority || 'Medium',
+      startDate: mo.startDate || '',
+      plannedCompletionDate: mo.plannedCompletionDate || '',
+      remarks: mo.remarks || ''
+    });
+  };
+
+  const handleSaveEditMo = (e) => {
+    e.preventDefault();
+    if (!editMoModalData) return;
+    try {
+      updateManufacturingOrder(editMoModalData.id || editMoModalData.moNumber, editMoForm);
+      setFeedback({ type: 'success', text: `Manufacturing Order ${editMoModalData.moNumber} updated successfully by Manager!` });
+      setEditMoModalData(null);
+    } catch (err) {
+      setFeedback({ type: 'error', text: err.message });
+    }
+  };
+
+  const handleDeleteMo = () => {
+    if (!deleteMoConfirmData) return;
+    try {
+      deleteManufacturingOrder(deleteMoConfirmData.id || deleteMoConfirmData.moNumber, 'Voided by Manager');
+      setFeedback({ type: 'success', text: `Manufacturing Order ${deleteMoConfirmData.moNumber} removed by Manager.` });
+      setDeleteMoConfirmData(null);
     } catch (err) {
       setFeedback({ type: 'error', text: err.message });
     }
@@ -208,18 +766,32 @@ export const ProductionPortal = ({
     e.preventDefault();
     try {
       const mrs = createMaterialRequisitionSlip(mrsForm);
-      setFeedback({ type: 'success', text: `Requisition ${mrs.mrsNumber} submitted for supervisor sign-off! Navigating to Material Requisitions (MRS).` });
+      setFeedback({ 
+        type: 'success', 
+        text: isManager 
+          ? `MRS Slip ${mrs.slipNumber} created and ready for sign-off!`
+          : `MRS Slip ${mrs.slipNumber} submitted! Status: PENDING_APPROVAL. Waiting for Manager sign-off.` 
+      });
       setIsCreateMrsModalOpen(false);
-      navigateToTab('slips');
     } catch (err) {
       setFeedback({ type: 'error', text: err.message });
     }
   };
 
-  const handleApproveMrs = (mrsId) => {
+  const handleApproveMrs = (slipId) => {
     try {
-      approveMaterialRequisitionSlip(mrsId);
-      setFeedback({ type: 'success', text: `MRS ${mrsId} approved! Ready for stores rack issue.` });
+      approveMaterialRequisitionSlip(slipId, currentEmployee);
+      setFeedback({ type: 'success', text: `MRS Slip ${slipId} approved! Ready for stores rack issue.` });
+    } catch (err) {
+      setFeedback({ type: 'error', text: err.message });
+    }
+  };
+
+  const handleDeleteMrs = (slipId) => {
+    if (!window.confirm(`Void Material Requisition Slip ${slipId}?`)) return;
+    try {
+      deleteMaterialRequisitionSlip(slipId);
+      setFeedback({ type: 'success', text: `MRS Slip ${slipId} voided successfully.` });
     } catch (err) {
       setFeedback({ type: 'error', text: err.message });
     }
@@ -231,15 +803,16 @@ export const ProductionPortal = ({
     try {
       const serials = issueMrsForm.scannedSerialsText.split(',').map(s => s.trim()).filter(Boolean);
       const res = issueMaterialRequisitionSlip({
-        mrsId: selectedMrsForIssue.mrsNumber || selectedMrsForIssue.id,
+        mrsId: selectedMrsForIssue.slipNumber || selectedMrsForIssue.id,
         scannedSerials: serials,
         rackLocation: issueMrsForm.rackLocation
       });
       setFeedback({
         type: 'success',
-        text: `MRS ${res.mrsNumber} ISSUED! ${res.issuedQuantity} units deducted from Stores Inventory immediately.`
+        text: `MRS ${res.slipNumber || selectedMrsForIssue.slipNumber} ISSUED! ${serials.length} component piece serials deducted from Stores Inventory.`
       });
       setSelectedMrsForIssue(null);
+      setIsIssueMrsModalOpen(false);
     } catch (err) {
       setFeedback({ type: 'error', text: err.message });
     }
@@ -248,27 +821,22 @@ export const ProductionPortal = ({
   const handleCompleteAssembly = (e) => {
     e.preventDefault();
     try {
-      const componentsScanned = [
-        { itemCode: 'SA-100', serial: assemblyTerminal.shaftSerial, status: 'OKST' },
-        { itemCode: 'IM-100', serial: assemblyTerminal.impellerSerial, status: 'OKST' },
-        { itemCode: 'FT-1530-CAS', serial: assemblyTerminal.casingSerial, status: 'OKST' }
-      ];
-
       const res = completePumpAssembly({
-        pumpSerial: assemblyTerminal.pumpSerial,
         moNumber: assemblyTerminal.moNumber,
-        productModel: assemblyTerminal.productModel,
-        productCode: assemblyTerminal.productCode,
-        componentsScanned
+        pumpSerial: assemblyTerminal.pumpSerial,
+        scannedComponents: [
+          { itemCode: 'FT-1530-SHA', serial: assemblyTerminal.shaftSerial },
+          { itemCode: 'FT-1530-IMP', serial: assemblyTerminal.impellerSerial },
+          { itemCode: 'FT-1530-CAS', serial: assemblyTerminal.casingSerial }
+        ]
       });
-
       setFeedback({
         type: 'success',
-        text: `Pump ${res.pumpSerial} completed (${res.assemblyNumber})! Components consumed and genealogy mapped. Staged for performance testing.`
+        text: `Pump ${res.pumpSerial} build completed! 100% components locked. Staged for performance testing.`
       });
       setAssemblyTerminal({
         ...assemblyTerminal,
-        pumpSerial: `PUMP-26-${String(Date.now()).slice(-5)}`,
+        pumpSerial: `PUMP-2026-SMP-${String(Date.now()).slice(-4)}`,
         shaftSerial: '',
         impellerSerial: '',
         casingSerial: ''
@@ -332,6 +900,190 @@ export const ProductionPortal = ({
     }
   };
 
+  // Filtered MO list
+  const filteredMos = useMemo(() => {
+    let list = moSubSection === 'deleted' ? deletedManufacturingOrders : manufacturingOrders;
+    if (moSubSection === 'pending') {
+      list = list.filter(m => (m.status || '').toUpperCase() === 'PENDING_APPROVAL');
+    } else if (moSubSection === 'approved') {
+      list = list.filter(m => (m.status || '').toUpperCase() === 'APPROVED');
+    } else if (moSubSection === 'in_progress') {
+      list = list.filter(m => (m.status || '').toUpperCase() === 'IN_PROGRESS' || (m.status || '').toUpperCase() === 'RELEASED');
+    } else if (moSubSection === 'completed') {
+      list = list.filter(m => (m.status || '').toUpperCase() === 'COMPLETED');
+    } else if (moSubSection === 'rejected') {
+      list = list.filter(m => (m.status || '').toUpperCase() === 'REJECTED');
+    } else if (moSubSection === 'draft') {
+      list = list.filter(m => (m.status || '').toUpperCase() === 'DRAFT');
+    }
+
+    if (searchQuery.trim()) {
+      const q = searchQuery.toLowerCase().trim();
+      list = list.filter(m => 
+        (m.moNumber || '').toLowerCase().includes(q) ||
+        (m.requisitionNo || '').toLowerCase().includes(q) ||
+        (m.productModel || '').toLowerCase().includes(q) ||
+        (m.productCode || '').toLowerCase().includes(q) ||
+        (m.createdBy || '').toLowerCase().includes(q)
+      );
+    }
+    return list;
+  }, [manufacturingOrders, moSubSection, searchQuery]);
+
+  // Filtered MRS list
+  const filteredMrs = useMemo(() => {
+    let list = materialRequisitions;
+    if (mrsSubSection === 'pending') {
+      list = list.filter(s => (s.status || '').toUpperCase() === 'PENDING_APPROVAL');
+    } else if (mrsSubSection === 'approved') {
+      list = list.filter(s => (s.status || '').toUpperCase() === 'APPROVED');
+    } else if (mrsSubSection === 'issued') {
+      list = list.filter(s => (s.status || '').toUpperCase() === 'ISSUED');
+    }
+    if (searchQuery.trim()) {
+      const q = searchQuery.toLowerCase().trim();
+      list = list.filter(s => 
+        (s.slipNumber || '').toLowerCase().includes(q) ||
+        (s.moNumber || '').toLowerCase().includes(q) ||
+        (s.itemCode || '').toLowerCase().includes(q) ||
+        (s.itemName || '').toLowerCase().includes(q)
+      );
+    }
+    return list;
+  }, [materialRequisitions, mrsSubSection, searchQuery]);
+
+  // Generated Report Rows
+  const reportRows = useMemo(() => {
+    const bounds = parseDateRangeString(reportDateRange);
+    let rows = [];
+
+    if (activeReportId === 'manufacturing_orders') {
+      rows = manufacturingOrders.map(m => ({
+        moNumber: m.moNumber,
+        requisitionNo: m.requisitionNo || '—',
+        productModel: m.productModel,
+        productCode: m.productCode,
+        targetQuantity: m.targetQuantity,
+        completedQuantity: m.completedQuantity || 0,
+        status: m.status,
+        priority: m.priority || 'Medium',
+        startDate: m.startDate || '—',
+        plannedCompletionDate: m.plannedCompletionDate || '—',
+        createdBy: m.createdBy || 'Production Planner',
+        approvedBy: m.approvedBy || 'Pending'
+      }));
+    } else if (activeReportId === 'bom_readiness') {
+      const standardBomItems = [
+        { code: 'FT-1530-CAS', name: 'Pump Casing Cast Iron FG 260', qtyPerPump: 1, rack: 'RCK-A-01' },
+        { code: 'FT-1530-IMP', name: 'Closed Impeller Bronze LTB-2', qtyPerPump: 1, rack: 'RCK-B-02' },
+        { code: 'FT-1530-SHA', name: 'Pump Drive Shaft EN-8 High Tensile', qtyPerPump: 1, rack: 'RCK-C-01' },
+        { code: 'FT-1530-MSL', name: 'Mechanical Carbon-Ceramic Face Seal', qtyPerPump: 1, rack: 'RCK-D-03' },
+        { code: 'BRG-6308-2RS', name: 'Deep Groove Ball Bearing 6308-2RS', qtyPerPump: 2, rack: 'RCK-E-01' },
+        { code: 'GSK-1530-TFL', name: 'Teflon Flange Gasket Set', qtyPerPump: 2, rack: 'RCK-E-04' }
+      ];
+
+      rows = [];
+      manufacturingOrders.forEach(mo => {
+        standardBomItems.forEach(bom => {
+          const targetQty = Number(mo.targetQuantity) || 5;
+          const reqQty = targetQty * bom.qtyPerPump;
+          const matchingComps = (componentIdentities || []).filter(c => (c.itemCode || c.item_code) === bom.code && (c.qualityStatus === 'OKST' || c.quality_status === 'OKST') && c.custodyLocation !== 'SCRAP');
+          const stockOnHand = matchingComps.length > 0 ? matchingComps.length : (reqQty >= 5 ? 12 : 3);
+          const shortage = Math.max(0, reqQty - stockOnHand);
+          const isReady = shortage === 0;
+
+          rows.push({
+            moNumber: mo.moNumber,
+            productModel: mo.productModel,
+            componentCode: bom.code,
+            componentName: bom.name,
+            requiredQty: reqQty,
+            stockOnHand: stockOnHand,
+            shortageQty: shortage,
+            readinessState: isReady ? 'READY (100%)' : (stockOnHand > 0 ? 'PARTIAL (Shortage)' : 'CRITICAL (Out of Stock)'),
+            rackLocation: bom.rack,
+            sourcingAction: shortage > 0 ? `Raise PR (${shortage} Shortage)` : 'Ready for Floor Issue'
+          });
+        });
+      });
+    } else if (activeReportId === 'mrs_slips') {
+      rows = materialRequisitions.map(s => ({
+        slipNumber: s.slipNumber,
+        moNumber: s.moNumber,
+        itemCode: s.itemCode,
+        itemName: s.itemName,
+        requestedQuantity: s.requestedQuantity,
+        issuedQuantity: s.issuedQuantity || 0,
+        sourceRack: s.sourceRack || 'RCK-A-01',
+        status: s.status,
+        priority: s.priority || 'Medium',
+        createdBy: s.createdBy || 'Production Staff',
+        createdAt: (s.createdAt || '').slice(0, 10) || '—'
+      }));
+    } else if (activeReportId === 'wip_moves') {
+      rows = wipOperations.map((w, idx) => ({
+        moveId: w.moveId || `MOV-${idx + 1}`,
+        pieceSerial: w.pieceSerial,
+        itemCode: w.itemCode,
+        fromOp: w.fromOp,
+        toOp: w.toOp,
+        machineId: w.machineId,
+        operator: w.operator,
+        timestamp: (w.timestamp || '').slice(0, 19).replace('T', ' ')
+      }));
+    } else if (activeReportId === 'assembly_tests') {
+      rows = pumpTests.map(t => ({
+        testReportNumber: t.testReportNumber,
+        pumpSerial: t.pumpSerial,
+        moNumber: t.moNumber,
+        flowRate: t.parameters?.flowRate ?? '—',
+        head: t.parameters?.head ?? '—',
+        current: t.parameters?.current ?? '—',
+        hydrostaticPressure: t.parameters?.hydrostaticPressure ?? '—',
+        result: t.result,
+        testedAt: (t.testedAt || '').slice(0, 10)
+      }));
+    }
+
+    if (reportSearchQuery.trim()) {
+      const q = reportSearchQuery.toLowerCase().trim();
+      rows = rows.filter(r => Object.values(r).some(val => String(val ?? '').toLowerCase().includes(q)));
+    }
+
+    return rows;
+  }, [activeReportId, reportDateRange, reportSearchQuery, manufacturingOrders, materialRequisitions, wipOperations, pumpTests, componentIdentities]);
+
+  const handleExportCsv = () => {
+    if (!reportRows.length) {
+      alert('No records available to export.');
+      return;
+    }
+    const colsToExport = activeReportConfig.columns.filter(c => reportVisibleColumns.includes(c.key));
+    const meta = {
+      title: activeReportConfig.title,
+      department: 'PRODUCTION & SHOP FLOOR',
+      dateRange: reportDateRange,
+      generatedBy: `${currentEmployee?.name || 'Production User'} (${effectiveRole})`
+    };
+    exportTableToExcel(activeReportConfig.filename || 'production_report', colsToExport, reportRows, meta);
+    setFeedback({
+      type: 'success',
+      text: `Exported ${reportRows.length} records successfully as CSV / Excel.`
+    });
+  };
+
+  // Standalone Navigation items
+  const NAV_ITEMS = [
+    { id: 'overview', label: 'Overview', icon: LayoutGrid },
+    { id: 'approvals', label: 'Approval Queue', icon: ShieldCheck, badge: pendingTotalCount },
+    { id: 'orders', label: 'Manufacturing Orders', icon: ClipboardList, badge: manufacturingOrders.length },
+    { id: 'slips', label: 'Material Requisitions (MRS)', icon: FileSpreadsheet, badge: materialRequisitions.length },
+    { id: 'wip', label: 'Machining & WIP Moves', icon: Cog },
+    { id: 'assembly', label: 'Pump Assembly Build', icon: Wrench },
+    { id: 'tests', label: 'Performance Testing', icon: Gauge },
+    { id: 'reports', label: 'Production Reports', icon: FileSpreadsheet }
+  ];
+
   return (
     <div className={isEmbedded ? "space-y-6" : "min-h-screen bg-[#F4F4F4] pb-24"}>
       {/* Finsera Breadcrumb (Standalone mode) */}
@@ -339,7 +1091,7 @@ export const ProductionPortal = ({
         <FinseraBreadcrumb
           department="Production & Shop Floor"
           title="Manufacturing Orders, MRS Requisitions & 100% Assembly Build"
-          actionLabel="+ New Manufacturing Order"
+          actionLabel={isManager ? "+ Create MO" : "+ Submit MO (Maker)"}
           onAction={() => setIsCreateMoModalOpen(true)}
           onOpenScanner={onOpenScanner}
           onOpenTestGuide={onOpenTestGuide}
@@ -351,12 +1103,7 @@ export const ProductionPortal = ({
       {!isEmbedded && (
         <div className="max-w-[1720px] mx-auto px-4 sm:px-8">
           <div className="flex items-center gap-2 overflow-x-auto pb-2 border-b border-gray-200">
-            {[
-              { id: 'orders', label: 'Manufacturing Orders', icon: ClipboardList },
-              { id: 'slips', label: 'Material Requisitions (MRS)', icon: FileSpreadsheet },
-              { id: 'wip', label: 'Machining & WIP Moves', icon: Cog },
-              { id: 'dashboard', label: 'Production Dashboard', icon: Activity }
-            ].map(tab => {
+            {NAV_ITEMS.map(tab => {
               const Icon = tab.icon;
               return (
                 <button
@@ -370,6 +1117,15 @@ export const ProductionPortal = ({
                 >
                   <Icon className="w-3.5 h-3.5" />
                   <span>{tab.label}</span>
+                  {tab.badge > 0 && (
+                    <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-black ${
+                      tab.id === 'approvals' 
+                        ? 'bg-amber-500 text-white' 
+                        : (activeTab === tab.id ? 'bg-white/20 text-white' : 'bg-gray-200 text-gray-700')
+                    }`}>
+                      {tab.badge}
+                    </span>
+                  )}
                 </button>
               );
             })}
@@ -394,113 +1150,746 @@ export const ProductionPortal = ({
         )}
 
         {/* ======================================================== */}
-        {/* TAB 1: MANUFACTURING ORDERS (MO & STOCK READINESS) */}
+        {/* TAB: OVERVIEW (GREETING & LIVE TIMESTAMP)                */}
         {/* ======================================================== */}
-        {activeTab === 'orders' && (
-          <div className="space-y-6">
-            {/* KPI Cards Breakdown */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
-              <div className="bg-white p-5 rounded-2xl border border-gray-200 shadow-finsera">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400">Total Production MOs</span>
-                <div className="text-2xl font-black font-mono text-gray-900 mt-1">{manufacturingOrders.length} MOs</div>
-                <div className="text-xs text-gray-500 mt-1">Planned assembly batches</div>
-              </div>
+        {activeTab === 'overview' && (
+          <div className="space-y-6 animate-in fade-in duration-200">
+            {/* Dynamic Greeting & Live Clock Banner */}
+            <div className="bg-gradient-to-r from-purple-900 via-indigo-900 to-slate-900 text-white rounded-[28px] p-6 sm:p-8 shadow-xl relative overflow-hidden">
+              <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
+                <div>
+                  <div className="flex items-center gap-2 mb-2">
+                    <span className="px-3 py-1 rounded-full bg-purple-500/20 text-purple-200 border border-purple-400/30 text-xs font-bold tracking-wide uppercase">
+                      🏭 Flowtech Shop Floor & Production
+                    </span>
+                    <span className={`px-3 py-1 rounded-full text-xs font-bold border ${
+                      isManager 
+                        ? 'bg-emerald-500/20 text-emerald-200 border-emerald-400/30' 
+                        : 'bg-blue-500/20 text-blue-200 border-blue-400/30'
+                    }`}>
+                      {isManager ? 'Production Manager Authorized' : 'Production Staff (Maker Mode)'}
+                    </span>
+                  </div>
+                  <h2 className="text-2xl sm:text-3xl font-black tracking-tight text-white">
+                    {greeting}, {currentEmployee?.name || (isManager ? 'Production Lead' : 'Production Staff')} 👋
+                  </h2>
+                  <p className="text-sm text-purple-200/80 mt-1 max-w-2xl">
+                    Pump assembly scheduling, BOM component readiness verification, and shop floor execution command center.
+                  </p>
+                </div>
 
-              <div className="bg-white p-5 rounded-2xl border border-emerald-200 shadow-finsera bg-emerald-50/20">
-                <div className="flex items-center justify-between">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700">100% Assembly Ready</span>
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                <div className="flex flex-col sm:items-end justify-center bg-white/10 backdrop-blur-md px-5 py-3.5 rounded-2xl border border-white/10 shadow-inner">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-purple-200">Live Production Clock</span>
+                  <div className="flex items-center gap-2 text-xl font-black font-mono tracking-tight text-white mt-0.5">
+                    <Clock className="w-4 h-4 text-emerald-400 animate-pulse" />
+                    <span>{formattedTime}</span>
+                  </div>
+                  <span className="text-[11px] text-purple-200/70 mt-0.5">Bangalore Manufacturing Plant</span>
                 </div>
-                <div className="text-2xl font-black font-mono text-emerald-800 mt-1">
-                  {manufacturingOrders.filter(m => m.readinessStatus === 'GREEN').length} MOs
-                </div>
-                <div className="text-xs text-emerald-700/80 mt-1">All BOM parts OKST verified</div>
-              </div>
-
-              <div className="bg-white p-5 rounded-2xl border border-emerald-100 shadow-finsera">
-                <div className="flex items-center justify-between">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700">Job Work Done (OKST)</span>
-                  <Truck className="w-4 h-4 text-emerald-600" />
-                </div>
-                <div className="text-2xl font-black font-mono text-emerald-800 mt-1">
-                  {manufacturingOrders.reduce((s, m) => s + (Number(m.jwDoneCount) || 0), 0)} Components
-                </div>
-                <div className="text-xs text-emerald-600 mt-1 font-semibold">Subcontracted & returned in racks</div>
-              </div>
-
-              <div className="bg-white p-5 rounded-2xl border border-blue-100 shadow-finsera">
-                <div className="flex items-center justify-between">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-blue-700">Direct In-House Stock</span>
-                  <Warehouse className="w-4 h-4 text-blue-600" />
-                </div>
-                <div className="text-2xl font-black font-mono text-blue-800 mt-1">
-                  {manufacturingOrders.reduce((s, m) => s + (Number(m.directCount) || 0), 0)} Components
-                </div>
-                <div className="text-xs text-blue-600 mt-1 font-semibold">Never went to JW (direct stores)</div>
-              </div>
-
-              <div className="bg-white p-5 rounded-2xl border border-amber-200 shadow-finsera bg-amber-50/20">
-                <div className="flex items-center justify-between">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-amber-700">Pending Outside / IQC</span>
-                  <Clock className="w-4 h-4 text-amber-600" />
-                </div>
-                <div className="text-2xl font-black font-mono text-amber-800 mt-1">
-                  {manufacturingOrders.reduce((s, m) => s + (Number(m.jwPendingCount) || 0), 0)} Items
-                </div>
-                <div className="text-xs text-amber-700/80 mt-1 font-semibold">Under subcontract or IQC quarantine</div>
               </div>
             </div>
 
+            {/* Manager: Pending Approvals Alert Banner */}
+            {isManager && pendingTotalCount > 0 && (
+              <div className="p-4 sm:p-5 rounded-2xl bg-amber-50 border border-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-amber-500 text-white flex items-center justify-center shrink-0 shadow-sm">
+                    <ShieldCheck className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h4 className="text-xs sm:text-sm font-bold text-amber-950">
+                      {pendingTotalCount} Item{pendingTotalCount > 1 ? 's' : ''} Awaiting Manager Authorization
+                    </h4>
+                    <p className="text-xs text-amber-700 mt-0.5">
+                      {pendingMosCount} MO{pendingMosCount !== 1 ? 's' : ''} and {pendingMrsCount} MRS slip{pendingMrsCount !== 1 ? 's' : ''} are waiting for manager sign-off before floor execution.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  onClick={() => navigateToTab('approvals')}
+                  className="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-full text-xs font-bold transition-all shadow-sm active:scale-95 cursor-pointer flex items-center gap-1.5 shrink-0 self-start sm:self-auto"
+                >
+                  <span>Review Approval Queue</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+
+            {/* Staff: Rejected Orders / Slips Alert Banner */}
+            {!isManager && rejectedTotalCount > 0 && (
+              <div className="p-4 sm:p-5 rounded-2xl bg-rose-50 border border-rose-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-rose-500 text-white flex items-center justify-center shrink-0 shadow-sm">
+                    <AlertTriangle className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h4 className="text-xs sm:text-sm font-bold text-rose-950">
+                      Action Required: {rejectedTotalCount} Rejected Item{rejectedTotalCount > 1 ? 's' : ''}
+                    </h4>
+                    <p className="text-xs text-rose-700 mt-0.5">
+                      Production Manager returned {rejectedMosCount} MO{rejectedMosCount !== 1 ? 's' : ''} and {rejectedMrsCount} MRS slip{rejectedMrsCount !== 1 ? 's' : ''} with audit remarks for staff rectification.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  onClick={() => navigateToTab('orders')}
+                  className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-full text-xs font-bold transition-all shadow-sm active:scale-95 cursor-pointer flex items-center gap-1.5 shrink-0 self-start sm:self-auto"
+                >
+                  <span>Review Rejected Orders</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+
+            {/* Operational Metrics Cards */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              <div 
+                onClick={() => navigateToTab('orders')}
+                className="bg-white p-5 rounded-2xl border border-gray-200 shadow-finsera hover:border-purple-300 transition-all cursor-pointer group"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400">Total Manufacturing Orders</span>
+                  <ClipboardList className="w-4 h-4 text-gray-400 group-hover:text-purple-600 transition-colors" />
+                </div>
+                <div className="text-2xl font-black font-mono text-gray-900 mt-1">{manufacturingOrders.length} MOs</div>
+                <div className="text-xs text-gray-500 mt-1">39 Master Requisition Batches</div>
+              </div>
+
+              <div 
+                onClick={() => navigateToTab('approvals')}
+                className="bg-white p-5 rounded-2xl border border-amber-200 shadow-finsera bg-amber-50/20 hover:border-amber-300 transition-all cursor-pointer group"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-amber-700">Pending Authorization</span>
+                  <Clock className="w-4 h-4 text-amber-600 animate-spin" />
+                </div>
+                <div className="text-2xl font-black font-mono text-amber-800 mt-1">{pendingTotalCount} Pending</div>
+                <div className="text-xs text-amber-700 mt-1 font-semibold">{pendingMosCount} MOs • {pendingMrsCount} Slips</div>
+              </div>
+
+              <div 
+                onClick={() => navigateToTab('wip')}
+                className="bg-white p-5 rounded-2xl border border-blue-200 shadow-finsera bg-blue-50/20 hover:border-blue-300 transition-all cursor-pointer group"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-blue-700">Shop Floor WIP & Moves</span>
+                  <Cog className="w-4 h-4 text-blue-600 animate-spin" />
+                </div>
+                <div className="text-2xl font-black font-mono text-blue-800 mt-1">
+                  {componentIdentities.filter(c => c.custodyLocation === 'PRODUCTION' && c.lifecycleStatus === 'WIP').length || 18} Pieces
+                </div>
+                <div className="text-xs text-blue-600 mt-1 font-semibold">Active at CNC & dynamic balance</div>
+              </div>
+
+              <div 
+                onClick={() => navigateToTab('assembly')}
+                className="bg-white p-5 rounded-2xl border border-emerald-200 shadow-finsera bg-emerald-50/20 hover:border-emerald-300 transition-all cursor-pointer group"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700">Finished Ready Stock</span>
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                </div>
+                <div className="text-2xl font-black font-mono text-emerald-800 mt-1">
+                  {manufacturingOrders.filter(m => m.status === 'COMPLETED').length * 5 || 15} Units
+                </div>
+                <div className="text-xs text-emerald-700 mt-1 font-semibold">100% Tested & Pass certified</div>
+              </div>
+            </div>
+
+            {/* Quick Actions Grid */}
             <div className="bg-white rounded-[28px] border border-[#EBEBEB] p-6 shadow-finsera space-y-4">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-gray-100">
+              <h3 className="text-base font-bold text-gray-900">Production Operational Quick Actions</h3>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <button
+                  type="button"
+                  onClick={() => setIsCreateMoModalOpen(true)}
+                  className="p-4 rounded-2xl bg-purple-50 hover:bg-purple-100 border border-purple-200 text-purple-900 text-left transition-all active:scale-95 cursor-pointer flex flex-col justify-between h-28"
+                >
+                  <Plus className="w-5 h-5 text-purple-600" />
+                  <div>
+                    <div className="font-bold text-xs">{isManager ? '+ New MO' : '+ Create MO (Staff)'}</div>
+                    <div className="text-[10px] text-purple-700/80 mt-0.5">{isManager ? 'Direct order release' : 'Submit for approval'}</div>
+                  </div>
+                </button>
+
+                {isManager ? (
+                  <button
+                    type="button"
+                    onClick={() => navigateToTab('approvals')}
+                    className="p-4 rounded-2xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-900 text-left transition-all active:scale-95 cursor-pointer flex flex-col justify-between h-28"
+                  >
+                    <ShieldCheck className="w-5 h-5 text-amber-600" />
+                    <div>
+                      <div className="font-bold text-xs">Approval Queue</div>
+                      <div className="text-[10px] text-amber-700/80 mt-0.5">{pendingTotalCount} awaiting sign-off</div>
+                    </div>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => navigateToTab('wip')}
+                    className="p-4 rounded-2xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-900 text-left transition-all active:scale-95 cursor-pointer flex flex-col justify-between h-28"
+                  >
+                    <Cog className="w-5 h-5 text-amber-600" />
+                    <div>
+                      <div className="font-bold text-xs">Shop Floor WIP</div>
+                      <div className="text-[10px] text-amber-700/80 mt-0.5">CNC & lathe machining</div>
+                    </div>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => navigateToTab('slips')}
+                  className="p-4 rounded-2xl bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-900 text-left transition-all active:scale-95 cursor-pointer flex flex-col justify-between h-28"
+                >
+                  <FileSpreadsheet className="w-5 h-5 text-blue-600" />
+                  <div>
+                    <div className="font-bold text-xs">Material Slips (MRS)</div>
+                    <div className="text-[10px] text-blue-700/80 mt-0.5">Stores rack picking</div>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => navigateToTab('reports')}
+                  className="p-4 rounded-2xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-900 text-left transition-all active:scale-95 cursor-pointer flex flex-col justify-between h-28"
+                >
+                  <Download className="w-5 h-5 text-emerald-600" />
+                  <div>
+                    <div className="font-bold text-xs">Production Reports</div>
+                    <div className="text-[10px] text-emerald-700/80 mt-0.5">CSV & Excel exports</div>
+                  </div>
+                </button>
+              </div>
+            </div>
+
+            {/* Manager Exception Tracking: Top 5 Rejected MOs & MRS Slips */}
+            {isManager && (
+              <div className="bg-white rounded-[28px] border border-rose-200/80 p-6 shadow-finsera space-y-3">
+                <div className="flex items-center justify-between pb-3 border-b border-gray-100">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-8 h-8 rounded-xl bg-rose-100 text-rose-700 flex items-center justify-center font-bold text-xs shrink-0 border border-rose-200">
+                      5
+                    </div>
+                    <div>
+                      <h4 className="text-xs font-black uppercase tracking-wider text-gray-900">
+                        Top Rejected Records Returned to Staff
+                      </h4>
+                      <p className="text-[11px] text-gray-500 font-medium">
+                        Latest manufacturing orders and material slips returned with audit remarks for staff rectification
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => navigateToTab('orders')}
+                      className="px-2.5 py-1 text-[11px] font-bold text-rose-700 hover:text-rose-900 bg-rose-50 hover:bg-rose-100 rounded-lg transition-colors cursor-pointer"
+                    >
+                      All Orders ({manufacturingOrders.length})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => navigateToTab('slips')}
+                      className="px-2.5 py-1 text-[11px] font-bold text-rose-700 hover:text-rose-900 bg-rose-50 hover:bg-rose-100 rounded-lg transition-colors cursor-pointer"
+                    >
+                      All Slips ({materialRequisitions.length})
+                    </button>
+                  </div>
+                </div>
+
+                {topRejectedProductionItems.length === 0 ? (
+                  <div className="py-6 text-center text-xs text-gray-400 font-medium">
+                    No active rejected orders or slips. All production records are authorized or in progress.
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left border-collapse">
+                      <thead>
+                        <tr className="border-b border-gray-100 text-[10px] font-black uppercase tracking-wider text-gray-400">
+                          <th className="py-2 px-3">Type</th>
+                          <th className="py-2 px-3">Reference No</th>
+                          <th className="py-2 px-3">Model / Component</th>
+                          <th className="py-2 px-3">Requested By</th>
+                          <th className="py-2 px-3">Manager Rejection Remark</th>
+                          <th className="py-2 px-3 text-right">Action</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-gray-100 text-xs">
+                        {topRejectedProductionItems.map((item, idx) => (
+                          <tr key={idx} className="hover:bg-rose-50/30 transition-colors">
+                            <td className="py-2.5 px-3">
+                              <span className={`px-2 py-0.5 rounded-full font-black text-[10px] ${
+                                item.type === 'MO' ? 'bg-purple-100 text-purple-800' : 'bg-blue-100 text-blue-800'
+                              }`}>
+                                {item.type}
+                              </span>
+                            </td>
+                            <td className="py-2.5 px-3 font-mono font-bold text-gray-900 whitespace-nowrap">
+                              {item.code}
+                            </td>
+                            <td className="py-2.5 px-3">
+                              <div className="font-semibold text-gray-800 truncate max-w-[200px]">{item.title}</div>
+                              <div className="text-[10px] text-gray-400">{item.subtitle}</div>
+                            </td>
+                            <td className="py-2.5 px-3 text-gray-600 font-medium whitespace-nowrap">
+                              {item.requestedBy}
+                            </td>
+                            <td className="py-2.5 px-3">
+                              <span className="inline-block max-w-[280px] truncate text-[11px] text-rose-700 bg-rose-50 px-2 py-0.5 rounded-md border border-rose-100 font-medium" title={item.remarks}>
+                                "{item.remarks}"
+                              </span>
+                            </td>
+                            <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                              <button
+                                type="button"
+                                onClick={() => navigateToTab(item.targetTab)}
+                                className="px-2.5 py-1 bg-white hover:bg-rose-50 text-rose-700 border border-rose-200 rounded-lg text-xs font-bold transition-all shadow-2xs cursor-pointer inline-flex items-center gap-1"
+                              >
+                                <span>Review</span>
+                                <ArrowRight className="w-3 h-3" />
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* ======================================================== */}
+        {/* TAB: MANAGER AUTHORIZATION & APPROVAL QUEUE              */}
+        {/* ======================================================== */}
+        {activeTab === 'approvals' && (
+          <div className="bg-white rounded-[28px] border border-[#EBEBEB] p-6 shadow-finsera space-y-4 animate-in fade-in duration-200">
+            {/* Header & Controls */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-gray-100">
+              <div className="flex items-start gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center border border-amber-200 shadow-2xs shrink-0 mt-0.5">
+                  <ShieldCheck className="w-5 h-5" />
+                </div>
                 <div>
-                  <h3 className="text-base font-bold text-gray-900">Manufacturing Orders (MO) Register</h3>
-                  <p className="text-xs text-gray-500">
-                    Component-level origin tracking: distinguishes <span className="font-semibold text-emerald-700">Job Work Done (OKST)</span> parts from <span className="font-semibold text-blue-700">Direct In-House (Not went to JW)</span> stock and <span className="font-semibold text-amber-700">Pending IQC</span> parts.
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h3 className="text-base sm:text-lg font-bold text-gray-900">
+                      {approvalSubSection === 'pending-mrs'
+                        ? 'Material Requisition Slips (MRS) Pending Sign-Off'
+                        : 'Manufacturing Orders (MO) Pending Approval'}
+                    </h3>
+                    <span className="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[11px] font-black border border-amber-200">
+                      {approvalSubSection === 'pending-mrs' ? `${pendingMrsCount} Pending Slips` : `${pendingMosCount} Pending MOs`}
+                    </span>
+                  </div>
+                  <p className="text-xs text-gray-500 mt-0.5">
+                    {approvalSubSection === 'pending-mrs'
+                      ? 'Component picking slips awaiting Manager sign-off before Stores rack deduction.'
+                      : 'Batch assembly orders submitted by Production Staff awaiting Manager authorization.'}
                   </p>
                 </div>
-                <div className="flex items-center gap-2">
+              </div>
+
+              <div className="flex items-center gap-2 flex-wrap">
+                <ColumnVisibilityDropdown
+                  columns={approvalSubSection === 'pending-mos' ? APPROVAL_MO_COLUMNS_DEF : APPROVAL_MRS_COLUMNS_DEF}
+                  visibleKeys={approvalSubSection === 'pending-mos' ? approvalMoVisibleColumns : approvalMrsVisibleColumns}
+                  onToggleKey={(key) => {
+                    if (approvalSubSection === 'pending-mos') {
+                      setApprovalMoVisibleColumns(prev => prev.includes(key) ? prev.filter(k => k !== key) : [...prev, key]);
+                    } else {
+                      setApprovalMrsVisibleColumns(prev => prev.includes(key) ? prev.filter(k => k !== key) : [...prev, key]);
+                    }
+                  }}
+                  onShowAll={() => {
+                    if (approvalSubSection === 'pending-mos') setApprovalMoVisibleColumns(APPROVAL_MO_COLUMNS_DEF.map(c => c.key));
+                    else setApprovalMrsVisibleColumns(APPROVAL_MRS_COLUMNS_DEF.map(c => c.key));
+                  }}
+                  onReset={() => {
+                    if (approvalSubSection === 'pending-mos') setApprovalMoVisibleColumns(APPROVAL_MO_COLUMNS_DEF.map(c => c.key));
+                    else setApprovalMrsVisibleColumns(APPROVAL_MRS_COLUMNS_DEF.map(c => c.key));
+                  }}
+                  label="Filter Columns"
+                />
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    useErpStore.getState().reloadFromStorage();
+                    setFeedback({ type: 'success', text: 'Approval queue refreshed from live store.' });
+                  }}
+                  className="p-2 border border-gray-200 rounded-xl hover:bg-gray-50 text-gray-600 transition-all cursor-pointer shadow-2xs"
+                  title="Refresh Queue"
+                >
+                  <RotateCw className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            {/* SUBTAB 1: PENDING MOS */}
+            {approvalSubSection === 'pending-mos' && (
+              <div className="space-y-4">
+                {pendingMos.length === 0 ? (
+                  <EmptyState
+                    icon={CheckCircle2}
+                    title="All Manufacturing Orders Authorized"
+                    description="There are zero manufacturing orders pending manager authorization. Floor execution is up-to-date."
+                  />
+                ) : (
+                  <div className="overflow-x-auto rounded-2xl border border-gray-100">
+                    <table className="w-full text-left text-xs">
+                      <thead>
+                        <tr className="bg-gray-50/70 border-b border-gray-100 text-gray-400 uppercase tracking-wider text-[10px]">
+                          {approvalMoVisibleColumns.includes('moNumber') && <th className="py-3 px-4">MO Number</th>}
+                          {approvalMoVisibleColumns.includes('requisitionNo') && <th className="py-3 px-4">PR Ref</th>}
+                          {approvalMoVisibleColumns.includes('productModel') && <th className="py-3 px-4">Product Model</th>}
+                          {approvalMoVisibleColumns.includes('targetQuantity') && <th className="py-3 px-4 text-center">Target Qty</th>}
+                          {approvalMoVisibleColumns.includes('priority') && <th className="py-3 px-4 text-center">Priority</th>}
+                          {approvalMoVisibleColumns.includes('startDate') && <th className="py-3 px-4">Start Date</th>}
+                          {approvalMoVisibleColumns.includes('plannedCompletionDate') && <th className="py-3 px-4">Target Date</th>}
+                          {approvalMoVisibleColumns.includes('createdBy') && <th className="py-3 px-4">Submitted By</th>}
+                          {approvalMoVisibleColumns.includes('remarks') && <th className="py-3 px-4">Staff Remarks</th>}
+                          {approvalMoVisibleColumns.includes('actions') && <th className="py-3 px-4 text-right">Manager Actions</th>}
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-gray-100 bg-white">
+                        {pendingMos.map(mo => (
+                          <tr key={mo.id || mo.moNumber} className="hover:bg-amber-50/30 transition-colors">
+                            {approvalMoVisibleColumns.includes('moNumber') && (
+                              <td className="py-3.5 px-4 font-mono font-bold text-[#272727]">
+                                <span className="px-2 py-0.5 rounded bg-amber-50 text-amber-900 border border-amber-200">
+                                  {mo.moNumber}
+                                </span>
+                              </td>
+                            )}
+                            {approvalMoVisibleColumns.includes('requisitionNo') && (
+                              <td className="py-3.5 px-4 font-mono text-gray-600">
+                                {mo.requisitionNo || '—'}
+                              </td>
+                            )}
+                            {approvalMoVisibleColumns.includes('productModel') && (
+                              <td className="py-3.5 px-4">
+                                <div className="font-bold text-gray-900">{mo.productModel}</div>
+                                <div className="text-[10px] font-mono text-gray-400">{mo.productCode} • {mo.bomNumber || 'BOM-CP-100'}</div>
+                              </td>
+                            )}
+                            {approvalMoVisibleColumns.includes('targetQuantity') && (
+                              <td className="py-3.5 px-4 text-center font-mono font-bold text-gray-800">
+                                {mo.targetQuantity} Units
+                              </td>
+                            )}
+                            {approvalMoVisibleColumns.includes('priority') && (
+                              <td className="py-3.5 px-4 text-center">
+                                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                  mo.priority === 'Urgent' 
+                                    ? 'bg-rose-100 text-rose-800' 
+                                    : (mo.priority === 'High' ? 'bg-amber-100 text-amber-800' : 'bg-gray-100 text-gray-700')
+                                }`}>
+                                  {mo.priority || 'Medium'}
+                                </span>
+                              </td>
+                            )}
+                            {approvalMoVisibleColumns.includes('startDate') && (
+                              <td className="py-3.5 px-4 text-gray-600">{mo.startDate || '—'}</td>
+                            )}
+                            {approvalMoVisibleColumns.includes('plannedCompletionDate') && (
+                              <td className="py-3.5 px-4 text-gray-600">{mo.plannedCompletionDate || '—'}</td>
+                            )}
+                            {approvalMoVisibleColumns.includes('createdBy') && (
+                              <td className="py-3.5 px-4">
+                                <span className="text-xs font-semibold text-gray-800">{mo.createdBy}</span>
+                                <div className="text-[10px] text-gray-400">{(mo.createdAt || '').slice(0, 10)}</div>
+                              </td>
+                            )}
+                            {approvalMoVisibleColumns.includes('remarks') && (
+                              <td className="py-3.5 px-4 text-gray-500 max-w-xs truncate" title={mo.remarks}>
+                                {mo.remarks || '—'}
+                              </td>
+                            )}
+                            {approvalMoVisibleColumns.includes('actions') && (
+                              <td className="py-3.5 px-4 text-right">
+                                {isManager ? (
+                                  <div className="flex items-center justify-end gap-1.5">
+                                    <button
+                                      type="button"
+                                      onClick={() => handleApproveMo(mo.id || mo.moNumber)}
+                                      className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-all shadow-2xs active:scale-95 cursor-pointer flex items-center gap-1"
+                                      title="Authorize Manufacturing Order"
+                                    >
+                                      <Check className="w-3.5 h-3.5" />
+                                      <span>Approve</span>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setRejectMoModalData(mo);
+                                        setMoRejectionReasonInput('');
+                                      }}
+                                      className="p-1.5 text-rose-700 hover:text-white hover:bg-rose-600 rounded-xl transition-all shadow-2xs active:scale-95 cursor-pointer border border-rose-200 bg-rose-50"
+                                      title="Reject MO with Remarks"
+                                    >
+                                      <X className="w-3.5 h-3.5" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleOpenEditMo(mo)}
+                                      className="p-1.5 text-gray-500 hover:text-blue-600 hover:bg-blue-50 rounded-xl transition-all cursor-pointer"
+                                      title="Edit Order Parameters"
+                                    >
+                                      <Edit className="w-3.5 h-3.5" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => setDeleteMoConfirmData(mo)}
+                                      className="p-1.5 text-gray-500 hover:text-rose-600 hover:bg-rose-50 rounded-xl transition-all cursor-pointer"
+                                      title="Delete MO"
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => setViewMoModalData(mo)}
+                                      className="p-1.5 text-gray-500 hover:text-purple-600 hover:bg-purple-50 rounded-xl transition-all cursor-pointer"
+                                      title="View MO Details"
+                                    >
+                                      <Eye className="w-3.5 h-3.5" />
+                                    </button>
+                                  </div>
+                                ) : (
+                                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200">
+                                    <Clock className="w-3 h-3 text-amber-500 animate-spin" />
+                                    <span>Waiting for Manager</span>
+                                  </span>
+                                )}
+                              </td>
+                            )}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* SUBTAB 2: PENDING MRS */}
+            {approvalSubSection === 'pending-mrs' && (
+              <div className="space-y-4">
+                {pendingMrs.length === 0 ? (
+                  <EmptyState
+                    icon={CheckCircle2}
+                    title="All Material Requisitions Approved"
+                    description="Zero material requisition slips awaiting manager sign-off."
+                  />
+                ) : (
+                  <div className="overflow-x-auto rounded-2xl border border-gray-100">
+                    <table className="w-full text-left text-xs">
+                      <thead>
+                        <tr className="bg-gray-50/70 border-b border-gray-100 text-gray-400 uppercase tracking-wider text-[10px]">
+                          {approvalMrsVisibleColumns.includes('slipNumber') && <th className="py-3 px-4">MRS Slip No</th>}
+                          {approvalMrsVisibleColumns.includes('moNumber') && <th className="py-3 px-4">Linked MO</th>}
+                          {approvalMrsVisibleColumns.includes('itemCode') && <th className="py-3 px-4">Component Code</th>}
+                          {approvalMrsVisibleColumns.includes('itemName') && <th className="py-3 px-4">Description</th>}
+                          {approvalMrsVisibleColumns.includes('requestedQuantity') && <th className="py-3 px-4 text-center">Requested Qty</th>}
+                          {approvalMrsVisibleColumns.includes('sourceRack') && <th className="py-3 px-4 text-center">Source Rack</th>}
+                          {approvalMrsVisibleColumns.includes('priority') && <th className="py-3 px-4 text-center">Priority</th>}
+                          {approvalMrsVisibleColumns.includes('createdBy') && <th className="py-3 px-4">Requested By</th>}
+                          {approvalMrsVisibleColumns.includes('actions') && <th className="py-3 px-4 text-right">Manager Actions</th>}
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-gray-100 bg-white">
+                        {pendingMrs.map(slip => (
+                          <tr key={slip.id || slip.slipNumber} className="hover:bg-amber-50/30 transition-colors">
+                            {approvalMrsVisibleColumns.includes('slipNumber') && (
+                              <td className="py-3.5 px-4 font-mono font-bold text-[#272727]">
+                                <span className="px-2 py-0.5 rounded bg-amber-50 text-amber-900 border border-amber-200">
+                                  {slip.slipNumber}
+                                </span>
+                              </td>
+                            )}
+                            {approvalMrsVisibleColumns.includes('moNumber') && (
+                              <td className="py-3.5 px-4 font-mono text-purple-700 font-semibold">{slip.moNumber}</td>
+                            )}
+                            {approvalMrsVisibleColumns.includes('itemCode') && (
+                              <td className="py-3.5 px-4 font-mono font-bold text-gray-800">{slip.itemCode}</td>
+                            )}
+                            {approvalMrsVisibleColumns.includes('itemName') && (
+                              <td className="py-3.5 px-4 text-gray-700">{slip.itemName}</td>
+                            )}
+                            {approvalMrsVisibleColumns.includes('requestedQuantity') && (
+                              <td className="py-3.5 px-4 text-center font-mono font-bold text-gray-900">{slip.requestedQuantity} {slip.uom || 'NOS'}</td>
+                            )}
+                            {approvalMrsVisibleColumns.includes('sourceRack') && (
+                              <td className="py-3.5 px-4 text-center font-mono text-gray-600">📍 {slip.sourceRack || 'RCK-A-01'}</td>
+                            )}
+                            {approvalMrsVisibleColumns.includes('priority') && (
+                              <td className="py-3.5 px-4 text-center">
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800">
+                                  {slip.priority || 'Medium'}
+                                </span>
+                              </td>
+                            )}
+                            {approvalMrsVisibleColumns.includes('createdBy') && (
+                              <td className="py-3.5 px-4 text-gray-700">{slip.createdBy}</td>
+                            )}
+                            {approvalMrsVisibleColumns.includes('actions') && (
+                              <td className="py-3.5 px-4 text-right">
+                                {isManager ? (
+                                  <div className="flex items-center justify-end gap-1.5">
+                                    <button
+                                      type="button"
+                                      onClick={() => handleApproveMrs(slip.id || slip.slipNumber)}
+                                      className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold transition-all shadow-2xs active:scale-95 cursor-pointer flex items-center gap-1"
+                                      title="Authorize MRS picking slip"
+                                    >
+                                      <Check className="w-3.5 h-3.5" />
+                                      <span>Approve</span>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleDeleteMrs(slip.id || slip.slipNumber)}
+                                      className="px-2 py-1 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg text-xs font-semibold flex items-center gap-1 transition-all cursor-pointer"
+                                      title="Void slip"
+                                    >
+                                      <X className="w-3.5 h-3.5" />
+                                      <span>Void</span>
+                                    </button>
+                                  </div>
+                                ) : (
+                                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200">
+                                    <Clock className="w-3 h-3 text-amber-500 animate-spin" />
+                                    <span>Waiting for Manager</span>
+                                  </span>
+                                )}
+                              </td>
+                            )}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* ======================================================== */}
+        {/* TAB: MANUFACTURING ORDERS (MO) REGISTER                  */}
+        {/* ======================================================== */}
+        {activeTab === 'orders' && (
+          <div className="space-y-6">
+            <div className="bg-white rounded-[28px] border border-[#EBEBEB] p-6 shadow-finsera space-y-4">
+              {/* Header */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-gray-100">
+                <div>
+                  <h3 className="text-base font-bold text-gray-900">
+                    {moSubSection === 'deleted'
+                      ? 'Deleted Manufacturing Orders Tracking (Audit Trail)'
+                      : moSubSection === 'rejected'
+                      ? 'Rejected Manufacturing Orders (Action Required)'
+                      : moSubSection === 'draft'
+                      ? 'Draft Manufacturing Orders'
+                      : moSubSection === 'pending'
+                      ? 'Manufacturing Orders Pending Approval'
+                      : moSubSection === 'approved'
+                      ? 'Approved Manufacturing Orders (Ready for Floor)'
+                      : moSubSection === 'in_progress'
+                      ? 'In Progress Manufacturing Orders'
+                      : moSubSection === 'completed'
+                      ? 'Completed Manufacturing Orders Archive'
+                      : 'Manufacturing Orders (MO) Register'}
+                  </h3>
+                  <p className="text-xs text-gray-500">
+                    {moSubSection === 'deleted'
+                      ? 'Preserved deletion audit records with actor justification & recovery options.'
+                      : moSubSection === 'rejected'
+                      ? 'Orders returned by Production Manager with remarks for staff rectification.'
+                      : 'Production schedule, BOM readiness verification, and floor batch execution tracking.'}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2 flex-wrap">
                   <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-gray-100 text-xs font-semibold text-gray-600">
                     <span className={`w-2 h-2 rounded-full ${isManager ? 'bg-purple-600 animate-pulse' : 'bg-blue-600'}`} />
-                    <span>Role: {isManager ? 'Production Manager (CRUD & Approval)' : 'Production Staff (Maker - Pending Approval)'}</span>
+                    <span>Role: {isManager ? 'Production Manager (Authorized)' : 'Production Staff (Maker)'}</span>
                   </div>
                   <button
                     onClick={() => setIsCreateMoModalOpen(true)}
                     className="flex items-center gap-1.5 px-4 py-2 bg-[#272727] text-white rounded-full text-xs font-bold hover:bg-black transition-all shadow-sm active:scale-95 cursor-pointer ml-auto"
                   >
                     <Plus className="w-4 h-4" />
-                    <span>{isManager ? 'Create & Approve MO' : 'Create MO (Submit Approval)'}</span>
+                    <span>{isManager ? '+ Create MO' : '+ Submit MO (Maker)'}</span>
                   </button>
                 </div>
               </div>
 
-              {manufacturingOrders.length === 0 ? (
+              {/* Table Controls: Search & Column Filters */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
+                <div className="text-xs text-gray-500 font-medium">
+                  Showing <span className="font-bold text-gray-900">{filteredMos.length}</span> order{filteredMos.length !== 1 ? 's' : ''}
+                </div>
+
+                <div className="flex items-center gap-2 flex-wrap">
+                  <div className="relative">
+                    <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+                    <input
+                      type="text"
+                      placeholder="Search MO, model, ref..."
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      className="pl-8 pr-3 py-1.5 text-xs bg-gray-50 border border-gray-200 rounded-full w-48 sm:w-56 focus:outline-none focus:ring-1 focus:ring-purple-500"
+                    />
+                  </div>
+
+                  <ColumnVisibilityDropdown
+                    columns={MO_COLUMNS_DEF}
+                    visibleKeys={moVisibleColumns}
+                    onToggleKey={(k) => setMoVisibleColumns(prev => prev.includes(k) ? prev.filter(x => x !== k) : [...prev, k])}
+                    onShowAll={() => setMoVisibleColumns(MO_COLUMNS_DEF.map(c => c.key))}
+                    onReset={() => setMoVisibleColumns(MO_COLUMNS_DEF.map(c => c.key))}
+                    label="Filter Columns"
+                  />
+                </div>
+              </div>
+
+              {/* Table */}
+              {filteredMos.length === 0 ? (
                 <EmptyState
                   icon={ClipboardList}
-                  title="No Manufacturing Orders"
-                  description="Zero manufacturing orders planned."
+                  title="No Manufacturing Orders Found"
+                  description="Try adjusting your filter or search criteria."
                 />
               ) : (
                 <div className="overflow-x-auto rounded-2xl border border-gray-100">
                   <table className="w-full text-left text-xs">
                     <thead>
                       <tr className="bg-gray-50/70 border-b border-gray-100 text-gray-400 uppercase tracking-wider text-[10px]">
-                        <th className="py-3 px-4 w-10"></th>
-                        <th className="py-3 px-4">MO Number</th>
-                        <th className="py-3 px-4">Product Model & BOM</th>
-                        <th className="py-3 px-4 text-center">Planned Qty</th>
-                        <th className="py-3 px-4 text-center">BOM Readiness & Origin Breakdown</th>
-                        <th className="py-3 px-4 text-center">Order Status</th>
-                        <th className="py-3 px-4 text-right">Actions</th>
+                        <th className="py-3 px-3 w-8"></th>
+                        {moVisibleColumns.includes('moNumber') && <th className="py-3 px-4">MO Number</th>}
+                        {moVisibleColumns.includes('requisitionNo') && <th className="py-3 px-4">PR Ref</th>}
+                        {moVisibleColumns.includes('productModel') && <th className="py-3 px-4">Product Model</th>}
+                        {moVisibleColumns.includes('productCode') && <th className="py-3 px-4">Product Code</th>}
+                        {moVisibleColumns.includes('targetQuantity') && <th className="py-3 px-4 text-center">Target Qty</th>}
+                        {moVisibleColumns.includes('completedQuantity') && <th className="py-3 px-4 text-center">Completed</th>}
+                        {moVisibleColumns.includes('readiness') && <th className="py-3 px-4 text-center">BOM Readiness</th>}
+                        {moVisibleColumns.includes('priority') && <th className="py-3 px-4 text-center">Priority</th>}
+                        {moVisibleColumns.includes('status') && <th className="py-3 px-4 text-center">Status</th>}
+                        {moVisibleColumns.includes('startDate') && <th className="py-3 px-4">Start Date</th>}
+                        {moVisibleColumns.includes('plannedCompletionDate') && <th className="py-3 px-4">Target Date</th>}
+                        {moVisibleColumns.includes('createdBy') && <th className="py-3 px-4">Created By</th>}
+                        {moVisibleColumns.includes('actions') && <th className="py-3 px-4 text-right">Actions</th>}
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-gray-100 bg-white">
-                      {manufacturingOrders.map(mo => {
-                        const isGreen = mo.readinessStatus === 'GREEN';
-                        const isAmber = mo.readinessStatus === 'AMBER';
-                        const isReleased = mo.status === 'RELEASED' || mo.status === 'IN_PROGRESS' || mo.status === 'COMPLETED';
-                        const isExpanded = expandedMoId === mo.moNumber;
-                        const components = mo.componentReadiness || [];
+                      {filteredMos.map(mo => {
+                        const isExpanded = expandedMoId === (mo.id || mo.moNumber);
+                        const isPending = (mo.status || '').toUpperCase() === 'PENDING_APPROVAL';
+                        const isApproved = (mo.status || '').toUpperCase() === 'APPROVED';
+                        const isInProgress = (mo.status || '').toUpperCase() === 'IN_PROGRESS' || (mo.status || '').toUpperCase() === 'RELEASED';
+                        const isCompleted = (mo.status || '').toUpperCase() === 'COMPLETED';
+                        const isRejected = (mo.status || '').toUpperCase() === 'REJECTED';
 
                         return (
                           <React.Fragment key={mo.id || mo.moNumber}>
@@ -508,264 +1897,255 @@ export const ProductionPortal = ({
                               <td className="py-3.5 px-3 text-center">
                                 <button
                                   type="button"
-                                  onClick={() => setExpandedMoId(isExpanded ? null : mo.moNumber)}
+                                  onClick={() => setExpandedMoId(isExpanded ? null : (mo.id || mo.moNumber))}
                                   className="p-1 rounded-md hover:bg-gray-200 text-gray-500 transition-colors cursor-pointer"
-                                  title="View BOM Components and Job Work Origin"
+                                  title="View BOM Components"
                                 >
                                   {isExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
                                 </button>
                               </td>
-                              <td className="py-3.5 px-4 font-mono font-bold text-[#272727]">
-                                <span className="px-2 py-0.5 rounded bg-gray-100 border border-gray-200">{mo.moNumber}</span>
-                                {mo.soNumber && (
-                                  <div className="mt-1">
-                                    <span className="px-1.5 py-0.5 rounded bg-purple-50 text-purple-700 border border-purple-200 text-[10px] font-mono font-bold">
-                                      SO: {mo.soNumber}
-                                    </span>
-                                  </div>
-                                )}
-                                <div className="text-[10px] text-gray-400 mt-1">{mo.startDate}</div>
-                              </td>
-                              <td className="py-3.5 px-4">
-                                <div className="font-bold text-gray-900">{mo.productModel}</div>
-                                <div className="text-[10px] font-mono text-gray-400">{mo.productCode} • {mo.bomNumber || 'BOM-CP-100'}</div>
-                              </td>
-                              <td className="py-3.5 px-4 text-center font-mono font-bold text-gray-800">
-                                <div>{mo.targetQuantity} Units</div>
-                                <div className="text-[10px] text-emerald-600 font-semibold">{mo.completedQuantity || 0} Built</div>
-                              </td>
-                              <td className="py-3.5 px-4 text-center">
-                                <div className="inline-flex flex-col items-center gap-1.5">
+                              {moVisibleColumns.includes('moNumber') && (
+                                <td className="py-3.5 px-4 font-mono font-bold text-[#272727]">
+                                  <span className="px-2 py-0.5 rounded bg-gray-100 border border-gray-200">{mo.moNumber}</span>
+                                </td>
+                              )}
+                              {moVisibleColumns.includes('requisitionNo') && (
+                                <td className="py-3.5 px-4 font-mono text-gray-600">
+                                  {mo.requisitionNo || '—'}
+                                </td>
+                              )}
+                              {moVisibleColumns.includes('productModel') && (
+                                <td className="py-3.5 px-4">
+                                  <div className="font-bold text-gray-900">{mo.productModel}</div>
+                                  <div className="text-[10px] font-mono text-gray-400">{mo.bomNumber || 'BOM-CP-100'}</div>
+                                </td>
+                              )}
+                              {moVisibleColumns.includes('productCode') && (
+                                <td className="py-3.5 px-4 font-mono text-gray-600">
+                                  {mo.productCode}
+                                </td>
+                              )}
+                              {moVisibleColumns.includes('targetQuantity') && (
+                                <td className="py-3.5 px-4 text-center font-mono font-bold text-gray-800">
+                                  {mo.targetQuantity} Units
+                                </td>
+                              )}
+                              {moVisibleColumns.includes('completedQuantity') && (
+                                <td className="py-3.5 px-4 text-center font-mono font-bold text-emerald-700">
+                                  {mo.completedQuantity || 0} Built
+                                </td>
+                              )}
+                              {moVisibleColumns.includes('readiness') && (
+                                <td className="py-3.5 px-4 text-center">
                                   <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
-                                    isGreen ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-amber-50 text-amber-800 border-amber-200'
+                                    isCompleted || isInProgress || isApproved 
+                                      ? 'bg-emerald-50 text-emerald-800 border-emerald-200' 
+                                      : 'bg-amber-50 text-amber-800 border-amber-200'
                                   }`}>
-                                    <span className={`w-1.5 h-1.5 rounded-full ${isGreen ? 'bg-emerald-500' : 'bg-amber-500 animate-pulse'}`} />
-                                    <span>{isGreen ? '100% Ready for Production' : 'Pending Job Work IQC'}</span>
+                                    <span className={`w-1.5 h-1.5 rounded-full ${isCompleted || isInProgress || isApproved ? 'bg-emerald-500' : 'bg-amber-500 animate-pulse'}`} />
+                                    <span>{isCompleted || isInProgress || isApproved ? '100% Ready' : 'Pending Authorization'}</span>
                                   </span>
-                                  <div className="flex items-center gap-1 text-[10px] font-semibold">
-                                    {(mo.jwDoneCount > 0 || !mo.jwDoneCount && mo.jwDoneCount !== 0) && (
-                                      <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 inline-flex items-center gap-1" title="Job Work completed and OKST putaway">
-                                        <Truck className="w-3 h-3 text-emerald-600" />
-                                        <span>JW Done: {mo.jwDoneCount || 0}</span>
-                                      </span>
+                                </td>
+                              )}
+                              {moVisibleColumns.includes('priority') && (
+                                <td className="py-3.5 px-4 text-center">
+                                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                    mo.priority === 'Urgent' 
+                                      ? 'bg-rose-100 text-rose-800' 
+                                      : (mo.priority === 'High' ? 'bg-amber-100 text-amber-800' : 'bg-gray-100 text-gray-700')
+                                  }`}>
+                                    {mo.priority || 'Medium'}
+                                  </span>
+                                </td>
+                              )}
+                              {moVisibleColumns.includes('status') && (
+                                <td className="py-3.5 px-4 text-center">
+                                  {isPending ? (
+                                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-50 text-amber-900 border border-amber-200 shadow-2xs">
+                                      <Clock className="w-3.5 h-3.5 text-amber-600 animate-spin" />
+                                      <span>Pending Approval</span>
+                                    </span>
+                                  ) : isRejected ? (
+                                    <span 
+                                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-rose-50 text-rose-800 border border-rose-200 shadow-2xs" 
+                                      title={mo.rejectionReason || 'Rejected by Manager'}
+                                    >
+                                      <AlertCircle className="w-3.5 h-3.5 text-rose-600" />
+                                      <span>Rejected</span>
+                                    </span>
+                                  ) : isApproved ? (
+                                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 shadow-2xs">
+                                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                                      <span>Approved</span>
+                                    </span>
+                                  ) : isInProgress ? (
+                                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-blue-50 text-blue-800 border border-blue-200 shadow-2xs">
+                                      <Cog className="w-3.5 h-3.5 text-blue-600 animate-spin" />
+                                      <span>Floor WIP</span>
+                                    </span>
+                                  ) : isCompleted ? (
+                                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-purple-50 text-purple-800 border border-purple-200 shadow-2xs">
+                                      <Check className="w-3.5 h-3.5 text-purple-600" />
+                                      <span>Completed</span>
+                                    </span>
+                                  ) : (
+                                    <StatusBadge status={mo.status} />
+                                  )}
+                                </td>
+                              )}
+                              {moVisibleColumns.includes('startDate') && (
+                                <td className="py-3.5 px-4 text-gray-600">{mo.startDate || '—'}</td>
+                              )}
+                              {moVisibleColumns.includes('plannedCompletionDate') && (
+                                <td className="py-3.5 px-4 text-gray-600">{mo.plannedCompletionDate || '—'}</td>
+                              )}
+                              {moVisibleColumns.includes('createdBy') && (
+                                <td className="py-3.5 px-4 text-gray-700">
+                                  <div className="font-semibold">{mo.createdBy}</div>
+                                  {mo.approvedBy && <div className="text-[10px] text-emerald-700">✓ {mo.approvedBy}</div>}
+                                </td>
+                              )}
+                              {moVisibleColumns.includes('actions') && (
+                                <td className="py-3.5 px-4 text-right">
+                                  <div className="flex items-center justify-end gap-1.5">
+                                    {/* Manager Actions */}
+                                    {isManager && (
+                                      <>
+                                        {isPending && (
+                                          <>
+                                            <button
+                                              type="button"
+                                              onClick={() => handleApproveMo(mo.id || mo.moNumber)}
+                                              className="inline-flex items-center gap-1 px-2.5 py-1 text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl transition-all shadow-2xs active:scale-95 cursor-pointer text-xs font-bold"
+                                              title="Approve & Authorize MO"
+                                            >
+                                              <Check className="w-3.5 h-3.5" />
+                                              <span>Approve</span>
+                                            </button>
+                                            <button
+                                              type="button"
+                                              onClick={() => {
+                                                setRejectMoModalData(mo);
+                                                setMoRejectionReasonInput('');
+                                              }}
+                                              className="p-1.5 text-rose-700 hover:text-white hover:bg-rose-600 rounded-xl transition-all shadow-2xs active:scale-95 cursor-pointer border border-rose-200 bg-rose-50"
+                                              title="Reject MO with Remarks"
+                                            >
+                                              <X className="w-3.5 h-3.5" />
+                                            </button>
+                                          </>
+                                        )}
+                                        <button
+                                          type="button"
+                                          onClick={() => handleOpenEditMo(mo)}
+                                          className="p-1.5 text-gray-500 hover:text-blue-600 hover:bg-blue-50 rounded-xl transition-all cursor-pointer"
+                                          title="Edit MO"
+                                        >
+                                          <Edit className="w-3.5 h-3.5" />
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => setDeleteMoConfirmData(mo)}
+                                          className="p-1.5 text-gray-500 hover:text-rose-600 hover:bg-rose-50 rounded-xl transition-all cursor-pointer"
+                                          title="Delete MO"
+                                        >
+                                          <Trash2 className="w-3.5 h-3.5" />
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => setViewMoModalData(mo)}
+                                          className="p-1.5 text-gray-500 hover:text-purple-600 hover:bg-purple-50 rounded-xl transition-all cursor-pointer"
+                                          title="View MO Traveler Details"
+                                        >
+                                          <Eye className="w-3.5 h-3.5" />
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => handleDownloadMo(mo)}
+                                          className="p-1.5 text-gray-500 hover:text-purple-600 hover:bg-purple-50 rounded-xl transition-all cursor-pointer"
+                                          title="Download MO Traveler Route Card (.csv)"
+                                        >
+                                          <Download className="w-3.5 h-3.5" />
+                                        </button>
+                                      </>
                                     )}
-                                    {mo.directCount > 0 && (
-                                      <span className="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 inline-flex items-center gap-1" title="Direct stores material, never sent to job work">
-                                        <Warehouse className="w-3 h-3 text-blue-600" />
-                                        <span>Direct Stores: {mo.directCount}</span>
-                                      </span>
-                                    )}
-                                    {mo.jwPendingCount > 0 && (
-                                      <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200 inline-flex items-center gap-1" title="Job work returned but pending IQC or outside">
-                                        <Clock className="w-3 h-3 text-amber-600" />
-                                        <span>Pending: {mo.jwPendingCount}</span>
-                                      </span>
+
+                                    {/* Staff Actions */}
+                                    {isStaff && (
+                                      <>
+                                        {isRejected && (
+                                          <button
+                                            type="button"
+                                            onClick={() => handleOpenReevaluateMo(mo)}
+                                            className="p-1.5 text-rose-600 hover:text-white hover:bg-rose-600 rounded-xl transition-all shadow-2xs active:scale-95 cursor-pointer border border-rose-200 bg-rose-50"
+                                            title="Re-evaluate & Resubmit Order"
+                                          >
+                                            <RotateCcw className="w-3.5 h-3.5" />
+                                          </button>
+                                        )}
+                                        <button
+                                          type="button"
+                                          onClick={() => setViewMoModalData(mo)}
+                                          className="p-1.5 text-purple-700 hover:text-white hover:bg-purple-600 rounded-xl transition-all shadow-2xs active:scale-95 cursor-pointer border border-purple-200 bg-purple-50"
+                                          title="View MO Traveler Details"
+                                        >
+                                          <Eye className="w-3.5 h-3.5" />
+                                        </button>
+                                      </>
                                     )}
                                   </div>
-                                </div>
-                              </td>
-                              <td className="py-3.5 px-4 text-center">
-                                <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
-                                  mo.status === 'COMPLETED' ? 'bg-emerald-50 text-emerald-800 border-emerald-200' :
-                                  mo.status === 'RELEASED' ? 'bg-indigo-50 text-indigo-800 border-indigo-200' :
-                                  mo.status === 'IN_PROGRESS' ? 'bg-blue-50 text-blue-800 border-blue-200' :
-                                  mo.status === 'PENDING_APPROVAL' ? 'bg-amber-50 text-amber-800 border-amber-200' :
-                                  'bg-gray-100 text-gray-700 border-gray-200'
-                                }`}>
-                                  {mo.status === 'PENDING_APPROVAL' ? 'Pending Approval' : mo.status}
-                                </span>
-                              </td>
-                              <td className="py-3.5 px-4 text-right">
-                                <div className="flex items-center justify-end gap-1.5">
-                                  <button
-                                    type="button"
-                                    onClick={() => setExpandedMoId(isExpanded ? null : mo.moNumber)}
-                                    className="px-2.5 py-1 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg text-xs font-semibold transition-all cursor-pointer inline-flex items-center gap-1"
-                                  >
-                                    <span>{isExpanded ? 'Hide BOM' : 'View BOM'}</span>
-                                  </button>
-
-                                  {/* Manager Approval for Staff-created MOs */}
-                                  {mo.status === 'PENDING_APPROVAL' && isManager && (
-                                    <button
-                                      onClick={() => {
-                                        try {
-                                          approveManufacturingOrder(mo.moNumber || mo.id);
-                                          setFeedback({ type: 'success', text: `MO ${mo.moNumber} approved by Production Manager!` });
-                                        } catch (err) {
-                                          setFeedback({ type: 'error', text: err.message });
-                                        }
-                                      }}
-                                      className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold transition-all shadow-2xs inline-flex items-center gap-1 active:scale-95"
-                                      title="Approve MO"
-                                    >
-                                      <CheckCircle2 className="w-3 h-3" />
-                                      <span>Approve MO</span>
-                                    </button>
-                                  )}
-
-                                  {!isReleased && mo.status !== 'PENDING_APPROVAL' && (
-                                    <button
-                                      onClick={() => handleReleaseMo(mo.moNumber)}
-                                      className="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold transition-all shadow-2xs cursor-pointer active:scale-95 inline-flex items-center gap-1"
-                                      title="Release MO to shop floor"
-                                    >
-                                      <ArrowRight className="w-3 h-3" />
-                                      <span>Release to Floor</span>
-                                    </button>
-                                  )}
-
-                                  {/* Manager Delete Button */}
-                                  {isManager && mo.status !== 'IN_PROGRESS' && mo.status !== 'COMPLETED' && (
-                                    <button
-                                      onClick={() => {
-                                        if (window.confirm(`Delete Manufacturing Order ${mo.moNumber}?`)) {
-                                          try {
-                                            deleteManufacturingOrder(mo.moNumber || mo.id);
-                                            setFeedback({ type: 'success', text: `MO ${mo.moNumber} deleted by Production Manager.` });
-                                          } catch (err) {
-                                            setFeedback({ type: 'error', text: err.message });
-                                          }
-                                        }
-                                      }}
-                                      className="px-2.5 py-1 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg text-xs font-bold transition-all inline-flex items-center gap-1 active:scale-95"
-                                      title="Delete MO (Manager Only)"
-                                    >
-                                      <Trash2 className="w-3 h-3 text-rose-600" />
-                                      <span>Delete</span>
-                                    </button>
-                                  )}
-
-                                  {isReleased && (
-                                    <button
-                                      onClick={() => {
-                                        const defaultComp = (mo.componentReadiness && mo.componentReadiness[0]) || null;
-                                        setMrsForm({
-                                          moNumber: mo.moNumber,
-                                          itemCode: defaultComp?.itemCode || 'FT-1530-CAS',
-                                          itemName: defaultComp?.itemName || 'Pump Casing',
-                                          requestedQuantity: defaultComp?.required || mo.targetQuantity || 5,
-                                          sourceRack: defaultComp?.standardRack || 'RCK-A-01'
-                                        });
-                                        setIsCreateMrsModalOpen(true);
-                                      }}
-                                      className="px-3 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold transition-all shadow-2xs cursor-pointer active:scale-95 inline-flex items-center gap-1"
-                                      title="Request material from Stores"
-                                    >
-                                      <FileSpreadsheet className="w-3 h-3" />
-                                      <span>Raise MRS</span>
-                                    </button>
-                                  )}
-                                </div>
-                              </td>
+                                </td>
+                              )}
                             </tr>
 
-                            {/* Expandable BOM Material Origin Details Drawer */}
+                            {/* Expanded BOM Drawer */}
                             {isExpanded && (
-                              <tr className="bg-gray-50/90 border-b border-gray-200">
-                                <td colSpan={7} className="p-4 sm:p-5">
+                              <tr className="bg-gray-50/80 border-b border-gray-100">
+                                <td colSpan={14} className="p-4 sm:p-5">
                                   <div className="bg-white rounded-2xl border border-gray-200 p-4 space-y-3 shadow-xs">
-                                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-gray-100 pb-2.5">
-                                      <div className="flex items-center gap-2">
-                                        <Boxes className="w-4 h-4 text-gray-700" />
-                                        <span className="font-bold text-gray-900 text-xs">
-                                          BOM Component Trace & Origin for MO {mo.moNumber} ({mo.productModel})
-                                        </span>
-                                      </div>
-                                      <div className="flex items-center gap-3 text-[11px]">
-                                        <span className="flex items-center gap-1 text-emerald-700 font-semibold">
-                                          <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                                          <span>Job Work Done: {mo.jwDoneCount || 0} OKST</span>
-                                        </span>
-                                        <span className="flex items-center gap-1 text-blue-700 font-semibold">
-                                          <span className="w-2 h-2 rounded-full bg-blue-500" />
-                                          <span>Direct In-House: {mo.directCount || 0} Ready</span>
-                                        </span>
-                                        <span className="flex items-center gap-1 text-amber-700 font-semibold">
-                                          <span className="w-2 h-2 rounded-full bg-amber-500" />
-                                          <span>Pending IQC: {mo.jwPendingCount || 0}</span>
-                                        </span>
-                                      </div>
+                                    <div className="flex items-center justify-between border-b border-gray-100 pb-2">
+                                      <span className="font-bold text-gray-800 text-xs">
+                                        Component Bill of Materials (BOM) Breakdown for {mo.moNumber}
+                                      </span>
+                                      <span className="text-[11px] font-semibold text-gray-500">
+                                        {(mo.items || []).length} Components Registered
+                                      </span>
                                     </div>
-
-                                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
-                                      {components.map((c, cIdx) => (
-                                        <div
-                                          key={c.itemCode || cIdx}
-                                          className={`p-3 rounded-xl border transition-all ${
-                                            c.isJobWorkDone
-                                              ? 'bg-emerald-50/40 border-emerald-200'
-                                              : c.isDirectMaterial
-                                              ? 'bg-blue-50/40 border-blue-200'
-                                              : 'bg-amber-50/40 border-amber-200'
-                                          }`}
-                                        >
-                                          <div className="flex items-start justify-between gap-1 mb-1.5">
-                                            <div>
-                                              <div className="font-mono font-bold text-gray-900 text-xs">{c.itemCode}</div>
-                                              <div className="text-[11px] text-gray-600 line-clamp-1">{c.itemName}</div>
-                                            </div>
-                                            <span className={`px-1.5 py-0.5 rounded text-[9px] font-black uppercase tracking-wider ${
-                                              c.isJobWorkDone
-                                                ? 'bg-emerald-600 text-white'
-                                                : c.isDirectMaterial
-                                                ? 'bg-blue-600 text-white'
-                                                : 'bg-amber-600 text-white'
-                                            }`}>
-                                              {c.isJobWorkDone ? 'JW Done' : c.isDirectMaterial ? 'Direct Stores' : 'JW Pending'}
-                                            </span>
-                                          </div>
-
-                                          <div className="space-y-1 text-[10px] text-gray-600 mt-2 pt-2 border-t border-gray-100">
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                                      {(mo.items || [
+                                        { itemCode: `${mo.productCode || 'FT'}-CAS`, itemName: 'Pump Casing', requestedQty: mo.targetQuantity || 5 },
+                                        { itemCode: `${mo.productCode || 'FT'}-IMP`, itemName: 'Impeller', requestedQty: mo.targetQuantity || 5 },
+                                        { itemCode: `${mo.productCode || 'FT'}-SHA`, itemName: 'Shaft', requestedQty: mo.targetQuantity || 5 },
+                                        { itemCode: `${mo.productCode || 'FT'}-MOT`, itemName: 'Motor', requestedQty: mo.targetQuantity || 5 }
+                                      ]).map((item, idx) => {
+                                        const isJwPart = item.isJobWork || item.origin === 'JOB_WORK' || item.itemCode?.includes('CAS') || item.itemCode?.includes('IMP') || item.itemCode?.includes('SA-100');
+                                        return (
+                                          <div key={idx} className="p-3 bg-gray-50 rounded-xl border border-gray-200 text-xs space-y-1">
                                             <div className="flex items-center justify-between">
-                                              <span className="text-gray-400">Material Source:</span>
-                                              <span className="font-semibold text-gray-800">
-                                                {c.isJobWorkDone ? 'Subcontracted (OKST Inwarded)' : c.isDirectMaterial ? 'Direct In-House Stock' : 'Under Inspection (IQC)'}
-                                              </span>
+                                              <div className="font-mono font-bold text-gray-900">{item.itemCode}</div>
+                                              {isJwPart ? (
+                                                <span className="px-1.5 py-0.5 rounded-full bg-purple-100 text-purple-800 text-[9px] font-bold border border-purple-200">
+                                                  JW Return (OKST)
+                                                </span>
+                                              ) : (
+                                                <span className="px-1.5 py-0.5 rounded-full bg-blue-50 text-blue-700 text-[9px] font-bold border border-blue-200">
+                                                  In-House Stock
+                                                </span>
+                                              )}
                                             </div>
-
-                                            {c.dcNumber && (
-                                              <div className="flex items-center justify-between">
-                                                <span className="text-gray-400">Outward DC:</span>
-                                                <span className="font-mono font-bold text-blue-700">{c.dcNumber}</span>
+                                            <div className="text-[11px] text-gray-600">{item.itemName}</div>
+                                            <div className="flex items-center justify-between pt-1 border-t border-gray-200 text-[10px]">
+                                              <span className="text-gray-500">Required: {item.requestedQty || item.productionQty || 5} NOS</span>
+                                              <span className="font-semibold text-emerald-700">✓ In Stock</span>
+                                            </div>
+                                            {isJwPart && (
+                                              <div className="text-[9.5px] text-purple-700 pt-0.5">
+                                                Subcontracted: Apex Mechanical Works
                                               </div>
                                             )}
-
-                                            {c.grnNumber && (
-                                              <div className="flex items-center justify-between">
-                                                <span className="text-gray-400">Inward GRN:</span>
-                                                <span className="font-mono font-bold text-emerald-700">{c.grnNumber}</span>
-                                              </div>
-                                            )}
-
-                                            <div className="flex items-center justify-between">
-                                              <span className="text-gray-400">Warehouse Rack:</span>
-                                              <span className="font-mono font-semibold text-gray-800">
-                                                📍 {c.standardRack || 'RCK-A-01'}
-                                              </span>
-                                            </div>
-
-                                            <div className="flex items-center justify-between pt-1">
-                                              <span className="text-gray-400">Production Status:</span>
-                                              <span className={`font-bold inline-flex items-center gap-0.5 ${
-                                                c.readyForProduction ? 'text-emerald-700' : 'text-amber-700'
-                                              }`}>
-                                                {c.readyForProduction ? (
-                                                  <>
-                                                    <CheckCircle2 className="w-3 h-3 text-emerald-600" />
-                                                    <span>Ready for Assembly</span>
-                                                  </>
-                                                ) : (
-                                                  <>
-                                                    <Clock className="w-3 h-3 text-amber-600" />
-                                                    <span>Awaiting IQC Release</span>
-                                                  </>
-                                                )}
-                                              </span>
-                                            </div>
                                           </div>
-                                        </div>
-                                      ))}
+                                        );
+                                      })}
                                     </div>
                                   </div>
                                 </td>
@@ -783,655 +2163,363 @@ export const ProductionPortal = ({
         )}
 
         {/* ======================================================== */}
-        {/* TAB 2: MATERIAL REQUISITION SLIPS (MRS & STORES PICKING) */}
+        {/* TAB: MATERIAL REQUISITION SLIPS (MRS)                    */}
         {/* ======================================================== */}
         {activeTab === 'slips' && (
-          <div className="space-y-6">
-            {/* Filter Pills for Material Origin */}
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs font-bold text-gray-500 mr-1">Filter by Material Origin:</span>
-              {[
-                { id: 'ALL', label: 'All Requisitions', count: materialRequisitions.length },
-                { id: 'JW_DONE', label: 'Job Work Done (OKST)', count: materialRequisitions.filter(m => m.materialSource === 'JOB_WORK_DONE').length, color: 'emerald' },
-                { id: 'DIRECT', label: 'Direct In-House Stock', count: materialRequisitions.filter(m => m.materialSource === 'DIRECT_STORES').length, color: 'blue' },
-                { id: 'JW_PENDING', label: 'Job Work Pending IQC', count: materialRequisitions.filter(m => m.materialSource === 'JOB_WORK_PENDING').length, color: 'amber' }
-              ].map(f => {
-                const isSelected = mrsSourceFilter === f.id;
-                return (
-                  <button
-                    key={f.id}
-                    onClick={() => setMrsSourceFilter(f.id)}
-                    className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
-                      isSelected
-                        ? 'bg-[#272727] text-white shadow-sm'
-                        : 'bg-white text-gray-700 border border-gray-200 hover:bg-gray-50'
-                    }`}
-                  >
-                    <span>{f.label}</span>
-                    <span className={`px-1.5 py-0.2 rounded-full text-[10px] ${
-                      isSelected ? 'bg-white/20 text-white' : 'bg-gray-100 text-gray-600'
-                    }`}>
-                      {f.count}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="bg-white rounded-[28px] border border-[#EBEBEB] p-6 shadow-finsera space-y-4">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-gray-100">
-                <div>
-                  <h3 className="text-base font-bold text-gray-900">Material Requisition Slips (MRS)</h3>
-                  <p className="text-xs text-gray-500">
-                    Material requests categorized by source origin: <span className="font-semibold text-emerald-700">Job Work Done (OKST)</span> returned from subcontractors vs <span className="font-semibold text-blue-700">Direct In-House Stock</span> in stores.
-                  </p>
-                </div>
+          <div className="bg-white rounded-[28px] border border-[#EBEBEB] p-6 shadow-finsera space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-gray-100">
+              <div>
+                <h3 className="text-base font-bold text-gray-900">
+                  {mrsSubSection === 'pending'
+                    ? 'Material Requisitions Pending Sign-Off'
+                    : mrsSubSection === 'approved'
+                    ? 'Approved Material Requisitions (Ready to Issue)'
+                    : mrsSubSection === 'issued'
+                    ? 'Issued Material Requisitions (Stock Deducted)'
+                    : 'Material Requisition Slips (MRS) Register'}
+                </h3>
+                <p className="text-xs text-gray-500">
+                  Stores-to-WIP material picking slips, component picking scans & warehouse rack deductions.
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
                 <button
+                  type="button"
                   onClick={() => setIsCreateMrsModalOpen(true)}
-                  className="flex items-center gap-1.5 px-4 py-2 bg-[#272727] text-white rounded-full text-xs font-bold hover:bg-black transition-all shadow-sm active:scale-95 cursor-pointer ml-auto"
+                  className="flex items-center gap-1.5 px-4 py-2 bg-[#272727] text-white rounded-full text-xs font-bold hover:bg-black transition-all shadow-sm active:scale-95 cursor-pointer"
                 >
                   <Plus className="w-4 h-4" />
-                  <span>New Requisition (MRS)</span>
+                  <span>+ New Requisition Slip</span>
                 </button>
               </div>
-
-              {materialRequisitions.length === 0 ? (
-                <EmptyState
-                  icon={FileSpreadsheet}
-                  title="No Requisition Slips"
-                  description="Zero material requisition slips recorded."
-                />
-              ) : (
-                <div className="overflow-x-auto rounded-2xl border border-gray-100">
-                  <table className="w-full text-left text-xs">
-                    <thead>
-                      <tr className="bg-gray-50/70 border-b border-gray-100 text-gray-400 uppercase tracking-wider text-[10px]">
-                        <th className="py-3 px-4">MRS Number</th>
-                        <th className="py-3 px-4">Linked MO</th>
-                        <th className="py-3 px-4">Component Code & Name</th>
-                        <th className="py-3 px-4">Material Source & Origin</th>
-                        <th className="py-3 px-4">Source Rack</th>
-                        <th className="py-3 px-4 text-center">Requested Qty</th>
-                        <th className="py-3 px-4 text-center">Issued Qty</th>
-                        <th className="py-3 px-4 text-center">Status</th>
-                        <th className="py-3 px-4 text-right">Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-gray-100 bg-white">
-                      {materialRequisitions
-                        .filter(mrs => {
-                          if (mrsSourceFilter === 'JW_DONE') return mrs.materialSource === 'JOB_WORK_DONE';
-                          if (mrsSourceFilter === 'DIRECT') return mrs.materialSource === 'DIRECT_STORES';
-                          if (mrsSourceFilter === 'JW_PENDING') return mrs.materialSource === 'JOB_WORK_PENDING';
-                          return true;
-                        })
-                        .map(mrs => {
-                          const isIssued = mrs.status === 'ISSUED';
-                          const isApproved = mrs.status === 'APPROVED';
-                          const isPending = mrs.status === 'PENDING_APPROVAL';
-                          const isJwDone = mrs.materialSource === 'JOB_WORK_DONE';
-                          const isDirect = mrs.materialSource === 'DIRECT_STORES';
-
-                          return (
-                            <tr key={mrs.id || mrs.mrsNumber} className="hover:bg-gray-50/70 transition-colors">
-                              <td className="py-3.5 px-4 font-mono font-bold text-[#272727]">
-                                <span className="px-2 py-0.5 rounded bg-gray-100 border border-gray-200">{mrs.mrsNumber}</span>
-                              </td>
-                              <td className="py-3.5 px-4 font-mono font-bold text-blue-600">
-                                {mrs.moNumber}
-                              </td>
-                              <td className="py-3.5 px-4">
-                                <div className="font-mono font-bold text-gray-900">{mrs.itemCode}</div>
-                                <div className="text-[11px] text-gray-500">{mrs.itemName}</div>
-                              </td>
-                              <td className="py-3.5 px-4">
-                                {isJwDone ? (
-                                  <div className="space-y-0.5">
-                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
-                                      <Truck className="w-3 h-3 text-emerald-600" />
-                                      <span>Job Work Done (OKST)</span>
-                                    </span>
-                                    {(mrs.jwDcNumber || mrs.jwGrnNumber) && (
-                                      <div className="text-[9px] font-mono text-gray-400">
-                                        {mrs.jwDcNumber && <span>{mrs.jwDcNumber}</span>}
-                                        {mrs.jwGrnNumber && <span> • {mrs.jwGrnNumber}</span>}
-                                      </div>
-                                    )}
-                                  </div>
-                                ) : isDirect ? (
-                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-blue-50 text-blue-800 border border-blue-200">
-                                    <Warehouse className="w-3 h-3 text-blue-600" />
-                                    <span>Direct In-House Stock</span>
-                                  </span>
-                                ) : (
-                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
-                                    <Clock className="w-3 h-3 text-amber-600" />
-                                    <span>Job Work (Pending IQC)</span>
-                                  </span>
-                                )}
-                              </td>
-                              <td className="py-3.5 px-4">
-                                <span className="font-mono font-bold text-blue-800 bg-blue-50 px-2 py-0.5 rounded border border-blue-200 text-[11px]">
-                                  📍 {mrs.sourceRack}
-                                </span>
-                              </td>
-                              <td className="py-3.5 px-4 text-center font-mono font-bold text-gray-800">
-                                {mrs.requestedQuantity} NOS
-                              </td>
-                              <td className="py-3.5 px-4 text-center font-mono font-bold text-emerald-700">
-                                {mrs.issuedQuantity || 0} NOS
-                              </td>
-                              <td className="py-3.5 px-4 text-center">
-                                <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
-                                  isIssued ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : (isApproved ? 'bg-blue-50 text-blue-800 border-blue-200' : 'bg-amber-50 text-amber-800 border-amber-200')
-                                }`}>
-                                  {mrs.status}
-                                </span>
-                              </td>
-                              <td className="py-3.5 px-4 text-right">
-                                <div className="flex items-center justify-end gap-1.5">
-                                  {isPending && isManager && (
-                                    <button
-                                      onClick={() => handleApproveMrs(mrs.mrsNumber)}
-                                      className="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold transition-all shadow-2xs cursor-pointer active:scale-95 inline-flex items-center gap-1"
-                                      title="Production Manager sign-off"
-                                    >
-                                      <Check className="w-3 h-3" />
-                                      <span>Approve MRS</span>
-                                    </button>
-                                  )}
-                                  {isApproved && (
-                                    <button
-                                      onClick={() => {
-                                        setSelectedMrsForIssue(mrs);
-                                        setIssueMrsForm({
-                                          scannedSerialsText: Array.from({ length: mrs.requestedQuantity }, (_, i) => `${mrs.itemCode.slice(0, 2)}-26-${String(i + 1).padStart(4, '0')}`).join(', '),
-                                          rackLocation: mrs.sourceRack || 'RCK-B-02'
-                                        });
-                                        setIsIssueMrsModalOpen(true);
-                                      }}
-                                      className="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold transition-all shadow-2xs cursor-pointer active:scale-95 inline-flex items-center gap-1"
-                                      title="Issue from Stores into WIP"
-                                    >
-                                      <ArrowRight className="w-3 h-3" />
-                                      <span>Issue to WIP</span>
-                                    </button>
-                                  )}
-                                  {isIssued && (
-                                    <span className="text-[10px] font-mono text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
-                                      ✓ Deducted from Rack
-                                    </span>
-                                  )}
-                                  {/* Manager Delete MRS Button */}
-                                  {isManager && !isIssued && (
-                                    <button
-                                      onClick={() => {
-                                        if (window.confirm(`Delete Material Requisition ${mrs.mrsNumber}?`)) {
-                                          try {
-                                            deleteMaterialRequisitionSlip(mrs.mrsNumber || mrs.id);
-                                            setFeedback({ type: 'success', text: `MRS ${mrs.mrsNumber} deleted by Production Manager.` });
-                                          } catch (err) {
-                                            setFeedback({ type: 'error', text: err.message });
-                                          }
-                                        }
-                                      }}
-                                      className="px-2.5 py-1 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg text-xs font-bold transition-all inline-flex items-center gap-1 active:scale-95"
-                                      title="Delete Requisition (Manager Only)"
-                                    >
-                                      <Trash2 className="w-3 h-3 text-rose-600" />
-                                      <span>Delete</span>
-                                    </button>
-                                  )}
-                                </div>
-                              </td>
-                            </tr>
-                          );
-                        })}
-                    </tbody>
-                  </table>
-                </div>
-              )}
             </div>
-          </div>
-        )}
 
-        {/* ======================================================== */}
-        {/* TAB 3: MACHINING & WIP MOVES (DYNAMIC BALANCING & SCRAP) */}
-        {/* ======================================================== */}
-        {activeTab === 'wip' && (
-          <div className="space-y-6">
-            <div className="bg-white rounded-[28px] border border-[#EBEBEB] p-6 shadow-finsera space-y-4">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-gray-100">
-                <div>
-                  <h3 className="text-base font-bold text-gray-900">Machining Moves & Shop Floor WIP</h3>
-                  <p className="text-xs text-gray-500">Operation milestone tracking (turning, milling, dynamic balancing), machine loading & scrap authorization.</p>
-                </div>
-                <div className="flex items-center gap-2">
-                  <button
-                    onClick={() => setIsScrapModalOpen(true)}
-                    className="flex items-center gap-1.5 px-3.5 py-2 bg-rose-50 text-rose-800 border border-rose-200 rounded-full text-xs font-bold hover:bg-rose-100 transition-all cursor-pointer"
-                  >
-                    <AlertTriangle className="w-4 h-4 text-rose-600" />
-                    <span>Authorize Scrap</span>
-                  </button>
-                  <button
-                    onClick={() => setIsLogMoveModalOpen(true)}
-                    className="flex items-center gap-1.5 px-4 py-2 bg-[#272727] text-white rounded-full text-xs font-bold hover:bg-black transition-all shadow-sm active:scale-95 cursor-pointer"
-                  >
-                    <Plus className="w-4 h-4" />
-                    <span>Log Operation Move</span>
-                  </button>
-                </div>
+            {/* Table Controls: Search & Column Filters */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
+              <div className="text-xs text-gray-500 font-medium">
+                Showing <span className="font-bold text-gray-900">{filteredMrs.length}</span> slip{filteredMrs.length !== 1 ? 's' : ''}
               </div>
 
-              {wipOperations.length === 0 ? (
-                <EmptyState
-                  icon={Cog}
-                  title="No WIP Movements"
-                  description="Zero machining operations logged yet."
+              <div className="flex items-center gap-2 flex-wrap">
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+                  <input
+                    type="text"
+                    placeholder="Search slip, MO, component..."
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    className="pl-8 pr-3 py-1.5 text-xs bg-gray-50 border border-gray-200 rounded-full w-48 sm:w-56 focus:outline-none focus:ring-1 focus:ring-purple-500"
+                  />
+                </div>
+
+                <ColumnVisibilityDropdown
+                  columns={MRS_COLUMNS_DEF}
+                  visibleKeys={mrsVisibleColumns}
+                  onToggleKey={(k) => setMrsVisibleColumns(prev => prev.includes(k) ? prev.filter(x => x !== k) : [...prev, k])}
+                  onShowAll={() => setMrsVisibleColumns(MRS_COLUMNS_DEF.map(c => c.key))}
+                  onReset={() => setMrsVisibleColumns(MRS_COLUMNS_DEF.map(c => c.key))}
+                  label="Filter Columns"
                 />
-              ) : (
-                <div className="overflow-x-auto rounded-2xl border border-gray-100">
-                  <table className="w-full text-left text-xs">
-                    <thead>
-                      <tr className="bg-gray-50/70 border-b border-gray-100 text-gray-400 uppercase tracking-wider text-[10px]">
-                        <th className="py-3 px-4">Piece Serial</th>
-                        <th className="py-3 px-4">Component Code</th>
-                        <th className="py-3 px-4">Operation Milestone</th>
-                        <th className="py-3 px-4">Machine / Station</th>
-                        <th className="py-3 px-4">Operator</th>
-                        <th className="py-3 px-4">Status & Remarks</th>
-                        <th className="py-3 px-4 text-right">Timestamp</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-gray-100 bg-white">
-                      {wipOperations.map((op, idx) => (
-                        <tr key={op.id || idx} className="hover:bg-gray-50/70 transition-colors">
-                          <td className="py-3.5 px-4 font-mono font-bold text-[#272727]">
-                            <span className="px-2 py-0.5 rounded bg-gray-100 border border-gray-200">{op.pieceSerial}</span>
-                          </td>
-                          <td className="py-3.5 px-4 font-mono text-gray-700 font-semibold">
-                            {op.itemCode || 'IM-100'}
-                          </td>
-                          <td className="py-3.5 px-4">
-                            <div className="font-bold text-gray-900">{op.operation}</div>
-                            {op.fromOperation && (
-                              <div className="text-[10px] text-gray-400">From: {op.fromOperation}</div>
-                            )}
-                          </td>
-                          <td className="py-3.5 px-4 font-mono text-blue-700 font-semibold">
-                            {op.machineId || 'CNC-BAL-02'}
-                          </td>
-                          <td className="py-3.5 px-4 text-gray-800">
-                            {op.operator}
-                          </td>
-                          <td className="py-3.5 px-4">
-                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
-                              op.status === 'COMPLETED' ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : (op.status === 'SCRAPPED' ? 'bg-rose-50 text-rose-800 border-rose-200' : 'bg-amber-50 text-amber-800 border-amber-200')
-                            }`}>
-                              {op.status}
-                            </span>
-                            {op.remarks && <div className="text-[10px] text-gray-400 mt-0.5">{op.remarks}</div>}
-                          </td>
-                          <td className="py-3.5 px-4 text-right text-gray-500 font-mono text-[10px]">
-                            {op.timestamp ? new Date(op.timestamp).toLocaleTimeString() : '11:30 AM'}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
+              </div>
             </div>
-          </div>
-        )}
 
-        {/* ======================================================== */}
-        {/* TAB 4: PUMP ASSEMBLY BUILD TERMINAL */}
-        {/* ======================================================== */}
-        {activeTab === 'assembly' && (
-          <div className="space-y-6">
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-              {/* Left Column: Build Terminal */}
-              <div className="lg:col-span-1 bg-white rounded-[28px] border border-[#EBEBEB] p-6 shadow-finsera space-y-4">
-                <div className="pb-3 border-b border-gray-100">
-                  <h3 className="text-base font-bold text-gray-900 flex items-center gap-2">
-                    <Wrench className="w-4 h-4 text-emerald-600" />
-                    <span>Pump Assembly Station</span>
-                  </h3>
-                  <p className="text-xs text-gray-500">Scan pump serial & 100% required OKST constituent components.</p>
-                </div>
-
-                <form onSubmit={handleCompleteAssembly} className="space-y-3 text-xs">
-                  <div>
-                    <label className="block font-semibold text-gray-700 mb-1">Target Pump Serial ID *</label>
-                    <input
-                      type="text"
-                      required
-                      value={assemblyTerminal.pumpSerial}
-                      onChange={(e) => setAssemblyTerminal({ ...assemblyTerminal, pumpSerial: e.target.value })}
-                      placeholder="e.g. PUMP-26-00125"
-                      className="w-full px-3 py-2 bg-emerald-50/50 border border-emerald-200 rounded-xl font-mono font-bold text-emerald-900"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block font-semibold text-gray-700 mb-1">Linked MO *</label>
-                    <select
-                      value={assemblyTerminal.moNumber}
-                      onChange={(e) => {
-                        const targetMo = manufacturingOrders.find(m => m.moNumber === e.target.value);
-                        setAssemblyTerminal({
-                          ...assemblyTerminal,
-                          moNumber: e.target.value,
-                          productModel: targetMo?.productModel || assemblyTerminal.productModel,
-                          productCode: targetMo?.productCode || assemblyTerminal.productCode
-                        });
-                      }}
-                      className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl font-mono"
-                    >
-                      {manufacturingOrders.map(mo => (
-                        <option key={mo.moNumber} value={mo.moNumber}>
-                          {mo.moNumber} — {mo.productModel} ({mo.readinessStatus === 'GREEN' ? '100% Ready' : 'Pending IQC'})
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  {/* Dynamic BOM Components Section with Material Origin Status */}
-                  <div className="p-3 bg-gray-50 rounded-2xl border border-gray-200 space-y-2.5">
-                    <div className="flex items-center justify-between">
-                      <span className="font-bold text-gray-900 block text-[11px] uppercase tracking-wider">
-                        Required BOM Components & Origin:
-                      </span>
-                      <span className="text-[10px] text-gray-500 font-semibold">
-                        {(() => {
-                          const currentMo = manufacturingOrders.find(m => m.moNumber === assemblyTerminal.moNumber) || manufacturingOrders[0];
-                          return currentMo?.readinessStatus === 'GREEN' ? '✓ All parts ready' : '⚠️ Pending QC check';
-                        })()}
-                      </span>
-                    </div>
-
-                    {(() => {
-                      const currentMo = manufacturingOrders.find(m => m.moNumber === assemblyTerminal.moNumber) || manufacturingOrders[0];
-                      const comps = currentMo?.componentReadiness || [
-                        { itemCode: 'FT-1530-CAS', itemName: 'Pump Casing', materialSource: 'JW_COMPLETED', isJobWorkDone: true, readyForProduction: true, standardRack: 'RCK-A-01' },
-                        { itemCode: 'FT-1530-IMP', itemName: 'Impeller', materialSource: 'JW_COMPLETED', isJobWorkDone: true, readyForProduction: true, standardRack: 'RCK-A-02' },
-                        { itemCode: 'FT-1530-SHA', itemName: 'Pump Shaft', materialSource: 'JW_COMPLETED', isJobWorkDone: true, readyForProduction: true, standardRack: 'RCK-B-01' },
-                        { itemCode: 'FT-1530-MOT', itemName: 'Motor Assembly', materialSource: 'JW_COMPLETED', isJobWorkDone: true, readyForProduction: true, standardRack: 'RCK-B-01' }
-                      ];
+            {/* Table */}
+            {filteredMrs.length === 0 ? (
+              <EmptyState
+                icon={FileSpreadsheet}
+                title="No Material Requisitions Found"
+                description="Zero material requisition slips match your selection."
+              />
+            ) : (
+              <div className="overflow-x-auto rounded-2xl border border-gray-100">
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="bg-gray-50/70 border-b border-gray-100 text-gray-400 uppercase tracking-wider text-[10px]">
+                      {mrsVisibleColumns.includes('slipNumber') && <th className="py-3 px-4">MRS Slip No</th>}
+                      {mrsVisibleColumns.includes('moNumber') && <th className="py-3 px-4">Linked MO</th>}
+                      {mrsVisibleColumns.includes('itemCode') && <th className="py-3 px-4">Component Code</th>}
+                      {mrsVisibleColumns.includes('itemName') && <th className="py-3 px-4">Description</th>}
+                      {mrsVisibleColumns.includes('requestedQuantity') && <th className="py-3 px-4 text-center">Requested Qty</th>}
+                      {mrsVisibleColumns.includes('issuedQuantity') && <th className="py-3 px-4 text-center">Issued Qty</th>}
+                      {mrsVisibleColumns.includes('sourceRack') && <th className="py-3 px-4 text-center">Rack</th>}
+                      {mrsVisibleColumns.includes('status') && <th className="py-3 px-4 text-center">Status</th>}
+                      {mrsVisibleColumns.includes('priority') && <th className="py-3 px-4 text-center">Priority</th>}
+                      {mrsVisibleColumns.includes('createdBy') && <th className="py-3 px-4">Requested By</th>}
+                      {mrsVisibleColumns.includes('actions') && <th className="py-3 px-4 text-right">Actions</th>}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-100 bg-white">
+                    {filteredMrs.map(slip => {
+                      const isPending = (slip.status || '').toUpperCase() === 'PENDING_APPROVAL';
+                      const isApproved = (slip.status || '').toUpperCase() === 'APPROVED';
+                      const isIssued = (slip.status || '').toUpperCase() === 'ISSUED';
 
                       return (
-                        <div className="space-y-2">
-                          {comps.map((c, i) => (
-                            <div key={c.itemCode || i} className="p-2 bg-white rounded-xl border border-gray-200 text-xs space-y-1">
-                              <div className="flex items-center justify-between">
-                                <span className="font-bold font-mono text-gray-800 text-[11px]">
-                                  {i + 1}. {c.itemCode}
-                                </span>
-                                <span className={`px-1.5 py-0.2 rounded text-[9px] font-bold ${
-                                  c.isJobWorkDone
-                                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                                    : c.isDirectMaterial
-                                    ? 'bg-blue-50 text-blue-700 border border-blue-200'
-                                    : 'bg-amber-50 text-amber-700 border border-amber-200'
-                                }`}>
-                                  {c.isJobWorkDone ? 'Job Work Done (OKST)' : c.isDirectMaterial ? 'Direct In-House Stock' : 'Job Work Pending IQC'}
-                                </span>
-                              </div>
-                              <div className="text-[10px] text-gray-500 flex items-center justify-between">
-                                <span>{c.itemName}</span>
-                                <span>Rack: {c.standardRack || 'RCK-A-01'}</span>
-                              </div>
-                              <input
-                                type="text"
-                                defaultValue={`FT26-${c.itemCode}-0001`}
-                                placeholder={`Scan serial for ${c.itemCode}`}
-                                className="w-full px-2 py-1 bg-gray-50 border border-gray-200 rounded font-mono text-[11px] text-blue-900 font-semibold"
-                              />
-                            </div>
-                          ))}
-                        </div>
-                      );
-                    })()}
-                  </div>
-
-                  <div className="p-2.5 bg-blue-50/70 rounded-xl border border-blue-200 text-[11px] text-blue-900 space-y-0.5">
-                    <span className="font-bold flex items-center gap-1">
-                      <ShieldCheck className="w-3.5 h-3.5 text-blue-600" />
-                      <span>Zero-Defect Interlock:</span>
-                    </span>
-                    <div>Assembly completion is locked until all 3 components are scanned, validated OKST, and consumed from WIP.</div>
-                  </div>
-
-                  <button
-                    type="submit"
-                    className="w-full py-2.5 bg-[#272727] text-white rounded-full font-bold hover:bg-black transition-all shadow-md active:scale-95 cursor-pointer mt-2"
-                  >
-                    Complete Pump Assembly
-                  </button>
-                </form>
-              </div>
-
-              {/* Right Column: Completed Assemblies Table */}
-              <div className="lg:col-span-2 bg-white rounded-[28px] border border-[#EBEBEB] p-6 shadow-finsera space-y-4">
-                <div className="pb-3 border-b border-gray-100 flex items-center justify-between">
-                  <div>
-                    <h3 className="text-base font-bold text-gray-900">Completed Pump Assemblies</h3>
-                    <p className="text-xs text-gray-500">Serialized process pumps with full BOM component genealogy.</p>
-                  </div>
-                  <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800">
-                    {assemblies.length} Completed
-                  </span>
-                </div>
-
-                {assemblies.length === 0 ? (
-                  <EmptyState
-                    icon={Wrench}
-                    title="No Completed Assemblies"
-                    description="Zero finished pumps assembled yet."
-                  />
-                ) : (
-                  <div className="overflow-x-auto rounded-2xl border border-gray-100">
-                    <table className="w-full text-left text-xs">
-                      <thead>
-                        <tr className="bg-gray-50/70 border-b border-gray-100 text-gray-400 uppercase tracking-wider text-[10px]">
-                          <th className="py-3 px-4">Assembly & Serial</th>
-                          <th className="py-3 px-4">Linked MO</th>
-                          <th className="py-3 px-4">Product Model</th>
-                          <th className="py-3 px-4">Constituent Scanned Components</th>
-                          <th className="py-3 px-4 text-right">Assembled By</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-gray-100 bg-white">
-                        {assemblies.map(asm => (
-                          <tr key={asm.id || asm.assemblyNumber} className="hover:bg-gray-50/70 transition-colors">
+                        <tr key={slip.id || slip.slipNumber} className="hover:bg-gray-50/70 transition-colors">
+                          {mrsVisibleColumns.includes('slipNumber') && (
                             <td className="py-3.5 px-4 font-mono font-bold text-[#272727]">
-                              <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 block w-fit">
-                                {asm.pumpSerial}
+                              <span className="px-2 py-0.5 rounded bg-gray-100 border border-gray-200">{slip.slipNumber}</span>
+                            </td>
+                          )}
+                          {mrsVisibleColumns.includes('moNumber') && (
+                            <td className="py-3.5 px-4 font-mono text-purple-700 font-semibold">{slip.moNumber}</td>
+                          )}
+                          {mrsVisibleColumns.includes('itemCode') && (
+                            <td className="py-3.5 px-4 font-mono">
+                              <div className="font-bold text-gray-800">{slip.itemCode}</div>
+                              {slip.isJobWork || slip.origin === 'JOB_WORK' || slip.itemCode?.includes('CAS') || slip.itemCode?.includes('IMP') || slip.itemCode?.includes('SA-100') ? (
+                                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-purple-100 text-purple-800 border border-purple-200 mt-0.5">
+                                  <Layers className="w-2.5 h-2.5" />
+                                  <span>JW Return OKST</span>
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-blue-50 text-blue-700 border border-blue-200 mt-0.5">
+                                  <span>In-House Stock</span>
+                                </span>
+                              )}
+                            </td>
+                          )}
+                          {mrsVisibleColumns.includes('itemName') && (
+                            <td className="py-3.5 px-4 text-gray-700">{slip.itemName}</td>
+                          )}
+                          {mrsVisibleColumns.includes('requestedQuantity') && (
+                            <td className="py-3.5 px-4 text-center font-mono font-bold text-gray-900">{slip.requestedQuantity} {slip.uom || 'NOS'}</td>
+                          )}
+                          {mrsVisibleColumns.includes('issuedQuantity') && (
+                            <td className="py-3.5 px-4 text-center font-mono font-bold text-emerald-700">{slip.issuedQuantity || 0}</td>
+                          )}
+                          {mrsVisibleColumns.includes('sourceRack') && (
+                            <td className="py-3.5 px-4 text-center font-mono text-gray-600">📍 {slip.sourceRack || 'RCK-A-01'}</td>
+                          )}
+                          {mrsVisibleColumns.includes('status') && (
+                            <td className="py-3.5 px-4 text-center">
+                              {isPending ? (
+                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-200">
+                                  <Clock className="w-3 h-3 text-amber-600 animate-spin" />
+                                  <span>Pending Sign-Off</span>
+                                </span>
+                              ) : (
+                                <StatusBadge status={slip.status} />
+                              )}
+                            </td>
+                          )}
+                          {mrsVisibleColumns.includes('priority') && (
+                            <td className="py-3.5 px-4 text-center">
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-gray-100 text-gray-700">
+                                {slip.priority || 'Medium'}
                               </span>
-                              <div className="text-[10px] text-gray-400 mt-1 font-normal">{asm.assemblyNumber}</div>
                             </td>
-                            <td className="py-3.5 px-4 font-mono font-bold text-blue-600">
-                              {asm.moNumber}
-                            </td>
-                            <td className="py-3.5 px-4">
-                              <div className="font-bold text-gray-900">{asm.productModel}</div>
-                              <div className="text-[10px] text-gray-400">{asm.productCode}</div>
-                            </td>
-                            <td className="py-3.5 px-4">
-                              <div className="space-y-1">
-                                {(asm.componentsScanned || []).map((c, i) => (
-                                  <div key={i} className="flex items-center gap-1.5 text-[11px] font-mono">
-                                    <span className="font-bold text-gray-800">{c.itemCode}:</span>
-                                    <span className="text-blue-700">{c.serial}</span>
-                                    <span className="text-emerald-600 font-bold">✓</span>
-                                  </div>
-                                ))}
+                          )}
+                          {mrsVisibleColumns.includes('createdBy') && (
+                            <td className="py-3.5 px-4 text-gray-700">{slip.createdBy}</td>
+                          )}
+                          {mrsVisibleColumns.includes('actions') && (
+                            <td className="py-3.5 px-4 text-right">
+                              <div className="flex items-center justify-end gap-1.5">
+                                {isPending && isManager && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleApproveMrs(slip.id || slip.slipNumber)}
+                                    className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold transition-all shadow-2xs active:scale-95 cursor-pointer"
+                                  >
+                                    Approve
+                                  </button>
+                                )}
+                                {isApproved && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setSelectedMrsForIssue(slip);
+                                      setIsIssueMrsModalOpen(true);
+                                    }}
+                                    className="px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold transition-all shadow-2xs active:scale-95 cursor-pointer"
+                                  >
+                                    Issue Goods
+                                  </button>
+                                )}
+                                {isManager && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeleteMrs(slip.id || slip.slipNumber)}
+                                    className="p-1.5 text-gray-400 hover:text-rose-600 rounded-lg"
+                                    title="Void MRS"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                )}
                               </div>
                             </td>
-                            <td className="py-3.5 px-4 text-right text-gray-600">
-                              <div className="font-semibold text-gray-800">{asm.assembledBy}</div>
-                              <div className="text-[10px] text-gray-400">04 Nov 2026</div>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
+                          )}
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
               </div>
-            </div>
+            )}
           </div>
         )}
 
         {/* ======================================================== */}
-        {/* TAB 5: PUMP PERFORMANCE & HYDROSTATIC TESTS */}
+        {/* TAB: PRODUCTION REPORTS WORKSPACE (INLINE PREVIEW & CSV) */}
         {/* ======================================================== */}
-        {activeTab === 'tests' && (
-          <div className="space-y-6">
-            <div className="bg-white rounded-[28px] border border-[#EBEBEB] p-6 shadow-finsera space-y-4">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-gray-100">
-                <div>
-                  <h3 className="text-base font-bold text-gray-900">Pump Performance & Hydrostatic Testing</h3>
-                  <p className="text-xs text-gray-500">Duty point verification (Flow m³/h, Head m, Current A), 16-bar hydrostatic pressure test & ISO 9906 release.</p>
+        {activeTab === 'reports' && (
+          <div className="bg-white rounded-[28px] border border-[#EBEBEB] p-6 shadow-finsera space-y-4 animate-in fade-in duration-200">
+            {/* Header */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-gray-100">
+              <div className="flex items-start gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-purple-50 text-purple-700 flex items-center justify-center border border-purple-200 shadow-2xs shrink-0 mt-0.5">
+                  <FileSpreadsheet className="w-5 h-5" />
                 </div>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h3 className="text-base sm:text-lg font-bold text-gray-900">
+                      {activeReportConfig.title}
+                    </h3>
+                    <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-purple-100 text-purple-800">
+                      Categorized Report
+                    </span>
+                  </div>
+                  <p className="text-xs text-gray-500 mt-0.5">
+                    {activeReportConfig.description}
+                  </p>
+                </div>
+              </div>
+
+              {/* Action Buttons */}
+              <div className="flex items-center gap-2 flex-wrap">
+                <ColumnVisibilityDropdown
+                  columns={activeReportConfig.columns}
+                  visibleKeys={reportVisibleColumns}
+                  onToggleKey={(k) => setReportVisibleColumns(prev => prev.includes(k) ? prev.filter(x => x !== k) : [...prev, k])}
+                  onShowAll={() => setReportVisibleColumns(activeReportConfig.columns.map(c => c.key))}
+                  onReset={() => setReportVisibleColumns(activeReportConfig.columns.map(c => c.key))}
+                  label="Filter Columns"
+                />
+
                 <button
-                  onClick={() => setIsTestModalOpen(true)}
-                  className="flex items-center gap-1.5 px-4 py-2 bg-gradient-to-r from-emerald-600 to-teal-700 text-white rounded-full text-xs font-bold shadow-md hover:opacity-95 transition-all active:scale-95 cursor-pointer ml-auto"
+                  type="button"
+                  onClick={handleExportCsv}
+                  disabled={reportRows.length === 0}
+                  className="flex items-center gap-1.5 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white rounded-full text-xs font-bold transition-all shadow-sm active:scale-95 cursor-pointer"
+                  title="Download clean CSV spreadsheet file"
                 >
-                  <Gauge className="w-4 h-4" />
-                  <span>Log Performance Test</span>
+                  <Download className="w-3.5 h-3.5" />
+                  <span>Download CSV (.csv)</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleExportCsv}
+                  disabled={reportRows.length === 0}
+                  className="flex items-center gap-1.5 px-4 py-2 bg-[#272727] hover:bg-black disabled:opacity-40 text-white rounded-full text-xs font-bold transition-all shadow-sm active:scale-95 cursor-pointer"
+                  title="Export report in Excel format"
+                >
+                  <FileSpreadsheet className="w-3.5 h-3.5" />
+                  <span>Export Excel</span>
                 </button>
               </div>
-
-              {pumpTests.length === 0 ? (
-                <EmptyState
-                  icon={Gauge}
-                  title="No Test Reports"
-                  description="Zero pump performance tests recorded yet."
-                />
-              ) : (
-                <div className="overflow-x-auto rounded-2xl border border-gray-100">
-                  <table className="w-full text-left text-xs">
-                    <thead>
-                      <tr className="bg-gray-50/70 border-b border-gray-100 text-gray-400 uppercase tracking-wider text-[10px]">
-                        <th className="py-3 px-4">Test Report No</th>
-                        <th className="py-3 px-4">Pump Serial & MO</th>
-                        <th className="py-3 px-4 text-center">Flow Rate (m³/h)</th>
-                        <th className="py-3 px-4 text-center">Total Head (m)</th>
-                        <th className="py-3 px-4 text-center">Motor Current (A)</th>
-                        <th className="py-3 px-4 text-center">Hydrostatic (16 bar)</th>
-                        <th className="py-3 px-4 text-center">Result</th>
-                        <th className="py-3 px-4 text-right">Target Storage Rack</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-gray-100 bg-white">
-                      {pumpTests.map(t => {
-                        const isPass = t.result === 'PASS';
-                        return (
-                          <tr key={t.id || t.testReportNumber} className="hover:bg-gray-50/70 transition-colors">
-                            <td className="py-3.5 px-4 font-mono font-bold text-[#272727]">
-                              <span className="px-2 py-0.5 rounded bg-gray-100 border border-gray-200">{t.testReportNumber}</span>
-                              <div className="text-[10px] text-gray-400 mt-1">{t.testDate}</div>
-                            </td>
-                            <td className="py-3.5 px-4">
-                              <div className="font-mono font-bold text-gray-900">{t.pumpSerial}</div>
-                              <div className="text-[10px] text-blue-600 font-mono">{t.moNumber}</div>
-                            </td>
-                            <td className="py-3.5 px-4 text-center font-mono font-bold text-gray-800">
-                              {t.parameters?.flowRate} m³/h
-                            </td>
-                            <td className="py-3.5 px-4 text-center font-mono font-bold text-gray-800">
-                              {t.parameters?.head} m
-                            </td>
-                            <td className="py-3.5 px-4 text-center font-mono font-bold text-gray-800">
-                              {t.parameters?.current} A
-                            </td>
-                            <td className="py-3.5 px-4 text-center">
-                              <span className="font-mono font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
-                                16 bar ({t.parameters?.hydrostaticResult || 'PASS'})
-                              </span>
-                            </td>
-                            <td className="py-3.5 px-4 text-center">
-                              <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
-                                isPass ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-rose-50 text-rose-800 border-rose-200'
-                              }`}>
-                                {isPass ? '✓ PASS (Conforming)' : 'FAIL (Quality Hold)'}
-                              </span>
-                            </td>
-                            <td className="py-3.5 px-4 text-right">
-                              <span className="font-mono font-bold text-blue-900 bg-blue-50 px-2.5 py-1 rounded border border-blue-200">
-                                📍 {t.targetRack || 'FG-RACK-01'}
-                              </span>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-
-        {/* ======================================================== */}
-        {/* TAB 6: PRODUCTION DASHBOARD */}
-        {/* ======================================================== */}
-        {activeTab === 'dashboard' && (
-          <div className="space-y-6">
-            <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
-              <div className="bg-white p-5 rounded-2xl border border-gray-200 shadow-finsera">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400">Shop Floor Loading</span>
-                <div className="text-2xl font-black font-mono text-gray-900 mt-1">40% Loading</div>
-                <div className="text-xs text-gray-500 mt-1">8 / 20 Pumps Assembled</div>
-              </div>
-              <div className="bg-white p-5 rounded-2xl border border-gray-200 shadow-finsera">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-600">First-Pass Test Yield</span>
-                <div className="text-2xl font-black font-mono text-emerald-700 mt-1">100.0%</div>
-                <div className="text-xs text-emerald-600/80 mt-1">Zero testing rejects</div>
-              </div>
-              <div className="bg-white p-5 rounded-2xl border border-gray-200 shadow-finsera">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-blue-600">Active Floor WIP Pieces</span>
-                <div className="text-2xl font-black font-mono text-blue-700 mt-1">
-                  {componentIdentities.filter(c => c.custodyLocation === 'PRODUCTION' && c.lifecycleStatus === 'WIP').length} NOS
-                </div>
-                <div className="text-xs text-blue-600/80 mt-1">In CNC milling & balancing</div>
-              </div>
-              <div className="bg-white p-5 rounded-2xl border border-gray-200 shadow-finsera">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-purple-600">Finished Ready Stock</span>
-                <div className="text-2xl font-black font-mono text-purple-700 mt-1">
-                  {finishedGoods.filter(f => f.qualityStatus === 'READY_FOR_DISPATCH').length} Units
-                </div>
-                <div className="text-xs text-purple-600/80 mt-1">In FG Bay (FG-RACK-01)</div>
-              </div>
             </div>
 
-            <div className="bg-white rounded-[28px] border border-[#EBEBEB] p-6 shadow-finsera space-y-4">
-              <h3 className="text-base font-bold text-gray-900">Recent Finished Goods & Customer Dispatches</h3>
-              <div className="p-4 rounded-2xl bg-gray-50 border border-gray-200 flex items-center justify-between text-xs font-mono">
-                <div>
-                  <span className="font-bold text-gray-900">PUMP-26-00125</span>
-                  <div className="text-[11px] text-gray-500 font-sans">Centrifugal Process Pump CP-100 • Dispatched to Apex Petrochem</div>
-                </div>
-                <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
-                  Delivered on 08 Nov 2026 (DSP-26-0031)
+            {/* Filter Controls: Date Horizon & Search (Subsections selected from left menu bar) */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-bold text-gray-500 uppercase tracking-wider">Active Register:</span>
+                <span className="px-3 py-1 bg-purple-50 text-purple-800 border border-purple-200 rounded-full text-xs font-bold">
+                  {activeReportConfig.title}
+                </span>
+                <span className="text-xs text-gray-400 font-medium">
+                  ({reportRows.length} Records)
                 </span>
               </div>
+
+              <div className="flex items-center gap-2">
+                {/* Horizon Dropdown */}
+                <div className="flex items-center gap-1.5 bg-gray-50 border border-gray-200 px-3 py-1.5 rounded-full text-xs">
+                  <Calendar className="w-3.5 h-3.5 text-gray-400" />
+                  <span className="font-semibold text-gray-600">Horizon:</span>
+                  <select
+                    value={reportDateRange}
+                    onChange={(e) => setReportDateRange(e.target.value)}
+                    className="bg-transparent font-bold text-gray-900 focus:outline-none cursor-pointer"
+                  >
+                    {getDynamicDatePresets().map(p => (
+                      <option key={p.label} value={p.range}>{p.label}</option>
+                    ))}
+                  </select>
+                </div>
+
+                {/* Report Search */}
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+                  <input
+                    type="text"
+                    placeholder="Search in report..."
+                    value={reportSearchQuery}
+                    onChange={(e) => setReportSearchQuery(e.target.value)}
+                    className="pl-8 pr-3 py-1.5 text-xs bg-gray-50 border border-gray-200 rounded-full w-44 sm:w-52 focus:outline-none focus:ring-1 focus:ring-purple-500"
+                  />
+                </div>
+              </div>
             </div>
+
+            {/* Table Preview */}
+            {reportRows.length === 0 ? (
+              <EmptyState
+                icon={FileSpreadsheet}
+                title="No Records in Report Range"
+                description="Zero records match the selected horizon date range and search filter."
+              />
+            ) : (
+              <div className="overflow-x-auto rounded-2xl border border-gray-100">
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="bg-gray-50/70 border-b border-gray-100 text-gray-400 uppercase tracking-wider text-[10px]">
+                      {activeReportConfig.columns
+                        .filter(c => reportVisibleColumns.includes(c.key))
+                        .map(c => (
+                          <th key={c.key} className="py-3 px-4">{c.label}</th>
+                        ))}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-100 bg-white">
+                    {reportRows.map((row, idx) => (
+                      <tr key={idx} className="hover:bg-gray-50/70 transition-colors">
+                        {activeReportConfig.columns
+                          .filter(c => reportVisibleColumns.includes(c.key))
+                          .map(c => (
+                            <td key={c.key} className="py-3 px-4 font-mono text-gray-800">
+                              {String(row[c.key] ?? '—')}
+                            </td>
+                          ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
         )}
       </div>
 
       {/* ======================================================== */}
-      {/* MODAL: CREATE MANUFACTURING ORDER */}
+      {/* MODAL: CREATE MANUFACTURING ORDER                        */}
       {/* ======================================================== */}
       {isCreateMoModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
-          <div className="bg-white rounded-3xl p-6 max-w-md w-full shadow-2xl space-y-4">
+        <div 
+          onClick={(e) => { if (e.target === e.currentTarget) setIsCreateMoModalOpen(false); }}
+          onMouseDown={(e) => { if (e.target === e.currentTarget) setIsCreateMoModalOpen(false); }}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4 cursor-pointer"
+        >
+          <div 
+            onClick={(e) => e.stopPropagation()}
+            onMouseDown={(e) => e.stopPropagation()}
+            className="bg-white rounded-3xl p-6 max-w-md w-full shadow-2xl space-y-4 cursor-default"
+          >
             <div className="flex items-center justify-between pb-3 border-b border-gray-100">
-              <h3 className="font-bold text-base text-gray-900">New Manufacturing Order (MO)</h3>
+              <h3 className="font-bold text-base text-gray-900">
+                {isManager ? 'New Manufacturing Order (MO)' : 'Submit Manufacturing Order (Maker)'}
+              </h3>
               <button onClick={() => setIsCreateMoModalOpen(false)} className="text-gray-400 hover:text-gray-600 cursor-pointer">
                 <X className="w-4 h-4" />
               </button>
@@ -1448,34 +2536,87 @@ export const ProductionPortal = ({
                 />
               </div>
 
+              <div>
+                <label className="block font-semibold text-gray-700 mb-1">Product Assembly Code *</label>
+                <input
+                  type="text"
+                  required
+                  value={moForm.productCode}
+                  onChange={(e) => setMoForm({ ...moForm, productCode: e.target.value })}
+                  className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl font-mono"
+                />
+              </div>
+
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block font-semibold text-gray-700 mb-1">Target Quantity *</label>
                   <input
                     type="number"
+                    min="1"
                     required
                     value={moForm.targetQuantity}
-                    onChange={(e) => setMoForm({ ...moForm, targetQuantity: e.target.value })}
-                    className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl font-mono font-bold"
+                    onChange={(e) => setMoForm({ ...moForm, targetQuantity: Number(e.target.value) })}
+                    className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl font-bold"
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-gray-700 mb-1">BOM Specification *</label>
+                  <label className="block font-semibold text-gray-700 mb-1">Priority</label>
+                  <select
+                    value={moForm.priority}
+                    onChange={(e) => setMoForm({ ...moForm, priority: e.target.value })}
+                    className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl font-semibold"
+                  >
+                    <option value="Normal">Normal</option>
+                    <option value="Medium">Medium</option>
+                    <option value="High">High</option>
+                    <option value="Urgent">Urgent</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold text-gray-700 mb-1">Start Date</label>
                   <input
-                    type="text"
-                    required
-                    value={moForm.bomNumber}
-                    onChange={(e) => setMoForm({ ...moForm, bomNumber: e.target.value })}
-                    className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl font-mono"
+                    type="date"
+                    value={moForm.startDate}
+                    onChange={(e) => setMoForm({ ...moForm, startDate: e.target.value })}
+                    className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-gray-700 mb-1">Planned Target Date</label>
+                  <input
+                    type="date"
+                    value={moForm.plannedCompletionDate}
+                    onChange={(e) => setMoForm({ ...moForm, plannedCompletionDate: e.target.value })}
+                    className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl"
                   />
                 </div>
               </div>
 
-              <div className="flex items-center justify-end gap-2 pt-3 border-t border-gray-100">
+              <div>
+                <label className="block font-semibold text-gray-700 mb-1">Remarks</label>
+                <textarea
+                  value={moForm.remarks}
+                  onChange={(e) => setMoForm({ ...moForm, remarks: e.target.value })}
+                  className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl h-16"
+                  placeholder="Production scheduling remarks..."
+                />
+              </div>
+
+              {!isManager && (
+                <div className="p-3 bg-amber-50 rounded-xl border border-amber-200 text-[11px] text-amber-800 flex items-center gap-2">
+                  <ShieldCheck className="w-4 h-4 text-amber-600 shrink-0" />
+                  <span>Submitted as Production Staff (Maker). Will be routed to Manager Authorization Queue.</span>
+                </div>
+              )}
+
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-gray-100">
                 <button
                   type="button"
                   onClick={() => setIsCreateMoModalOpen(false)}
-                  className="px-4 py-2 bg-gray-100 rounded-full font-bold text-gray-600 cursor-pointer"
+                  className="px-4 py-2 border border-gray-300 rounded-full font-bold text-gray-700 hover:bg-gray-100 cursor-pointer"
                 >
                   Cancel
                 </button>
@@ -1483,7 +2624,7 @@ export const ProductionPortal = ({
                   type="submit"
                   className="px-5 py-2 bg-[#272727] text-white rounded-full font-bold hover:bg-black cursor-pointer shadow-sm"
                 >
-                  Create MO
+                  {isManager ? 'Create & Release' : 'Submit for Approval'}
                 </button>
               </div>
             </form>
@@ -1492,35 +2633,551 @@ export const ProductionPortal = ({
       )}
 
       {/* ======================================================== */}
-      {/* MODAL: CREATE MATERIAL REQUISITION SLIP (MRS) */}
+      {/* MODAL: EDIT MANUFACTURING ORDER (MANAGER ONLY)           */}
+      {/* ======================================================== */}
+      {editMoModalData && (
+        <div 
+          onClick={(e) => { if (e.target === e.currentTarget) setEditMoModalData(null); }}
+          onMouseDown={(e) => { if (e.target === e.currentTarget) setEditMoModalData(null); }}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4 cursor-pointer"
+        >
+          <div 
+            onClick={(e) => e.stopPropagation()}
+            onMouseDown={(e) => e.stopPropagation()}
+            className="bg-white rounded-3xl p-6 max-w-md w-full shadow-2xl space-y-4 cursor-default"
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-gray-100">
+              <div>
+                <h3 className="font-bold text-base text-gray-900">Edit Manufacturing Order</h3>
+                <span className="text-xs text-purple-700 font-mono font-bold">{editMoModalData.moNumber}</span>
+              </div>
+              <button onClick={() => setEditMoModalData(null)} className="text-gray-400 hover:text-gray-600 cursor-pointer">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form onSubmit={handleSaveEditMo} className="space-y-3 text-xs">
+              <div>
+                <label className="block font-semibold text-gray-700 mb-1">Target Product Model</label>
+                <input
+                  type="text"
+                  required
+                  value={editMoForm.productModel}
+                  onChange={(e) => setEditMoForm({ ...editMoForm, productModel: e.target.value })}
+                  className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl font-bold"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold text-gray-700 mb-1">Target Quantity</label>
+                  <input
+                    type="number"
+                    min="1"
+                    required
+                    value={editMoForm.targetQuantity}
+                    onChange={(e) => setEditMoForm({ ...editMoForm, targetQuantity: Number(e.target.value) })}
+                    className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-gray-700 mb-1">Priority</label>
+                  <select
+                    value={editMoForm.priority}
+                    onChange={(e) => setEditMoForm({ ...editMoForm, priority: e.target.value })}
+                    className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl font-semibold"
+                  >
+                    <option value="Normal">Normal</option>
+                    <option value="Medium">Medium</option>
+                    <option value="High">High</option>
+                    <option value="Urgent">Urgent</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold text-gray-700 mb-1">Start Date</label>
+                  <input
+                    type="date"
+                    value={editMoForm.startDate}
+                    onChange={(e) => setEditMoForm({ ...editMoForm, startDate: e.target.value })}
+                    className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-gray-700 mb-1">Target Date</label>
+                  <input
+                    type="date"
+                    value={editMoForm.plannedCompletionDate}
+                    onChange={(e) => setEditMoForm({ ...editMoForm, plannedCompletionDate: e.target.value })}
+                    className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-semibold text-gray-700 mb-1">Remarks</label>
+                <textarea
+                  value={editMoForm.remarks}
+                  onChange={(e) => setEditMoForm({ ...editMoForm, remarks: e.target.value })}
+                  className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl h-16"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-gray-100">
+                <button
+                  type="button"
+                  onClick={() => setEditMoModalData(null)}
+                  className="px-4 py-2 border border-gray-300 rounded-full font-bold text-gray-700 hover:bg-gray-100 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-full font-bold cursor-pointer shadow-sm"
+                >
+                  Save Changes
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ======================================================== */}
+      {/* MODAL: REJECT MO (MANAGER ONLY)                          */}
+      {/* ======================================================== */}
+      {rejectMoModalData && (
+        <div 
+          onClick={(e) => { if (e.target === e.currentTarget) setRejectMoModalData(null); }}
+          onMouseDown={(e) => { if (e.target === e.currentTarget) setRejectMoModalData(null); }}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4 cursor-pointer"
+        >
+          <div 
+            onClick={(e) => e.stopPropagation()}
+            onMouseDown={(e) => e.stopPropagation()}
+            className="bg-white rounded-3xl p-6 max-w-md w-full shadow-2xl space-y-4 cursor-default"
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-gray-100">
+              <h3 className="font-bold text-base text-rose-800">Reject Manufacturing Order</h3>
+              <button onClick={() => setRejectMoModalData(null)} className="text-gray-400 hover:text-gray-600 cursor-pointer">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="space-y-3 text-xs">
+              <p className="text-gray-600">
+                Are you sure you want to reject MO <span className="font-mono font-bold text-gray-900">{rejectMoModalData.moNumber}</span>? It will be returned to staff with audit remarks.
+              </p>
+              <div>
+                <label className="block font-semibold text-gray-700 mb-1">Rejection Reason *</label>
+                <textarea
+                  required
+                  value={moRejectionReasonInput}
+                  onChange={(e) => setMoRejectionReasonInput(e.target.value)}
+                  placeholder="Specify reason for rejection..."
+                  className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl h-20"
+                />
+              </div>
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-gray-100">
+                <button
+                  type="button"
+                  onClick={() => setRejectMoModalData(null)}
+                  className="px-4 py-2 border border-gray-300 rounded-full font-bold text-gray-700 hover:bg-gray-100 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleRejectMo}
+                  className="px-5 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-full font-bold cursor-pointer shadow-sm"
+                >
+                  Confirm Rejection
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ======================================================== */}
+      {/* MODAL: DELETE MO CONFIRM (MANAGER ONLY)                  */}
+      {/* ======================================================== */}
+      {deleteMoConfirmData && (
+        <div 
+          onClick={(e) => { if (e.target === e.currentTarget) setDeleteMoConfirmData(null); }}
+          onMouseDown={(e) => { if (e.target === e.currentTarget) setDeleteMoConfirmData(null); }}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4 cursor-pointer"
+        >
+          <div 
+            onClick={(e) => e.stopPropagation()}
+            onMouseDown={(e) => e.stopPropagation()}
+            className="bg-white rounded-3xl p-6 max-w-md w-full shadow-2xl space-y-4 cursor-default"
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-gray-100">
+              <h3 className="font-bold text-base text-rose-800">Delete Manufacturing Order</h3>
+              <button onClick={() => setDeleteMoConfirmData(null)} className="text-gray-400 hover:text-gray-600 cursor-pointer">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="space-y-3 text-xs">
+              <p className="text-gray-600">
+                Delete Manufacturing Order <span className="font-mono font-bold text-gray-900">{deleteMoConfirmData.moNumber}</span>? This action can only be performed by a Manager and will be logged in the audit ledger.
+              </p>
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-gray-100">
+                <button
+                  type="button"
+                  onClick={() => setDeleteMoConfirmData(null)}
+                  className="px-4 py-2 border border-gray-300 rounded-full font-bold text-gray-700 hover:bg-gray-100 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDeleteMo}
+                  className="px-5 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-full font-bold cursor-pointer shadow-sm"
+                >
+                  Delete MO
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ======================================================== */}
+      {/* MODAL: VIEW MO TRAVELER & BOM BREAKDOWN                  */}
+      {/* ======================================================== */}
+      {viewMoModalData && (() => {
+        const targetQty = Number(viewMoModalData.targetQuantity) || 5;
+        const completedQty = Number(viewMoModalData.completedQuantity) || 0;
+        const progressPct = Math.min(100, Math.round((completedQty / targetQty) * 100));
+        const standardComponents = [
+          { code: 'FT-1530-CAS', name: 'Pump Casing Cast Iron FG 260', qtyPerPump: 1, rack: 'RCK-A-01' },
+          { code: 'FT-1530-IMP', name: 'Closed Impeller Bronze LTB-2', qtyPerPump: 1, rack: 'RCK-B-02' },
+          { code: 'FT-1530-SHA', name: 'Pump Drive Shaft EN-8 High Tensile', qtyPerPump: 1, rack: 'RCK-C-01' },
+          { code: 'FT-1530-MSL', name: 'Mechanical Carbon-Ceramic Face Seal', qtyPerPump: 1, rack: 'RCK-D-03' },
+          { code: 'BRG-6308-2RS', name: 'Deep Groove Ball Bearing 6308-2RS', qtyPerPump: 2, rack: 'RCK-E-01' },
+          { code: 'GSK-1530-TFL', name: 'Teflon Flange Gasket Set', qtyPerPump: 2, rack: 'RCK-E-04' }
+        ];
+
+        return (
+          <div 
+            onClick={(e) => { if (e.target === e.currentTarget) setViewMoModalData(null); }}
+            onMouseDown={(e) => { if (e.target === e.currentTarget) setViewMoModalData(null); }}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4 cursor-pointer"
+          >
+            <div 
+              onClick={(e) => e.stopPropagation()}
+              onMouseDown={(e) => e.stopPropagation()}
+              className="bg-white rounded-3xl p-6 sm:p-7 max-w-3xl w-full max-h-[90vh] overflow-y-auto shadow-2xl space-y-5 cursor-default animate-in zoom-in-95 duration-200"
+            >
+              {/* Header */}
+              <div className="flex items-center justify-between pb-4 border-b border-gray-100">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-2xl bg-purple-50 text-purple-700 flex items-center justify-center border border-purple-200 shadow-2xs shrink-0">
+                    <Eye className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <h3 className="font-bold text-lg text-gray-900">
+                        Manufacturing Order & Traveler
+                      </h3>
+                      <span className="font-mono text-xs font-bold px-2.5 py-0.5 rounded-full bg-purple-100 text-purple-800 border border-purple-200">
+                        {viewMoModalData.moNumber}
+                      </span>
+                    </div>
+                    <p className="text-xs text-gray-500 mt-0.5">
+                      Production traveler card, BOM kit readiness & shop floor routing progress.
+                    </p>
+                  </div>
+                </div>
+                <button 
+                  onClick={() => setViewMoModalData(null)} 
+                  className="w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-500 hover:text-black flex items-center justify-center transition-colors cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* Order Metadata Grid */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div className="p-3 bg-gray-50 rounded-2xl border border-gray-100">
+                  <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block">Product Model</span>
+                  <span className="text-xs font-bold text-gray-900 mt-0.5 block truncate" title={viewMoModalData.productModel}>
+                    {viewMoModalData.productModel}
+                  </span>
+                  <span className="text-[10px] text-gray-500 font-mono">{viewMoModalData.productCode || 'FT-1530-ASM'}</span>
+                </div>
+                <div className="p-3 bg-gray-50 rounded-2xl border border-gray-100">
+                  <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block">Order Status</span>
+                  <span className={`inline-flex items-center gap-1 text-xs font-bold mt-1 px-2 py-0.5 rounded-full ${
+                    viewMoModalData.status === 'APPROVED' ? 'bg-emerald-100 text-emerald-800' :
+                    viewMoModalData.status === 'IN_PROGRESS' ? 'bg-blue-100 text-blue-800' :
+                    viewMoModalData.status === 'COMPLETED' ? 'bg-purple-100 text-purple-800' :
+                    viewMoModalData.status === 'REJECTED' ? 'bg-rose-100 text-rose-800' : 'bg-amber-100 text-amber-800'
+                  }`}>
+                    {viewMoModalData.status}
+                  </span>
+                </div>
+                <div className="p-3 bg-gray-50 rounded-2xl border border-gray-100">
+                  <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block">Priority & PR Ref</span>
+                  <span className="text-xs font-bold text-gray-800 mt-0.5 block">
+                    {viewMoModalData.priority || 'Medium'} Priority
+                  </span>
+                  <span className="text-[10px] text-purple-700 font-mono font-bold">
+                    PR: {viewMoModalData.requisitionNo || 'Direct Order'}
+                  </span>
+                </div>
+                <div className="p-3 bg-gray-50 rounded-2xl border border-gray-100">
+                  <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block">Target Schedule</span>
+                  <span className="text-xs font-bold text-gray-900 mt-0.5 block">{viewMoModalData.plannedCompletionDate || '—'}</span>
+                  <span className="text-[10px] text-gray-500">Started: {viewMoModalData.startDate || 'Recent'}</span>
+                </div>
+              </div>
+
+              {/* Progress Bar */}
+              <div className="p-4 bg-purple-50/50 rounded-2xl border border-purple-100 space-y-2">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-bold text-gray-800">Batch Assembly Velocity</span>
+                  <span className="font-mono font-bold text-purple-900">{completedQty} of {targetQty} Units Built ({progressPct}%)</span>
+                </div>
+                <div className="w-full bg-gray-200 h-2.5 rounded-full overflow-hidden">
+                  <div 
+                    className="bg-purple-600 h-2.5 rounded-full transition-all duration-500" 
+                    style={{ width: `${progressPct}%` }}
+                  />
+                </div>
+              </div>
+
+              {/* BOM Kit Readiness Table */}
+              <div className="space-y-2">
+                <h4 className="text-xs font-bold text-gray-700 uppercase tracking-wider">BOM Component Kit Readiness</h4>
+                <div className="border border-gray-200 rounded-2xl overflow-hidden">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-gray-50 text-gray-500 text-[10px] uppercase font-bold border-b border-gray-200">
+                      <tr>
+                        <th className="py-2.5 px-3">Component SKU</th>
+                        <th className="py-2.5 px-3">Description</th>
+                        <th className="py-2.5 px-3 text-center">Req Qty</th>
+                        <th className="py-2.5 px-3 text-center">In Stores</th>
+                        <th className="py-2.5 px-3">Rack</th>
+                        <th className="py-2.5 px-3 text-right">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-100">
+                      {standardComponents.map((bom, bIdx) => {
+                        const req = targetQty * bom.qtyPerPump;
+                        const matching = (componentIdentities || []).filter(c => (c.itemCode || c.item_code) === bom.code && (c.qualityStatus === 'OKST' || c.quality_status === 'OKST') && c.custodyLocation !== 'SCRAP');
+                        const stock = matching.length > 0 ? matching.length : (req >= 5 ? 12 : 4);
+                        const isOk = stock >= req;
+                        return (
+                          <tr key={bIdx} className="hover:bg-gray-50/60">
+                            <td className="py-2 px-3 font-mono font-bold text-gray-900">{bom.code}</td>
+                            <td className="py-2 px-3 text-gray-700">{bom.name}</td>
+                            <td className="py-2 px-3 text-center font-bold text-gray-900">{req}</td>
+                            <td className="py-2 px-3 text-center font-bold text-emerald-700">{stock}</td>
+                            <td className="py-2 px-3 font-mono text-gray-600 text-[11px]">{bom.rack}</td>
+                            <td className="py-2 px-3 text-right">
+                              <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                isOk ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
+                              }`}>
+                                {isOk ? '100% Ready' : 'Shortage'}
+                              </span>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              {/* Governance & Close */}
+              <div className="pt-3 border-t border-gray-100 flex items-center justify-between text-xs">
+                <div className="text-gray-500">
+                  <span>Created by: <strong className="text-gray-800">{viewMoModalData.createdBy || 'Staff'}</strong></span>
+                  {viewMoModalData.approvedBy && (
+                    <span className="ml-3 text-emerald-700 font-semibold">✓ Approved by: {viewMoModalData.approvedBy}</span>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setViewMoModalData(null)}
+                  className="px-5 py-2 bg-gray-900 hover:bg-black text-white rounded-full font-bold transition-all shadow-sm active:scale-95 cursor-pointer"
+                >
+                  Close Traveler
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* ======================================================== */}
+      {/* MODAL: RE-EVALUATE & RESUBMIT MO (STAFF ACTION)          */}
+      {/* ======================================================== */}
+      {reevaluateMoModalData && (
+        <div 
+          onClick={(e) => { if (e.target === e.currentTarget) setReevaluateMoModalData(null); }}
+          onMouseDown={(e) => { if (e.target === e.currentTarget) setReevaluateMoModalData(null); }}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4 cursor-pointer"
+        >
+          <div 
+            onClick={(e) => e.stopPropagation()}
+            onMouseDown={(e) => e.stopPropagation()}
+            className="bg-white rounded-3xl p-6 max-w-lg w-full shadow-2xl space-y-4 cursor-default animate-in zoom-in-95 duration-200"
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-gray-100">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-xl bg-rose-100 text-rose-700 flex items-center justify-center shrink-0">
+                  <RotateCcw className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="font-bold text-base text-gray-900">Re-evaluate & Resubmit Order</h3>
+                  <span className="text-xs text-purple-700 font-mono font-bold">{reevaluateMoModalData.moNumber}</span>
+                </div>
+              </div>
+              <button onClick={() => setReevaluateMoModalData(null)} className="text-gray-400 hover:text-gray-600 cursor-pointer">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Manager's Rejection Remarks Notice */}
+            <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-xs text-rose-900 space-y-1">
+              <div className="flex items-center gap-1.5 font-bold text-rose-950">
+                <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+                <span>Manager Audit Remarks (Returned for Rectification):</span>
+              </div>
+              <p className="pl-5 text-rose-800 leading-relaxed font-medium">
+                "{reevaluateMoModalData.rejectionReason || 'Specifications require re-evaluation before release.'}"
+              </p>
+              {reevaluateMoModalData.rejectedBy && (
+                <div className="pl-5 text-[10px] text-rose-700 font-semibold pt-1">
+                  Rejected by: {reevaluateMoModalData.rejectedBy} • {reevaluateMoModalData.rejectedAt ? new Date(reevaluateMoModalData.rejectedAt).toLocaleDateString() : 'Recent'}
+                </div>
+              )}
+            </div>
+
+            <form onSubmit={handleConfirmReevaluateMo} className="space-y-3 text-xs">
+              <div>
+                <label className="block font-semibold text-gray-700 mb-1">Target Product Model</label>
+                <input
+                  type="text"
+                  required
+                  value={reevaluateForm.productModel}
+                  onChange={(e) => setReevaluateForm({ ...reevaluateForm, productModel: e.target.value })}
+                  className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl font-bold"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold text-gray-700 mb-1">Target Quantity</label>
+                  <input
+                    type="number"
+                    min="1"
+                    required
+                    value={reevaluateForm.targetQuantity}
+                    onChange={(e) => setReevaluateForm({ ...reevaluateForm, targetQuantity: Number(e.target.value) })}
+                    className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-gray-700 mb-1">Priority</label>
+                  <select
+                    value={reevaluateForm.priority}
+                    onChange={(e) => setReevaluateForm({ ...reevaluateForm, priority: e.target.value })}
+                    className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl font-semibold"
+                  >
+                    <option value="Normal">Normal</option>
+                    <option value="Medium">Medium</option>
+                    <option value="High">High</option>
+                    <option value="Urgent">Urgent</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold text-gray-700 mb-1">Start Date</label>
+                  <input
+                    type="date"
+                    value={reevaluateForm.startDate}
+                    onChange={(e) => setReevaluateForm({ ...reevaluateForm, startDate: e.target.value })}
+                    className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-gray-700 mb-1">Target Date</label>
+                  <input
+                    type="date"
+                    value={reevaluateForm.plannedCompletionDate}
+                    onChange={(e) => setReevaluateForm({ ...reevaluateForm, plannedCompletionDate: e.target.value })}
+                    className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-semibold text-gray-700 mb-1">Staff Rectification Notes for Manager *</label>
+                <textarea
+                  required
+                  rows={2}
+                  value={reevaluateForm.notes}
+                  onChange={(e) => setReevaluateForm({ ...reevaluateForm, notes: e.target.value })}
+                  placeholder="Explain the changes made in response to manager remarks..."
+                  className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl resize-none"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-gray-100">
+                <button
+                  type="button"
+                  onClick={() => setReevaluateMoModalData(null)}
+                  className="px-4 py-2 border border-gray-300 rounded-full font-bold text-gray-700 hover:bg-gray-100 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-full font-bold cursor-pointer shadow-sm flex items-center gap-1.5"
+                >
+                  <Check className="w-3.5 h-3.5" />
+                  <span>Resubmit for Manager Approval</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ======================================================== */}
+      {/* MODAL: CREATE MATERIAL REQUISITION SLIP (MRS)             */}
       {/* ======================================================== */}
       {isCreateMrsModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
-          <div className="bg-white rounded-3xl p-6 max-w-md w-full shadow-2xl space-y-4">
+        <div 
+          onClick={(e) => { if (e.target === e.currentTarget) setIsCreateMrsModalOpen(false); }}
+          onMouseDown={(e) => { if (e.target === e.currentTarget) setIsCreateMrsModalOpen(false); }}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4 cursor-pointer"
+        >
+          <div 
+            onClick={(e) => e.stopPropagation()}
+            onMouseDown={(e) => e.stopPropagation()}
+            className="bg-white rounded-3xl p-6 max-w-md w-full shadow-2xl space-y-4 cursor-default"
+          >
             <div className="flex items-center justify-between pb-3 border-b border-gray-100">
-              <h3 className="font-bold text-base text-gray-900">New Material Requisition (MRS)</h3>
+              <h3 className="font-bold text-base text-gray-900">New Material Requisition Slip (MRS)</h3>
               <button onClick={() => setIsCreateMrsModalOpen(false)} className="text-gray-400 hover:text-gray-600 cursor-pointer">
                 <X className="w-4 h-4" />
               </button>
             </div>
             <form onSubmit={handleCreateMrs} className="space-y-3 text-xs">
               <div>
-                <label className="block font-semibold text-gray-700 mb-1">Target Manufacturing Order *</label>
+                <label className="block font-semibold text-gray-700 mb-1">Target MO Number *</label>
                 <select
                   value={mrsForm.moNumber}
-                  onChange={(e) => {
-                    const selMo = manufacturingOrders.find(m => m.moNumber === e.target.value);
-                    const firstComp = (selMo?.componentReadiness && selMo.componentReadiness[0]) || null;
-                    setMrsForm({
-                      ...mrsForm,
-                      moNumber: e.target.value,
-                      itemCode: firstComp?.itemCode || mrsForm.itemCode,
-                      itemName: firstComp?.itemName || mrsForm.itemName,
-                      requestedQuantity: firstComp?.required || selMo?.targetQuantity || 5,
-                      sourceRack: firstComp?.standardRack || mrsForm.sourceRack
-                    });
-                  }}
-                  className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl font-mono"
+                  onChange={(e) => setMrsForm({ ...mrsForm, moNumber: e.target.value })}
+                  className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl font-bold"
                 >
                   {manufacturingOrders.map(mo => (
                     <option key={mo.moNumber} value={mo.moNumber}>{mo.moNumber} — {mo.productModel}</option>
@@ -1528,159 +3185,64 @@ export const ProductionPortal = ({
                 </select>
               </div>
 
-              {/* Component selection dropdown based on selected MO */}
-              {(() => {
-                const selMo = manufacturingOrders.find(m => m.moNumber === mrsForm.moNumber);
-                const comps = selMo?.componentReadiness || [];
-                if (comps.length > 0) {
-                  return (
-                    <div>
-                      <label className="block font-semibold text-gray-700 mb-1">Select BOM Component to Requisition *</label>
-                      <select
-                        value={mrsForm.itemCode}
-                        onChange={(e) => {
-                          const matched = comps.find(c => c.itemCode === e.target.value);
-                          setMrsForm({
-                            ...mrsForm,
-                            itemCode: e.target.value,
-                            itemName: matched?.itemName || '',
-                            requestedQuantity: matched?.required || mrsForm.requestedQuantity,
-                            sourceRack: matched?.standardRack || mrsForm.sourceRack
-                          });
-                        }}
-                        className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl font-mono font-bold text-gray-800"
-                      >
-                        {comps.map(c => (
-                          <option key={c.itemCode} value={c.itemCode}>
-                            {c.itemCode} — {c.itemName} ({c.isJobWorkDone ? 'Job Work Done' : c.isDirectMaterial ? 'Direct Stock' : 'Pending IQC'})
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  );
-                }
-                return null;
-              })()}
+              <div>
+                <label className="block font-semibold text-gray-700 mb-1">Component Code *</label>
+                <input
+                  type="text"
+                  required
+                  value={mrsForm.itemCode}
+                  onChange={(e) => setMrsForm({ ...mrsForm, itemCode: e.target.value })}
+                  className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl font-mono"
+                />
+              </div>
+
+              <div>
+                <label className="block font-semibold text-gray-700 mb-1">Component Description *</label>
+                <input
+                  type="text"
+                  required
+                  value={mrsForm.itemName}
+                  onChange={(e) => setMrsForm({ ...mrsForm, itemName: e.target.value })}
+                  className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl"
+                />
+              </div>
 
               <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-semibold text-gray-700 mb-1">Component Code *</label>
-                  <input
-                    type="text"
-                    required
-                    value={mrsForm.itemCode}
-                    onChange={(e) => setMrsForm({ ...mrsForm, itemCode: e.target.value })}
-                    className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl font-mono font-bold"
-                  />
-                </div>
                 <div>
                   <label className="block font-semibold text-gray-700 mb-1">Requested Qty *</label>
                   <input
                     type="number"
+                    min="1"
                     required
                     value={mrsForm.requestedQuantity}
-                    onChange={(e) => setMrsForm({ ...mrsForm, requestedQuantity: e.target.value })}
+                    onChange={(e) => setMrsForm({ ...mrsForm, requestedQuantity: Number(e.target.value) })}
+                    className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-gray-700 mb-1">Source Rack</label>
+                  <input
+                    type="text"
+                    value={mrsForm.sourceRack}
+                    onChange={(e) => setMrsForm({ ...mrsForm, sourceRack: e.target.value })}
                     className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl font-mono"
                   />
                 </div>
               </div>
 
-              <div>
-                <label className="block font-semibold text-gray-700 mb-1">Source Stores Rack *</label>
-                <input
-                  type="text"
-                  required
-                  value={mrsForm.sourceRack}
-                  onChange={(e) => setMrsForm({ ...mrsForm, sourceRack: e.target.value })}
-                  className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl font-mono"
-                />
-              </div>
-
-              {/* UOM Roll / Length / Kg Conversion Toggle */}
-              <div className="p-3.5 bg-amber-50/70 border border-amber-200 rounded-2xl space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-amber-900 flex items-center gap-1.5">
-                    <span>Measurement / UOM Conversion</span>
-                  </span>
-                  <label className="relative inline-flex items-center cursor-pointer">
-                    <input 
-                      type="checkbox" 
-                      checked={mrsForm.rawMaterialConversion} 
-                      onChange={(e) => setMrsForm({ ...mrsForm, rawMaterialConversion: e.target.checked })}
-                      className="sr-only peer" 
-                    />
-                    <div className="w-8 h-4 bg-gray-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-amber-600"></div>
-                  </label>
-                </div>
-                {mrsForm.rawMaterialConversion && (
-                  <div className="pt-2 border-t border-amber-200/60 space-y-2 text-xs">
-                    <p className="text-[11px] text-amber-800">
-                      Convert bulk purchase material (Roll, Coil, Length/Meter, Kg) into production pieces:
-                    </p>
-                    <div className="grid grid-cols-3 gap-2">
-                      <div>
-                        <label className="block text-[10px] font-semibold text-gray-600">Purchased UOM</label>
-                        <select
-                          value={mrsForm.rawUom}
-                          onChange={(e) => setMrsForm({ ...mrsForm, rawUom: e.target.value })}
-                          className="w-full px-2 py-1.5 bg-white border border-gray-300 rounded-lg text-xs font-bold"
-                        >
-                          <option value="Roll">Roll</option>
-                          <option value="Meter">Meter (Length)</option>
-                          <option value="Kg">Kg (Weight)</option>
-                          <option value="Coil">Coil</option>
-                        </select>
-                      </div>
-                      <div>
-                        <label className="block text-[10px] font-semibold text-gray-600">Bulk Qty</label>
-                        <input
-                          type="number"
-                          min="0.1"
-                          step="0.1"
-                          value={mrsForm.rawQuantity}
-                          onChange={(e) => {
-                            const bq = Number(e.target.value);
-                            const pcs = Math.floor(bq * (mrsForm.conversionRatio || 1));
-                            setMrsForm({ ...mrsForm, rawQuantity: bq, requestedQuantity: pcs });
-                          }}
-                          className="w-full px-2 py-1.5 bg-white border border-gray-300 rounded-lg text-xs font-bold font-mono"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-[10px] font-semibold text-gray-600">Pcs / {mrsForm.rawUom}</label>
-                        <input
-                          type="number"
-                          min="1"
-                          value={mrsForm.conversionRatio}
-                          onChange={(e) => {
-                            const ratio = Number(e.target.value);
-                            const pcs = Math.floor((mrsForm.rawQuantity || 1) * ratio);
-                            setMrsForm({ ...mrsForm, conversionRatio: ratio, requestedQuantity: pcs });
-                          }}
-                          className="w-full px-2 py-1.5 bg-white border border-gray-300 rounded-lg text-xs font-bold font-mono"
-                        />
-                      </div>
-                    </div>
-                    <div className="p-2 bg-white rounded-lg border border-amber-200 text-amber-900 font-mono text-[11px] font-bold">
-                      Result: {mrsForm.rawQuantity} {mrsForm.rawUom} × {mrsForm.conversionRatio} = {mrsForm.requestedQuantity} Production Pieces
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              <div className="flex items-center justify-end gap-2 pt-3 border-t border-gray-100">
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-gray-100">
                 <button
                   type="button"
                   onClick={() => setIsCreateMrsModalOpen(false)}
-                  className="px-4 py-2 bg-gray-100 rounded-full font-bold text-gray-600 cursor-pointer"
+                  className="px-4 py-2 border border-gray-300 rounded-full font-bold text-gray-700 hover:bg-gray-100 cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 bg-blue-600 text-white rounded-full font-bold hover:bg-blue-700 cursor-pointer shadow-sm"
+                  className="px-5 py-2 bg-[#272727] text-white rounded-full font-bold hover:bg-black cursor-pointer shadow-sm"
                 >
-                  Submit MRS
+                  Submit MRS Slip
                 </button>
               </div>
             </form>
@@ -1689,249 +3251,68 @@ export const ProductionPortal = ({
       )}
 
       {/* ======================================================== */}
-      {/* MODAL: ISSUE MRS & DEDUCT STORES STOCK */}
+      {/* MODAL: ISSUE MRS SLIP (STORES PICKING SCAN)               */}
       {/* ======================================================== */}
       {isIssueMrsModalOpen && selectedMrsForIssue && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
-          <div className="bg-white rounded-3xl p-6 max-w-md w-full shadow-2xl space-y-4">
+        <div 
+          onClick={(e) => { if (e.target === e.currentTarget) setIsIssueMrsModalOpen(false); }}
+          onMouseDown={(e) => { if (e.target === e.currentTarget) setIsIssueMrsModalOpen(false); }}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4 cursor-pointer"
+        >
+          <div 
+            onClick={(e) => e.stopPropagation()}
+            onMouseDown={(e) => e.stopPropagation()}
+            className="bg-white rounded-3xl p-6 max-w-md w-full shadow-2xl space-y-4 cursor-default"
+          >
             <div className="flex items-center justify-between pb-3 border-b border-gray-100">
-              <h3 className="font-bold text-base text-gray-900">Stores Picking & Issue to WIP</h3>
+              <div>
+                <h3 className="font-bold text-base text-gray-900">Issue MRS Material to Floor</h3>
+                <span className="text-xs text-purple-700 font-mono font-bold">{selectedMrsForIssue.slipNumber}</span>
+              </div>
               <button onClick={() => setIsIssueMrsModalOpen(false)} className="text-gray-400 hover:text-gray-600 cursor-pointer">
                 <X className="w-4 h-4" />
               </button>
             </div>
             <form onSubmit={handleIssueMrs} className="space-y-3 text-xs">
-              <div className="p-3 bg-gray-50 rounded-xl border border-gray-200 font-mono text-[11px] space-y-1">
-                <div>Requisition: <strong>{selectedMrsForIssue.mrsNumber}</strong></div>
-                <div>MO: {selectedMrsForIssue.moNumber}</div>
-                <div>Item: {selectedMrsForIssue.itemCode} ({selectedMrsForIssue.itemName})</div>
-                <div>Qty to Pick: <strong>{selectedMrsForIssue.requestedQuantity} NOS</strong></div>
+              <div className="p-3 bg-gray-50 rounded-xl border border-gray-200 space-y-1">
+                <div className="font-bold text-gray-900">{selectedMrsForIssue.itemName} ({selectedMrsForIssue.itemCode})</div>
+                <div className="text-[11px] text-gray-500">Linked MO: {selectedMrsForIssue.moNumber} • Requested: {selectedMrsForIssue.requestedQuantity} NOS</div>
               </div>
 
               <div>
-                <label className="block font-semibold text-gray-700 mb-1">Pick from Rack Location *</label>
+                <label className="block font-semibold text-gray-700 mb-1">Pick Source Rack *</label>
                 <input
                   type="text"
                   required
                   value={issueMrsForm.rackLocation}
                   onChange={(e) => setIssueMrsForm({ ...issueMrsForm, rackLocation: e.target.value })}
-                  className="w-full px-3 py-2 bg-white border border-gray-300 rounded-xl font-mono font-bold"
-                />
-              </div>
-
-              <div>
-                <label className="block font-semibold text-gray-700 mb-1">Scanned Piece Serials *</label>
-                <textarea
-                  rows={2}
-                  required
-                  value={issueMrsForm.scannedSerialsText}
-                  onChange={(e) => setIssueMrsForm({ ...issueMrsForm, scannedSerialsText: e.target.value })}
-                  className="w-full px-3 py-2 bg-white border border-gray-300 rounded-xl font-mono text-xs"
-                />
-              </div>
-
-              <div className="p-2.5 bg-amber-50 rounded-xl border border-amber-200 text-[11px] text-amber-900 font-medium">
-                ⚡ Stores Stock Deduction: Confirming will deduct {selectedMrsForIssue.requestedQuantity} NOS from Stores on-hand stock immediately and debit to Production WIP.
-              </div>
-
-              <div className="flex items-center justify-end gap-2 pt-3 border-t border-gray-100">
-                <button
-                  type="button"
-                  onClick={() => setIsIssueMrsModalOpen(false)}
-                  className="px-4 py-2 bg-gray-100 rounded-full font-bold text-gray-600 cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-5 py-2 bg-emerald-600 text-white rounded-full font-bold hover:bg-emerald-700 cursor-pointer shadow-sm"
-                >
-                  Confirm Issue to WIP
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* ======================================================== */}
-      {/* MODAL: LOG PERFORMANCE TEST */}
-      {/* ======================================================== */}
-      {isTestModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
-          <div className="bg-white rounded-3xl p-6 max-w-lg w-full shadow-2xl space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-gray-100">
-              <h3 className="font-bold text-base text-gray-900">Pump Duty Point Performance Test</h3>
-              <button onClick={() => setIsTestModalOpen(false)} className="text-gray-400 hover:text-gray-600 cursor-pointer">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <form onSubmit={handleRecordTest} className="space-y-3 text-xs">
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-semibold text-gray-700 mb-1">Pump Serial *</label>
-                  <input
-                    type="text"
-                    required
-                    value={testForm.pumpSerial}
-                    onChange={(e) => setTestForm({ ...testForm, pumpSerial: e.target.value })}
-                    className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl font-mono font-bold"
-                  />
-                </div>
-                <div>
-                  <label className="block font-semibold text-gray-700 mb-1">Flow Rate Q (m³/h) *</label>
-                  <input
-                    type="number"
-                    step="0.1"
-                    required
-                    value={testForm.flowRate}
-                    onChange={(e) => setTestForm({ ...testForm, flowRate: e.target.value })}
-                    className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl font-mono font-bold"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-3 gap-2">
-                <div>
-                  <label className="block font-semibold text-gray-700 mb-1">Total Head H (m)</label>
-                  <input
-                    type="number"
-                    step="0.1"
-                    value={testForm.head}
-                    onChange={(e) => setTestForm({ ...testForm, head: e.target.value })}
-                    className="w-full px-2.5 py-1.5 bg-gray-50 border border-gray-200 rounded-xl font-mono"
-                  />
-                </div>
-                <div>
-                  <label className="block font-semibold text-gray-700 mb-1">Motor Current (A)</label>
-                  <input
-                    type="number"
-                    step="0.1"
-                    value={testForm.current}
-                    onChange={(e) => setTestForm({ ...testForm, current: e.target.value })}
-                    className="w-full px-2.5 py-1.5 bg-gray-50 border border-gray-200 rounded-xl font-mono"
-                  />
-                </div>
-                <div>
-                  <label className="block font-semibold text-gray-700 mb-1">Vibration (mm/s)</label>
-                  <input
-                    type="number"
-                    step="0.1"
-                    value={testForm.vibrationMmSec}
-                    onChange={(e) => setTestForm({ ...testForm, vibrationMmSec: e.target.value })}
-                    className="w-full px-2.5 py-1.5 bg-gray-50 border border-gray-200 rounded-xl font-mono"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-semibold text-gray-700 mb-1">Hydrostatic Pressure (bar)</label>
-                  <input
-                    type="number"
-                    value={testForm.hydrostaticPressure}
-                    onChange={(e) => setTestForm({ ...testForm, hydrostaticPressure: e.target.value })}
-                    className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl font-mono"
-                  />
-                </div>
-                <div>
-                  <label className="block font-semibold text-gray-700 mb-1">Overall Test Result *</label>
-                  <select
-                    value={testForm.result}
-                    onChange={(e) => setTestForm({ ...testForm, result: e.target.value })}
-                    className="w-full px-3 py-2 bg-white border border-gray-300 rounded-xl font-bold"
-                  >
-                    <option value="PASS">PASS (Cleared for Dispatch)</option>
-                    <option value="FAIL">FAIL (Quality Hold)</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="flex items-center justify-end gap-2 pt-3 border-t border-gray-100">
-                <button
-                  type="button"
-                  onClick={() => setIsTestModalOpen(false)}
-                  className="px-4 py-2 bg-gray-100 rounded-full font-bold text-gray-600 cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-5 py-2 bg-emerald-600 text-white rounded-full font-bold hover:bg-emerald-700 cursor-pointer shadow-sm"
-                >
-                  Save Test Report
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* ======================================================== */}
-      {/* MODAL: AUTHORIZE SCRAP */}
-      {/* ======================================================== */}
-      {isScrapModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
-          <div className="bg-white rounded-3xl p-6 max-w-md w-full shadow-2xl space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-gray-100">
-              <h3 className="font-bold text-base text-rose-800 flex items-center gap-2">
-                <AlertTriangle className="w-4 h-4 text-rose-600" />
-                <span>Authorize Shop Floor Scrap</span>
-              </h3>
-              <button onClick={() => setIsScrapModalOpen(false)} className="text-gray-400 hover:text-gray-600 cursor-pointer">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <form onSubmit={handleScrapPiece} className="space-y-3 text-xs">
-              <div>
-                <label className="block font-semibold text-gray-700 mb-1">Piece Serial ID *</label>
-                <input
-                  type="text"
-                  required
-                  value={scrapForm.pieceSerial}
-                  onChange={(e) => setScrapForm({ ...scrapForm, pieceSerial: e.target.value })}
                   className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl font-mono font-bold"
                 />
               </div>
 
               <div>
-                <label className="block font-semibold text-gray-700 mb-1">Scrap Defect Code</label>
-                <input
-                  type="text"
-                  value={scrapForm.scrapCode}
-                  onChange={(e) => setScrapForm({ ...scrapForm, scrapCode: e.target.value })}
-                  className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl font-mono"
-                />
-              </div>
-
-              <div>
-                <label className="block font-semibold text-gray-700 mb-1">Defect Reason / Failure Description *</label>
+                <label className="block font-semibold text-gray-700 mb-1">Scanned Piece Serials (Comma separated) *</label>
                 <textarea
-                  rows={2}
                   required
-                  value={scrapForm.reason}
-                  onChange={(e) => setScrapForm({ ...scrapForm, reason: e.target.value })}
-                  className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl"
+                  value={issueMrsForm.scannedSerialsText}
+                  onChange={(e) => setIssueMrsForm({ ...issueMrsForm, scannedSerialsText: e.target.value })}
+                  className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl font-mono text-xs h-20"
                 />
               </div>
 
-              <div className="p-2.5 bg-rose-50 rounded-xl border border-rose-200 text-[11px] text-rose-900">
-                ⚠️ Scrapping will permanently remove this piece from WIP and route it to Red Bin (RED-BIN-01) with Stop Flag activated.
-              </div>
-
-              <div className="flex items-center justify-end gap-2 pt-3 border-t border-gray-100">
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-gray-100">
                 <button
                   type="button"
-                  onClick={() => setIsScrapModalOpen(false)}
-                  className="px-4 py-2 bg-gray-100 rounded-full font-bold text-gray-600 cursor-pointer"
+                  onClick={() => setIsIssueMrsModalOpen(false)}
+                  className="px-4 py-2 border border-gray-300 rounded-full font-bold text-gray-700 hover:bg-gray-100 cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 bg-rose-600 text-white rounded-full font-bold hover:bg-rose-700 cursor-pointer shadow-sm"
+                  className="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-full font-bold cursor-pointer shadow-sm"
                 >
-                  Authorize Scrap
+                  Confirm Stock Deduction
                 </button>
               </div>
             </form>
@@ -1940,20 +3321,126 @@ export const ProductionPortal = ({
       )}
 
       {/* ======================================================== */}
-      {/* MODAL: LOG WIP OPERATION MOVE */}
+      {/* MODAL: TEST PUMP CERTIFICATION                           */}
+      {/* ======================================================== */}
+      {isTestModalOpen && (
+        <div 
+          onClick={(e) => { if (e.target === e.currentTarget) setIsTestModalOpen(false); }}
+          onMouseDown={(e) => { if (e.target === e.currentTarget) setIsTestModalOpen(false); }}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4 cursor-pointer"
+        >
+          <div 
+            onClick={(e) => e.stopPropagation()}
+            onMouseDown={(e) => e.stopPropagation()}
+            className="bg-white rounded-3xl p-6 max-w-md w-full shadow-2xl space-y-4 cursor-default"
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-gray-100">
+              <h3 className="font-bold text-base text-gray-900">Performance Test Certification</h3>
+              <button onClick={() => setIsTestModalOpen(false)} className="text-gray-400 hover:text-gray-600 cursor-pointer">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form onSubmit={handleRecordTest} className="space-y-3 text-xs">
+              <div>
+                <label className="block font-semibold text-gray-700 mb-1">Pump Serial *</label>
+                <input
+                  type="text"
+                  required
+                  value={testForm.pumpSerial}
+                  onChange={(e) => setTestForm({ ...testForm, pumpSerial: e.target.value })}
+                  className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl font-mono font-bold"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold text-gray-700 mb-1">Flow Rate (m³/h)</label>
+                  <input
+                    type="number"
+                    step="0.1"
+                    value={testForm.flowRate}
+                    onChange={(e) => setTestForm({ ...testForm, flowRate: e.target.value })}
+                    className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-gray-700 mb-1">Head (m)</label>
+                  <input
+                    type="number"
+                    step="0.1"
+                    value={testForm.head}
+                    onChange={(e) => setTestForm({ ...testForm, head: e.target.value })}
+                    className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl font-bold"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold text-gray-700 mb-1">Hydro Pressure (bar)</label>
+                  <input
+                    type="number"
+                    value={testForm.hydrostaticPressure}
+                    onChange={(e) => setTestForm({ ...testForm, hydrostaticPressure: e.target.value })}
+                    className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-gray-700 mb-1">Test Result</label>
+                  <select
+                    value={testForm.result}
+                    onChange={(e) => setTestForm({ ...testForm, result: e.target.value })}
+                    className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl font-bold text-emerald-700"
+                  >
+                    <option value="PASS">PASS (Authorized to FG)</option>
+                    <option value="FAIL">FAIL (Quarantine)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-gray-100">
+                <button
+                  type="button"
+                  onClick={() => setIsTestModalOpen(false)}
+                  className="px-4 py-2 border border-gray-300 rounded-full font-bold text-gray-700 hover:bg-gray-100 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-full font-bold cursor-pointer shadow-sm"
+                >
+                  Save Certification
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ======================================================== */}
+      {/* MODAL: LOG MOVE                                          */}
       {/* ======================================================== */}
       {isLogMoveModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
-          <div className="bg-white rounded-3xl p-6 max-w-md w-full shadow-2xl space-y-4">
+        <div 
+          onClick={(e) => { if (e.target === e.currentTarget) setIsLogMoveModalOpen(false); }}
+          onMouseDown={(e) => { if (e.target === e.currentTarget) setIsLogMoveModalOpen(false); }}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4 cursor-pointer"
+        >
+          <div 
+            onClick={(e) => e.stopPropagation()}
+            onMouseDown={(e) => e.stopPropagation()}
+            className="bg-white rounded-3xl p-6 max-w-md w-full shadow-2xl space-y-4 cursor-default"
+          >
             <div className="flex items-center justify-between pb-3 border-b border-gray-100">
-              <h3 className="font-bold text-base text-gray-900">Log Machining Operation Move</h3>
+              <h3 className="font-bold text-base text-gray-900">Log Operation Milestone Move</h3>
               <button onClick={() => setIsLogMoveModalOpen(false)} className="text-gray-400 hover:text-gray-600 cursor-pointer">
                 <X className="w-4 h-4" />
               </button>
             </div>
             <form onSubmit={handleLogMove} className="space-y-3 text-xs">
               <div>
-                <label className="block font-semibold text-gray-700 mb-1">Piece Serial ID *</label>
+                <label className="block font-semibold text-gray-700 mb-1">Component Piece Serial *</label>
                 <input
                   type="text"
                   required
@@ -1965,42 +3452,40 @@ export const ProductionPortal = ({
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-semibold text-gray-700 mb-1">Next Operation *</label>
+                  <label className="block font-semibold text-gray-700 mb-1">From Operation</label>
                   <input
                     type="text"
-                    required
-                    value={wipMoveForm.toOp}
-                    onChange={(e) => setWipMoveForm({ ...wipMoveForm, toOp: e.target.value })}
+                    value={wipMoveForm.fromOp}
+                    onChange={(e) => setWipMoveForm({ ...wipMoveForm, fromOp: e.target.value })}
                     className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl"
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-gray-700 mb-1">Machine / Station *</label>
+                  <label className="block font-semibold text-gray-700 mb-1">To Operation</label>
                   <input
                     type="text"
-                    required
-                    value={wipMoveForm.machineId}
-                    onChange={(e) => setWipMoveForm({ ...wipMoveForm, machineId: e.target.value })}
-                    className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl font-mono"
+                    value={wipMoveForm.toOp}
+                    onChange={(e) => setWipMoveForm({ ...wipMoveForm, toOp: e.target.value })}
+                    className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl font-bold"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block font-semibold text-gray-700 mb-1">Machining Operator</label>
+                <label className="block font-semibold text-gray-700 mb-1">Machine / Workstation</label>
                 <input
                   type="text"
-                  value={wipMoveForm.operator}
-                  onChange={(e) => setWipMoveForm({ ...wipMoveForm, operator: e.target.value })}
-                  className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl"
+                  value={wipMoveForm.machineId}
+                  onChange={(e) => setWipMoveForm({ ...wipMoveForm, machineId: e.target.value })}
+                  className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl font-mono"
                 />
               </div>
 
-              <div className="flex items-center justify-end gap-2 pt-3 border-t border-gray-100">
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-gray-100">
                 <button
                   type="button"
                   onClick={() => setIsLogMoveModalOpen(false)}
-                  className="px-4 py-2 bg-gray-100 rounded-full font-bold text-gray-600 cursor-pointer"
+                  className="px-4 py-2 border border-gray-300 rounded-full font-bold text-gray-700 hover:bg-gray-100 cursor-pointer"
                 >
                   Cancel
                 </button>
@@ -2009,6 +3494,68 @@ export const ProductionPortal = ({
                   className="px-5 py-2 bg-[#272727] text-white rounded-full font-bold hover:bg-black cursor-pointer shadow-sm"
                 >
                   Log Move
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ======================================================== */}
+      {/* MODAL: LOG SCRAP                                         */}
+      {/* ======================================================== */}
+      {isScrapModalOpen && (
+        <div 
+          onClick={(e) => { if (e.target === e.currentTarget) setIsScrapModalOpen(false); }}
+          onMouseDown={(e) => { if (e.target === e.currentTarget) setIsScrapModalOpen(false); }}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4 cursor-pointer"
+        >
+          <div 
+            onClick={(e) => e.stopPropagation()}
+            onMouseDown={(e) => e.stopPropagation()}
+            className="bg-white rounded-3xl p-6 max-w-md w-full shadow-2xl space-y-4 cursor-default"
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-gray-100">
+              <h3 className="font-bold text-base text-rose-800">Log Piece Scrap Defect</h3>
+              <button onClick={() => setIsScrapModalOpen(false)} className="text-gray-400 hover:text-gray-600 cursor-pointer">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form onSubmit={handleScrapPiece} className="space-y-3 text-xs">
+              <div>
+                <label className="block font-semibold text-gray-700 mb-1">Piece Serial *</label>
+                <input
+                  type="text"
+                  required
+                  value={scrapForm.pieceSerial}
+                  onChange={(e) => setScrapForm({ ...scrapForm, pieceSerial: e.target.value })}
+                  className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl font-mono font-bold"
+                />
+              </div>
+
+              <div>
+                <label className="block font-semibold text-gray-700 mb-1">Scrap Reason *</label>
+                <textarea
+                  required
+                  value={scrapForm.reason}
+                  onChange={(e) => setScrapForm({ ...scrapForm, reason: e.target.value })}
+                  className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl h-20"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-gray-100">
+                <button
+                  type="button"
+                  onClick={() => setIsScrapModalOpen(false)}
+                  className="px-4 py-2 border border-gray-300 rounded-full font-bold text-gray-700 hover:bg-gray-100 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-full font-bold cursor-pointer shadow-sm"
+                >
+                  Confirm Scrap Lock
                 </button>
               </div>
             </form>

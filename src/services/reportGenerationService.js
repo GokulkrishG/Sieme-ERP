@@ -336,6 +336,41 @@ export const MODULE_REPORT_CONFIGS = {
         { key: 'rejectedQuantity', label: 'Rejected (RJST)' },
         { key: 'status', label: 'Reconciliation State' }
       ]
+    },
+    {
+      id: 'jobwork_pos',
+      title: 'Job Work Purchase Orders (JW PO) Register',
+      description: 'Contract processing rates, agreed schedules, linked PRs & 3-way match status.',
+      filename: 'jobwork_purchase_orders_register',
+      columns: [
+        { key: 'poNumber', label: 'PO Number' },
+        { key: 'prNumber', label: 'Linked PR' },
+        { key: 'vendorName', label: 'Subcontractor' },
+        { key: 'itemCode', label: 'Item Code' },
+        { key: 'itemName', label: 'Description' },
+        { key: 'quantity', label: 'Order Qty' },
+        { key: 'rate', label: 'Rate (₹)' },
+        { key: 'totalAmount', label: 'Total Value (₹)' },
+        { key: 'status', label: 'PO Status' },
+        { key: 'invoiceMatchStatus', label: '3-Way Match' }
+      ]
+    },
+    {
+      id: 'jobwork_mo',
+      title: 'Job Work Orders (JW MO) & Production Schedule',
+      description: 'Subcontractor process planning, input component reservation & target sub-assemblies.',
+      filename: 'jobwork_manufacturing_orders_schedule',
+      columns: [
+        { key: 'moNumber', label: 'MO Number' },
+        { key: 'vendorName', label: 'Subcontractor' },
+        { key: 'outputItemCode', label: 'Output SKU' },
+        { key: 'outputItemName', label: 'Target Sub-Assembly' },
+        { key: 'plannedQuantity', label: 'Planned Qty' },
+        { key: 'rate', label: 'Processing Rate (₹)' },
+        { key: 'processName', label: 'Process Details' },
+        { key: 'targetRack', label: 'Target Rack' },
+        { key: 'status', label: 'MO Status' }
+      ]
     }
   ],
   financial: [
@@ -906,25 +941,23 @@ export const generateReportDataset = (moduleKey, reportId, storeState, dateBound
       const dcs = (store.jobWorkDispatches && store.jobWorkDispatches.length > 0)
         ? store.jobWorkDispatches
         : [
-            { dcNumber: 'DC-JW-2026-0081', dcDate: '2026-11-17', partnerName: 'Lakshmi CNC Machining', processType: 'CNC Shaft Turning & Keyway Milling', itemCode: 'RM-SS-SHAFT-28', dispatchedQuantity: 45, expectedReturnDate: '2026-11-22', status: 'IN_PROCESSING' },
-            { dcNumber: 'DC-JW-2026-0082', dcDate: '2026-11-16', partnerName: 'Sri Venkateswara Foundries', processType: 'Casing Surface Boring & Flange Tapping', itemCode: 'FT-FAPP-CAS', dispatchedQuantity: 30, expectedReturnDate: '2026-11-20', status: 'IN_PROCESSING' },
-            { dcNumber: 'DC-JW-2026-0079', dcDate: '2026-11-12', partnerName: 'Anand Heat Treaters', processType: 'Induction Hardening & Quenching', itemCode: 'BO-BRG-6205', dispatchedQuantity: 50, expectedReturnDate: '2026-11-15', status: 'OVERDUE' }
+            { dcNumber: 'DC-JW-2026-0081', dcDate: '2026-11-17', vendorName: 'Lakshmi CNC Machining', processName: 'CNC Shaft Turning & Keyway Milling', itemCode: 'RM-SS-SHAFT-28', dispatchedQuantity: 45, expectedReturnDate: '2026-11-22', status: 'IN_PROCESSING' }
           ];
 
       rows = dcs
         .filter(d => {
-          const rawDate = d.dcDate || d.dispatchDate || d.date;
+          const rawDate = d.dcDate || d.dispatchDate || d.date || d.timestamp;
           return isTimestampInRange(rawDate, dateBounds);
         })
         .map(d => ({
           dcNumber: d.dcNumber || d.id,
-          dcDate: formatDateGB(d.dcDate || '2026-11-17'),
-          partnerName: d.partnerName || 'Lakshmi CNC Machining',
-          processType: d.processType || 'CNC Turning',
-          itemCode: d.itemCode || 'RM-SS-SHAFT-28',
-          dispatchedQuantity: d.dispatchedQuantity || 45,
-          expectedReturnDate: formatDateGB(d.expectedReturnDate || '2026-11-22'),
-          status: d.status || 'IN_PROCESSING'
+          dcDate: formatDateGB(d.dcDate || d.dispatchDate || '2026-11-17'),
+          partnerName: d.partnerName || d.vendorName || 'Subcontractor Partner',
+          processType: d.processType || d.processName || (d.remarks || 'Outside Processing'),
+          itemCode: d.itemCode || (d.lines && d.lines[0]?.itemCode) || 'FT-1530-CAS',
+          dispatchedQuantity: d.dispatchedQuantity || d.totalPieces || (d.lines && d.lines[0]?.quantity) || 10,
+          expectedReturnDate: formatDateGB(d.expectedReturnDate || '2026-11-25'),
+          status: d.status || 'DISPATCHED'
         }));
       break;
     }
@@ -933,24 +966,69 @@ export const generateReportDataset = (moduleKey, reportId, storeState, dateBound
       const returns = (store.jobWorkReturns && store.jobWorkReturns.length > 0)
         ? store.jobWorkReturns
         : [
-            { returnNumber: 'RET-JW-2026-041', returnDate: '2026-11-18', dcReference: 'DC-JW-2026-0078', partnerName: 'Lakshmi CNC Machining', receivedQuantity: 40, acceptedQuantity: 38, rejectedQuantity: 2, status: 'RECONCILED_OKST' },
-            { returnNumber: 'RET-JW-2026-042', returnDate: '2026-11-17', dcReference: 'DC-JW-2026-0075', partnerName: 'Anand Heat Treaters', receivedQuantity: 25, acceptedQuantity: 25, rejectedQuantity: 0, status: 'RECONCILED_OKST' }
+            { returnNumber: 'RET-JW-2026-041', returnDate: '2026-11-18', dcNumber: 'DC-JW-2026-0078', vendorName: 'Lakshmi CNC Machining', receivedQuantity: 40, acceptedQuantity: 38, rejectedQuantity: 2, status: 'RECONCILED_OKST' }
           ];
 
       rows = returns
         .filter(r => {
-          const rawDate = r.returnDate || r.date;
+          const rawDate = r.returnDate || r.date || r.timestamp;
           return isTimestampInRange(rawDate, dateBounds);
         })
         .map(r => ({
           returnNumber: r.returnNumber || r.id,
           returnDate: formatDateGB(r.returnDate || '2026-11-18'),
-          dcReference: r.dcReference || 'DC-JW-2026-0078',
-          partnerName: r.partnerName || 'Lakshmi CNC Machining',
-          receivedQuantity: r.receivedQuantity || 40,
-          acceptedQuantity: r.acceptedQuantity || 38,
-          rejectedQuantity: r.rejectedQuantity || 2,
-          status: r.status || 'RECONCILED_OKST'
+          dcReference: r.dcReference || r.dcNumber || 'DC-JW-2026-0078',
+          partnerName: r.partnerName || r.vendorName || 'Subcontractor Partner',
+          receivedQuantity: r.receivedQuantity || r.returnedQuantity || r.sentQuantity || 10,
+          acceptedQuantity: r.acceptedQuantity !== undefined ? r.acceptedQuantity : 8,
+          rejectedQuantity: r.rejectedQuantity !== undefined ? r.rejectedQuantity : 0,
+          status: r.status || r.reconciliationStatus || 'RECONCILED_OKST'
+        }));
+      break;
+    }
+
+    case 'jobwork_pos': {
+      const pos = (store.jobWorkPOs && store.jobWorkPOs.length > 0)
+        ? store.jobWorkPOs
+        : (store.purchaseOrders || []).filter(p => (p.type || '').toUpperCase() === 'JOB_WORK');
+
+      rows = pos
+        .filter(p => {
+          const rawDate = p.createdAt || p.orderDate || p.date;
+          return isTimestampInRange(rawDate, dateBounds);
+        })
+        .map(p => ({
+          poNumber: p.poNumber || p.id,
+          prNumber: p.prNumber || p.requisitionNo || 'PR-2026-0001',
+          vendorName: p.vendorName || 'Subcontractor Partner',
+          itemCode: p.itemCode || (p.items && p.items[0]?.itemCode) || 'FT-1530-ASM',
+          itemName: p.itemName || (p.items && p.items[0]?.itemName) || 'Pump Assembly Part',
+          quantity: p.quantity || (p.items && p.items[0]?.quantity) || 1,
+          rate: p.rate || (p.items && p.items[0]?.unitPrice) || 150,
+          totalAmount: p.totalAmount || ((p.quantity || 1) * (p.rate || 150)),
+          status: p.status || 'APPROVED',
+          invoiceMatchStatus: p.invoiceMatchStatus || 'PENDING'
+        }));
+      break;
+    }
+
+    case 'jobwork_mo': {
+      const mos = store.jwManufacturingOrders || [];
+      rows = mos
+        .filter(m => {
+          const rawDate = m.startDate || m.createdAt;
+          return isTimestampInRange(rawDate, dateBounds);
+        })
+        .map(m => ({
+          moNumber: m.moNumber || m.id,
+          vendorName: m.vendorName || 'Subcontractor Partner',
+          outputItemCode: m.outputItemCode || 'SA-100',
+          outputItemName: m.outputItemName || 'Shaft with Rotor Sub-Assembly',
+          plannedQuantity: m.plannedQuantity || 10,
+          rate: m.rate || 150,
+          processName: m.processName || 'Outside Subcontracting',
+          targetRack: m.targetRack || 'RCK-B-01',
+          status: m.status || 'APPROVED'
         }));
       break;
     }

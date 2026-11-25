@@ -53,6 +53,7 @@ export const ModuleReportModal = ({
   );
 
   const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState('ALL');
   const [currentPage, setCurrentPage] = useState(1);
   const pageSize = 8;
 
@@ -109,9 +110,16 @@ export const ModuleReportModal = ({
     return [];
   }, [reportResult]);
 
-  // Filter dataset by search query
+  // Filter dataset by search query and status filter
   const filteredDataset = useMemo(() => {
-    const list = Array.isArray(rawRows) ? rawRows : [];
+    let list = Array.isArray(rawRows) ? rawRows : [];
+    if (statusFilter && statusFilter !== 'ALL') {
+      const sf = statusFilter.toLowerCase();
+      list = list.filter(row => {
+        const st = String(row.status || row.reconciliationStatus || row.qualityStatus || '').toLowerCase();
+        return st.includes(sf);
+      });
+    }
     if (!searchQuery.trim()) return list;
     const q = searchQuery.toLowerCase().trim();
     return list.filter(row => 
@@ -119,7 +127,7 @@ export const ModuleReportModal = ({
         String(val ?? '').toLowerCase().includes(q)
       )
     );
-  }, [rawRows, searchQuery]);
+  }, [rawRows, searchQuery, statusFilter]);
 
   // Safe dataset guarantee: always an array
   const safeDataset = useMemo(() => {
@@ -248,37 +256,72 @@ export const ModuleReportModal = ({
 
         {/* Search & Export Action Bar */}
         <div className="px-6 py-3 border-b border-gray-100 flex items-center justify-between gap-3 bg-white flex-shrink-0">
-          <div className="relative flex-1 max-w-sm">
-            <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-            <input 
-              type="text"
-              value={searchQuery}
+          <div className="flex items-center gap-2 flex-1 max-w-md">
+            <div className="relative flex-1">
+              <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+              <input 
+                type="text"
+                value={searchQuery}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setCurrentPage(1);
+                }}
+                placeholder="Search in table preview..."
+                className="w-full pl-9 pr-3 py-1.5 rounded-full border border-gray-200 text-xs bg-gray-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-600 font-medium"
+              />
+            </div>
+            <select
+              value={statusFilter}
               onChange={(e) => {
-                setSearchQuery(e.target.value);
+                setStatusFilter(e.target.value);
                 setCurrentPage(1);
               }}
-              placeholder="Search in table preview..."
-              className="w-full pl-9 pr-3 py-1.5 rounded-full border border-gray-200 text-xs bg-gray-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-600 font-medium"
-            />
+              className="text-xs font-semibold bg-gray-50 border border-gray-200 rounded-full px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-blue-600 cursor-pointer text-gray-700 shrink-0"
+              title="Filter by record status"
+            >
+              <option value="ALL">All Statuses</option>
+              <option value="OKST">Conforming / OKST</option>
+              <option value="RJST">Rejected / Red Bin</option>
+              <option value="DISPATCHED">Dispatched</option>
+              <option value="RECONCILED">Reconciled</option>
+              <option value="APPROVED">Approved</option>
+              <option value="PENDING">Pending</option>
+            </select>
           </div>
 
-          <div className="flex items-center gap-3">
-            <div className="text-xs text-gray-500 font-medium">
-              Showing <span className="font-bold text-gray-900">{totalRecords}</span> matching records
+          <div className="flex items-center gap-2">
+            <div className="text-xs text-gray-500 font-medium hidden sm:block">
+              <span className="font-bold text-gray-900">{totalRecords}</span> records
             </div>
 
             <button
               type="button"
               onClick={handleExport}
               disabled={totalRecords === 0}
-              className={`px-4 py-2 rounded-full text-xs font-bold flex items-center gap-2 transition-all shadow-sm ${
+              className={`px-3.5 py-1.5 rounded-full text-xs font-bold flex items-center gap-1.5 transition-all shadow-2xs ${
+                totalRecords > 0
+                  ? 'bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer active:scale-95'
+                  : 'bg-gray-200 text-gray-400 cursor-not-allowed'
+              }`}
+              title="Download clean CSV file"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>Download CSV (.csv)</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleExport}
+              disabled={totalRecords === 0}
+              className={`px-3.5 py-1.5 rounded-full text-xs font-bold flex items-center gap-1.5 transition-all shadow-2xs ${
                 totalRecords > 0
                   ? 'bg-[#0066FF] hover:bg-blue-700 text-white cursor-pointer active:scale-95'
                   : 'bg-gray-200 text-gray-400 cursor-not-allowed'
               }`}
+              title="Export formatted Excel report"
             >
-              <Download className="w-3.5 h-3.5" />
-              <span>Download Excel (.csv)</span>
+              <FileSpreadsheet className="w-3.5 h-3.5" />
+              <span>Export Excel</span>
             </button>
           </div>
         </div>

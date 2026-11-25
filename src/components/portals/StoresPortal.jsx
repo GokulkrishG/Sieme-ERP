@@ -39,7 +39,8 @@ import {
   Calendar,
   Database,
   Trash2,
-  RotateCcw
+  RotateCcw,
+  ShoppingCart
 } from 'lucide-react';
 import { useErpStore } from '../../store/useErpStore';
 import { StatusBadge } from '../common/StatusBadge';
@@ -232,14 +233,33 @@ export const StoresPortal = ({
 
   // GRN Filtering, Search & Modal State
   const [grnFilter, setGrnFilter] = useState(externalFilter || 'ALL'); // 'ALL' | 'QC_PENDING' | 'APPROVED' | 'REJECTED'
+  const [grnCategoryTab, setGrnCategoryTab] = useState('ALL'); // 'ALL' | 'PURCHASE_ORDER' | 'JOB_WORK'
   const [grnSearch, setGrnSearch] = useState('');
   const [selectedGrnDetails, setSelectedGrnDetails] = useState(null);
+  const [selectedJwGrnDetails, setSelectedJwGrnDetails] = useState(null);
   const [grnPage, setGrnPage] = useState(1);
   const grnPageSize = 10;
   const [inwardModalOpen, setInwardModalOpen] = useState(false);
   // Rack assignment for OKST GRNs (Inventory module role)
   const [assignRackGrn, setAssignRackGrn] = useState(null);
   const [assignRackValue, setAssignRackValue] = useState('');
+
+  // Close any open popup/modal on pressing Escape key
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setSelectedGrnDetails(null);
+        setSelectedJwGrnDetails(null);
+        setRejectionModalGrn(null);
+        setDeletionModalGrn(null);
+        setAssignRackGrn(null);
+        setIsCreateSaModalOpen(false);
+        setSelectedSaDetails(null);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
 
   // Column Visibility States for all Stores Tables
   const [grnVisibleColumns, setGrnVisibleColumns] = useState(GRN_TABLE_COLUMNS.map(c => c.key));
@@ -422,6 +442,7 @@ export const StoresPortal = ({
   const vendors = useErpStore((s) => s.vendors) || [];
   const items = useErpStore((s) => s.items) || [];
   const rejectedGrns = useMemo(() => grns.filter(g => (g.status || '').toUpperCase() === 'REJECTED' || (g.qcStatus || '').toUpperCase() === 'RJST'), [grns]);
+  const pendingStoreApprovalGrns = useMemo(() => grns.filter(g => (g.status || '').toUpperCase() === 'PENDING_STORE_APPROVAL' || (g.status || '').toUpperCase() === 'PENDING_APPROVAL' || (g.storeApprovalStatus || '').toUpperCase() === 'PENDING'), [grns]);
 
   // Helper to resolve canonical material category for section-by-section tracking
   const getItemCategory = (item) => {
@@ -549,15 +570,7 @@ export const StoresPortal = ({
   const isViewer = activeRole === 'MANAGEMENT_VIEWER';
   const isStoreManager = isAdmin || activeRole === 'STORES_MANAGER' || activeRole === 'STORES_HEAD';
   const isStoresStaff = !isStoreManager && !isAdmin;
-  const canReceive = !isViewer && (
-    isAdmin || 
-    activeRole === 'STORES_OPERATOR' || 
-    activeRole === 'STORES_INWARD' || 
-    activeRole === 'STORES_MANAGER' || 
-    activeRole === 'STORES_HEAD' ||
-    activeRole === 'PURCHASE_CREATOR' ||
-    activeRole === 'PURCHASE_MANAGER'
-  );
+  const canReceive = !isViewer;
 
   // Defensive Dynamic Helper to resolve PO line details, quantities & vendor
   const getPoMetrics = (po) => {
@@ -591,10 +604,69 @@ export const StoresPortal = ({
     );
   }, [purchaseOrders]);
 
+  const allStoresGrns = useMemo(() => {
+    const jwReturns = store.jobWorkReturns || [];
+    // Existing grns mapped with inwardType
+    const baseGrns = (grns || []).map(g => ({
+      ...g,
+      inwardType: (g.source === 'JOB_WORK' || g.inwardType === 'JOB_WORK' || !!g.linkedDcNo) ? 'JOB_WORK' : 'PURCHASE_ORDER',
+      isJobWork: (g.source === 'JOB_WORK' || g.inwardType === 'JOB_WORK' || !!g.linkedDcNo)
+    }));
+
+    // Add any jobWorkReturns not already in baseGrns
+    const existingGrnNumbers = new Set(baseGrns.map(g => g.grnNumber || g.id));
+    const synthesizedJwGrns = jwReturns
+      .filter(r => !existingGrnNumbers.has(r.returnNumber) && !existingGrnNumbers.has(r.id) && !existingGrnNumbers.has(r.grnNumber))
+      .map(r => ({
+        id: r.id || r.returnNumber,
+        grnNumber: r.returnNumber || r.grnNumber || r.id,
+        poNumber: r.dcNumber || r.jwMoNumber || 'DC-OUT',
+        linkedDcNo: r.dcNumber,
+        jwMoNumber: r.jwMoNumber,
+        inwardType: 'JOB_WORK',
+        isJobWork: true,
+        source: 'JOB_WORK',
+        vendorName: r.vendorName || 'Apex Mechanical Works',
+        vendorCode: r.vendorId || 'VEN002',
+        itemCode: r.outputItemCode || 'SA-100',
+        itemName: r.outputItemName || 'Shaft with Rotor Sub-Assembly',
+        receivedQuantity: Number(r.returnedQuantity || r.sentQuantity || 10),
+        uom: r.uom || 'NOS',
+        batchNumber: `BATCH-JW-${(r.returnNumber || '').slice(-4)}`,
+        supplierDcNo: r.supplierDcIn || r.dcNumber || 'DC-RET-01',
+        supplierInvoiceNo: r.supplierInvoiceNo || 'INV-01',
+        rackLocation: r.assignedRack || r.targetRack || r.rackLocation || ((r.status === 'OKST' || r.status === 'IQC_COMPLETED') ? 'RCK-A-01' : 'QUARANTINE-01'),
+        status: (r.status === 'IQC_COMPLETED' || r.status === 'OKST') ? 'OKST' : (r.status === 'QC_PENDING' || r.status === 'PENDING_IQC') ? 'QC_PENDING' : 'PENDING_STORE_APPROVAL',
+        storeApprovalStatus: (r.status === 'IQC_COMPLETED' || r.status === 'OKST' || r.status === 'QC_PENDING') ? 'APPROVED' : 'PENDING',
+        qcStatus: (r.status === 'IQC_COMPLETED' || r.status === 'OKST') ? 'OKST' : (r.status === 'QC_PENDING' || r.status === 'PENDING_IQC') ? 'QC_PENDING' : 'PENDING',
+        inwardDate: r.returnDate || '2026-11-20',
+        inputItems: [
+          { itemCode: 'SH-100', itemName: 'EN-8 Hardened Drive Shaft Blank', quantity: r.returnedQuantity || 10 },
+          { itemCode: 'RT-100', itemName: 'Induction Rotor Core 100mm', quantity: r.returnedQuantity || 10 },
+          { itemCode: 'CS-100', itemName: 'CI Impeller & Casing Raw Body', quantity: r.returnedQuantity || 10 }
+        ]
+      }));
+
+    return [...baseGrns, ...synthesizedJwGrns];
+  }, [grns, store.jobWorkReturns]);
+
+  const supplierGrnsCount = useMemo(() => {
+    return allStoresGrns.filter(g => g.inwardType !== 'JOB_WORK' && !g.isJobWork).length;
+  }, [allStoresGrns]);
+
+  const jobWorkGrnsCount = useMemo(() => {
+    return allStoresGrns.filter(g => g.inwardType === 'JOB_WORK' || g.isJobWork).length;
+  }, [allStoresGrns]);
+
   const filteredGRNs = useMemo(() => {
     if (grnFilter === 'DELETED' && !isStoreManager) return [];
-    const sourceList = grnFilter === 'DELETED' ? deletedGrns : grns;
+    const sourceList = grnFilter === 'DELETED' ? deletedGrns : allStoresGrns;
     return sourceList.filter(g => {
+      // 1. Filter by Category Tab (All / PO / JW)
+      if (grnCategoryTab === 'PURCHASE_ORDER' && (g.inwardType === 'JOB_WORK' || g.isJobWork)) return false;
+      if (grnCategoryTab === 'JOB_WORK' && (g.inwardType !== 'JOB_WORK' && !g.isJobWork)) return false;
+
+      // 2. Filter by Inspection / Approval Status
       const s = (g.status || '').toUpperCase();
       const qs = (g.qcStatus || '').toUpperCase();
       const sas = (g.storeApprovalStatus || '').toUpperCase();
@@ -618,7 +690,7 @@ export const StoresPortal = ({
         const vCode = (g.vendorCode || '').toLowerCase();
         const iCode = (g.itemCode || '').toLowerCase();
         const iName = (g.itemName || '').toLowerCase();
-        const dc = (g.supplierDcNo || '').toLowerCase();
+        const dc = (g.supplierDcNo || g.linkedDcNo || '').toLowerCase();
         const inv = (g.supplierInvoiceNo || '').toLowerCase();
         const delBy = (g.deletedBy || '').toLowerCase();
         const delR = (g.deletionReason || '').toLowerCase();
@@ -628,7 +700,7 @@ export const StoresPortal = ({
       }
       return true;
     });
-  }, [grns, deletedGrns, grnFilter, grnSearch]);
+  }, [allStoresGrns, deletedGrns, grnCategoryTab, grnFilter, grnSearch, isStoreManager]);
 
   const totalGrnPages = Math.max(1, Math.ceil(filteredGRNs.length / grnPageSize));
   const paginatedGRNs = useMemo(() => {
@@ -763,9 +835,14 @@ export const StoresPortal = ({
   };
 
   // Inward Goods Receipt Form states
+  const [inwardSourceTab, setInwardSourceTab] = useState('PO'); // 'PO' | 'JOB_WORK'
   const [receiveForm, setReceiveForm] = useState({
+    inwardType: 'PURCHASE_ORDER', // 'PURCHASE_ORDER' | 'JOB_WORK'
     poId: '',
-    quantity: 50,
+    jobWorkDcId: '',
+    outputItemCode: 'SA-100',
+    outputItemName: 'Shaft with Rotor Sub-Assembly',
+    quantity: 10,
     supplierInvoiceNo: 'INV-ST-2025-01',
     supplierDcNo: 'DC-ST-091',
     invoiceDate: new Date().toISOString().slice(0, 10),
@@ -786,13 +863,34 @@ export const StoresPortal = ({
     setSelectedPoId(po.id);
     const m = getPoMetrics(po);
     setReceiveForm({
+      inwardType: 'PURCHASE_ORDER',
       poId: po.id,
+      jobWorkDcId: '',
+      outputItemCode: m.itemCode,
+      outputItemName: m.itemName,
       quantity: m.outstanding > 0 ? Math.min(m.outstanding, 50) : 1,
       supplierInvoiceNo: `INV-${m.vendorCode}-${Date.now().toString().slice(-4)}`,
       supplierDcNo: `DC-${m.vendorCode}-01`,
       invoiceDate: new Date().toISOString().slice(0, 10),
       rackLocation: 'QUARANTINE-01',
       remarks: `Goods receipt against ${po.poNumber}`
+    });
+    setActiveTab('receive');
+  };
+
+  const handleStartReceiveJobWork = (dc) => {
+    setReceiveForm({
+      inwardType: 'JOB_WORK',
+      poId: '',
+      jobWorkDcId: dc.id || dc.dcNumber,
+      outputItemCode: dc.targetOutputItemCode || 'SA-100',
+      outputItemName: dc.targetOutputItemName || 'Shaft with Rotor Sub-Assembly',
+      quantity: Number(dc.quantity) || 10,
+      supplierInvoiceNo: `INV-${((dc.vendorName || dc.subcontractor || 'SUB')).slice(0, 4).toUpperCase()}-${Date.now().toString().slice(-4)}`,
+      supplierDcNo: `DC-RET-${Date.now().toString().slice(-4)}`,
+      invoiceDate: new Date().toISOString().slice(0, 10),
+      rackLocation: 'QUARANTINE-01',
+      remarks: `Subcontractor processed assembly return against Outward DC ${dc.dcNumber}`
     });
     setActiveTab('receive');
   };
@@ -905,6 +1003,36 @@ export const StoresPortal = ({
 
       <div className={isEmbedded ? "space-y-6" : "max-w-[1720px] mx-auto px-4 sm:px-8 space-y-6"}>
         
+        {/* Pending Authorization Alert Banner for Store Manager */}
+        {isStoreManager && pendingStoreApprovalGrns.length > 0 && (
+          <div className="p-4 rounded-3xl bg-amber-50/90 border border-amber-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">
+            <div className="flex items-center gap-3.5">
+              <div className="w-10 h-10 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0 border border-amber-200">
+                <ShieldCheck className="w-5 h-5" />
+              </div>
+              <div>
+                <p className="text-xs font-black text-amber-900">
+                  Action Required: {pendingStoreApprovalGrns.length} GRN(s) Awaiting Store Manager Authorization
+                </p>
+                <p className="text-[11px] text-amber-700 font-medium mt-0.5">
+                  Store Staff submitted dock receipts. Review and authorize before inventory bin allocation.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab('grns');
+                setGrnFilter('PENDING_STORE_APPROVAL');
+                setGrnPage(1);
+              }}
+              className="px-3.5 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-bold shadow-2xs transition-all cursor-pointer whitespace-nowrap self-start sm:self-auto"
+            >
+              Review Pending GRNs ({pendingStoreApprovalGrns.length})
+            </button>
+          </div>
+        )}
+
         {/* Rejection Notification Alert Banner for Store Staff */}
         {!isStoreManager && rejectedGrns.length > 0 && (
           <div className="p-4 rounded-3xl bg-rose-50/90 border border-rose-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">
@@ -1059,26 +1187,143 @@ export const StoresPortal = ({
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-gray-100">
               <div>
                 <div className="flex items-center gap-2">
-                  <h3 className="text-base font-bold text-[#1F1F1F]">Approved Purchase Orders Ready for Inward</h3>
+                  <h3 className="text-base font-bold text-[#1F1F1F]">
+                    {inwardSourceTab === 'JOB_WORK' ? 'Job Work Dispatched Challans Awaiting Inward Return' : 'Approved Purchase Orders Ready for Inward'}
+                  </h3>
                   <span className="px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-800 text-[11px] font-bold">
-                    {approvedPOs.length} Orders Ready
+                    {inwardSourceTab === 'JOB_WORK' 
+                      ? `${(store.jobWorkDispatches || []).filter(d => d.status !== 'CLOSED').length} DCs Active`
+                      : `${approvedPOs.length} Orders Ready`}
                   </span>
                 </div>
-                <p className="text-xs text-[#888888] mt-0.5">Supports partial goods receipts, batching & piece identification against approved contracts.</p>
+                <p className="text-xs text-[#888888] mt-0.5">
+                  {inwardSourceTab === 'JOB_WORK'
+                    ? 'Receive assembled single components returning against 3-component outward delivery challans.'
+                    : 'Supports partial goods receipts, batching & piece identification against approved contracts.'}
+                </p>
               </div>
 
+              {/* Source Switcher: Supplier PO vs Job Work DC */}
               <div className="flex items-center gap-2">
-                <ColumnVisibilityDropdown
-                  columns={INWARD_TABLE_COLUMNS}
-                  visibleKeys={inwardVisibleColumns}
-                  onToggleKey={toggleInwardColumn}
-                  onShowAll={() => setInwardVisibleColumns(INWARD_TABLE_COLUMNS.map(c => c.key))}
-                  onReset={() => setInwardVisibleColumns(INWARD_TABLE_COLUMNS.map(c => c.key))}
-                />
+                <div className="flex items-center gap-1.5 p-1 bg-gray-100 rounded-2xl">
+                  <button
+                    type="button"
+                    onClick={() => setInwardSourceTab('PO')}
+                    className={`px-3 py-1 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                      inwardSourceTab === 'PO' ? 'bg-[#272727] text-white shadow-sm' : 'text-gray-600 hover:text-gray-900'
+                    }`}
+                  >
+                    Supplier POs ({approvedPOs.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setInwardSourceTab('JOB_WORK')}
+                    className={`px-3 py-1 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                      inwardSourceTab === 'JOB_WORK' ? 'bg-purple-700 text-white shadow-sm' : 'text-gray-600 hover:text-gray-900'
+                    }`}
+                  >
+                    Job Work DCs ({(store.jobWorkDispatches || []).filter(d => d.status !== 'CLOSED').length})
+                  </button>
+                </div>
+
+                {inwardSourceTab === 'PO' && (
+                  <ColumnVisibilityDropdown
+                    columns={INWARD_TABLE_COLUMNS}
+                    visibleKeys={inwardVisibleColumns}
+                    onToggleKey={toggleInwardColumn}
+                    onShowAll={() => setInwardVisibleColumns(INWARD_TABLE_COLUMNS.map(c => c.key))}
+                    onReset={() => setInwardVisibleColumns(INWARD_TABLE_COLUMNS.map(c => c.key))}
+                  />
+                )}
               </div>
             </div>
 
-            {approvedPOs.length === 0 ? (
+            {inwardSourceTab === 'JOB_WORK' ? (() => {
+              const activeDcs = (store.jobWorkDispatches || []).filter(d => d.status !== 'CLOSED');
+              if (activeDcs.length === 0) {
+                return (
+                  <EmptyState
+                    icon={Truck}
+                    title="No Active Job Work DCs Dispatched"
+                    description="Zero outward delivery challans active at outside contractors. Dispatch components from the Job Work module to track returns here."
+                  />
+                );
+              }
+
+              return (
+                <div className="overflow-x-auto rounded-2xl border border-gray-100">
+                  <table className="w-full text-left text-xs">
+                    <thead>
+                      <tr className="bg-gray-50/70 border-b border-gray-100 text-gray-400 uppercase tracking-wider text-[10px]">
+                        <th className="py-3 px-4">DC Number</th>
+                        <th className="py-3 px-4">Subcontractor Partner</th>
+                        <th className="py-3 px-4">Linked Job Order (MO)</th>
+                        <th className="py-3 px-4">Dispatched 3 Input Parts</th>
+                        <th className="py-3 px-4">Target Output Assembly</th>
+                        <th className="py-3 px-4 text-center">Qty</th>
+                        <th className="py-3 px-4 text-right">Inward Action</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-100 bg-white">
+                      {activeDcs.map((dc) => {
+                        const inputParts = (dc.lines && dc.lines.length > 0) ? dc.lines : [
+                          { itemCode: 'SH-100', itemName: 'Shaft Blank', quantity: dc.quantity || 10 },
+                          { itemCode: 'RT-100', itemName: 'Rotor Core', quantity: dc.quantity || 10 },
+                          { itemCode: 'CS-100', itemName: 'Casing Raw Body', quantity: dc.quantity || 10 }
+                        ];
+
+                        return (
+                          <tr key={dc.id || dc.dcNumber} className="hover:bg-gray-50/70 transition-colors">
+                            <td className="py-3.5 px-4 font-mono font-bold text-purple-700">
+                              <span className="px-2 py-0.5 rounded-md bg-purple-50 border border-purple-200">
+                                {dc.dcNumber}
+                              </span>
+                              <div className="text-[10px] text-gray-400 font-normal mt-0.5">{dc.dispatchDate || '2026-11-20'}</div>
+                            </td>
+                            <td className="py-3.5 px-4 font-semibold text-gray-900">
+                              {dc.vendorName || dc.subcontractor || 'Apex Mechanical Works'}
+                            </td>
+                            <td className="py-3.5 px-4 font-mono font-bold text-gray-700">
+                              {dc.jwMoNumber || 'PR-2026-0002'}
+                            </td>
+                            <td className="py-3.5 px-4">
+                              <div className="flex flex-wrap gap-1">
+                                {inputParts.map((p, pIdx) => (
+                                  <span key={pIdx} className="px-1.5 py-0.5 bg-blue-50 text-blue-700 border border-blue-200 rounded text-[10px] font-mono">
+                                    {p.itemCode}
+                                  </span>
+                                ))}
+                              </div>
+                            </td>
+                            <td className="py-3.5 px-4">
+                              <div className="font-mono font-bold text-gray-900">
+                                {dc.targetOutputItemCode || 'SA-100'}
+                              </div>
+                              <div className="text-[11px] text-gray-500">
+                                {dc.targetOutputItemName || 'Shaft with Rotor Sub-Assembly'}
+                              </div>
+                            </td>
+                            <td className="py-3.5 px-4 text-center font-bold font-mono text-emerald-600">
+                              {dc.quantity || 10} NOS
+                            </td>
+                            <td className="py-3.5 px-4 text-right">
+                              <button
+                                onClick={() => handleStartReceiveJobWork(dc)}
+                                className="px-4 py-1.5 bg-purple-700 text-white rounded-full text-xs font-bold hover:bg-purple-800 transition-all shadow-sm flex items-center gap-1.5 ml-auto active:scale-95 cursor-pointer"
+                              >
+                                <span>Receive JW Return</span>
+                                <ArrowRight className="w-3 h-3" />
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              );
+            })() : (
+              approvedPOs.length === 0 ? (
               <EmptyState
                 icon={PackageCheck}
                 title="No Approved POs Awaiting Receipt"
@@ -1144,7 +1389,8 @@ export const StoresPortal = ({
                     })}
                   </tbody>
                 </table>
-              </div>
+                </div>
+              )
             )}
           </div>
         )}
@@ -1177,117 +1423,301 @@ export const StoresPortal = ({
               </div>
 
               {/* Row 2: Title and Subtitle */}
-              <div className="pb-4 border-b border-gray-100">
-                <h3 className="text-lg font-bold text-[#1F1F1F]">Inward Goods Receipt Note (GRN)</h3>
-                <p className="text-xs text-[#888888]">Physical dock receipt verification, non-editable contract tracking & quarantine routing.</p>
-              </div>
-
-              {/* PO Selection Dropdown */}
-              <div className="p-4 rounded-2xl bg-gray-50/80 border border-gray-200 space-y-2">
-                <label className="block text-xs font-bold text-gray-800 flex items-center justify-between">
-                  <span className="flex items-center gap-1.5">
-                    <PackageCheck className="w-4 h-4 text-emerald-600" />
-                    <span>Select Purchase Order for Inward Receipt *</span>
-                  </span>
-                  <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-800">
-                    {approvedPOs.length} Orders Awaiting Inward
-                  </span>
-                </label>
-                <SearchableSelect
-                  value={currentPo?.id || currentPo?.poNumber || ''}
-                  onChange={(val) => {
-                    const targetPo = approvedPOs.find(p => p.id === val || p.poNumber === val);
-                    if (targetPo) {
-                      handleStartReceive(targetPo);
-                    }
-                  }}
-                  options={approvedPOs.map((po) => {
-                    const pm = getPoMetrics(po);
-                    return {
-                      value: po.id || po.poNumber,
-                      label: `${po.poNumber} — ${pm.vendor}`,
-                      sublabel: `${pm.itemCode} (${pm.itemName}) • Outstanding: ${pm.outstanding} ${pm.uom}`,
-                      badge: `${pm.outstanding} ${pm.uom}`
-                    };
-                  })}
-                  placeholder="-- Search & Select Approved PO for Inward --"
-                  searchPlaceholder="Search PO #, vendor, item code or name..."
-                  className="w-full"
-                />
-                <p className="text-[10px] text-gray-500">
-                  Select which approved PO consignment has arrived at stores dock. Fixed contract terms, vendor, and outstanding balances are retrieved automatically.
-                </p>
-              </div>
-
-              {currentPo && (
-                <div className="p-5 rounded-2xl bg-gray-50/80 border border-gray-200 grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs">
-                  <div>
-                    <span className="text-gray-400 block text-[10px] uppercase font-bold">PO NUMBER</span>
-                    <span className="font-mono font-bold text-[#272727] text-sm">{currentPo.poNumber}</span>
-                  </div>
-                  <div>
-                    <span className="text-gray-400 block text-[10px] uppercase font-bold">VENDOR</span>
-                    <span className="font-semibold text-gray-800 truncate block">{m.vendor}</span>
-                    <span className="text-[10px] font-mono text-gray-400">{m.vendorCode}</span>
-                  </div>
-                  <div>
-                    <span className="text-gray-400 block text-[10px] uppercase font-bold">COMPONENT</span>
-                    <span className="font-mono font-bold text-gray-900">{m.itemCode}</span>
-                    <span className="text-[10px] text-gray-500 block truncate">{m.itemName}</span>
-                  </div>
-                  <div>
-                    <span className="text-gray-400 block text-[10px] uppercase font-bold">PO CONTRACT QTY</span>
-                    <span className="inline-flex items-center gap-1 font-mono font-bold text-gray-700 bg-gray-200/80 px-2.5 py-0.5 rounded-full mt-0.5 text-xs">
-                      <Lock className="w-3 h-3 text-gray-500" />
-                      {m.ordered} {m.uom}
-                    </span>
-                    <span className="text-[9px] text-gray-400 block mt-0.5">Non-editable</span>
-                  </div>
-                  <div>
-                    <span className="text-gray-400 block text-[10px] uppercase font-bold">OUTSTANDING BALANCE</span>
-                    <span className="font-mono font-bold text-amber-700 bg-amber-50 px-2.5 py-0.5 rounded-full border border-amber-200 mt-0.5 inline-block">
-                      {m.outstanding} {m.uom}
-                    </span>
-                    <span className="text-[9px] text-gray-400 block mt-0.5">Prior Received: {m.received} {m.uom}</span>
-                  </div>
+              <div className="pb-4 border-b border-gray-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <h3 className="text-lg font-bold text-[#1F1F1F]">Inward Goods Receipt Note (GRN)</h3>
+                  <p className="text-xs text-[#888888]">Physical dock receipt verification, Delivery Challan reconciliation & quarantine routing.</p>
                 </div>
+
+                {/* Receipt Category Toggle: Standard PO vs Job Work Return */}
+                <div className="flex items-center gap-1.5 p-1 bg-gray-100 rounded-2xl w-fit">
+                  <button
+                    type="button"
+                    onClick={() => setReceiveForm(prev => ({ ...prev, inwardType: 'PURCHASE_ORDER' }))}
+                    className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                      receiveForm.inwardType === 'PURCHASE_ORDER' ? 'bg-[#272727] text-white shadow-sm' : 'text-gray-600 hover:text-gray-900'
+                    }`}
+                  >
+                    Purchase Order (PO)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const activeDc = (store.jobWorkDispatches || [])[0];
+                      setReceiveForm(prev => ({
+                        ...prev,
+                        inwardType: 'JOB_WORK',
+                        jobWorkDcId: activeDc ? (activeDc.id || activeDc.dcNumber) : '',
+                        outputItemCode: activeDc?.targetOutputItemCode || 'SA-100',
+                        outputItemName: activeDc?.targetOutputItemName || 'Shaft with Rotor Sub-Assembly',
+                        quantity: activeDc?.quantity || 10
+                      }));
+                    }}
+                    className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                      receiveForm.inwardType === 'JOB_WORK' ? 'bg-purple-700 text-white shadow-sm' : 'text-gray-600 hover:text-gray-900'
+                    }`}
+                  >
+                    Job Work Return (Against DC)
+                  </button>
+                </div>
+              </div>
+
+              {receiveForm.inwardType === 'JOB_WORK' ? (() => {
+                const activeDcs = (store.jobWorkDispatches || []);
+                const selectedDc = activeDcs.find(d => (d.id === receiveForm.jobWorkDcId || d.dcNumber === receiveForm.jobWorkDcId)) || activeDcs[0];
+                const inputItems = (selectedDc?.lines && selectedDc.lines.length > 0) ? selectedDc.lines : (selectedDc?.items && selectedDc.items.length > 0 ? selectedDc.items : [
+                  { itemCode: 'SH-100', itemName: 'EN-8 Hardened Drive Shaft Blank', quantity: receiveForm.quantity },
+                  { itemCode: 'RT-100', itemName: 'Induction Rotor Core 100mm', quantity: receiveForm.quantity },
+                  { itemCode: 'CS-100', itemName: 'CI Impeller & Casing Raw Body', quantity: receiveForm.quantity }
+                ]);
+
+                return (
+                  <div className="space-y-4">
+                    {/* DC Selector */}
+                    <div className="p-4 rounded-2xl bg-purple-50/50 border border-purple-200 space-y-2">
+                      <label className="block text-xs font-bold text-gray-800 flex items-center justify-between">
+                        <span className="flex items-center gap-1.5">
+                          <Truck className="w-4 h-4 text-purple-600" />
+                          <span>Select Job Work Outward Delivery Challan (DC) *</span>
+                        </span>
+                        <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-purple-100 text-purple-800">
+                          {activeDcs.length} Dispatched DCs
+                        </span>
+                      </label>
+                      <SearchableSelect
+                        value={selectedDc?.id || selectedDc?.dcNumber || ''}
+                        onChange={(val) => {
+                          const targetDc = activeDcs.find(d => d.id === val || d.dcNumber === val);
+                          if (targetDc) {
+                            handleStartReceiveJobWork(targetDc);
+                          }
+                        }}
+                        options={activeDcs.map((dc) => ({
+                          value: dc.id || dc.dcNumber,
+                          label: `${dc.dcNumber} — ${dc.vendorName || dc.subcontractor || 'Subcontractor'}`,
+                          sublabel: `MO: ${dc.jwMoNumber || '—'} • Outward Date: ${dc.dispatchDate || '2026-11-20'}`,
+                          badge: `${dc.quantity || 10} NOS`
+                        }))}
+                        placeholder="-- Search & Select Dispatched DC for Return --"
+                        searchPlaceholder="Search DC #, subcontractor, MO..."
+                        className="w-full"
+                      />
+                      <p className="text-[10px] text-gray-500">
+                        Select which outward delivery challan consignment has returned from the outside contractor.
+                      </p>
+                    </div>
+
+                    {selectedDc && (
+                      <div className="space-y-4">
+                        {/* 3 items sent out card */}
+                        <div className="p-5 rounded-2xl bg-gray-50/90 border border-gray-200 space-y-3">
+                          <div className="flex items-center justify-between">
+                            <div className="flex items-center gap-2">
+                              <Truck className="w-4 h-4 text-blue-600" />
+                              <span className="font-bold text-xs text-gray-900">
+                                Outward DC #{selectedDc.dcNumber} • Subcontractor: {selectedDc.vendorName || selectedDc.subcontractor}
+                              </span>
+                            </div>
+                            <span className="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-800 border border-blue-200">
+                              3 Components Dispatched Outside
+                            </span>
+                          </div>
+                          <div className="text-xs text-gray-500">
+                            Linked Job Order (JW MO): <strong className="font-mono text-gray-800">{selectedDc.jwMoNumber || 'PR-2026-0002'}</strong>
+                          </div>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-gray-200">
+                            {inputItems.map((item, idx) => (
+                              <div key={idx} className="p-3 bg-white rounded-xl border border-gray-200">
+                                <span className="text-[10px] text-gray-400 uppercase font-bold block">Dispatched Part {idx + 1}</span>
+                                <div className="font-mono font-bold text-xs text-gray-900 mt-0.5">{item.itemCode}</div>
+                                <div className="text-[11px] text-gray-600 truncate">{item.itemName}</div>
+                                <div className="text-[10px] font-mono font-bold text-blue-700 mt-1">Dispatched: {item.quantity || receiveForm.quantity} NOS</div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+
+                        {/* Returning single assembled item form */}
+                        <div className="p-5 rounded-2xl bg-purple-50/40 border border-purple-200 space-y-3">
+                          <div className="flex items-center justify-between">
+                            <div className="flex items-center gap-2">
+                              <Layers className="w-4 h-4 text-purple-600" />
+                              <span className="font-bold text-xs text-gray-900">
+                                Returning Inward Processed / Assembled Item
+                              </span>
+                            </div>
+                            <span className="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full bg-purple-100 text-purple-800 border border-purple-200">
+                              1 Item Inward
+                            </span>
+                          </div>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div>
+                              <label className="block text-xs font-semibold text-gray-700 mb-1">
+                                Assembled Item Code &amp; Name *
+                              </label>
+                              <input
+                                type="text"
+                                value={`${receiveForm.outputItemCode || 'SA-100'} — ${receiveForm.outputItemName || 'Shaft with Rotor Sub-Assembly'}`}
+                                onChange={(e) => setReceiveForm({ ...receiveForm, outputItemName: e.target.value })}
+                                className="w-full px-3.5 py-2.5 bg-white border border-gray-300 rounded-xl text-xs font-bold text-[#272727] focus:outline-none focus:border-[#272727]"
+                              />
+                              <span className="text-[10px] text-gray-400 mt-0.5 block">
+                                Target assembled component receiving into Stores from subcontractor.
+                              </span>
+                            </div>
+
+                            <div>
+                              <label className="block text-xs font-semibold text-gray-700 mb-1 flex items-center justify-between">
+                                <span>Inward Received Quantity (NOS) *</span>
+                                <span className="text-[10px] text-purple-700 font-bold">Assembly Inward</span>
+                              </label>
+                              <input
+                                type="number"
+                                min="1"
+                                required
+                                value={receiveForm.quantity}
+                                onChange={(e) => setReceiveForm({ ...receiveForm, quantity: Number(e.target.value) })}
+                                className="w-full px-3.5 py-2.5 bg-white border border-gray-300 rounded-xl text-xs font-bold text-[#272727] focus:outline-none focus:border-[#272727]"
+                              />
+                              <span className="text-[10px] text-gray-500 mt-0.5 block">
+                                Physical quantity arrived at Stores dock.
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })() : (
+                <>
+                  {/* PO Selection Dropdown */}
+                  <div className="p-4 rounded-2xl bg-gray-50/80 border border-gray-200 space-y-2">
+                    <label className="block text-xs font-bold text-gray-800 flex items-center justify-between">
+                      <span className="flex items-center gap-1.5">
+                        <PackageCheck className="w-4 h-4 text-emerald-600" />
+                        <span>Select Purchase Order for Inward Receipt *</span>
+                      </span>
+                      <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-800">
+                        {approvedPOs.length} Orders Awaiting Inward
+                      </span>
+                    </label>
+                    <SearchableSelect
+                      value={currentPo?.id || currentPo?.poNumber || ''}
+                      onChange={(val) => {
+                        const targetPo = approvedPOs.find(p => p.id === val || p.poNumber === val);
+                        if (targetPo) {
+                          handleStartReceive(targetPo);
+                        }
+                      }}
+                      options={approvedPOs.map((po) => {
+                        const pm = getPoMetrics(po);
+                        return {
+                          value: po.id || po.poNumber,
+                          label: `${po.poNumber} — ${pm.vendor}`,
+                          sublabel: `${pm.itemCode} (${pm.itemName}) • Outstanding: ${pm.outstanding} ${pm.uom}`,
+                          badge: `${pm.outstanding} ${pm.uom}`
+                        };
+                      })}
+                      placeholder="-- Search & Select Approved PO for Inward --"
+                      searchPlaceholder="Search PO #, vendor, item code or name..."
+                      className="w-full"
+                    />
+                    <p className="text-[10px] text-gray-500">
+                      Select which approved PO consignment has arrived at stores dock. Fixed contract terms, vendor, and outstanding balances are retrieved automatically.
+                    </p>
+                  </div>
+
+                  {currentPo && (
+                    <div className="p-5 rounded-2xl bg-gray-50/80 border border-gray-200 grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs">
+                      <div>
+                        <span className="text-gray-400 block text-[10px] uppercase font-bold">PO NUMBER</span>
+                        <span className="font-mono font-bold text-[#272727] text-sm">{currentPo.poNumber}</span>
+                      </div>
+                      <div>
+                        <span className="text-gray-400 block text-[10px] uppercase font-bold">VENDOR</span>
+                        <span className="font-semibold text-gray-800 truncate block">{m.vendor}</span>
+                        <span className="text-[10px] font-mono text-gray-400">{m.vendorCode}</span>
+                      </div>
+                      <div>
+                        <span className="text-gray-400 block text-[10px] uppercase font-bold">COMPONENT</span>
+                        <span className="font-mono font-bold text-gray-900">{m.itemCode}</span>
+                        <span className="text-[10px] text-gray-500 block truncate">{m.itemName}</span>
+                      </div>
+                      <div>
+                        <span className="text-gray-400 block text-[10px] uppercase font-bold">PO CONTRACT QTY</span>
+                        <span className="inline-flex items-center gap-1 font-mono font-bold text-gray-700 bg-gray-200/80 px-2.5 py-0.5 rounded-full mt-0.5 text-xs">
+                          <Lock className="w-3 h-3 text-gray-500" />
+                          {m.ordered} {m.uom}
+                        </span>
+                        <span className="text-[9px] text-gray-400 block mt-0.5">Non-editable</span>
+                      </div>
+                      <div>
+                        <span className="text-gray-400 block text-[10px] uppercase font-bold">OUTSTANDING BALANCE</span>
+                        <span className="font-mono font-bold text-amber-700 bg-amber-50 px-2.5 py-0.5 rounded-full border border-amber-200 mt-0.5 inline-block">
+                          {m.outstanding} {m.uom}
+                        </span>
+                        <span className="text-[9px] text-gray-400 block mt-0.5">Prior Received: {m.received} {m.uom}</span>
+                      </div>
+                    </div>
+                  )}
+                </>
               )}
 
               <form onSubmit={handleReceiveSubmit} className="space-y-4">
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                  {/* PO Ordered Quantity: Non-editable / Read-Only */}
-                  <div>
-                    <label className="block text-xs font-semibold text-gray-700 mb-1 flex items-center justify-between">
-                      <span>PO Contract Quantity</span>
-                      <span className="text-[10px] text-gray-400 font-normal">Non-editable</span>
-                    </label>
-                    <div className="relative">
+                  {receiveForm.inwardType !== 'JOB_WORK' ? (
+                    <div>
+                      <label className="block text-xs font-semibold text-gray-700 mb-1 flex items-center justify-between">
+                        <span>PO Contract Quantity</span>
+                        <span className="text-[10px] text-gray-400 font-normal">Non-editable</span>
+                      </label>
+                      <div className="relative">
+                        <input
+                          type="text"
+                          disabled
+                          value={`${m.ordered} ${m.uom}`}
+                          className="w-full px-3.5 py-2.5 bg-gray-100 border border-gray-200 rounded-xl text-xs font-mono font-bold text-gray-600 cursor-not-allowed pl-8"
+                        />
+                        <Lock className="w-3.5 h-3.5 text-gray-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                      </div>
+                      <span className="text-[10px] text-gray-400 mt-0.5 block">
+                        Fixed by approved purchase agreement.
+                      </span>
+                    </div>
+                  ) : (
+                    <div>
+                      <label className="block text-xs font-semibold text-gray-700 mb-1 flex items-center justify-between">
+                        <span>Job Order Status</span>
+                        <span className="text-[10px] text-purple-700 font-bold">Inwarding</span>
+                      </label>
                       <input
                         type="text"
                         disabled
-                        value={`${m.ordered} ${m.uom}`}
-                        className="w-full px-3.5 py-2.5 bg-gray-100 border border-gray-200 rounded-xl text-xs font-mono font-bold text-gray-600 cursor-not-allowed pl-8"
+                        value="Outside Subcontract Return"
+                        className="w-full px-3.5 py-2.5 bg-purple-50/70 border border-purple-200 rounded-xl text-xs font-mono font-bold text-purple-900 cursor-not-allowed"
                       />
-                      <Lock className="w-3.5 h-3.5 text-gray-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                      <span className="text-[10px] text-gray-400 mt-0.5 block">
+                        Subcontractor delivery returning to dock.
+                      </span>
                     </div>
-                    <span className="text-[10px] text-gray-400 mt-0.5 block">
-                      Fixed by approved purchase agreement.
-                    </span>
-                  </div>
+                  )}
 
                   {/* Actual Received Quantity */}
                   <div>
                     <label className="block text-xs font-semibold text-gray-700 mb-1 flex items-center justify-between">
                       <span>Actual Received Quantity *</span>
-                      <span className="text-[10px] text-emerald-600 font-bold">Max: {m.outstanding}</span>
+                      {receiveForm.inwardType !== 'JOB_WORK' && <span className="text-[10px] text-emerald-600 font-bold">Max: {m.outstanding}</span>}
                     </label>
                     <input
                       type="number"
                       min="1"
-                      max={m.outstanding}
+                      max={receiveForm.inwardType !== 'JOB_WORK' ? m.outstanding : undefined}
                       required
                       value={receiveForm.quantity}
-                      onChange={(e) => setReceiveForm({ ...receiveForm, quantity: Math.min(Number(e.target.value), m.outstanding) })}
+                      onChange={(e) => setReceiveForm({ ...receiveForm, quantity: receiveForm.inwardType !== 'JOB_WORK' ? Math.min(Number(e.target.value), m.outstanding) : Number(e.target.value) })}
                       className="w-full px-3.5 py-2.5 bg-white border border-gray-300 rounded-xl text-xs font-bold text-[#272727] focus:outline-none focus:border-[#272727]"
                     />
                     <span className="text-[10px] text-gray-500 mt-0.5 block">
@@ -1675,7 +2105,7 @@ export const StoresPortal = ({
                 <div className="flex items-center gap-2">
                   <h3 className="text-base font-bold text-[#1F1F1F]">Goods Receipt Notes (GRN) Register</h3>
                   <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-bold">
-                    {grns.length} Records
+                    {allStoresGrns.length} Records
                   </span>
                 </div>
                 <p className="text-xs text-[#888888] mt-0.5">
@@ -1684,31 +2114,80 @@ export const StoresPortal = ({
               </div>
 
               <div className="flex items-center gap-2.5 flex-wrap">
-                {canReceive && (
-                  <button
-                    onClick={() => {
-                      if (approvedPOs.length > 0) {
-                        handleStartReceive(approvedPOs[0]);
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (grnCategoryTab === 'JOB_WORK') {
+                      const activeDcs = (store.jobWorkDispatches || []).filter(d => d.status !== 'CLOSED');
+                      if (activeDcs.length > 0) {
+                        handleStartReceiveJobWork(activeDcs[0]);
                       } else {
+                        setInwardSourceTab('JOB_WORK');
                         setActiveTab('inward');
                       }
-                    }}
-                    className="flex items-center gap-1.5 px-4 py-2 bg-gradient-to-r from-emerald-600 to-teal-700 text-white rounded-full text-xs font-bold shadow-md hover:opacity-95 transition-all active:scale-95 cursor-pointer"
-                  >
-                    <Plus className="w-4 h-4" />
-                    <span>Inward Consignment (New GRN)</span>
-                  </button>
-                )}
+                    } else if (approvedPOs.length > 0) {
+                      handleStartReceive(approvedPOs[0]);
+                    } else {
+                      setActiveTab('inward');
+                    }
+                  }}
+                  className="flex items-center gap-1.5 px-4 py-2 bg-gradient-to-r from-emerald-600 to-teal-700 text-white rounded-full text-xs font-bold shadow-md hover:opacity-95 transition-all active:scale-95 cursor-pointer"
+                  title="Inward incoming consignment and generate official Goods Receipt Note (GRN)"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>+ New Inward GRN</span>
+                </button>
 
                 <button
+                  type="button"
                   onClick={() => setActiveTab('inward')}
                   className="flex items-center gap-1.5 px-3.5 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-full text-xs font-bold transition-all cursor-pointer"
-                  title="View POs awaiting inward receipt"
+                  title="View orders and delivery challans awaiting inward dock receipt"
                 >
                   <PackageCheck className="w-3.5 h-3.5 text-gray-500" />
-                  <span>Approved POs Ready ({approvedPOs.length})</span>
+                  <span>Approved Orders Ready ({approvedPOs.length})</span>
                 </button>
               </div>
+            </div>
+
+            {/* Subtab Category Switcher: All vs Supplier PO vs Job Work GRNs */}
+            <div className="flex items-center gap-2 p-1.5 bg-gray-100/80 rounded-2xl w-fit flex-wrap">
+              <button
+                type="button"
+                onClick={() => { setGrnCategoryTab('ALL'); setGrnPage(1); }}
+                className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                  grnCategoryTab === 'ALL'
+                    ? 'bg-white text-gray-900 shadow-xs'
+                    : 'text-gray-600 hover:text-gray-900'
+                }`}
+              >
+                <PackageCheck className="w-3.5 h-3.5 text-gray-600" />
+                <span>All Goods Receipts ({allStoresGrns.length})</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => { setGrnCategoryTab('PURCHASE_ORDER'); setGrnPage(1); }}
+                className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                  grnCategoryTab === 'PURCHASE_ORDER'
+                    ? 'bg-blue-600 text-white shadow-xs'
+                    : 'text-gray-600 hover:text-gray-900'
+                }`}
+              >
+                <ShoppingCart className="w-3.5 h-3.5" />
+                <span>Supplier Purchase PO GRNs ({supplierGrnsCount})</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => { setGrnCategoryTab('JOB_WORK'); setGrnPage(1); }}
+                className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                  grnCategoryTab === 'JOB_WORK'
+                    ? 'bg-purple-700 text-white shadow-xs'
+                    : 'text-gray-600 hover:text-gray-900'
+                }`}
+              >
+                <Layers className="w-3.5 h-3.5" />
+                <span>Job Work GRNs ({jobWorkGrnsCount})</span>
+              </button>
             </div>
 
             {/* Table Controls (Search & Column Filter - Sub-sections pill strip & metric cards removed) */}
@@ -1777,6 +2256,17 @@ export const StoresPortal = ({
                               <div className="text-[10px] text-gray-400 font-normal mt-0.5">
                                 {g.inwardDate ? new Date(g.inwardDate).toLocaleDateString('en-IN') : (g.receivedAt ? new Date(g.receivedAt).toLocaleDateString('en-IN') : '16 Nov 2026')}
                               </div>
+                              {g.inwardType === 'JOB_WORK' || g.isJobWork ? (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9.5px] font-bold bg-purple-100 text-purple-800 border border-purple-200 mt-1">
+                                  <Layers className="w-3 h-3 text-purple-600" />
+                                  <span>Job Work GRN</span>
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9.5px] font-bold bg-blue-100 text-blue-800 border border-blue-200 mt-1">
+                                  <ShoppingCart className="w-3 h-3 text-blue-600" />
+                                  <span>Supplier PO</span>
+                                </span>
+                              )}
                               {isDeleted && g.deletedBy && (
                                 <div className="text-[9px] text-rose-600 font-sans mt-0.5">
                                   Deleted by: {g.deletedBy}
@@ -1789,8 +2279,17 @@ export const StoresPortal = ({
                             <td className="py-3.5 px-4 whitespace-nowrap">
                               <div className="font-semibold text-gray-800">{g.vendorName || 'Apex Mechanical Works'}</div>
                               <div className="flex items-center gap-1.5 mt-0.5">
-                                <span className="font-mono text-gray-500 font-bold">{g.poNumber || 'PO-2026-0042'}</span>
-                                <span className="text-[10px] text-gray-400">({g.vendorCode || 'VEN002'})</span>
+                                {g.inwardType === 'JOB_WORK' || g.isJobWork ? (
+                                  <>
+                                    <span className="font-mono text-purple-700 font-bold">DC: {g.linkedDcNo || g.poNumber}</span>
+                                    {g.jwMoNumber && <span className="text-[10px] font-mono text-gray-400">MO: {g.jwMoNumber}</span>}
+                                  </>
+                                ) : (
+                                  <>
+                                    <span className="font-mono text-gray-500 font-bold">{g.poNumber || 'PO-2026-0042'}</span>
+                                    <span className="text-[10px] text-gray-400">({g.vendorCode || 'VEN002'})</span>
+                                  </>
+                                )}
                               </div>
                             </td>
                           )}
@@ -1916,55 +2415,76 @@ export const StoresPortal = ({
                                     <span className="text-[10px] text-gray-400 font-mono">Deleted (Archived)</span>
                                   )
                                 ) : isPendingStoreApproval ? (
-                                  isStoreManager ? (
-                                    <>
+                                  <>
+                                    {(g.inwardType === 'JOB_WORK' || g.isJobWork) && (
                                       <button
-                                        onClick={() => {
-                                          try {
-                                            approveGrnByStoreManager(g.id || g.grnNumber, 'Approved by Store Manager');
-                                            setFeedback({ type: 'success', text: `GRN ${g.grnNumber} approved and routed to IQC inspection queue!` });
-                                          } catch (err) {
-                                            setFeedback({ type: 'error', text: err.message });
-                                          }
-                                        }}
-                                        className="inline-flex items-center gap-1 px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold transition-all shadow-xs cursor-pointer active:scale-95"
-                                        title="Approve GRN (Routes to Quality IQC)"
+                                        type="button"
+                                        onClick={() => setSelectedJwGrnDetails(g)}
+                                        className="inline-flex items-center gap-1 px-2.5 py-1 bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 rounded-lg text-xs font-bold transition-all shadow-2xs cursor-pointer active:scale-95"
+                                        title="View Job Work Consignment Details"
                                       >
-                                        <CheckCircle2 className="w-3.5 h-3.5" />
-                                        <span>Approve</span>
+                                        <Eye className="w-3.5 h-3.5" />
+                                        <span>JW Details</span>
                                       </button>
+                                    )}
 
-                                      <button
-                                        onClick={() => {
-                                          setRejectionModalGrn(g);
-                                          setRejectionReason('');
-                                        }}
-                                        className="inline-flex items-center gap-1 px-2.5 py-1 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-bold transition-all shadow-xs cursor-pointer active:scale-95"
-                                        title="Reject GRN"
-                                      >
-                                        <X className="w-3.5 h-3.5" />
-                                        <span>Reject</span>
-                                      </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        try {
+                                          approveGrnByStoreManager(g.id || g.grnNumber, 'Approved by Store Manager');
+                                          setFeedback({ type: 'success', text: `GRN ${g.grnNumber} accepted and routed to IQC inspection queue!` });
+                                        } catch (err) {
+                                          setFeedback({ type: 'error', text: err.message });
+                                        }
+                                      }}
+                                      className="inline-flex items-center gap-1 px-2.5 py-1 bg-gradient-to-r from-emerald-600 to-teal-700 hover:opacity-95 text-white rounded-lg text-xs font-bold transition-all shadow-xs cursor-pointer active:scale-95"
+                                      title="Accept GRN & Route to IQC"
+                                    >
+                                      <CheckCircle2 className="w-3.5 h-3.5" />
+                                      <span>Accept & Route to IQC</span>
+                                    </button>
 
-                                      <button
-                                        onClick={() => {
-                                          setDeletionModalGrn(g);
-                                          setDeletionReason('');
-                                        }}
-                                        className="p-1.5 rounded-lg bg-gray-100 hover:bg-rose-100 text-gray-500 hover:text-rose-700 transition-colors cursor-pointer"
-                                        title="Delete GRN (Store Manager Only)"
-                                      >
-                                        <Trash2 className="w-3.5 h-3.5" />
-                                      </button>
-                                    </>
-                                  ) : (
-                                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200">
-                                      <Clock className="w-3 h-3 text-amber-600 animate-pulse" />
-                                      <span>Awaiting Store Manager Approval</span>
-                                    </span>
-                                  )
+                                    {isStoreManager && (
+                                      <>
+                                        <button
+                                          onClick={() => {
+                                            setRejectionModalGrn(g);
+                                            setRejectionReason('');
+                                          }}
+                                          className="inline-flex items-center gap-1 px-2.5 py-1 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-bold transition-all shadow-xs cursor-pointer active:scale-95"
+                                          title="Reject GRN"
+                                        >
+                                          <X className="w-3.5 h-3.5" />
+                                          <span>Reject</span>
+                                        </button>
+
+                                        <button
+                                          onClick={() => {
+                                            setDeletionModalGrn(g);
+                                            setDeletionReason('');
+                                          }}
+                                          className="p-1.5 rounded-lg bg-gray-100 hover:bg-rose-100 text-gray-500 hover:text-rose-700 transition-colors cursor-pointer"
+                                          title="Delete GRN (Store Manager Only)"
+                                        >
+                                          <Trash2 className="w-3.5 h-3.5" />
+                                        </button>
+                                      </>
+                                    )}
+                                  </>
                                 ) : (
                                   <>
+                                    {(g.inwardType === 'JOB_WORK' || g.isJobWork) && (
+                                      <button
+                                        type="button"
+                                        onClick={() => setSelectedJwGrnDetails(g)}
+                                        className="inline-flex items-center gap-1 px-2.5 py-1 bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 rounded-lg text-xs font-bold transition-all shadow-2xs cursor-pointer active:scale-95"
+                                        title="View Job Work Consignment Details"
+                                      >
+                                        <Eye className="w-3.5 h-3.5" />
+                                        <span>JW Details</span>
+                                      </button>
+                                    )}
                                     {!isQCApproved && !isQCRejected && (
                                       <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-blue-50 text-blue-800 border border-blue-200">
                                         <Clock className="w-3 h-3 text-blue-600 animate-spin" />
@@ -3084,12 +3604,14 @@ export const StoresPortal = ({
       {/* RECORD STOCK ADJUSTMENT MODAL */}
       {isCreateSaModalOpen && (
         <div 
-          onClick={() => setIsCreateSaModalOpen(false)}
-          className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto animate-in fade-in duration-200"
+          onClick={(e) => { if (e.target === e.currentTarget) setIsCreateSaModalOpen(false); }}
+          onMouseDown={(e) => { if (e.target === e.currentTarget) setIsCreateSaModalOpen(false); }}
+          className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto animate-in fade-in duration-200 cursor-pointer"
         >
           <div 
             onClick={(e) => e.stopPropagation()}
-            className="relative w-full max-w-xl bg-white rounded-3xl shadow-2xl border border-gray-100 overflow-hidden my-auto animate-in zoom-in-95 duration-200"
+            onMouseDown={(e) => e.stopPropagation()}
+            className="relative w-full max-w-xl bg-white rounded-3xl shadow-2xl border border-gray-100 overflow-hidden my-auto animate-in zoom-in-95 duration-200 cursor-default"
           >
             {/* Header */}
             <div className="p-5 sm:p-6 border-b border-gray-100 flex items-center justify-between bg-gradient-to-r from-blue-50/50 to-white">
@@ -3257,12 +3779,14 @@ export const StoresPortal = ({
       {/* VIEW STOCK ADJUSTMENT DETAILS MODAL */}
       {selectedSaDetails && (
         <div 
-          onClick={() => setSelectedSaDetails(null)}
-          className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto animate-in fade-in duration-200"
+          onClick={(e) => { if (e.target === e.currentTarget) setSelectedSaDetails(null); }}
+          onMouseDown={(e) => { if (e.target === e.currentTarget) setSelectedSaDetails(null); }}
+          className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto animate-in fade-in duration-200 cursor-pointer"
         >
           <div 
             onClick={(e) => e.stopPropagation()}
-            className="relative w-full max-w-lg bg-white rounded-3xl shadow-2xl border border-gray-100 overflow-hidden my-auto animate-in zoom-in-95 duration-200"
+            onMouseDown={(e) => e.stopPropagation()}
+            className="relative w-full max-w-lg bg-white rounded-3xl shadow-2xl border border-gray-100 overflow-hidden my-auto animate-in zoom-in-95 duration-200 cursor-default"
           >
             <div className="p-5 border-b border-gray-100 flex items-center justify-between bg-gradient-to-r from-blue-50/50 to-white">
               <div>
@@ -3323,15 +3847,199 @@ export const StoresPortal = ({
         </div>
       )}
 
-      {/* GRN DETAILS MODAL */}
-      {selectedGrnDetails && (
+      {/* JOB WORK GRN DETAILS MODAL */}
+      {selectedJwGrnDetails && (
         <div 
-          onClick={() => setSelectedGrnDetails(null)}
-          className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto animate-in fade-in duration-200"
+          onClick={(e) => { if (e.target === e.currentTarget) setSelectedJwGrnDetails(null); }}
+          onMouseDown={(e) => { if (e.target === e.currentTarget) setSelectedJwGrnDetails(null); }}
+          className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto animate-in fade-in duration-200 cursor-pointer"
         >
           <div 
             onClick={(e) => e.stopPropagation()}
-            className="relative w-full max-w-3xl bg-white rounded-3xl shadow-2xl border border-gray-100 overflow-hidden my-auto max-h-[90vh] flex flex-col animate-in zoom-in-95 duration-200"
+            onMouseDown={(e) => e.stopPropagation()}
+            className="relative w-full max-w-3xl bg-white rounded-3xl shadow-2xl border border-gray-100 overflow-hidden my-auto max-h-[90vh] flex flex-col animate-in zoom-in-95 duration-200 cursor-default"
+          >
+            {/* Modal Header */}
+            <div className="p-5 sm:p-6 border-b border-gray-100 flex items-center justify-between bg-gradient-to-r from-purple-50 to-white">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-purple-700 text-white flex items-center justify-center shadow-md">
+                  <Layers className="w-5 h-5" />
+                </div>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h2 className="text-base sm:text-lg font-bold text-gray-900 font-mono">
+                      {selectedJwGrnDetails.grnNumber || selectedJwGrnDetails.id}
+                    </h2>
+                    <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-purple-100 text-purple-800 border border-purple-200">
+                      Job Work Return GRN
+                    </span>
+                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                      (selectedJwGrnDetails.status || '').toUpperCase() === 'APPROVED' || (selectedJwGrnDetails.status || '').toUpperCase() === 'OKST'
+                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                        : (selectedJwGrnDetails.status || '').toUpperCase() === 'QC_PENDING'
+                        ? 'bg-blue-50 text-blue-700 border-blue-200'
+                        : 'bg-amber-50 text-amber-700 border-amber-200'
+                    }`}>
+                      {(selectedJwGrnDetails.status || '').toUpperCase() === 'APPROVED' || (selectedJwGrnDetails.status || '').toUpperCase() === 'OKST' 
+                        ? 'OKST Certified' 
+                        : (selectedJwGrnDetails.status || '').toUpperCase() === 'QC_PENDING' 
+                        ? 'Awaiting IQC Clearance' 
+                        : 'Pending Store Approval'}
+                    </span>
+                  </div>
+                  <p className="text-xs text-gray-500 mt-0.5">
+                    Subcontract Delivery Challan Return • Received on {selectedJwGrnDetails.inwardDate || '2026-11-20'}
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setSelectedJwGrnDetails(null)}
+                className="w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-600 flex items-center justify-center transition-all cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Modal Body */}
+            <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-5">
+              {/* Info Cards */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                <div className="p-3.5 rounded-2xl bg-gray-50 border border-gray-200">
+                  <div className="text-[10px] uppercase font-bold text-gray-400">Subcontractor Partner</div>
+                  <div className="font-bold text-xs text-gray-900 mt-0.5">{selectedJwGrnDetails.vendorName || 'Apex Mechanical Works'}</div>
+                  <div className="text-[11px] text-gray-500 font-mono">{selectedJwGrnDetails.vendorCode || 'VEN002'}</div>
+                </div>
+
+                <div className="p-3.5 rounded-2xl bg-gray-50 border border-gray-200">
+                  <div className="text-[10px] uppercase font-bold text-gray-400">Outward Delivery Challan (DC)</div>
+                  <div className="font-mono font-bold text-xs text-purple-700 mt-0.5">{selectedJwGrnDetails.linkedDcNo || selectedJwGrnDetails.poNumber || 'DC-0001'}</div>
+                  <div className="text-[11px] text-gray-500">Linked JW MO: <strong className="font-mono text-gray-700">{selectedJwGrnDetails.jwMoNumber || 'PR-2026-0001'}</strong></div>
+                </div>
+
+                <div className="p-3.5 rounded-2xl bg-gray-50 border border-gray-200">
+                  <div className="text-[10px] uppercase font-bold text-gray-400">Vendor Challan & Invoice</div>
+                  <div className="font-mono font-bold text-xs text-gray-800 mt-0.5">DC: {selectedJwGrnDetails.supplierDcNo || 'DC-RET-01'}</div>
+                  <div className="text-[11px] text-gray-500 font-mono">INV: {selectedJwGrnDetails.supplierInvoiceNo || 'INV-01'}</div>
+                </div>
+
+                <div className="p-3.5 rounded-2xl bg-purple-50/60 border border-purple-200">
+                  <div className="text-[10px] uppercase font-bold text-purple-700">Dock & Quarantine Rack</div>
+                  <div className="font-mono font-bold text-xs text-purple-900 mt-0.5">{selectedJwGrnDetails.batchNumber || 'BATCH-JW-01'}</div>
+                  <div className="text-[11px] text-purple-700 font-mono font-bold">{selectedJwGrnDetails.rackLocation || 'QUARANTINE-01'}</div>
+                </div>
+              </div>
+
+              {/* 3 Dispatched Input Parts -> 1 Assembled Output Part Transformation */}
+              <div className="space-y-3">
+                <div className="p-4 rounded-2xl bg-blue-50/60 border border-blue-200 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold text-xs text-blue-900 flex items-center gap-1.5">
+                      <Truck className="w-3.5 h-3.5 text-blue-600" />
+                      <span>3 Components Dispatched Outside against DC {selectedJwGrnDetails.linkedDcNo || selectedJwGrnDetails.poNumber}</span>
+                    </span>
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-800">
+                      Dispatched Input Parts
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
+                    {(selectedJwGrnDetails.inputItems || [
+                      { itemCode: 'SH-100', itemName: 'EN-8 Hardened Drive Shaft Blank', quantity: selectedJwGrnDetails.receivedQuantity || 10 },
+                      { itemCode: 'RT-100', itemName: 'Induction Rotor Core 100mm', quantity: selectedJwGrnDetails.receivedQuantity || 10 },
+                      { itemCode: 'CS-100', itemName: 'CI Impeller & Casing Raw Body', quantity: selectedJwGrnDetails.receivedQuantity || 10 }
+                    ]).map((it, idx) => (
+                      <div key={idx} className="p-2.5 bg-white rounded-xl border border-blue-100 text-xs">
+                        <div className="text-[10px] text-gray-400 font-bold uppercase">Input Part {idx + 1}</div>
+                        <div className="font-mono font-bold text-gray-900 mt-0.5">{it.itemCode}</div>
+                        <div className="text-[11px] text-gray-600 truncate">{it.itemName}</div>
+                        <div className="text-[10px] font-mono font-bold text-blue-700 mt-1">Dispatched: {it.quantity || selectedJwGrnDetails.receivedQuantity || 10} NOS</div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="p-4 rounded-2xl bg-purple-50/70 border border-purple-200 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold text-xs text-purple-900 flex items-center gap-1.5">
+                      <Layers className="w-3.5 h-3.5 text-purple-600" />
+                      <span>1 Assembled Sub-Assembly Item Returned & Received in GRN</span>
+                    </span>
+                    <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-purple-200 text-purple-900">
+                      Returned Assembly
+                    </span>
+                  </div>
+                  <div className="p-3 bg-white rounded-xl border border-purple-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                      <div className="font-mono font-bold text-sm text-purple-950">{selectedJwGrnDetails.itemCode}</div>
+                      <div className="text-xs text-gray-700 font-medium">{selectedJwGrnDetails.itemName}</div>
+                      <div className="text-[10px] text-gray-400 mt-0.5">Transformed outside by subcontractor via precision press-fit & machining</div>
+                    </div>
+                    <div className="text-right sm:text-right">
+                      <span className="text-base font-black font-mono text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-1 rounded-xl">
+                        +{selectedJwGrnDetails.receivedQuantity} {selectedJwGrnDetails.uom || 'NOS'}
+                      </span>
+                      <div className="text-[10px] text-gray-400 mt-1">Batch: {selectedJwGrnDetails.batchNumber || 'BATCH-JW-01'}</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Action Buttons in Modal */}
+              <div className="flex items-center justify-between pt-3 border-t border-gray-100">
+                <div className="text-xs text-gray-500">
+                  {((selectedJwGrnDetails.status || '').toUpperCase() === 'PENDING_STORE_APPROVAL' || (selectedJwGrnDetails.storeApprovalStatus || '').toUpperCase() === 'PENDING') ? (
+                    <span className="text-amber-700 font-medium">Ready for Store acceptance. Accepting will stage this consignment for Quality IQC.</span>
+                  ) : (
+                    <span className="text-emerald-700 font-medium">Consignment accepted and tracked across Stores, Quality, and Production.</span>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedJwGrnDetails(null)}
+                    className="px-4 py-2 bg-gray-100 text-gray-700 rounded-full text-xs font-semibold hover:bg-gray-200 cursor-pointer"
+                  >
+                    Close
+                  </button>
+
+                  {((selectedJwGrnDetails.status || '').toUpperCase() === 'PENDING_STORE_APPROVAL' || (selectedJwGrnDetails.storeApprovalStatus || '').toUpperCase() === 'PENDING') && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        try {
+                          approveGrnByStoreManager(selectedJwGrnDetails.id || selectedJwGrnDetails.grnNumber, 'Approved by Store Manager');
+                          setFeedback({ type: 'success', text: `Job Work GRN ${selectedJwGrnDetails.grnNumber} accepted and routed to Quality IQC inspection queue!` });
+                          setSelectedJwGrnDetails(null);
+                        } catch (err) {
+                          setFeedback({ type: 'error', text: err.message });
+                        }
+                      }}
+                      className="px-5 py-2 bg-gradient-to-r from-emerald-600 to-teal-700 text-white rounded-full text-xs font-bold shadow-md hover:opacity-95 transition-all active:scale-95 cursor-pointer flex items-center gap-1.5"
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      <span>Accept GRN & Route to IQC →</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* GRN DETAILS MODAL */}
+      {selectedGrnDetails && (
+        <div 
+          onClick={(e) => { if (e.target === e.currentTarget) setSelectedGrnDetails(null); }}
+          onMouseDown={(e) => { if (e.target === e.currentTarget) setSelectedGrnDetails(null); }}
+          className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto animate-in fade-in duration-200 cursor-pointer"
+        >
+          <div 
+            onClick={(e) => e.stopPropagation()}
+            onMouseDown={(e) => e.stopPropagation()}
+            className="relative w-full max-w-3xl bg-white rounded-3xl shadow-2xl border border-gray-100 overflow-hidden my-auto max-h-[90vh] flex flex-col animate-in zoom-in-95 duration-200 cursor-default"
           >
             {/* Modal Header */}
             <div className="p-5 sm:p-6 border-b border-gray-100 flex items-center justify-between bg-gradient-to-r from-emerald-50/50 to-white">
@@ -3451,8 +4159,16 @@ export const StoresPortal = ({
 
       {/* GRN Rejection Reason Modal */}
       {rejectionModalGrn && (
-        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-gray-100 space-y-4">
+        <div 
+          onClick={(e) => { if (e.target === e.currentTarget) setRejectionModalGrn(null); }}
+          onMouseDown={(e) => { if (e.target === e.currentTarget) setRejectionModalGrn(null); }}
+          className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto animate-in fade-in duration-200 cursor-pointer"
+        >
+          <div 
+            onClick={(e) => e.stopPropagation()}
+            onMouseDown={(e) => e.stopPropagation()}
+            className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-gray-100 space-y-4 cursor-default animate-in zoom-in-95 duration-200"
+          >
             <div className="flex items-center justify-between pb-2 border-b border-gray-100">
               <div className="flex items-center gap-2">
                 <div className="w-8 h-8 rounded-full bg-rose-100 text-rose-700 flex items-center justify-center">
@@ -3511,8 +4227,16 @@ export const StoresPortal = ({
 
       {/* GRN Deletion Modal (Store Manager Exclusive) */}
       {deletionModalGrn && isStoreManager && (
-        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-gray-100 space-y-4">
+        <div 
+          onClick={(e) => { if (e.target === e.currentTarget) setDeletionModalGrn(null); }}
+          onMouseDown={(e) => { if (e.target === e.currentTarget) setDeletionModalGrn(null); }}
+          className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto animate-in fade-in duration-200 cursor-pointer"
+        >
+          <div 
+            onClick={(e) => e.stopPropagation()}
+            onMouseDown={(e) => e.stopPropagation()}
+            className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-gray-100 space-y-4 cursor-default animate-in zoom-in-95 duration-200"
+          >
             <div className="flex items-center justify-between pb-2 border-b border-gray-100">
               <div className="flex items-center gap-2">
                 <div className="w-8 h-8 rounded-full bg-rose-100 text-rose-700 flex items-center justify-center">
@@ -3571,12 +4295,14 @@ export const StoresPortal = ({
       )}
       {assignRackGrn && (
         <div 
-          onClick={() => setAssignRackGrn(null)}
-          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto animate-in fade-in duration-200"
+          onClick={(e) => { if (e.target === e.currentTarget) setAssignRackGrn(null); }}
+          onMouseDown={(e) => { if (e.target === e.currentTarget) setAssignRackGrn(null); }}
+          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto animate-in fade-in duration-200 cursor-pointer"
         >
           <div 
             onClick={(e) => e.stopPropagation()}
-            className="relative w-full max-w-lg bg-white rounded-3xl shadow-2xl border border-gray-100 overflow-hidden my-auto flex flex-col animate-in zoom-in-95 duration-200"
+            onMouseDown={(e) => e.stopPropagation()}
+            className="relative w-full max-w-lg bg-white rounded-3xl shadow-2xl border border-gray-100 overflow-hidden my-auto flex flex-col animate-in zoom-in-95 duration-200 cursor-default"
           >
             {/* Modal Header */}
             {(() => {

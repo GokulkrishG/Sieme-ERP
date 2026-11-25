@@ -221,7 +221,9 @@ export const TraceabilityExplorer = ({ isEmbedded = false, externalTab }) => {
         pendingWithPartner: '14 units (in progress)',
         expectedReturn: '20 Nov 2026',
         gstDcRef: 'GST-DC-2026-0812',
-        challanValue: '₹1,30,900'
+        challanValue: '₹1,30,900',
+        inputConstituents: 'SH-100 (Shaft Blank), RT-100 (Rotor Core), CS-100 (Casing Body)',
+        transformationOutput: 'SA-100 (Shaft with Rotor Sub-Assembly, 1:1:1 Ratio)'
       },
       timeline: [
         { time: '14 Oct 2026, 10:00', event: 'DC-OUT-202 created and authorized by Production Head' },

@@ -1428,6 +1428,39 @@ export const PurchasePortal = ({
     setPrPage(1);
   }, [prFilter, prSearchQuery]);
 
+  // Top 5 Rejected Items (Returned to Staff) for Manager Audit & Exception Tracking
+  const topRejectedPurchaseItems = useMemo(() => {
+    const rejectedPRs = purchaseRequisitions
+      .filter(pr => (pr.status || '').toUpperCase() === 'REJECTED')
+      .map(pr => ({
+        type: 'PR',
+        id: pr.id || pr.requisitionNo,
+        code: pr.requisitionNo || pr.id || 'PR-REF',
+        title: pr.parentItemName || pr.parentItemCode || 'Purchase Requisition',
+        subtitle: pr.department || 'Stores / Sourcing',
+        requestedBy: pr.requestedBy || 'Purchase Staff',
+        remarks: pr.rejectionRemarks || pr.remarks || 'Returned by manager for specification/price correction',
+        date: pr.rejectionDate || pr.updatedAt || pr.createdAt || 'Recent',
+        targetNav: () => handleCreatorNav('requisitions', 'rejected')
+      }));
+
+    const rejectedPOs = purchaseOrders
+      .filter(po => (po.status || '').toUpperCase() === 'REJECTED')
+      .map(po => ({
+        type: 'PO',
+        id: po.id || po.poNumber,
+        code: po.poNumber || po.id || 'PO-REF',
+        title: po.vendorName || 'Purchase Order',
+        subtitle: `₹${Number(po.totalAmount || 0).toLocaleString('en-IN')}`,
+        requestedBy: po.createdBy || 'Purchase Staff',
+        remarks: po.rejectionRemarks || po.remarks || 'Returned by manager for quotation review',
+        date: po.rejectionDate || po.updatedAt || po.createdAt || 'Recent',
+        targetNav: () => handleCreatorNav('orders', 'rejected')
+      }));
+
+    return [...rejectedPRs, ...rejectedPOs].slice(0, 5);
+  }, [purchaseRequisitions, purchaseOrders]);
+
   // 10-Row Pagination for POs
   const [poPage, setPoPage] = useState(1);
   const poPageSize = 10;
@@ -2434,8 +2467,47 @@ export const PurchasePortal = ({
             <div className="space-y-6 animate-in fade-in duration-200">
               
               {/* Modern SaaS Greeting Banner */}
-              {/* Attention Alert for Rejected Items requiring Staff Rectification */}
-              {(prCounts.rejected > 0 || poCounts.rejected > 0) && (
+              {/* Purchase Manager: Pending Approvals Alert Banner */}
+              {isPurchaseManager && (prCounts.pending > 0 || poCounts.pending > 0) && (
+                <div className="p-4 rounded-3xl bg-amber-50/90 border border-amber-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">
+                  <div className="flex items-center gap-3.5">
+                    <div className="w-10 h-10 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0 border border-amber-200">
+                      <ShieldCheck className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <p className="text-xs font-black text-amber-900">
+                        Action Required: {prCounts.pending + poCounts.pending} Item(s) Awaiting Manager Authorization
+                      </p>
+                      <p className="text-[11px] text-amber-700 font-medium mt-0.5">
+                        Purchase Staff submitted material requisitions & purchase orders. Review in Approval Queue to authorize or return.
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {prCounts.pending > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => handleCreatorNav('approvals', 'pending-prs')}
+                        className="px-3.5 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-bold shadow-2xs transition-all cursor-pointer whitespace-nowrap"
+                      >
+                        Review PRs ({prCounts.pending})
+                      </button>
+                    )}
+                    {poCounts.pending > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => handleCreatorNav('approvals', 'pending-pos')}
+                        className="px-3.5 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-bold shadow-2xs transition-all cursor-pointer whitespace-nowrap"
+                      >
+                        Review POs ({poCounts.pending})
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* Purchase Staff: Attention Alert for Rejected Items requiring Staff Rectification */}
+              {!isPurchaseManager && (prCounts.rejected > 0 || poCounts.rejected > 0) && (
                 <div className="p-4 rounded-3xl bg-rose-50/90 border border-rose-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">
                   <div className="flex items-center gap-3.5">
                     <div className="w-10 h-10 rounded-2xl bg-rose-100 text-rose-700 flex items-center justify-center shrink-0 border border-rose-200">
@@ -2721,6 +2793,100 @@ export const PurchasePortal = ({
                         </span>
                       </div>
                     </div>
+                  </div>
+
+                  {/* Top 5 Rejected Items Table / List for Manager */}
+                  <div className="bg-white rounded-3xl border border-rose-200/80 p-5 shadow-2xs space-y-3">
+                    <div className="flex items-center justify-between pb-3 border-b border-gray-100">
+                      <div className="flex items-center gap-2.5">
+                        <div className="w-8 h-8 rounded-xl bg-rose-100 text-rose-700 flex items-center justify-center font-bold text-xs shrink-0 border border-rose-200">
+                          5
+                        </div>
+                        <div>
+                          <h4 className="text-xs font-black uppercase tracking-wider text-gray-900">
+                            Top Rejected Records Returned to Staff
+                          </h4>
+                          <p className="text-[11px] text-gray-500 font-medium">
+                            Latest items returned with audit rectification remarks for staff revision
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => handleCreatorNav('requisitions', 'rejected')}
+                          className="px-2.5 py-1 text-[11px] font-bold text-rose-700 hover:text-rose-900 bg-rose-50 hover:bg-rose-100 rounded-lg transition-colors cursor-pointer"
+                        >
+                          All Rejected PRs ({prCounts.rejected})
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleCreatorNav('orders', 'rejected')}
+                          className="px-2.5 py-1 text-[11px] font-bold text-rose-700 hover:text-rose-900 bg-rose-50 hover:bg-rose-100 rounded-lg transition-colors cursor-pointer"
+                        >
+                          All Rejected POs ({poCounts.rejected})
+                        </button>
+                      </div>
+                    </div>
+
+                    {topRejectedPurchaseItems.length === 0 ? (
+                      <div className="py-6 text-center text-xs text-gray-400 font-medium">
+                        No active rejected items. All purchase submissions are approved or under review.
+                      </div>
+                    ) : (
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-left border-collapse">
+                          <thead>
+                            <tr className="border-b border-gray-100 text-[10px] font-black uppercase tracking-wider text-gray-400">
+                              <th className="py-2 px-3">Type</th>
+                              <th className="py-2 px-3">Document Reference</th>
+                              <th className="py-2 px-3">Title / Vendor</th>
+                              <th className="py-2 px-3">Submitted By</th>
+                              <th className="py-2 px-3">Manager Rejection Remark</th>
+                              <th className="py-2 px-3 text-right">Action</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-gray-100 text-xs">
+                            {topRejectedPurchaseItems.map((item, idx) => (
+                              <tr key={idx} className="hover:bg-rose-50/30 transition-colors">
+                                <td className="py-2.5 px-3">
+                                  <span className={`px-2 py-0.5 rounded-full font-black text-[10px] ${
+                                    item.type === 'PR' ? 'bg-purple-100 text-purple-800' : 'bg-blue-100 text-blue-800'
+                                  }`}>
+                                    {item.type}
+                                  </span>
+                                </td>
+                                <td className="py-2.5 px-3 font-mono font-bold text-gray-900 whitespace-nowrap">
+                                  {item.code}
+                                </td>
+                                <td className="py-2.5 px-3">
+                                  <div className="font-semibold text-gray-800 truncate max-w-[200px]">{item.title}</div>
+                                  <div className="text-[10px] text-gray-400">{item.subtitle}</div>
+                                </td>
+                                <td className="py-2.5 px-3 text-gray-600 font-medium whitespace-nowrap">
+                                  {item.requestedBy}
+                                </td>
+                                <td className="py-2.5 px-3">
+                                  <span className="inline-block max-w-[280px] truncate text-[11px] text-rose-700 bg-rose-50 px-2 py-0.5 rounded-md border border-rose-100 font-medium" title={item.remarks}>
+                                    "{item.remarks}"
+                                  </span>
+                                </td>
+                                <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                                  <button
+                                    type="button"
+                                    onClick={item.targetNav}
+                                    className="px-2.5 py-1 bg-white hover:bg-rose-50 text-rose-700 border border-rose-200 rounded-lg text-xs font-bold transition-all shadow-2xs cursor-pointer inline-flex items-center gap-1"
+                                  >
+                                    <span>Review</span>
+                                    <ArrowRight className="w-3 h-3" />
+                                  </button>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
                   </div>
                 </div>
               )}
