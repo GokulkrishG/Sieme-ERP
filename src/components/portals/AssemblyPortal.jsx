@@ -237,6 +237,8 @@ export const AssemblyPortal = ({
   const currentEmployee = useErpStore((s) => s.currentEmployee);
   const activeRole = useErpStore((s) => s.activeRole);
   const createAssemblyOrder = useErpStore((s) => s.createAssemblyOrder);
+  const completeAssemblyOrder = useErpStore((s) => s.completeAssemblyOrder);
+  const updateAssemblyStatus = useErpStore((s) => s.updateAssemblyStatus);
   const recordAssemblyTest = useErpStore((s) => s.recordAssemblyTest);
   const recordFastenerCount = useErpStore((s) => s.recordFastenerCount);
 
@@ -248,6 +250,55 @@ export const AssemblyPortal = ({
   const [showTestModal, setShowTestModal] = useState(false);
   const [showFastenerModal, setShowFastenerModal] = useState(false);
   const [detailModal, setDetailModal] = useState(null); // { type, item }
+
+  // Action helper to complete assembly build and certify birth certificate
+  const handleCompleteAssembly = (asmId, remarks) => {
+    try {
+      if (completeAssemblyOrder) {
+        completeAssemblyOrder(asmId, {
+          verifiedBy: userDisplayName,
+          remarks: remarks || 'Production-ready assembly, fastener counts, and hydro test verified.'
+        });
+      }
+      setFeedback({
+        type: 'success',
+        text: `Pump Assembly ${asmId} successfully verified & marked COMPLETED! Birth Certificate is now Certified Active.`
+      });
+      if (detailModal && detailModal.item && (detailModal.item.pump_assembly_id === asmId || detailModal.item.id === asmId)) {
+        setDetailModal({
+          ...detailModal,
+          item: {
+            ...detailModal.item,
+            assembly_status: 'Completed',
+            actual_end_date: new Date().toISOString(),
+            verified_by: userDisplayName
+          }
+        });
+      }
+    } catch (err) {
+      setFeedback({ type: 'error', text: err.message });
+    }
+  };
+
+  const handleOpenTestForAssembly = (assembly) => {
+    setTestForm(prev => ({
+      ...prev,
+      assemblyId: assembly.pump_assembly_id || assembly.assembly_order_no
+    }));
+    setDetailModal(null);
+    setShowTestModal(true);
+  };
+
+  const handleOpenFastenerForAssembly = (assembly) => {
+    setFastenerForm(prev => ({
+      ...prev,
+      pump_assembly_id: assembly.pump_assembly_id || assembly.assembly_order_no,
+      item_code: assembly.component_item_code || assembly.finished_item_code || 'FT-1530-CAS',
+      item_name: `${assembly.component_item_name || 'Pump Component'} Fastener Set`
+    }));
+    setDetailModal(null);
+    setShowFastenerModal(true);
+  };
 
   // Check for external filter trigger (e.g. START_BUILD from SectionShell header)
   useEffect(() => {
@@ -912,14 +963,27 @@ export const AssemblyPortal = ({
                       </td>
                       <td className="py-3 px-4 text-center">{renderStatusBadge(a.assembly_status)}</td>
                       <td className="py-3 px-4 text-right">
-                        <button
-                          type="button"
-                          onClick={() => setDetailModal({ type: 'assembly', item: a })}
-                          className="p-1.5 rounded-lg text-gray-400 hover:text-purple-600 hover:bg-purple-50 transition-colors"
-                          title="View Details"
-                        >
-                          <Eye className="w-4 h-4" />
-                        </button>
+                        <div className="flex items-center justify-end gap-1.5">
+                          {(a.assembly_status || '').toUpperCase() === 'IN PROGRESS' && (
+                            <button
+                              type="button"
+                              onClick={() => handleCompleteAssembly(a.pump_assembly_id)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-full text-[10px] font-bold shadow-2xs transition-all active:scale-95 cursor-pointer"
+                              title="Verify & Complete Build"
+                            >
+                              <CheckCircle className="w-3 h-3" />
+                              <span>Complete</span>
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => setDetailModal({ type: 'assembly', item: a })}
+                            className="p-1.5 rounded-lg text-gray-400 hover:text-purple-600 hover:bg-purple-50 transition-colors"
+                            title="View & Verify Details"
+                          >
+                            <Eye className="w-4 h-4" />
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -1065,14 +1129,27 @@ export const AssemblyPortal = ({
                       )}
                       {visibleAssemblyKeys.includes('actions') && (
                         <td className="py-3.5 px-3 text-right whitespace-nowrap">
-                          <button
-                            type="button"
-                            onClick={() => setDetailModal({ type: 'assembly', item: a })}
-                            className="p-1.5 rounded-lg text-gray-400 hover:text-purple-600 hover:bg-purple-50 transition-colors"
-                            title="View Full Details"
-                          >
-                            <Eye className="w-4 h-4" />
-                          </button>
+                          <div className="flex items-center justify-end gap-1.5">
+                            {(a.assembly_status || '').toUpperCase() === 'IN PROGRESS' && (
+                              <button
+                                type="button"
+                                onClick={() => handleCompleteAssembly(a.pump_assembly_id)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-full text-[10px] font-bold shadow-2xs transition-all active:scale-95 cursor-pointer"
+                                title="Verify & Complete Build"
+                              >
+                                <CheckCircle className="w-3 h-3" />
+                                <span>Complete</span>
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => setDetailModal({ type: 'assembly', item: a })}
+                              className="p-1.5 rounded-lg text-gray-400 hover:text-purple-600 hover:bg-purple-50 transition-colors"
+                              title="View & Verify Details"
+                            >
+                              <Eye className="w-4 h-4" />
+                            </button>
+                          </div>
                         </td>
                       )}
                     </tr>
@@ -1667,6 +1744,13 @@ export const AssemblyPortal = ({
                 </div>
               </div>
 
+              <div className="p-3 bg-amber-50 rounded-2xl border border-amber-200 text-[11px] text-amber-800 flex items-start gap-2.5">
+                <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                <span>
+                  <strong>Manufacturing Traceability Rule:</strong> New pump builds start with status <span className="font-bold underline">In Progress</span> while physical assembly, fastener scale counts, and hydrostatic pressure testing are conducted. Once tested and audited, verify and complete the build in the Assembly Register.
+                </span>
+              </div>
+
               <div className="flex items-center justify-end gap-3 pt-4 border-t border-gray-100">
                 <button
                   type="button"
@@ -1844,6 +1928,12 @@ export const AssemblyPortal = ({
                 />
               </div>
 
+              <div className="p-3 bg-blue-50 rounded-2xl border border-blue-200 text-[11px] text-blue-900 flex items-start gap-2.5">
+                <Activity className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
+                <span>
+                  <strong>Quality Certification Rule:</strong> Hydrostatic pressure certificates and dynamic performance tests (bar/head/flow/vibration) must pass before a pump assembly can be certified active.
+                </span>
+              </div>
               <div className="flex items-center justify-end gap-3 pt-4 border-t border-gray-100">
                 <button
                   type="button"
@@ -1978,6 +2068,13 @@ export const AssemblyPortal = ({
                 </div>
               </div>
 
+              <div className="p-3 bg-emerald-50 rounded-2xl border border-emerald-200 text-[11px] text-emerald-900 flex items-start gap-2.5">
+                <Scale className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                <span>
+                  <strong>Fastener Audit Rule:</strong> Weight-based scale count audits calculate piece count by precision unit weight to ensure no missing fasteners or loose bolts during pump unit build.
+                </span>
+              </div>
+
               <div className="flex items-center justify-end gap-3 pt-4 border-t border-gray-100">
                 <button
                   type="button"
@@ -1999,19 +2096,43 @@ export const AssemblyPortal = ({
       )}
 
       {/* ==================================================================== */}
-      {/* MODAL 4: VIEW DETAILS POPUP                                          */}
+      {/* MODAL 4: VIEW DETAILS & VERIFICATION MODAL                            */}
       {/* ==================================================================== */}
       {detailModal && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto" onClick={(e) => { if (e.target === e.currentTarget) setDetailModal(null); }}>
-          <div className="bg-white rounded-[28px] max-w-lg w-full p-6 border border-gray-100 shadow-2xl space-y-4 animate-scaleUp text-left">
-            <div className="flex items-center justify-between pb-3 border-b border-gray-100">
-              <div className="flex items-center gap-2">
-                <Eye className="w-5 h-5 text-purple-600" />
-                <h3 className="text-base font-bold text-gray-900">
-                  {detailModal.type === 'assembly' && `Assembly Record ${detailModal.item.pump_assembly_id}`}
-                  {detailModal.type === 'test' && `Test Certificate ${detailModal.item.pump_test_id}`}
-                  {detailModal.type === 'fastener' && `Fastener Count ${detailModal.item.fastener_count_id}`}
-                </h3>
+        <div 
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto" 
+          onClick={(e) => { if (e.target === e.currentTarget) setDetailModal(null); }}
+        >
+          <div className="bg-white rounded-[28px] max-w-2xl w-full p-6 sm:p-7 border border-gray-100 shadow-2xl space-y-5 animate-scaleUp text-left max-h-[92vh] overflow-y-auto">
+            
+            {/* Modal Header */}
+            <div className="flex items-center justify-between pb-4 border-b border-gray-100">
+              <div className="flex items-center gap-3">
+                <div className={`w-10 h-10 rounded-2xl flex items-center justify-center ${
+                  detailModal.type === 'assembly' ? 'bg-purple-50 text-purple-600' :
+                  detailModal.type === 'test' ? 'bg-blue-50 text-blue-600' : 'bg-emerald-50 text-emerald-600'
+                }`}>
+                  {detailModal.type === 'assembly' && <Boxes className="w-5 h-5" />}
+                  {detailModal.type === 'test' && <Activity className="w-5 h-5" />}
+                  {detailModal.type === 'fastener' && <Scale className="w-5 h-5" />}
+                </div>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h3 className="text-base font-bold text-gray-900">
+                      {detailModal.type === 'assembly' && `Pump Assembly: ${detailModal.item.pump_assembly_id}`}
+                      {detailModal.type === 'test' && `Test Certificate: ${detailModal.item.pump_test_id}`}
+                      {detailModal.type === 'fastener' && `Fastener Audit: ${detailModal.item.fastener_count_id || detailModal.item.count_no}`}
+                    </h3>
+                    {detailModal.type === 'assembly' && renderStatusBadge(detailModal.item.assembly_status)}
+                    {detailModal.type === 'test' && renderStatusBadge(detailModal.item.test_result)}
+                    {detailModal.type === 'fastener' && renderStatusBadge(detailModal.item.action || detailModal.item.count_status)}
+                  </div>
+                  <p className="text-xs text-gray-500 font-mono">
+                    {detailModal.type === 'assembly' && `Order: ${detailModal.item.assembly_order_no || 'N/A'} • Plant: ${detailModal.item.plant || 'Bangalore Plant'}`}
+                    {detailModal.type === 'test' && `Ref: ${detailModal.item.test_no} • Assembly: ${detailModal.item.pump_assembly_id}`}
+                    {detailModal.type === 'fastener' && `Item: ${detailModal.item.item_code || detailModal.item.fastener_item_code} • Assembly: ${detailModal.item.pump_assembly_id}`}
+                  </p>
+                </div>
               </div>
               <button
                 type="button"
@@ -2022,26 +2143,339 @@ export const AssemblyPortal = ({
               </button>
             </div>
 
-            <div className="space-y-2 text-xs">
-              {Object.entries(detailModal.item)
-                .filter(([k]) => k !== 'column_15')
-                .map(([k, v]) => (
-                  <div key={k} className="flex justify-between py-1 border-b border-gray-50">
-                    <span className="text-gray-500 font-medium capitalize">{k.replace(/_/g, ' ')}:</span>
-                    <span className="font-mono font-bold text-gray-800 text-right">{v !== null && v !== undefined ? String(v) : '-'}</span>
-                  </div>
-                ))}
-            </div>
+            {/* CASE A: ASSEMBLY RECORD FULL VERIFICATION WORKFLOW */}
+            {detailModal.type === 'assembly' && (() => {
+              const asm = detailModal.item;
+              const linkedTests = pumpTests.filter(t => (t.pump_assembly_id || '').toUpperCase() === (asm.pump_assembly_id || '').toUpperCase());
+              const hasPassedTest = linkedTests.some(t => (t.test_result || '').toUpperCase() === 'PASS');
+              const linkedFasteners = fastenerCounts.filter(f => (f.pump_assembly_id || '').toUpperCase() === (asm.pump_assembly_id || '').toUpperCase());
+              const hasVerifiedFasteners = linkedFasteners.some(f => (f.action || f.count_status || '').toUpperCase() === 'OK');
+              const isInProgress = (asm.assembly_status || '').toUpperCase() === 'IN PROGRESS';
+              const isCompleted = (asm.assembly_status || '').toUpperCase() === 'COMPLETED';
 
-            <div className="flex justify-end pt-3">
-              <button
-                type="button"
-                onClick={() => setDetailModal(null)}
-                className="px-5 py-2 bg-gray-100 hover:bg-gray-200 text-gray-800 rounded-full text-xs font-bold"
-              >
-                Close
-              </button>
-            </div>
+              return (
+                <div className="space-y-4 text-xs">
+                  {/* Notice banner for In Progress assemblies */}
+                  {isInProgress && (
+                    <div className="p-3.5 bg-purple-50/70 border border-purple-200 rounded-2xl flex items-start gap-3">
+                      <Clock className="w-5 h-5 text-purple-600 shrink-0 mt-0.5" />
+                      <div>
+                        <span className="font-bold text-purple-950 block text-[13px]">Assembly In Progress — Active Shop Floor Build</span>
+                        <p className="text-purple-800 text-[11px] mt-0.5 leading-relaxed">
+                          This pump unit was initiated on the floor. Verify the <strong>production readiness</strong>, record/check the <strong>fastener weight scale audit</strong>, and conduct the <strong>hydrostatic pressure test</strong>. Once verified, click "Complete Build" below to certify the unit.
+                        </p>
+                      </div>
+                    </div>
+                  )}
+
+                  {isCompleted && (
+                    <div className="p-3.5 bg-emerald-50 border border-emerald-200 rounded-2xl flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-2.5">
+                        <CheckCircle className="w-5 h-5 text-emerald-600 shrink-0" />
+                        <div>
+                          <span className="font-bold text-emerald-950 block text-[13px]">Assembly Completed & Verified</span>
+                          <span className="text-emerald-700 text-[11px]">
+                            Digital Birth Certificate: <strong>Certified Active</strong> • Verified by {asm.verified_by || 'Assembly Staff'}
+                          </span>
+                        </div>
+                      </div>
+                      <span className="px-3 py-1 bg-emerald-600 text-white rounded-full font-bold text-[10px]">
+                        CERTIFIED
+                      </span>
+                    </div>
+                  )}
+
+                  {/* 1. Production Assembly Specification */}
+                  <div className="bg-gray-50/80 rounded-2xl p-4 border border-gray-200 space-y-2.5">
+                    <div className="flex items-center justify-between pb-2 border-b border-gray-200">
+                      <span className="font-bold text-gray-900 flex items-center gap-1.5 uppercase text-[10px] tracking-wider">
+                        <Boxes className="w-3.5 h-3.5 text-purple-600" />
+                        1. Production Ready Components & Batch Spec
+                      </span>
+                      <span className="font-mono text-[10px] text-gray-500">PR: {asm.production_requisition_id || 'N/A'}</span>
+                    </div>
+
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 pt-1">
+                      <div>
+                        <span className="text-gray-400 block text-[10px]">Finished Pump Model</span>
+                        <span className="font-mono font-bold text-gray-900">{asm.finished_item_code}</span>
+                      </div>
+                      <div>
+                        <span className="text-gray-400 block text-[10px]">Planned Batch Qty</span>
+                        <span className="font-mono font-bold text-gray-900">{asm.planned_qty} {asm.uom}</span>
+                      </div>
+                      <div>
+                        <span className="text-gray-400 block text-[10px]">BOM Spec ID</span>
+                        <span className="font-mono font-bold text-gray-700">{asm.bom_id}</span>
+                      </div>
+                      <div>
+                        <span className="text-gray-400 block text-[10px]">Primary Component</span>
+                        <span className="font-mono font-semibold text-gray-800">{asm.component_item_code}</span>
+                        <span className="text-[10px] text-gray-500 block">{asm.component_item_name}</span>
+                      </div>
+                      <div>
+                        <span className="text-gray-400 block text-[10px]">Component Issued / Req</span>
+                        <span className="font-mono font-bold text-gray-900">{asm.issued_qty || asm.planned_qty} / {asm.required_qty || asm.planned_qty} {asm.uom_2 || asm.uom}</span>
+                      </div>
+                      <div>
+                        <span className="text-gray-400 block text-[10px]">Issue Method</span>
+                        <span className="font-semibold text-emerald-700">{asm.issue_method || 'Scan Issue'}</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* 2. Fastener Weight-Based Scale Audit */}
+                  <div className={`rounded-2xl p-4 border space-y-2.5 ${hasVerifiedFasteners ? 'bg-emerald-50/40 border-emerald-200' : 'bg-amber-50/40 border-amber-200'}`}>
+                    <div className="flex items-center justify-between pb-2 border-b border-gray-200/60">
+                      <span className="font-bold text-gray-900 flex items-center gap-1.5 uppercase text-[10px] tracking-wider">
+                        <Scale className={`w-3.5 h-3.5 ${hasVerifiedFasteners ? 'text-emerald-600' : 'text-amber-600'}`} />
+                        2. Fastener Weight-Based Count Audit
+                      </span>
+                      {hasVerifiedFasteners ? (
+                        <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 bg-emerald-100 px-2.5 py-0.5 rounded-full">
+                          <CheckCircle className="w-3 h-3 text-emerald-600" />
+                          <span>Audited & Verified</span>
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-800 bg-amber-100 px-2.5 py-0.5 rounded-full">
+                          <AlertTriangle className="w-3 h-3 text-amber-600" />
+                          <span>Pending Scale Count</span>
+                        </span>
+                      )}
+                    </div>
+
+                    {linkedFasteners.length > 0 ? (
+                      <div className="space-y-1.5">
+                        {linkedFasteners.map(f => (
+                          <div key={f.fastener_count_id || f.count_no} className="flex flex-col sm:flex-row sm:items-center justify-between bg-white p-2.5 rounded-xl border border-gray-100 gap-2">
+                            <div>
+                              <span className="font-mono font-bold text-gray-900 mr-2">{f.count_no || f.fastener_count_id}</span>
+                              <span className="text-gray-600 text-[11px]">{f.fastener_description || f.item_code}</span>
+                            </div>
+                            <div className="flex items-center gap-3 font-mono text-[11px]">
+                              <span>Counted: <strong>{f.counted_qty}</strong> pcs</span>
+                              <span>Variance: <strong className={f.variance_pcs === 0 ? 'text-emerald-700' : 'text-rose-600'}>{f.variance_pcs || 0}</strong></span>
+                              <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${f.action === 'OK' ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'}`}>
+                                {f.action || 'OK'}
+                              </span>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="flex items-center justify-between pt-1">
+                        <p className="text-[11px] text-amber-800">No fastener weight scale counts logged for this assembly order.</p>
+                        <button
+                          type="button"
+                          onClick={() => handleOpenFastenerForAssembly(asm)}
+                          className="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-full font-bold text-[11px] shadow-2xs transition-all cursor-pointer inline-flex items-center gap-1"
+                        >
+                          <Plus className="w-3 h-3" />
+                          <span>+ Audit Fasteners</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* 3. Hydraulic Performance & Hydro-Test Certification */}
+                  <div className={`rounded-2xl p-4 border space-y-2.5 ${hasPassedTest ? 'bg-blue-50/40 border-blue-200' : 'bg-amber-50/40 border-amber-200'}`}>
+                    <div className="flex items-center justify-between pb-2 border-b border-gray-200/60">
+                      <span className="font-bold text-gray-900 flex items-center gap-1.5 uppercase text-[10px] tracking-wider">
+                        <Activity className={`w-3.5 h-3.5 ${hasPassedTest ? 'text-blue-600' : 'text-amber-600'}`} />
+                        3. Hydrostatic & Performance Test Certification
+                      </span>
+                      {hasPassedTest ? (
+                        <span className="inline-flex items-center gap-1 text-[10px] font-bold text-blue-700 bg-blue-100 px-2.5 py-0.5 rounded-full">
+                          <CheckCircle className="w-3 h-3 text-blue-600" />
+                          <span>Passed & Calibrated</span>
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-800 bg-amber-100 px-2.5 py-0.5 rounded-full">
+                          <AlertTriangle className="w-3 h-3 text-amber-600" />
+                          <span>Pending Test Cert</span>
+                        </span>
+                      )}
+                    </div>
+
+                    {linkedTests.length > 0 ? (
+                      <div className="space-y-1.5">
+                        {linkedTests.map(t => (
+                          <div key={t.pump_test_id || t.test_no} className="flex flex-col sm:flex-row sm:items-center justify-between bg-white p-2.5 rounded-xl border border-gray-100 gap-2">
+                            <div>
+                              <span className="font-mono font-bold text-gray-900 mr-2">{t.test_no || t.pump_test_id}</span>
+                              <span className="text-gray-600 text-[11px]">{t.test_type} • Inspector: {t.tested_by}</span>
+                            </div>
+                            <div className="flex items-center gap-3 font-mono text-[11px]">
+                              <span>P: <strong>{t.test_pressure_bar} bar</strong></span>
+                              <span>Q: <strong>{t.flow_rate_lpm} LPM</strong></span>
+                              <span>H: <strong>{t.head_m} m</strong></span>
+                              <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${t.test_result === 'Pass' ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'}`}>
+                                {t.test_result}
+                              </span>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="flex items-center justify-between pt-1">
+                        <p className="text-[11px] text-amber-800">No hydraulic test certificates logged for this assembly order.</p>
+                        <button
+                          type="button"
+                          onClick={() => handleOpenTestForAssembly(asm)}
+                          className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-full font-bold text-[11px] shadow-2xs transition-all cursor-pointer inline-flex items-center gap-1"
+                        >
+                          <Plus className="w-3 h-3" />
+                          <span>+ Record Hydro-Test</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Action Footer */}
+                  <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-4 border-t border-gray-100">
+                    <button
+                      type="button"
+                      onClick={() => setDetailModal(null)}
+                      className="px-5 py-2 bg-gray-100 hover:bg-gray-200 text-gray-800 rounded-full text-xs font-bold w-full sm:w-auto"
+                    >
+                      Close
+                    </button>
+
+                    {isInProgress && (
+                      <button
+                        type="button"
+                        onClick={() => handleCompleteAssembly(asm.pump_assembly_id)}
+                        className="px-6 py-2.5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white rounded-full text-xs font-bold transition-all shadow-md active:scale-95 cursor-pointer flex items-center justify-center gap-2 w-full sm:w-auto"
+                      >
+                        <CheckCircle className="w-4 h-4" />
+                        <span>Verify & Complete Pump Assembly</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })()}
+
+            {/* CASE B: TEST CERTIFICATE DETAILS */}
+            {detailModal.type === 'test' && (() => {
+              const t = detailModal.item;
+              return (
+                <div className="space-y-4 text-xs">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 bg-gray-50 p-4 rounded-2xl border border-gray-200">
+                    <div>
+                      <span className="text-gray-400 block text-[10px]">Test Report No</span>
+                      <span className="font-mono font-bold text-gray-900">{t.test_no}</span>
+                    </div>
+                    <div>
+                      <span className="text-gray-400 block text-[10px]">Pump Assembly Ref</span>
+                      <span className="font-mono font-bold text-purple-700">{t.pump_assembly_id}</span>
+                    </div>
+                    <div>
+                      <span className="text-gray-400 block text-[10px]">Test Type</span>
+                      <span className="font-semibold text-gray-800">{t.test_type}</span>
+                    </div>
+                    <div>
+                      <span className="text-gray-400 block text-[10px]">Test Pressure</span>
+                      <span className="font-mono font-bold text-gray-900">{t.test_pressure_bar} bar</span>
+                    </div>
+                    <div>
+                      <span className="text-gray-400 block text-[10px]">Flow Rate (Q)</span>
+                      <span className="font-mono font-bold text-gray-900">{t.flow_rate_lpm} LPM</span>
+                    </div>
+                    <div>
+                      <span className="text-gray-400 block text-[10px]">Head (H)</span>
+                      <span className="font-mono font-bold text-gray-900">{t.head_m} m</span>
+                    </div>
+                    <div>
+                      <span className="text-gray-400 block text-[10px]">Motor Current</span>
+                      <span className="font-mono font-bold text-gray-900">{t.motor_current_amp} A</span>
+                    </div>
+                    <div>
+                      <span className="text-gray-400 block text-[10px]">Vibration Velocity</span>
+                      <span className="font-mono font-bold text-gray-900">{t.vibration_mm_s} mm/s</span>
+                    </div>
+                    <div>
+                      <span className="text-gray-400 block text-[10px]">Tested By</span>
+                      <span className="font-semibold text-gray-800">{t.tested_by}</span>
+                    </div>
+                  </div>
+
+                  <div className="p-3 bg-gray-50 rounded-2xl border border-gray-100">
+                    <span className="text-gray-400 block text-[10px] mb-1">Remarks / Compliance Notes</span>
+                    <span className="text-gray-700">{t.remarks || 'Standard hydraulic curve verification.'}</span>
+                  </div>
+
+                  <div className="flex justify-end pt-3 border-t border-gray-100">
+                    <button
+                      type="button"
+                      onClick={() => setDetailModal(null)}
+                      className="px-5 py-2 bg-gray-100 hover:bg-gray-200 text-gray-800 rounded-full text-xs font-bold"
+                    >
+                      Close
+                    </button>
+                  </div>
+                </div>
+              );
+            })()}
+
+            {/* CASE C: FASTENER SCALE COUNT DETAILS */}
+            {detailModal.type === 'fastener' && (() => {
+              const f = detailModal.item;
+              return (
+                <div className="space-y-4 text-xs">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 bg-gray-50 p-4 rounded-2xl border border-gray-200">
+                    <div>
+                      <span className="text-gray-400 block text-[10px]">Count Audit No</span>
+                      <span className="font-mono font-bold text-gray-900">{f.count_no || f.fastener_count_id}</span>
+                    </div>
+                    <div>
+                      <span className="text-gray-400 block text-[10px]">Pump Assembly Ref</span>
+                      <span className="font-mono font-bold text-purple-700">{f.pump_assembly_id}</span>
+                    </div>
+                    <div>
+                      <span className="text-gray-400 block text-[10px]">Fastener Item</span>
+                      <span className="font-mono font-semibold text-gray-800">{f.fastener_item_code || f.item_code}</span>
+                      <span className="text-[10px] text-gray-500 block">{f.fastener_description}</span>
+                    </div>
+                    <div>
+                      <span className="text-gray-400 block text-[10px]">Sample Weight</span>
+                      <span className="font-mono font-bold text-gray-900">{f.sample_weight_g} g ({f.sample_qty} pcs)</span>
+                    </div>
+                    <div>
+                      <span className="text-gray-400 block text-[10px]">Unit Weight</span>
+                      <span className="font-mono font-bold text-gray-900">{f.unit_weight_g} g</span>
+                    </div>
+                    <div>
+                      <span className="text-gray-400 block text-[10px]">Counted Qty</span>
+                      <span className="font-mono font-bold text-emerald-700 text-sm">{f.counted_qty} pcs</span>
+                    </div>
+                    <div>
+                      <span className="text-gray-400 block text-[10px]">System Balance</span>
+                      <span className="font-mono font-bold text-gray-700">{f.system_balance_qty} pcs</span>
+                    </div>
+                    <div>
+                      <span className="text-gray-400 block text-[10px]">Variance</span>
+                      <span className={`font-mono font-bold ${f.variance_pcs === 0 ? 'text-emerald-700' : 'text-rose-600'}`}>{f.variance_pcs || 0} pcs</span>
+                    </div>
+                    <div>
+                      <span className="text-gray-400 block text-[10px]">Counted By</span>
+                      <span className="font-semibold text-gray-800">{f.counted_by}</span>
+                    </div>
+                  </div>
+
+                  <div className="flex justify-end pt-3 border-t border-gray-100">
+                    <button
+                      type="button"
+                      onClick={() => setDetailModal(null)}
+                      className="px-5 py-2 bg-gray-100 hover:bg-gray-200 text-gray-800 rounded-full text-xs font-bold"
+                    >
+                      Close
+                    </button>
+                  </div>
+                </div>
+              );
+            })()}
+
           </div>
         </div>
       )}

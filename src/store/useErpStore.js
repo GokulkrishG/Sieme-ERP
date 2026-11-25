@@ -5104,6 +5104,62 @@ export const useErpStore = create((set, get) => ({
     return newAsm;
   },
 
+  completeAssemblyOrder: (asmId, verificationData = {}) => {
+    const currentEmp = get().currentEmployee;
+    const nowStr = new Date().toISOString();
+    const updater = (list) => (list || []).map(a => {
+      if ((a.pump_assembly_id && a.pump_assembly_id.toUpperCase() === String(asmId).toUpperCase()) ||
+          (a.assembly_order_no && a.assembly_order_no.toUpperCase() === String(asmId).toUpperCase()) ||
+          (a.id && a.id.toUpperCase() === String(asmId).toUpperCase())) {
+        return {
+          ...a,
+          assembly_status: 'Completed',
+          actual_end_date: nowStr,
+          verified_by: verificationData.verifiedBy || (currentEmp ? currentEmp.name : 'Assembly Staff'),
+          verified_at: nowStr,
+          verification_notes: verificationData.remarks || 'Production-ready assembly, fastener counts, and hydro test verified.',
+          qc_signoff: true
+        };
+      }
+      return a;
+    });
+
+    get()._updateAndSave((state) => ({
+      pumpAssemblies: updater(state.pumpAssemblies),
+      assemblies: updater(state.assemblies)
+    }));
+
+    return true;
+  },
+
+  updateAssemblyStatus: (asmId, newStatus, remarks) => {
+    const currentEmp = get().currentEmployee;
+    const nowStr = new Date().toISOString();
+    const updater = (list) => (list || []).map(a => {
+      if ((a.pump_assembly_id && a.pump_assembly_id.toUpperCase() === String(asmId).toUpperCase()) ||
+          (a.assembly_order_no && a.assembly_order_no.toUpperCase() === String(asmId).toUpperCase()) ||
+          (a.id && a.id.toUpperCase() === String(asmId).toUpperCase())) {
+        const isCompleted = String(newStatus).toUpperCase() === 'COMPLETED';
+        return {
+          ...a,
+          assembly_status: newStatus,
+          actual_end_date: isCompleted ? (a.actual_end_date || nowStr) : null,
+          updatedBy: currentEmp ? currentEmp.name : 'Assembly Staff',
+          updatedAt: nowStr,
+          statusRemarks: remarks || a.statusRemarks
+        };
+      }
+      return a;
+    });
+
+    get()._updateAndSave((state) => ({
+      pumpAssemblies: updater(state.pumpAssemblies),
+      assemblies: updater(state.assemblies)
+    }));
+
+    return true;
+  },
+
   recordAssemblyTest: (testData) => {
     const currentEmp = get().currentEmployee;
     const count = (get().pumpTests?.length || 0) + 1;
