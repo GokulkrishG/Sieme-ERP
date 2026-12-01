@@ -90,7 +90,9 @@ export const ResponsiveTable = ({
       else if (col.key === 'poNo' && row.poNumber) val = row.poNumber;
       else if (col.key === 'poNumber' && row.poNo) val = row.poNo;
     }
-    if (val === null || val === undefined) return <span className="text-gray-300">—</span>;
+    if (val === null || val === undefined || val === '' || val === 'undefined' || val === 'null') {
+      return <span className="text-gray-400 font-bold font-mono text-xs">-</span>;
+    }
 
     if (col.type === 'money') {
       return (
@@ -105,15 +107,25 @@ export const ResponsiveTable = ({
     }
 
     if (col.type === 'status') {
-      const isPositive = String(val).toLowerCase().includes('okst') || 
-                         String(val).toLowerCase().includes('complete') || 
-                         String(val).toLowerCase().includes('on time') || 
-                         String(val).toLowerCase().includes('pass') ||
-                         String(val).toLowerCase().includes('verified');
-      const isNegative = String(val).toLowerCase().includes('rjst') || 
-                         String(val).toLowerCase().includes('reject') || 
-                         String(val).toLowerCase().includes('overdue') || 
-                         String(val).toLowerCase().includes('critical');
+      const valLower = String(val).toLowerCase();
+      const isPositive = valLower.includes('okst') || 
+                         valLower.includes('complete') || 
+                         valLower.includes('on time') || 
+                         valLower.includes('pass') ||
+                         valLower.includes('verified') ||
+                         valLower.includes('decrease') ||
+                         valLower.includes('favorable') ||
+                         valLower.includes('ready') ||
+                         valLower.includes('audited');
+      const isNegative = valLower.includes('rjst') || 
+                         valLower.includes('reject') || 
+                         valLower.includes('overdue') || 
+                         valLower.includes('critical') ||
+                         valLower.includes('increase') ||
+                         valLower.includes('unfavorable') ||
+                         valLower.includes('blocked');
+      const isNeutral = valLower.includes('stable') || 
+                        valLower.includes('unchanged');
 
       return (
         <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
@@ -121,6 +133,8 @@ export const ResponsiveTable = ({
             ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
             : isNegative
             ? 'bg-rose-50 text-rose-800 border border-rose-200'
+            : isNeutral
+            ? 'bg-slate-100 text-slate-700 border border-slate-300'
             : 'bg-amber-50 text-amber-800 border border-amber-200'
         }`}>
           {val}

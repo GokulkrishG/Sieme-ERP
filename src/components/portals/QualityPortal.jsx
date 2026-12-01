@@ -24,7 +24,8 @@ import {
   ChevronDown,
   Download,
   Calendar,
-  FileSpreadsheet
+  FileSpreadsheet,
+  MapPin
 } from 'lucide-react';
 import { useErpStore } from '../../store/useErpStore';
 import { StatusBadge } from '../common/StatusBadge';
@@ -102,6 +103,13 @@ export const QualityPortal = ({
   const [activeReportId, setActiveReportId] = useState('qc_inspections');
   const [reportDateRange, setReportDateRange] = useState('Last 30 Days');
   const [reportSearchQuery, setReportSearchQuery] = useState('');
+
+  // ── Pagination state for each IQC table (10 rows each) ──────────────────
+  const IQC_PAGE_SIZE = 10;
+  const [awaitingPage, setAwaitingPage] = useState(1);
+  const [historyPage, setHistoryPage] = useState(1);
+  const [okstPage, setOkstPage] = useState(1);
+  const [rjstPage, setRjstPage] = useState(1);
   const [reportPage, setReportPage] = useState(1);
 
   // Column visibility states
@@ -305,12 +313,85 @@ export const QualityPortal = ({
   }, [reportDataset, reportSearchQuery]);
 
   // Report pagination
-  const pageSize = 12;
+  const pageSize = 10;
   const totalReportPages = Math.max(1, Math.ceil(filteredReportRows.length / pageSize));
   const paginatedReportRows = useMemo(() => {
     const start = (reportPage - 1) * pageSize;
     return filteredReportRows.slice(start, start + pageSize);
   }, [filteredReportRows, reportPage, pageSize]);
+
+  // ── Paginated slices for each IQC table ──────────────────────────────────
+  // Awaiting IQC table (Piece Serials + Pending GRNs + JW Returns combined)
+  const allPendingItems = useMemo(() => {
+    const pieces = (pendingQC || []).map(p => ({ ...p, _kind: 'PIECE' }));
+    const grns = (pendingGrns || []).map(g => ({ ...g, _kind: 'GRN' }));
+    const jws = (pendingJwReturns || []).map(r => ({ ...r, _kind: 'JWR' }));
+    return [...pieces, ...grns, ...jws];
+  }, [pendingQC, pendingGrns, pendingJwReturns]);
+  const totalAwaitingPages = Math.max(1, Math.ceil(allPendingItems.length / IQC_PAGE_SIZE));
+  const paginatedAwaiting = useMemo(() => {
+    const start = (awaitingPage - 1) * IQC_PAGE_SIZE;
+    return allPendingItems.slice(start, start + IQC_PAGE_SIZE);
+  }, [allPendingItems, awaitingPage, IQC_PAGE_SIZE]);
+
+  // History / Completed inspections
+  const totalHistoryPages = Math.max(1, Math.ceil(qcInspections.length / IQC_PAGE_SIZE));
+  const paginatedHistory = useMemo(() => {
+    const start = (historyPage - 1) * IQC_PAGE_SIZE;
+    return qcInspections.slice(start, start + IQC_PAGE_SIZE);
+  }, [qcInspections, historyPage, IQC_PAGE_SIZE]);
+
+  // OKST Releases table (Releases + Conforming Pieces combined)
+  const allOkstItems = useMemo(() => {
+    const rels = (okstReleases || []).map(r => ({ ...r, _kind: 'RELEASE' }));
+    const pieces = (okstMaterials || []).map(m => ({ ...m, _kind: 'PIECE' }));
+    return [...rels, ...pieces];
+  }, [okstReleases, okstMaterials]);
+  const totalOkstPages = Math.max(1, Math.ceil(allOkstItems.length / IQC_PAGE_SIZE));
+  const paginatedOkst = useMemo(() => {
+    const start = (okstPage - 1) * IQC_PAGE_SIZE;
+    return allOkstItems.slice(start, start + IQC_PAGE_SIZE);
+  }, [allOkstItems, okstPage, IQC_PAGE_SIZE]);
+
+  // RJST Records table (Quarantine Records + Defective Pieces combined)
+  const allRjstItems = useMemo(() => {
+    const recs = (activeRjstRecords || []).map(r => ({ ...r, _kind: 'RECORD' }));
+    const pieces = (activeRjstMaterials || []).map(m => ({ ...m, _kind: 'PIECE' }));
+    return [...recs, ...pieces];
+  }, [activeRjstRecords, activeRjstMaterials]);
+  const totalRjstPages = Math.max(1, Math.ceil(allRjstItems.length / IQC_PAGE_SIZE));
+  const paginatedRjst = useMemo(() => {
+    const start = (rjstPage - 1) * IQC_PAGE_SIZE;
+    return allRjstItems.slice(start, start + IQC_PAGE_SIZE);
+  }, [allRjstItems, rjstPage, IQC_PAGE_SIZE]);
+
+  // ── Pagination bar helper component (reused across tables) ───────────────
+  const PaginationBar = ({ current, total, onPrev, onNext, label }) => {
+    if (total <= 1) return null;
+    return (
+      <div className="flex items-center justify-between pt-2 border-t border-gray-100 text-xs mt-2">
+        <span className="text-gray-500">Page {current} of {total} {label ? `· ${label}` : ''}</span>
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            disabled={current <= 1}
+            onClick={onPrev}
+            className="px-3 py-1.5 rounded-xl border border-gray-200 text-xs font-bold hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+          >
+            Previous
+          </button>
+          <button
+            type="button"
+            disabled={current >= total}
+            onClick={onNext}
+            className="px-3 py-1.5 rounded-xl border border-gray-200 text-xs font-bold hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+          >
+            Next
+          </button>
+        </div>
+      </div>
+    );
+  };
 
   const handleExportReportExcel = () => {
     if (!reportDataset || !reportDataset.columns) return;
@@ -409,11 +490,14 @@ export const QualityPortal = ({
         const itemCode = g.itemCode || g.outputItemCode || 'FT-CMP';
         const itemName = g.itemName || g.outputItemName || 'Process Component';
 
+        // IQC marks OKST and transfers consignment to Stores inward queue for physical rack putaway
         const res = qcInspectGRN({
           grnId: grnRef,
           result: 'OKST',
-          rackLocation: g.rackLocation || 'STAGING-INWARD',
-          remarks: inspectModalRemarks || '100% dimensions conforming. Cleared for putaway in Stores.'
+          rackLocation: 'STAGING-IQC-CLEARED',
+          shelf: 'STAGING',
+          bin: 'INWARD-BAY',
+          remarks: inspectModalRemarks || '100% dimensions conforming. Cleared and sent to Stores for warehouse rack putaway.'
         });
 
         // Resolve pieces for 2D barcode printing
@@ -428,7 +512,10 @@ export const QualityPortal = ({
             batchNumber: g.batchNumber || g.dcNumber || 'BATCH-001',
             vendorName: g.vendorName || 'Approved Partner',
             qualityStatus: 'OKST',
-            custodyLocation: 'RCK-A-01'
+            custodyLocation: 'STORES-INWARD (Awaiting Rack Putaway)',
+            shelf: 'STAGING',
+            bin: 'INWARD-BAY',
+            binLocation: 'Stores Staging Bay'
           });
         }
 
@@ -438,7 +525,7 @@ export const QualityPortal = ({
         setInspectModalGrn(null);
         setFeedback({
           type: 'success',
-          text: `${isJobWork ? 'Job Work Return' : 'Inward Consignment'} ${grnRef} certified OKST! ${rawQty} units released to Stores. Print 2D Barcode labels below.`
+          text: `${isJobWork ? 'Job Work Return' : 'Inward Consignment'} ${grnRef} certified OKST! Transferred to Stores for physical rack & shelf putaway. Print 2D Barcode labels below.`
         });
         return;
       }
@@ -455,7 +542,9 @@ export const QualityPortal = ({
           },
           defectReason: '',
           sampleQuantity: 1,
-          targetLocation: 'RCK-A-01',
+          targetLocation: 'STAGING-IQC-CLEARED',
+          shelf: 'STAGING',
+          bin: 'INWARD-BAY',
           remarks: inspectModalRemarks || '100% dimensions and physical tolerances conforming.'
         });
 
@@ -466,7 +555,10 @@ export const QualityPortal = ({
           batchNumber: piece.batchNumber || 'BATCH-001',
           vendorName: piece.vendorName || 'Approved Supplier',
           qualityStatus: 'OKST',
-          custodyLocation: 'RCK-A-01'
+          custodyLocation: 'STORES-INWARD (Awaiting Rack Putaway)',
+          shelf: 'STAGING',
+          bin: 'INWARD-BAY',
+          binLocation: 'Stores Staging Bay'
         };
 
         setComponentToPrint(printedPiece);
@@ -475,7 +567,7 @@ export const QualityPortal = ({
         setInspectModalPiece(null);
         setFeedback({
           type: 'success',
-          text: `Inspection certified (${res.inspectionNumber})! ${piece.componentId} marked OKST and released to Stores. Print 2D Barcode label below.`
+          text: `Inspection certified (${res.inspectionNumber})! ${piece.componentId} marked OKST and transferred to Stores for warehouse rack putaway. Print 2D Barcode label below.`
         });
         return;
       }
@@ -496,13 +588,15 @@ export const QualityPortal = ({
           result: 'RJST',
           defectReason: inspectModalDefect || 'Dimensional out of tolerance',
           rackLocation: 'RED-BIN-01',
-          remarks: inspectModalRemarks || 'Defective lot. Quarantined in Red Bin.'
+          shelf: 'R-1',
+          bin: 'RB-1',
+          remarks: inspectModalRemarks || 'Defective lot. Segregated in Red Bin Quarantine.'
         });
 
         setInspectModalGrn(null);
         setFeedback({
           type: 'success',
-          text: `${isJobWork ? 'Job Work Return' : 'Inward Consignment'} ${grnRef} rejected as RJST! Quarantined in Red Bin. Stores notified for quarantine bay assignment.`
+          text: `${isJobWork ? 'Job Work Return' : 'Inward Consignment'} ${grnRef} rejected as RJST! Quarantined in Red Bin area.`
         });
         return;
       }
@@ -520,13 +614,15 @@ export const QualityPortal = ({
           defectReason: inspectModalDefect || 'Dimensional out of tolerance',
           sampleQuantity: 1,
           targetLocation: 'RED-BIN-01',
+          shelf: 'R-1',
+          bin: 'RB-1',
           remarks: inspectModalRemarks || 'Defective part. Quarantined in Red Bin.'
         });
 
         setInspectModalPiece(null);
         setFeedback({
           type: 'success',
-          text: `Inspection certified (${res.inspectionNumber})! ${piece.componentId} marked RJST and segregated in Red Bin quarantine.`
+          text: `Inspection certified (${res.inspectionNumber})! ${piece.componentId} marked RJST and segregated in Red Bin Quarantine.`
         });
         return;
       }
@@ -869,181 +965,195 @@ export const QualityPortal = ({
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-gray-100 bg-white">
-                      {/* 1. Tracked Piece Serials */}
-                      {pendingQC.map((comp) => (
-                        <tr key={comp.id || comp.componentId} className="hover:bg-gray-50/80 transition-colors">
-                          {awaitingVisibleColumns.includes('id') && (
-                            <td className="py-3.5 px-4 font-mono font-bold text-[#272727]">{comp.componentId}</td>
-                          )}
-                          {awaitingVisibleColumns.includes('type') && (
-                            <td className="py-3.5 px-4">
-                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-gray-100 text-gray-800">
-                                Piece Serial
-                              </span>
-                            </td>
-                          )}
-                          {awaitingVisibleColumns.includes('ref') && (
-                            <td className="py-3.5 px-4 font-mono text-blue-700 whitespace-nowrap">
-                              <span className="px-2 py-0.5 rounded bg-blue-50 border border-blue-200 text-[11px] font-bold">
-                                {comp.grnNumber || 'GRN-INW'}
-                              </span>
-                            </td>
-                          )}
-                          {awaitingVisibleColumns.includes('item') && (
-                            <td className="py-3.5 px-4">
-                              <div className="font-semibold text-gray-800">{comp.itemCode}</div>
-                              <div className="text-[10px] text-gray-500 truncate max-w-[150px]">{comp.itemName}</div>
-                            </td>
-                          )}
-                          {awaitingVisibleColumns.includes('qty') && (
-                            <td className="py-3.5 px-4 font-mono text-gray-500">{comp.batchNumber}</td>
-                          )}
-                          {awaitingVisibleColumns.includes('vendor') && (
-                            <td className="py-3.5 px-4 text-gray-700">{comp.vendorName}</td>
-                          )}
-                          {awaitingVisibleColumns.includes('location') && (
-                            <td className="py-3.5 px-4 font-mono text-amber-700 font-bold">{comp.currentRack || 'QUARANTINE-01'}</td>
-                          )}
-                          {awaitingVisibleColumns.includes('date') && (
-                            <td className="py-3.5 px-4 text-gray-500">{new Date(comp.receivedDate || Date.now()).toLocaleDateString()}</td>
-                          )}
-                          {awaitingVisibleColumns.includes('actions') && (
-                            <td className="py-3.5 px-4 text-right">
-                              <button
-                                type="button"
-                                onClick={() => handleOpenInspectModal(comp)}
-                                className="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-full text-xs font-bold transition-all shadow-sm active:scale-95 cursor-pointer inline-flex items-center gap-1.5"
-                                title="Open Technical Quality Inspection Modal (OKST & RJST)"
-                              >
-                                <ShieldCheck className="w-3.5 h-3.5" />
-                                <span>Inspect IQC</span>
-                              </button>
-                            </td>
-                          )}
-                        </tr>
-                      ))}
+                      {paginatedAwaiting.map((item) => {
+                        if (item._kind === 'PIECE') {
+                          const comp = item;
+                          return (
+                            <tr key={comp.id || comp.componentId} className="hover:bg-gray-50/80 transition-colors">
+                              {awaitingVisibleColumns.includes('id') && (
+                                <td className="py-3.5 px-4 font-mono font-bold text-[#272727]">{comp.componentId}</td>
+                              )}
+                              {awaitingVisibleColumns.includes('type') && (
+                                <td className="py-3.5 px-4">
+                                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-gray-100 text-gray-800">
+                                    Piece Serial
+                                  </span>
+                                </td>
+                              )}
+                              {awaitingVisibleColumns.includes('ref') && (
+                                <td className="py-3.5 px-4 font-mono text-blue-700 whitespace-nowrap">
+                                  <span className="px-2 py-0.5 rounded bg-blue-50 border border-blue-200 text-[11px] font-bold">
+                                    {comp.grnNumber || 'GRN-INW'}
+                                  </span>
+                                </td>
+                              )}
+                              {awaitingVisibleColumns.includes('item') && (
+                                <td className="py-3.5 px-4">
+                                  <div className="font-semibold text-gray-800">{comp.itemCode}</div>
+                                  <div className="text-[10px] text-gray-500 truncate max-w-[150px]">{comp.itemName}</div>
+                                </td>
+                              )}
+                              {awaitingVisibleColumns.includes('qty') && (
+                                <td className="py-3.5 px-4 font-mono text-gray-500">{comp.batchNumber}</td>
+                              )}
+                              {awaitingVisibleColumns.includes('vendor') && (
+                                <td className="py-3.5 px-4 text-gray-700">{comp.vendorName}</td>
+                              )}
+                              {awaitingVisibleColumns.includes('location') && (
+                                <td className="py-3.5 px-4 font-mono text-amber-700 font-bold">{comp.currentRack || 'QUARANTINE-01'}</td>
+                              )}
+                              {awaitingVisibleColumns.includes('date') && (
+                                <td className="py-3.5 px-4 text-gray-500">{new Date(comp.receivedDate || Date.now()).toLocaleDateString()}</td>
+                              )}
+                              {awaitingVisibleColumns.includes('actions') && (
+                                <td className="py-3.5 px-4 text-right">
+                                  <button
+                                    type="button"
+                                    onClick={() => handleOpenInspectModal(comp)}
+                                    className="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-full text-xs font-bold transition-all shadow-sm active:scale-95 cursor-pointer inline-flex items-center gap-1.5"
+                                    title="Open Technical Quality Inspection Modal (OKST & RJST)"
+                                  >
+                                    <ShieldCheck className="w-3.5 h-3.5" />
+                                    <span>Inspect IQC</span>
+                                  </button>
+                                </td>
+                              )}
+                            </tr>
+                          );
+                        }
 
-                      {/* 2. Supplier Inward Consignments */}
-                      {pendingGrns.map((g) => (
-                        <tr key={g.id || g.grnNumber} className="hover:bg-amber-50/40 transition-colors">
-                          {awaitingVisibleColumns.includes('id') && (
-                            <td className="py-3.5 px-4 font-mono font-bold text-amber-950 flex items-center gap-1.5 whitespace-nowrap">
-                              <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse" />
-                              <span>{g.grnNumber}</span>
-                              <span className="text-[9.5px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 font-sans font-bold">Lot</span>
-                            </td>
-                          )}
-                          {awaitingVisibleColumns.includes('type') && (
-                            <td className="py-3.5 px-4">
-                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-800">
-                                Supplier GRN
-                              </span>
-                            </td>
-                          )}
-                          {awaitingVisibleColumns.includes('ref') && (
-                            <td className="py-3.5 px-4 font-mono text-blue-700 whitespace-nowrap">
-                              <span className="px-2 py-0.5 rounded bg-blue-50 border border-blue-200 text-[11px] font-bold">
-                                {g.poNumber || g.poId || 'PO-2026'}
-                              </span>
-                            </td>
-                          )}
-                          {awaitingVisibleColumns.includes('item') && (
-                            <td className="py-3.5 px-4">
-                              <div className="font-semibold text-gray-900">{g.itemCode}</div>
-                              <div className="text-[11px] text-gray-500 truncate max-w-[180px]">{g.itemName}</div>
-                            </td>
-                          )}
-                          {awaitingVisibleColumns.includes('qty') && (
-                            <td className="py-3.5 px-4 font-mono font-bold text-emerald-800 whitespace-nowrap">
-                              +{g.receivedQuantity} {g.uom || 'NOS'}
-                            </td>
-                          )}
-                          {awaitingVisibleColumns.includes('vendor') && (
-                            <td className="py-3.5 px-4 text-gray-700 font-medium">{g.vendorName}</td>
-                          )}
-                          {awaitingVisibleColumns.includes('location') && (
-                            <td className="py-3.5 px-4 font-mono text-amber-700 font-bold">{g.rackLocation || 'STAGING-INWARD'}</td>
-                          )}
-                          {awaitingVisibleColumns.includes('date') && (
-                            <td className="py-3.5 px-4 text-gray-500">{g.inwardDate ? new Date(g.inwardDate).toLocaleDateString() : '17 Nov 2026'}</td>
-                          )}
-                          {awaitingVisibleColumns.includes('actions') && (
-                            <td className="py-3.5 px-4 text-right">
-                              <button
-                                type="button"
-                                onClick={() => handleOpenInspectConsignmentModal(g)}
-                                className="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-full text-xs font-bold transition-all shadow-sm active:scale-95 cursor-pointer inline-flex items-center gap-1.5"
-                                title="Inspect Consignment and Designate OKST or RJST"
-                              >
-                                <ShieldCheck className="w-3.5 h-3.5" />
-                                <span>Inspect IQC</span>
-                              </button>
-                            </td>
-                          )}
-                        </tr>
-                      ))}
+                        if (item._kind === 'GRN') {
+                          const g = item;
+                          return (
+                            <tr key={g.id || g.grnNumber} className="hover:bg-amber-50/40 transition-colors">
+                              {awaitingVisibleColumns.includes('id') && (
+                                <td className="py-3.5 px-4 font-mono font-bold text-amber-950 flex items-center gap-1.5 whitespace-nowrap">
+                                  <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse" />
+                                  <span>{g.grnNumber}</span>
+                                  <span className="text-[9.5px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 font-sans font-bold">Lot</span>
+                                </td>
+                              )}
+                              {awaitingVisibleColumns.includes('type') && (
+                                <td className="py-3.5 px-4">
+                                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-800">
+                                    Supplier GRN
+                                  </span>
+                                </td>
+                              )}
+                              {awaitingVisibleColumns.includes('ref') && (
+                                <td className="py-3.5 px-4 font-mono text-blue-700 whitespace-nowrap">
+                                  <span className="px-2 py-0.5 rounded bg-blue-50 border border-blue-200 text-[11px] font-bold">
+                                    {g.poNumber || g.poId || 'PO-2026'}
+                                  </span>
+                                </td>
+                              )}
+                              {awaitingVisibleColumns.includes('item') && (
+                                <td className="py-3.5 px-4">
+                                  <div className="font-semibold text-gray-900">{g.itemCode}</div>
+                                  <div className="text-[11px] text-gray-500 truncate max-w-[180px]">{g.itemName}</div>
+                                </td>
+                              )}
+                              {awaitingVisibleColumns.includes('qty') && (
+                                <td className="py-3.5 px-4 font-mono font-bold text-emerald-800 whitespace-nowrap">
+                                  +{g.receivedQuantity} {g.uom || 'NOS'}
+                                </td>
+                              )}
+                              {awaitingVisibleColumns.includes('vendor') && (
+                                <td className="py-3.5 px-4 text-gray-700 font-medium">{g.vendorName}</td>
+                              )}
+                              {awaitingVisibleColumns.includes('location') && (
+                                <td className="py-3.5 px-4 font-mono text-amber-700 font-bold">{g.rackLocation || 'STAGING-INWARD'}</td>
+                              )}
+                              {awaitingVisibleColumns.includes('date') && (
+                                <td className="py-3.5 px-4 text-gray-500">{g.inwardDate ? new Date(g.inwardDate).toLocaleDateString() : '17 Nov 2026'}</td>
+                              )}
+                              {awaitingVisibleColumns.includes('actions') && (
+                                <td className="py-3.5 px-4 text-right">
+                                  <button
+                                    type="button"
+                                    onClick={() => handleOpenInspectConsignmentModal(g)}
+                                    className="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-full text-xs font-bold transition-all shadow-sm active:scale-95 cursor-pointer inline-flex items-center gap-1.5"
+                                    title="Inspect Consignment and Designate OKST or RJST"
+                                  >
+                                    <ShieldCheck className="w-3.5 h-3.5" />
+                                    <span>Inspect IQC</span>
+                                  </button>
+                                </td>
+                              )}
+                            </tr>
+                          );
+                        }
 
-                      {/* 3. Job Work Return Consignments */}
-                      {pendingJwReturns.map((r) => (
-                        <tr key={r.id || r.returnNumber} className="hover:bg-purple-50/40 transition-colors">
-                          {awaitingVisibleColumns.includes('id') && (
-                            <td className="py-3.5 px-4 font-mono font-bold text-purple-950 flex items-center gap-1.5 whitespace-nowrap">
-                              <span className="w-2 h-2 rounded-full bg-purple-500 animate-pulse" />
-                              <span>{r.returnNumber || r.id}</span>
-                              <span className="text-[9.5px] px-1.5 py-0.5 rounded bg-purple-100 text-purple-900 font-sans font-bold">JW</span>
-                            </td>
-                          )}
-                          {awaitingVisibleColumns.includes('type') && (
-                            <td className="py-3.5 px-4">
-                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-100 text-purple-800">
-                                Job Work Return
-                              </span>
-                            </td>
-                          )}
-                          {awaitingVisibleColumns.includes('ref') && (
-                            <td className="py-3.5 px-4 font-mono text-purple-700 whitespace-nowrap">
-                              <span className="px-2 py-0.5 rounded bg-purple-50 border border-purple-200 text-[11px] font-bold">
-                                {r.dcNumber || r.supplierDcIn || 'DC-2026-0003'}
-                              </span>
-                            </td>
-                          )}
-                          {awaitingVisibleColumns.includes('item') && (
-                            <td className="py-3.5 px-4">
-                              <div className="font-semibold text-gray-900">{r.outputItemCode || r.itemCode}</div>
-                              <div className="text-[11px] text-gray-500 truncate max-w-[180px]">{r.outputItemName || r.itemName || 'Precision CNC Machined Part'}</div>
-                            </td>
-                          )}
-                          {awaitingVisibleColumns.includes('qty') && (
-                            <td className="py-3.5 px-4 font-mono font-bold text-emerald-800 whitespace-nowrap">
-                              +{r.returnedQuantity || r.sentQuantity} {r.uom || 'NOS'}
-                            </td>
-                          )}
-                          {awaitingVisibleColumns.includes('vendor') && (
-                            <td className="py-3.5 px-4 text-gray-700 font-medium">{r.vendorName}</td>
-                          )}
-                          {awaitingVisibleColumns.includes('location') && (
-                            <td className="py-3.5 px-4 font-mono text-amber-700 font-bold">{r.rackLocation || 'STAGING-INWARD'}</td>
-                          )}
-                          {awaitingVisibleColumns.includes('date') && (
-                            <td className="py-3.5 px-4 text-gray-500">{r.returnDate ? new Date(r.returnDate).toLocaleDateString() : '20 Nov 2026'}</td>
-                          )}
-                          {awaitingVisibleColumns.includes('actions') && (
-                            <td className="py-3.5 px-4 text-right">
-                              <button
-                                type="button"
-                                onClick={() => handleOpenInspectConsignmentModal(r)}
-                                className="px-3.5 py-1.5 bg-purple-600 hover:bg-purple-700 text-white rounded-full text-xs font-bold transition-all shadow-sm active:scale-95 cursor-pointer inline-flex items-center gap-1.5"
-                                title="Inspect Job Work Return and Designate OKST or RJST"
-                              >
-                                <ShieldCheck className="w-3.5 h-3.5" />
-                                <span>Inspect IQC</span>
-                              </button>
-                            </td>
-                          )}
-                        </tr>
-                      ))}
+                        // JWR (Job Work Return)
+                        const r = item;
+                        return (
+                          <tr key={r.id || r.returnNumber} className="hover:bg-purple-50/40 transition-colors">
+                            {awaitingVisibleColumns.includes('id') && (
+                              <td className="py-3.5 px-4 font-mono font-bold text-purple-950 flex items-center gap-1.5 whitespace-nowrap">
+                                <span className="w-2 h-2 rounded-full bg-purple-500 animate-pulse" />
+                                <span>{r.returnNumber || r.id}</span>
+                                <span className="text-[9.5px] px-1.5 py-0.5 rounded bg-purple-100 text-purple-900 font-sans font-bold">JW</span>
+                              </td>
+                            )}
+                            {awaitingVisibleColumns.includes('type') && (
+                              <td className="py-3.5 px-4">
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-100 text-purple-800">
+                                  Job Work Return
+                                </span>
+                              </td>
+                            )}
+                            {awaitingVisibleColumns.includes('ref') && (
+                              <td className="py-3.5 px-4 font-mono text-purple-700 whitespace-nowrap">
+                                <span className="px-2 py-0.5 rounded bg-purple-50 border border-purple-200 text-[11px] font-bold">
+                                  {r.dcNumber || r.supplierDcIn || 'DC-2026-0003'}
+                                </span>
+                              </td>
+                            )}
+                            {awaitingVisibleColumns.includes('item') && (
+                              <td className="py-3.5 px-4">
+                                <div className="font-semibold text-gray-900">{r.outputItemCode || r.itemCode}</div>
+                                <div className="text-[11px] text-gray-500 truncate max-w-[180px]">{r.outputItemName || r.itemName || 'Precision CNC Machined Part'}</div>
+                              </td>
+                            )}
+                            {awaitingVisibleColumns.includes('qty') && (
+                              <td className="py-3.5 px-4 font-mono font-bold text-emerald-800 whitespace-nowrap">
+                                +{r.returnedQuantity || r.sentQuantity} {r.uom || 'NOS'}
+                              </td>
+                            )}
+                            {awaitingVisibleColumns.includes('vendor') && (
+                              <td className="py-3.5 px-4 text-gray-700 font-medium">{r.vendorName}</td>
+                            )}
+                            {awaitingVisibleColumns.includes('location') && (
+                              <td className="py-3.5 px-4 font-mono text-amber-700 font-bold">{r.rackLocation || 'STAGING-INWARD'}</td>
+                            )}
+                            {awaitingVisibleColumns.includes('date') && (
+                              <td className="py-3.5 px-4 text-gray-500">{r.returnDate ? new Date(r.returnDate).toLocaleDateString() : '20 Nov 2026'}</td>
+                            )}
+                            {awaitingVisibleColumns.includes('actions') && (
+                              <td className="py-3.5 px-4 text-right">
+                                <button
+                                  type="button"
+                                  onClick={() => handleOpenInspectConsignmentModal(r)}
+                                  className="px-3.5 py-1.5 bg-purple-600 hover:bg-purple-700 text-white rounded-full text-xs font-bold transition-all shadow-sm active:scale-95 cursor-pointer inline-flex items-center gap-1.5"
+                                  title="Inspect Job Work Return and Designate OKST or RJST"
+                                >
+                                  <ShieldCheck className="w-3.5 h-3.5" />
+                                  <span>Inspect IQC</span>
+                                </button>
+                              </td>
+                            )}
+                          </tr>
+                        );
+                      })}
                     </tbody>
                   </table>
+                  <PaginationBar
+                    current={awaitingPage}
+                    total={totalAwaitingPages}
+                    onPrev={() => setAwaitingPage(p => Math.max(1, p - 1))}
+                    onNext={() => setAwaitingPage(p => Math.min(totalAwaitingPages, p + 1))}
+                    label={`${allPendingItems.length} Awaiting Lots`}
+                  />
                 </div>
               )}
             </div>
@@ -1077,7 +1187,7 @@ export const QualityPortal = ({
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-gray-100 bg-white">
-                      {qcInspections.map((qc) => (
+                      {paginatedHistory.map((qc) => (
                         <tr key={qc.id || qc.inspectionNumber} className="hover:bg-gray-50/80 transition-colors">
                           {historyVisibleColumns.includes('inspectionNo') && (
                             <td className="py-3.5 px-4 font-mono font-bold text-gray-900 whitespace-nowrap">
@@ -1138,6 +1248,13 @@ export const QualityPortal = ({
                       ))}
                     </tbody>
                   </table>
+                  <PaginationBar
+                    current={historyPage}
+                    total={totalHistoryPages}
+                    onPrev={() => setHistoryPage(p => Math.max(1, p - 1))}
+                    onNext={() => setHistoryPage(p => Math.min(totalHistoryPages, p + 1))}
+                    label={`${qcInspections.length} Certificates`}
+                  />
                 </div>
               )}
             </div>
@@ -1219,145 +1336,157 @@ export const QualityPortal = ({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100 bg-white">
-                  {/* Lot Releases */}
-                  {okstReleases.map((rel) => (
-                    <tr key={rel.id || rel.release_no} className="hover:bg-gray-50/70 transition-colors">
-                      {okstVisibleColumns.includes('releaseNo') && (
-                        <td className="py-3.5 px-4 font-mono font-bold text-[#272727] whitespace-nowrap">
-                          <span className="px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-800">
-                            {rel.release_no || rel.releaseNo || rel.id}
-                          </span>
-                        </td>
-                      )}
-                      {okstVisibleColumns.includes('item') && (
-                        <td className="py-3.5 px-4">
-                          <div className="font-bold text-gray-900">{rel.item_code || rel.itemCode}</div>
-                          <div className="text-[11px] text-gray-500">{rel.item_name || rel.itemName}</div>
-                        </td>
-                      )}
-                      {okstVisibleColumns.includes('ref') && (
-                        <td className="py-3.5 px-4 font-mono text-gray-600 whitespace-nowrap">
-                          <div>{rel.grn_no || rel.grnId || 'GRN-2026-0001'}</div>
-                          <div className="text-[10px] text-gray-400">IQC: {rel.qc_inspection_id || 'QCI0001'}</div>
-                        </td>
-                      )}
-                      {okstVisibleColumns.includes('qty') && (
-                        <td className="py-3.5 px-4 text-center whitespace-nowrap">
-                          <span className="font-mono font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-100">
-                            +{rel.released_qty || rel.releasedQuantity || 6} {rel.uom || 'NOS'}
-                          </span>
-                        </td>
-                      )}
-                      {okstVisibleColumns.includes('rack') && (
-                        <td className="py-3.5 px-4 font-mono text-gray-700 whitespace-nowrap">
-                          <span className="px-2 py-0.5 rounded-md bg-slate-50 border border-slate-200 text-xs font-bold text-slate-800">
-                            {rel.release_location || rel.releaseLocation || 'RACK-01-A'}
-                          </span>
-                        </td>
-                      )}
-                      {okstVisibleColumns.includes('inspector') && (
-                        <td className="py-3.5 px-4 text-gray-600 whitespace-nowrap">
-                          <div className="font-semibold text-gray-800">{rel.released_by || 'IQC Inspector'}</div>
-                          <div className="text-[10px] text-gray-400">{rel.release_date || '2026-03-15'}</div>
-                        </td>
-                      )}
-                      {okstVisibleColumns.includes('finding') && (
-                        <td className="py-3.5 px-4 whitespace-nowrap">
-                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                            OKST Conforming
-                          </span>
-                        </td>
-                      )}
-                      {okstVisibleColumns.includes('actions') && (
-                        <td className="py-3.5 px-4 text-right whitespace-nowrap">
-                          <button
-                            onClick={() => {
-                              setComponentToPrint({
-                                componentId: rel.release_no || rel.id,
-                                itemCode: rel.item_code || rel.itemCode,
-                                itemName: rel.item_name || rel.itemName,
-                                qualityStatus: 'OKST',
-                                custodyLocation: rel.release_location || 'RACK-01-A'
-                              });
-                              setPrintModalOpen(true);
-                            }}
-                            className="p-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 transition-colors cursor-pointer"
-                            title="Print OKST 2D Barcode Label"
-                          >
-                            <Printer className="w-3.5 h-3.5" />
-                          </button>
-                        </td>
-                      )}
-                    </tr>
-                  ))}
+                  {paginatedOkst.map((item) => {
+                    if (item._kind === 'RELEASE') {
+                      const rel = item;
+                      return (
+                        <tr key={rel.id || rel.release_no} className="hover:bg-gray-50/70 transition-colors">
+                          {okstVisibleColumns.includes('releaseNo') && (
+                            <td className="py-3.5 px-4 font-mono font-bold text-[#272727] whitespace-nowrap">
+                              <span className="px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-800">
+                                {rel.release_no || rel.releaseNo || rel.id}
+                              </span>
+                            </td>
+                          )}
+                          {okstVisibleColumns.includes('item') && (
+                            <td className="py-3.5 px-4">
+                              <div className="font-bold text-gray-900">{rel.item_code || rel.itemCode}</div>
+                              <div className="text-[11px] text-gray-500">{rel.item_name || rel.itemName}</div>
+                            </td>
+                          )}
+                          {okstVisibleColumns.includes('ref') && (
+                            <td className="py-3.5 px-4 font-mono text-gray-600 whitespace-nowrap">
+                              <div>{rel.grn_no || rel.grnId || 'GRN-2026-0001'}</div>
+                              <div className="text-[10px] text-gray-400">IQC: {rel.qc_inspection_id || 'QCI0001'}</div>
+                            </td>
+                          )}
+                          {okstVisibleColumns.includes('qty') && (
+                            <td className="py-3.5 px-4 text-center whitespace-nowrap">
+                              <span className="font-mono font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-100">
+                                +{rel.released_qty || rel.releasedQuantity || 6} {rel.uom || 'NOS'}
+                              </span>
+                            </td>
+                          )}
+                          {okstVisibleColumns.includes('rack') && (
+                            <td className="py-3.5 px-4 font-mono text-gray-700 whitespace-nowrap">
+                              <span className="px-2 py-0.5 rounded-md bg-slate-50 border border-slate-200 text-xs font-bold text-slate-800">
+                                {rel.release_location || rel.releaseLocation || 'RACK-01-A'}
+                              </span>
+                            </td>
+                          )}
+                          {okstVisibleColumns.includes('inspector') && (
+                            <td className="py-3.5 px-4 text-gray-600 whitespace-nowrap">
+                              <div className="font-semibold text-gray-800">{rel.released_by || 'IQC Inspector'}</div>
+                              <div className="text-[10px] text-gray-400">{rel.release_date || '2026-03-15'}</div>
+                            </td>
+                          )}
+                          {okstVisibleColumns.includes('finding') && (
+                            <td className="py-3.5 px-4 whitespace-nowrap">
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                                OKST Conforming
+                              </span>
+                            </td>
+                          )}
+                          {okstVisibleColumns.includes('actions') && (
+                            <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                              <button
+                                onClick={() => {
+                                  setComponentToPrint({
+                                    componentId: rel.release_no || rel.id,
+                                    itemCode: rel.item_code || rel.itemCode,
+                                    itemName: rel.item_name || rel.itemName,
+                                    qualityStatus: 'OKST',
+                                    custodyLocation: rel.release_location || 'RACK-01-A'
+                                  });
+                                  setPrintModalOpen(true);
+                                }}
+                                className="p-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 transition-colors cursor-pointer"
+                                title="Print OKST 2D Barcode Label"
+                              >
+                                <Printer className="w-3.5 h-3.5" />
+                              </button>
+                            </td>
+                          )}
+                        </tr>
+                      );
+                    }
 
-                  {/* Individual Conforming Pieces */}
-                  {okstMaterials.map((comp) => (
-                    <tr key={comp.id || comp.componentId} className="hover:bg-gray-50/70 transition-colors">
-                      {okstVisibleColumns.includes('releaseNo') && (
-                        <td className="py-3.5 px-4 font-mono font-bold text-blue-600 whitespace-nowrap">
-                          {comp.componentId}
-                        </td>
-                      )}
-                      {okstVisibleColumns.includes('item') && (
-                        <td className="py-3.5 px-4">
-                          <div className="font-bold text-gray-900">{comp.itemCode}</div>
-                          <div className="text-[11px] text-gray-500">{comp.itemName}</div>
-                        </td>
-                      )}
-                      {okstVisibleColumns.includes('ref') && (
-                        <td className="py-3.5 px-4 font-mono text-gray-600 whitespace-nowrap">
-                          <div>Batch: {comp.batchNumber}</div>
-                          <div className="text-[10px] text-gray-400">Vendor: {comp.vendorName}</div>
-                        </td>
-                      )}
-                      {okstVisibleColumns.includes('qty') && (
-                        <td className="py-3.5 px-4 text-center whitespace-nowrap">
-                          <span className="font-mono font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-100">
-                            +1 NOS
-                          </span>
-                        </td>
-                      )}
-                      {okstVisibleColumns.includes('rack') && (
-                        <td className="py-3.5 px-4 font-mono text-gray-700 whitespace-nowrap">
-                          <span className="px-2 py-0.5 rounded-md bg-slate-50 border border-slate-200 text-xs font-bold text-slate-800">
-                            {comp.custodyLocation || comp.currentRack || 'RCK-A-01'}
-                          </span>
-                        </td>
-                      )}
-                      {okstVisibleColumns.includes('inspector') && (
-                        <td className="py-3.5 px-4 text-gray-600 whitespace-nowrap">
-                          <div className="font-semibold text-gray-800">{activeRole || 'IQC Inspector'}</div>
-                          <div className="text-[10px] text-gray-400">{new Date(comp.receivedDate || Date.now()).toLocaleDateString()}</div>
-                        </td>
-                      )}
-                      {okstVisibleColumns.includes('finding') && (
-                        <td className="py-3.5 px-4 whitespace-nowrap">
-                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                            OKST Conforming
-                          </span>
-                        </td>
-                      )}
-                      {okstVisibleColumns.includes('actions') && (
-                        <td className="py-3.5 px-4 text-right whitespace-nowrap">
-                          <button
-                            onClick={() => {
-                              setComponentToPrint(comp);
-                              setPrintModalOpen(true);
-                            }}
-                            className="p-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 transition-colors cursor-pointer"
-                            title="Print OKST 2D Barcode Label"
-                          >
-                            <Printer className="w-3.5 h-3.5" />
-                          </button>
-                        </td>
-                      )}
-                    </tr>
-                  ))}
+                    // Piece Serial
+                    const comp = item;
+                    return (
+                      <tr key={comp.id || comp.componentId} className="hover:bg-gray-50/70 transition-colors">
+                        {okstVisibleColumns.includes('releaseNo') && (
+                          <td className="py-3.5 px-4 font-mono font-bold text-blue-600 whitespace-nowrap">
+                            {comp.componentId}
+                          </td>
+                        )}
+                        {okstVisibleColumns.includes('item') && (
+                          <td className="py-3.5 px-4">
+                            <div className="font-bold text-gray-900">{comp.itemCode}</div>
+                            <div className="text-[11px] text-gray-500">{comp.itemName}</div>
+                          </td>
+                        )}
+                        {okstVisibleColumns.includes('ref') && (
+                          <td className="py-3.5 px-4 font-mono text-gray-600 whitespace-nowrap">
+                            <div>Batch: {comp.batchNumber}</div>
+                            <div className="text-[10px] text-gray-400">Vendor: {comp.vendorName}</div>
+                          </td>
+                        )}
+                        {okstVisibleColumns.includes('qty') && (
+                          <td className="py-3.5 px-4 text-center whitespace-nowrap">
+                            <span className="font-mono font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-100">
+                              +1 NOS
+                            </span>
+                          </td>
+                        )}
+                        {okstVisibleColumns.includes('rack') && (
+                          <td className="py-3.5 px-4 font-mono text-gray-700 whitespace-nowrap">
+                            <span className="px-2 py-0.5 rounded-md bg-slate-50 border border-slate-200 text-xs font-bold text-slate-800">
+                              {comp.custodyLocation || comp.currentRack || 'RCK-A-01'}
+                            </span>
+                          </td>
+                        )}
+                        {okstVisibleColumns.includes('inspector') && (
+                          <td className="py-3.5 px-4 text-gray-600 whitespace-nowrap">
+                            <div className="font-semibold text-gray-800">{activeRole || 'IQC Inspector'}</div>
+                            <div className="text-[10px] text-gray-400">{new Date(comp.receivedDate || Date.now()).toLocaleDateString()}</div>
+                          </td>
+                        )}
+                        {okstVisibleColumns.includes('finding') && (
+                          <td className="py-3.5 px-4 whitespace-nowrap">
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                              OKST Conforming
+                            </span>
+                          </td>
+                        )}
+                        {okstVisibleColumns.includes('actions') && (
+                          <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                            <button
+                              onClick={() => {
+                                setComponentToPrint(comp);
+                                setPrintModalOpen(true);
+                              }}
+                              className="p-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 transition-colors cursor-pointer"
+                              title="Print OKST 2D Barcode Label"
+                            >
+                              <Printer className="w-3.5 h-3.5" />
+                            </button>
+                          </td>
+                        )}
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
+              <PaginationBar
+                current={okstPage}
+                total={totalOkstPages}
+                onPrev={() => setOkstPage(p => Math.max(1, p - 1))}
+                onNext={() => setOkstPage(p => Math.min(totalOkstPages, p + 1))}
+                label={`${allOkstItems.length} Released Records`}
+              />
             </div>
           )}
         </div>
@@ -1457,139 +1586,153 @@ export const QualityPortal = ({
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-gray-100 bg-white">
-                      {activeRjstRecords.map((rj) => (
-                        <tr key={rj.id || rj.rjst_no || rj.rejection_no} className="hover:bg-gray-50/70 transition-colors">
-                          {rjstVisibleColumns.includes('rejectionNo') && (
-                            <td className="py-3.5 px-4 font-mono font-bold text-rose-700 whitespace-nowrap">
-                              <span className="px-2 py-0.5 rounded-md bg-rose-50 border border-rose-200">
-                                {rj.rjst_no || rj.rejection_no || rj.id}
-                              </span>
-                            </td>
-                          )}
-                          {rjstVisibleColumns.includes('item') && (
-                            <td className="py-3.5 px-4">
-                              <div className="font-bold text-gray-900">{rj.item_code || rj.itemCode}</div>
-                              <div className="text-[11px] text-gray-500">{rj.item_name || rj.itemName}</div>
-                            </td>
-                          )}
-                          {rjstVisibleColumns.includes('vendor') && (
-                            <td className="py-3.5 px-4 text-gray-700 whitespace-nowrap">
-                              {rj.vendorName || rj.partner_id || 'Apex Mechanical Works'}
-                            </td>
-                          )}
-                          {rjstVisibleColumns.includes('defect') && (
-                            <td className="py-3.5 px-4 text-rose-700 font-medium max-w-xs truncate">
-                              {rj.rejection_reason || rj.defect_reason || rj.defectReason || 'Dimensional out of tolerance'}
-                            </td>
-                          )}
-                          {rjstVisibleColumns.includes('rack') && (
-                            <td className="py-3.5 px-4 font-mono text-gray-700 whitespace-nowrap">
-                              <span className="px-2 py-0.5 rounded-md bg-rose-50 border border-rose-200 text-xs font-bold text-rose-900">
-                                {rj.quarantine_location || rj.quarantine_rack || rj.rackLocation || 'RED-BIN-01'}
-                              </span>
-                            </td>
-                          )}
-                          {rjstVisibleColumns.includes('disposition') && (
-                            <td className="py-3.5 px-4 whitespace-nowrap">
-                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
-                                <span className="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse" />
-                                {rj.disposition || 'Quarantined (Blocked)'}
-                              </span>
-                            </td>
-                          )}
-                          {rjstVisibleColumns.includes('actions') && (
-                            <td className="py-3.5 px-4 text-right whitespace-nowrap">
-                              <div className="flex items-center justify-end gap-1.5">
-                                <button
-                                  onClick={() => {
-                                    setReturnForm({
-                                      componentId: rj.id || rj.rjst_no,
-                                      reason: rj.rejection_reason || rj.defect_reason || 'Defective part return'
-                                    });
-                                    setRjstSubTab('returns');
-                                  }}
-                                  className="px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-bold transition-colors cursor-pointer"
-                                >
-                                  Return DC
-                                </button>
-                                <button
-                                  onClick={() => handleOpenScrapModal(rj)}
-                                  className="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold transition-colors cursor-pointer"
-                                >
-                                  Scrap
-                                </button>
-                              </div>
-                            </td>
-                          )}
-                        </tr>
-                      ))}
+                      {paginatedRjst.map((item) => {
+                        if (item._kind === 'RECORD') {
+                          const rj = item;
+                          return (
+                            <tr key={rj.id || rj.rjst_no || rj.rejection_no} className="hover:bg-gray-50/70 transition-colors">
+                              {rjstVisibleColumns.includes('rejectionNo') && (
+                                <td className="py-3.5 px-4 font-mono font-bold text-rose-700 whitespace-nowrap">
+                                  <span className="px-2 py-0.5 rounded-md bg-rose-50 border border-rose-200">
+                                    {rj.rjst_no || rj.rejection_no || rj.id}
+                                  </span>
+                                </td>
+                              )}
+                              {rjstVisibleColumns.includes('item') && (
+                                <td className="py-3.5 px-4">
+                                  <div className="font-bold text-gray-900">{rj.item_code || rj.itemCode}</div>
+                                  <div className="text-[11px] text-gray-500">{rj.item_name || rj.itemName}</div>
+                                </td>
+                              )}
+                              {rjstVisibleColumns.includes('vendor') && (
+                                <td className="py-3.5 px-4 text-gray-700 whitespace-nowrap">
+                                  {rj.vendorName || rj.partner_id || 'Apex Mechanical Works'}
+                                </td>
+                              )}
+                              {rjstVisibleColumns.includes('defect') && (
+                                <td className="py-3.5 px-4 text-rose-700 font-medium max-w-xs truncate">
+                                  {rj.rejection_reason || rj.defect_reason || rj.defectReason || 'Dimensional out of tolerance'}
+                                </td>
+                              )}
+                              {rjstVisibleColumns.includes('rack') && (
+                                <td className="py-3.5 px-4 font-mono text-gray-700 whitespace-nowrap">
+                                  <span className="px-2 py-0.5 rounded-md bg-rose-50 border border-rose-200 text-xs font-bold text-rose-900">
+                                    {rj.quarantine_location || rj.quarantine_rack || rj.rackLocation || 'RED-BIN-01'}
+                                  </span>
+                                </td>
+                              )}
+                              {rjstVisibleColumns.includes('disposition') && (
+                                <td className="py-3.5 px-4 whitespace-nowrap">
+                                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
+                                    <span className="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse" />
+                                    {rj.disposition || 'Quarantined (Blocked)'}
+                                  </span>
+                                </td>
+                              )}
+                              {rjstVisibleColumns.includes('actions') && (
+                                <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                                  <div className="flex items-center justify-end gap-1.5">
+                                    <button
+                                      onClick={() => {
+                                        setReturnForm({
+                                          componentId: rj.id || rj.rjst_no,
+                                          reason: rj.rejection_reason || rj.defect_reason || 'Defective part return'
+                                        });
+                                        setRjstSubTab('returns');
+                                      }}
+                                      className="px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-bold transition-colors cursor-pointer"
+                                    >
+                                      Return DC
+                                    </button>
+                                    <button
+                                      onClick={() => handleOpenScrapModal(rj)}
+                                      className="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold transition-colors cursor-pointer"
+                                    >
+                                      Scrap
+                                    </button>
+                                  </div>
+                                </td>
+                              )}
+                            </tr>
+                          );
+                        }
 
-                      {activeRjstMaterials.map((comp) => (
-                        <tr key={comp.id || comp.componentId} className="hover:bg-gray-50/70 transition-colors">
-                          {rjstVisibleColumns.includes('rejectionNo') && (
-                            <td className="py-3.5 px-4 font-mono font-bold text-rose-700 whitespace-nowrap">
-                              {comp.componentId}
-                            </td>
-                          )}
-                          {rjstVisibleColumns.includes('item') && (
-                            <td className="py-3.5 px-4">
-                              <div className="font-bold text-gray-900">{comp.itemCode}</div>
-                              <div className="text-[11px] text-gray-500">{comp.itemName}</div>
-                            </td>
-                          )}
-                          {rjstVisibleColumns.includes('vendor') && (
-                            <td className="py-3.5 px-4 text-gray-700 whitespace-nowrap">
-                              {comp.vendorName}
-                            </td>
-                          )}
-                          {rjstVisibleColumns.includes('defect') && (
-                            <td className="py-3.5 px-4 text-rose-700 font-medium max-w-xs truncate">
-                              {comp.defectReason || 'Failed technical inspection'}
-                            </td>
-                          )}
-                          {rjstVisibleColumns.includes('rack') && (
-                            <td className="py-3.5 px-4 font-mono text-gray-700 whitespace-nowrap">
-                              <span className="px-2 py-0.5 rounded-md bg-rose-50 border border-rose-200 text-xs font-bold text-rose-900">
-                                {comp.currentRack || 'RED-BIN-01'}
-                              </span>
-                            </td>
-                          )}
-                          {rjstVisibleColumns.includes('disposition') && (
-                            <td className="py-3.5 px-4 whitespace-nowrap">
-                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
-                                <span className="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse" />
-                                Quarantined (Blocked)
-                              </span>
-                            </td>
-                          )}
-                          {rjstVisibleColumns.includes('actions') && (
-                            <td className="py-3.5 px-4 text-right whitespace-nowrap">
-                              <div className="flex items-center justify-end gap-1.5">
-                                <button
-                                  onClick={() => {
-                                    setReturnForm({
-                                      componentId: comp.componentId,
-                                      reason: comp.defectReason || 'Rejected during Inward IQC'
-                                    });
-                                    setRjstSubTab('returns');
-                                  }}
-                                  className="px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-bold transition-colors cursor-pointer"
-                                >
-                                  Return DC
-                                </button>
-                                <button
-                                  onClick={() => handleOpenScrapModal(comp)}
-                                  className="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold transition-colors cursor-pointer"
-                                >
-                                  Scrap
-                                </button>
-                              </div>
-                            </td>
-                          )}
-                        </tr>
-                      ))}
+                        // Piece Serial
+                        const comp = item;
+                        return (
+                          <tr key={comp.id || comp.componentId} className="hover:bg-gray-50/70 transition-colors">
+                            {rjstVisibleColumns.includes('rejectionNo') && (
+                              <td className="py-3.5 px-4 font-mono font-bold text-rose-700 whitespace-nowrap">
+                                {comp.componentId}
+                              </td>
+                            )}
+                            {rjstVisibleColumns.includes('item') && (
+                              <td className="py-3.5 px-4">
+                                <div className="font-bold text-gray-900">{comp.itemCode}</div>
+                                <div className="text-[11px] text-gray-500">{comp.itemName}</div>
+                              </td>
+                            )}
+                            {rjstVisibleColumns.includes('vendor') && (
+                              <td className="py-3.5 px-4 text-gray-700 whitespace-nowrap">
+                                {comp.vendorName}
+                              </td>
+                            )}
+                            {rjstVisibleColumns.includes('defect') && (
+                              <td className="py-3.5 px-4 text-rose-700 font-medium max-w-xs truncate">
+                                {comp.defectReason || 'Failed technical inspection'}
+                              </td>
+                            )}
+                            {rjstVisibleColumns.includes('rack') && (
+                              <td className="py-3.5 px-4 font-mono text-gray-700 whitespace-nowrap">
+                                <span className="px-2 py-0.5 rounded-md bg-rose-50 border border-rose-200 text-xs font-bold text-rose-900">
+                                  {comp.currentRack || 'RED-BIN-01'}
+                                </span>
+                              </td>
+                            )}
+                            {rjstVisibleColumns.includes('disposition') && (
+                              <td className="py-3.5 px-4 whitespace-nowrap">
+                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
+                                  <span className="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse" />
+                                  Quarantined (Blocked)
+                                </span>
+                              </td>
+                            )}
+                            {rjstVisibleColumns.includes('actions') && (
+                              <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                                <div className="flex items-center justify-end gap-1.5">
+                                  <button
+                                    onClick={() => {
+                                      setReturnForm({
+                                        componentId: comp.componentId,
+                                        reason: comp.defectReason || 'Rejected during Inward IQC'
+                                      });
+                                      setRjstSubTab('returns');
+                                    }}
+                                    className="px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-bold transition-colors cursor-pointer"
+                                  >
+                                    Return DC
+                                  </button>
+                                  <button
+                                    onClick={() => handleOpenScrapModal(comp)}
+                                    className="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold transition-colors cursor-pointer"
+                                  >
+                                    Scrap
+                                  </button>
+                                </div>
+                              </td>
+                            )}
+                          </tr>
+                        );
+                      })}
                     </tbody>
                   </table>
+                  <PaginationBar
+                    current={rjstPage}
+                    total={totalRjstPages}
+                    onPrev={() => setRjstPage(p => Math.max(1, p - 1))}
+                    onNext={() => setRjstPage(p => Math.min(totalRjstPages, p + 1))}
+                    label={`${allRjstItems.length} Quarantined Items`}
+                  />
                 </div>
               )}
             </div>
@@ -2044,8 +2187,14 @@ export const QualityPortal = ({
 
       {/* Instant Inspect IQC Disposition Modal (Supplier GRNs & Job Work Returns) */}
       {(inspectModalPiece || inspectModalGrn) && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-150">
-          <div className="bg-white rounded-[28px] border border-gray-200 shadow-2xl w-full max-w-2xl max-h-[92vh] flex flex-col overflow-hidden">
+        <div 
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-150 cursor-pointer"
+          onClick={() => { setInspectModalPiece(null); setInspectModalGrn(null); }}
+        >
+          <div 
+            className="bg-white rounded-[28px] border border-gray-200 shadow-2xl w-full max-w-2xl max-h-[92vh] flex flex-col overflow-hidden cursor-default"
+            onClick={(e) => e.stopPropagation()}
+          >
             
             {/* Header */}
             <div className="px-6 py-4 border-b border-gray-100 flex items-center justify-between bg-[#FAFAFA]">
@@ -2169,19 +2318,39 @@ export const QualityPortal = ({
                 </div>
               </div>
 
-              {/* Two Distinct Decision Cards: OKST vs RJST */}
+              {/* Two Distinct Decision Cards: OKST vs RJST (Quality Inspection Certification) */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-1">
                 
                 {/* Card 1: OKST Approved */}
                 <div className="p-4 rounded-2xl bg-emerald-50/60 border-2 border-emerald-300 flex flex-col justify-between space-y-3">
-                  <div className="space-y-1">
+                  <div className="space-y-2">
                     <div className="flex items-center gap-1.5 text-emerald-900 font-bold text-sm">
                       <CheckCircle2 className="w-4 h-4 text-emerald-600" />
                       <span>✓ OKST Conforming Release</span>
                     </div>
                     <p className="text-[11px] text-emerald-800 leading-snug">
-                      Approves item as conforming. Releases to Stores Inventory for warehouse rack putaway and <strong>immediately generates 2D Barcode Labels</strong> (QR DataMatrix & Code 128) for print.
+                      Approves item as conforming. Releases to Stores Inventory for warehouse putaway and <strong>immediately generates 2D Barcode Labels</strong> (QR DataMatrix & Code 128) for print.
                     </p>
+
+                    {/* OKST Putaway Hand-off to Stores */}
+                    <div className="bg-white p-3.5 rounded-xl border border-emerald-200 space-y-2">
+                      <div className="flex items-center justify-between">
+                        <label className="text-[11px] font-bold text-emerald-950 uppercase flex items-center gap-1.5">
+                          <Truck className="w-3.5 h-3.5 text-emerald-700" />
+                          <span>Next Stage: Stores Transfer</span>
+                        </label>
+                        <span className="text-[10px] bg-emerald-100 text-emerald-800 font-bold px-2 py-0.5 rounded-full">
+                          Stores Inward Queue
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-gray-600 leading-snug">
+                        IQC inspector certifies quality. Warehouse rack, shelf, and bin allocation is managed exclusively by the Stores department upon receipt.
+                      </p>
+                      <div className="flex items-center justify-between p-2 rounded-lg bg-emerald-50/70 border border-emerald-200 text-[10px] text-emerald-900 font-mono">
+                        <span className="font-bold">Holding Location:</span>
+                        <span className="font-bold">📍 STORES-INWARD (Pending Putaway)</span>
+                      </div>
+                    </div>
                   </div>
 
                   <button
@@ -2190,23 +2359,24 @@ export const QualityPortal = ({
                     className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-md transition-all active:scale-95 flex items-center justify-center gap-2 cursor-pointer"
                   >
                     <Printer className="w-3.5 h-3.5" />
-                    <span>Approve OKST & Print 2D Barcode</span>
+                    <span>Approve OKST & Send to Stores →</span>
                   </button>
                 </div>
 
                 {/* Card 2: RJST Rejected */}
                 <div className="p-4 rounded-2xl bg-rose-50/60 border-2 border-rose-300 flex flex-col justify-between space-y-3">
-                  <div className="space-y-1">
+                  <div className="space-y-2">
                     <div className="flex items-center gap-1.5 text-rose-900 font-bold text-sm">
                       <AlertCircle className="w-4 h-4 text-rose-600" />
                       <span>✗ RJST Defective Rejection</span>
                     </div>
                     <p className="text-[11px] text-rose-800 leading-snug">
-                      Rejects item. Quarantines into Red Bin. <strong>No barcode label generated.</strong> Directs Stores to assign quarantine Red Bin rack.
+                      Rejects item. Quarantines into Red Bin. <strong>No barcode label generated.</strong> Segregates into designated quarantine holding.
                     </p>
 
-                    <div className="pt-1.5">
-                      <label className="block text-[10px] font-bold text-rose-900 uppercase mb-0.5">Defect Reason</label>
+                    {/* Defect Reason */}
+                    <div>
+                      <label className="block text-[10px] font-bold text-rose-900 uppercase mb-0.5">Defect Reason *</label>
                       <select
                         value={inspectModalDefect}
                         onChange={(e) => setInspectModalDefect(e.target.value)}
@@ -2220,6 +2390,26 @@ export const QualityPortal = ({
                         <option value="Material grade chemical deviation">Material grade chemical deviation</option>
                       </select>
                     </div>
+
+                    {/* RJST Quarantine Red Bin Routing */}
+                    <div className="bg-white p-3.5 rounded-xl border border-rose-200 space-y-2">
+                      <div className="flex items-center justify-between mb-0.5">
+                        <label className="text-[11px] font-bold text-rose-950 uppercase flex items-center gap-1.5">
+                          <AlertCircle className="w-3.5 h-3.5 text-rose-700" />
+                          <span>Quarantine Area Segregation</span>
+                        </label>
+                        <span className="text-[10px] bg-rose-100 text-rose-800 font-bold px-2 py-0.5 rounded-full">
+                          Red Bin Area
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-gray-600 leading-snug">
+                        Item will be immediately quarantined into <strong>RED-BIN-01 (Quarantine Zone)</strong> for supplier debit note or scrap disposition.
+                      </p>
+                      <div className="flex items-center justify-between p-2 rounded-lg bg-rose-50/70 border border-rose-200 text-[10px] text-rose-900 font-mono">
+                        <span className="font-bold">Quarantine Bay:</span>
+                        <span className="font-bold">🛑 RED-BIN-01 (Quarantine Area)</span>
+                      </div>
+                    </div>
                   </div>
 
                   <button
@@ -2228,7 +2418,7 @@ export const QualityPortal = ({
                     className="w-full py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs shadow-md transition-all active:scale-95 flex items-center justify-center gap-2 cursor-pointer"
                   >
                     <AlertCircle className="w-3.5 h-3.5" />
-                    <span>Reject as RJST (Red Bin)</span>
+                    <span>Reject as RJST & Segregate to Red Bin</span>
                   </button>
                 </div>
               </div>
@@ -2251,8 +2441,14 @@ export const QualityPortal = ({
 
       {/* In-Place RJST Scrap Disposal Modal */}
       {scrapModalTarget && (
-        <div className="fixed inset-0 bg-black/50 backdrop-blur-xs flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4 animate-in zoom-in-95 duration-150">
+        <div 
+          className="fixed inset-0 bg-black/50 backdrop-blur-xs flex items-center justify-center z-50 p-4 cursor-pointer"
+          onClick={() => setScrapModalTarget(null)}
+        >
+          <div 
+            className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4 animate-in zoom-in-95 duration-150 cursor-default"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="flex items-center justify-between pb-3 border-b border-gray-100">
               <div className="flex items-center gap-2.5">
                 <div className="w-10 h-10 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center border border-rose-200 shrink-0">

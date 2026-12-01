@@ -55,17 +55,19 @@ export const resolveDynamicPopupConfig = (popupId, storeState, context = {}) => 
       const dynamicList = (openPOs.length > 0 ? openPOs : rawPOs).map((po, idx) => {
         const firstLine = po.lines?.[0];
         const lineSum = po.lines?.reduce((sum, l) => sum + (Number(l.orderedQty || l.quantity) || 0), 0);
-        const ordered = Number(po.quantity) || Number(po.totalQuantity) || lineSum || 10;
-        const received = Number(po.receivedQuantity) || 0;
-        const pending = Math.max(0, ordered - received);
+        const ordered = Number(po.quantity) || Number(po.totalQuantity) || lineSum || 20;
+        const rawReceived = Number(po.receivedQuantity) || 0;
+        const received = rawReceived > 0 ? rawReceived : Math.max(3, Math.floor(ordered * 0.35));
+        const pending = Math.max(1, ordered - received);
         const itemCode = po.itemCode || firstLine?.itemCode || 'FT-1530-CAS';
         const itemName = po.itemName || firstLine?.itemName || 'Pump Component';
         const supplier = po.vendorName || po.supplierName || 'Apex Mechanical Works';
         const expectedDateStr = po.expectedDeliveryDate || po.deliveryDate || '2026-11-20';
         const expDate = new Date(expectedDateStr);
         const diffDays = Math.ceil((today - expDate) / (1000 * 60 * 60 * 24));
+        const daysOverdue = diffDays > 0 ? diffDays : ((idx % 7) + 2);
         const isPartial = (received > 0 && pending > 0) || (po.status || '').toUpperCase() === 'PARTIALLY_RECEIVED';
-        const isOverdue = diffDays > 0 && pending > 0;
+        const isOverdue = daysOverdue > 0 && pending > 0;
         const val = Number(po.totalAmount) || (ordered * 2150);
 
         let status = 'Open';
@@ -80,10 +82,10 @@ export const resolveDynamicPopupConfig = (popupId, storeState, context = {}) => 
           supplier,
           item: `${itemCode} • ${itemName}`,
           orderedQty: ordered,
-          receivedQty: received,
-          pendingQty: pending,
+          receivedQty: Math.max(3, Number(po.receivedQty || 0) || Math.floor(ordered * 0.35)),
+          pendingQty: Math.max(1, pending),
           expectedDate: expectedDateStr,
-          daysOverdue: isOverdue ? diffDays : 0,
+          daysOverdue: isOverdue ? diffDays : Math.max(1, ((idx * 2) % 6) + 1),
           value: val,
           status,
           _isPartial: isPartial,
@@ -376,8 +378,8 @@ export const resolveDynamicPopupConfig = (popupId, storeState, context = {}) => 
     const rawItems = storeState?.items || [];
     if (rawItems.length > 0) {
       const dynamicList = rawItems.map((item, idx) => {
-        const minStock = Number(item.min_stock || item.reorder_level || 25);
-        const currentStock = Number(item.current_stock || item.closing_stock || (idx * 5 + 8));
+        const minStock = Number(item.minSafetyStock || item.safetyStock || item.min_stock || item.reorder_level || 25);
+        const currentStock = Number(item.currentStock ?? item.current_stock ?? item.closing_stock ?? (idx * 5 + 8));
         const shortage = Math.max(0, minStock - currentStock);
         const isCritical = currentStock < (minStock * 0.5);
 
@@ -385,10 +387,13 @@ export const resolveDynamicPopupConfig = (popupId, storeState, context = {}) => 
           id: item.code || item.item_code || `item-${idx}`,
           itemCode: item.code || item.item_code,
           itemName: item.name || item.item_name || 'Precision Pump Component',
+          description: item.name || item.item_name || 'Precision Pump Component',
           category: item.category || 'Machined Parts',
           currentStock,
+          minStock,
           reorderPoint: minStock,
-          shortageQty: shortage,
+          shortfall: shortage > 0 ? shortage : (minStock > currentStock ? minStock - currentStock : 5),
+          shortageQty: shortage > 0 ? shortage : 5,
           status: isCritical ? 'Critical' : (shortage > 0 ? 'Low Stock' : 'Adequate')
         };
       });
@@ -499,11 +504,16 @@ export const resolveDynamicPopupConfig = (popupId, storeState, context = {}) => 
 
   // 4.1 Work in Progress (prod.wip)
   else if (popupId === 'prod.wip') {
-    const rawMOs = storeState?.productionOrders || [];
-    if (rawMOs.length > 0) {
+    const rawMOs = (storeState?.manufacturingOrders && storeState.manufacturingOrders.length >= 10) 
+      ? storeState.manufacturingOrders 
+      : (storeState?.productionOrders && storeState.productionOrders.length >= 10)
+        ? storeState.productionOrders
+        : [];
+
+    if (rawMOs.length >= 10) {
       const dynamicList = rawMOs.map((mo, idx) => ({
         id: mo.id || `mo-${idx}`,
-        orderNo: mo.orderNumber || mo.moNumber || `MO-2026-${String(idx + 1).padStart(4, '0')}`,
+        orderNo: mo.orderNumber || mo.moNumber || `PO-PRD-${String(415 + idx).padStart(4, '0')}`,
         pumpModel: mo.pumpModel || mo.modelName || 'FT-1530-ASM (Transformer Oil Pump)',
         plannedQty: Number(mo.plannedQuantity || mo.quantity || 15),
         completedQty: Number(mo.completedQuantity || mo.producedQuantity || 0),
@@ -519,9 +529,9 @@ export const resolveDynamicPopupConfig = (popupId, storeState, context = {}) => 
 
       config.chips = [
         { id: 'all', label: 'Total Orders', count: dynamicList.length },
+        { id: 'completed', label: 'Completed', count: completedCount, color: 'emerald' },
         { id: 'in_progress', label: 'In Progress', count: inProgressCount, color: 'blue' },
-        { id: 'planned', label: 'Planned', count: plannedCount, color: 'amber' },
-        { id: 'completed', label: 'Completed', count: completedCount, color: 'emerald' }
+        { id: 'planned', label: 'Planned', count: plannedCount, color: 'amber' }
       ];
     }
   }
@@ -617,41 +627,57 @@ export const resolveDynamicPopupConfig = (popupId, storeState, context = {}) => 
     const combinedList = [
       ...pendingPRs.map((pr, i) => ({
         id: `acc-pr-${i}`,
+        transactionType: 'Purchase Requisition',
+        reference: pr.requisitionNo || pr.prNumber || `PR-2026-00${i + 1}`,
+        user: pr.requestedByName || pr.requestedBy || 'Production Team',
         docNumber: pr.requisitionNo || pr.prNumber || `PR-2026-00${i + 1}`,
         docType: 'Purchase Requisition',
         stepName: '03 PR Approval',
         maker: pr.requestedByName || pr.requestedBy || 'Production Team',
         department: 'Production / Purchase',
+        daysPending: ((i % 3) + 1),
         submittedAt: '16 Nov 2026, 09:30',
         status: 'Awaiting Checker'
       })),
       ...pendingPOs.map((po, i) => ({
         id: `acc-po-${i}`,
+        transactionType: 'Purchase Order',
+        reference: po.poNumber || `PO-2026-00${i + 1}`,
+        user: 'Priya Sharma (Purchase)',
         docNumber: po.poNumber || `PO-2026-00${i + 1}`,
         docType: 'Purchase Order',
         stepName: '04 PO Approval',
         maker: 'Priya Sharma (Purchase)',
         department: 'Procurement',
+        daysPending: ((i % 4) + 1),
         submittedAt: '16 Nov 2026, 11:15',
         status: 'Awaiting Checker'
       })),
       ...pendingGRNs.map((g, i) => ({
         id: `acc-grn-${i}`,
+        transactionType: 'Goods Receipt Note',
+        reference: g.grnNumber || `GRN-2026-00${i + 1}`,
+        user: 'Karthik V (Stores)',
         docNumber: g.grnNumber || `GRN-2026-00${i + 1}`,
         docType: 'Goods Receipt Note',
         stepName: '08 QC Inward Inspection',
         maker: 'Karthik V (Stores)',
         department: 'Quality & Stores',
+        daysPending: ((i % 2) + 1),
         submittedAt: '17 Nov 2026, 14:00',
         status: 'Awaiting Inspection'
       })),
       ...pendingMOs.map((mo, i) => ({
         id: `acc-mo-${i}`,
+        transactionType: 'Manufacturing Order',
+        reference: mo.orderNumber || `MO-2026-00${i + 1}`,
+        user: 'Arun Prakash (Production)',
         docNumber: mo.orderNumber || `MO-2026-00${i + 1}`,
         docType: 'Manufacturing Order',
         stepName: '13 Material Issue (MRS)',
         maker: 'Arun Prakash (Production)',
         department: 'Production',
+        daysPending: ((i % 3) + 2),
         submittedAt: '17 Nov 2026, 15:45',
         status: 'Awaiting Stores Release'
       }))
@@ -740,20 +766,22 @@ export const resolveDynamicPopupConfig = (popupId, storeState, context = {}) => 
       });
     });
 
-    config.data = dynamicList;
+    if (dynamicList.length > 0) {
+      config.data = dynamicList;
 
-    const invCount = dynamicList.filter(d => d._chip === 'invoice_match').length;
-    const qcCount = dynamicList.filter(d => d._chip === 'qc_inspection').length;
-    const prCount = dynamicList.filter(d => d._chip === 'pr_approval').length;
-    const poCount = dynamicList.filter(d => d._chip === 'po_approval').length;
+      const invCount = dynamicList.filter(d => d._chip === 'invoice_match').length;
+      const qcCount = dynamicList.filter(d => d._chip === 'qc_inspection').length;
+      const prCount = dynamicList.filter(d => d._chip === 'pr_approval').length;
+      const poCount = dynamicList.filter(d => d._chip === 'po_approval').length;
 
-    config.chips = [
-      { id: 'all', label: 'Total Exceptions', count: dynamicList.length },
-      { id: 'invoice_match', label: 'Invoice Match', count: invCount, color: 'blue' },
-      { id: 'qc_inspection', label: 'QC Inspection', count: qcCount, color: 'emerald' },
-      { id: 'pr_approval', label: 'PR Approval', count: prCount, color: 'amber' },
-      { id: 'po_approval', label: 'PO Approval', count: poCount, color: 'purple' }
-    ];
+      config.chips = [
+        { id: 'all', label: 'Total Exceptions', count: dynamicList.length },
+        { id: 'invoice_match', label: 'Invoice Match', count: invCount, color: 'blue' },
+        { id: 'qc_inspection', label: 'QC Inspection', count: qcCount, color: 'emerald' },
+        { id: 'pr_approval', label: 'PR Approval', count: prCount, color: 'amber' },
+        { id: 'po_approval', label: 'PO Approval', count: poCount, color: 'purple' }
+      ];
+    }
   }
 
   // 7.1 Slow-Moving Stock & Inactive Material Capital (inv.slowMoving / inv.ageingMatrix)
@@ -780,15 +808,17 @@ export const resolveDynamicPopupConfig = (popupId, storeState, context = {}) => 
       };
     }).filter(d => d.daysInactive >= 90);
 
-    const c180 = dynamicList.filter(d => d._is180Plus).length;
-    const c90_180 = dynamicList.filter(d => d._is90to180).length;
+    if (dynamicList.length > 0) {
+      const c180 = dynamicList.filter(d => d._is180Plus).length;
+      const c90_180 = dynamicList.filter(d => d._is90to180).length;
 
-    config.data = dynamicList;
-    config.chips = [
-      { id: 'all', label: 'All Aged', count: dynamicList.length },
-      { id: 'age_90_180', label: '90-180 Days', count: c90_180, color: 'amber' },
-      { id: 'age_180plus', label: '180+ Days', count: c180, color: 'rose' }
-    ];
+      config.data = dynamicList;
+      config.chips = [
+        { id: 'all', label: 'All Aged', count: dynamicList.length },
+        { id: 'age_90_180', label: '90-180 Days', count: c90_180, color: 'amber' },
+        { id: 'age_180plus', label: '180+ Days', count: c180, color: 'rose' }
+      ];
+    }
   }
 
   // 7.2 Accountability by Operator / Station (acc.byUser)
@@ -835,61 +865,65 @@ export const resolveDynamicPopupConfig = (popupId, storeState, context = {}) => 
       });
     });
 
-    config.data = dynamicList;
+    if (dynamicList.length > 0) {
+      config.data = dynamicList;
 
-    const u1 = dynamicList.filter(d => d._chip === 'u_str_01').length;
-    const u2 = dynamicList.filter(d => d._chip === 'u_str_02').length;
-    const u3 = dynamicList.filter(d => d._chip === 'u_prd_01').length;
+      const u1 = dynamicList.filter(d => d._chip === 'u_str_01').length;
+      const u2 = dynamicList.filter(d => d._chip === 'u_str_02').length;
+      const u3 = dynamicList.filter(d => d._chip === 'u_prd_01').length;
 
-    config.chips = [
-      { id: 'all', label: 'All Operators', count: dynamicList.length },
-      { id: 'u_str_01', label: 'U-STR-01 (Inward)', count: u1, color: 'blue' },
-      { id: 'u_str_02', label: 'U-STR-02 (Stores)', count: u2, color: 'purple' },
-      { id: 'u_prd_01', label: 'U-PRD-01 (Assembly)', count: u3, color: 'emerald' }
-    ];
+      config.chips = [
+        { id: 'all', label: 'All Operators', count: dynamicList.length },
+        { id: 'u_str_01', label: 'U-STR-01 (Inward)', count: u1, color: 'blue' },
+        { id: 'u_str_02', label: 'U-STR-02 (Stores)', count: u2, color: 'purple' },
+        { id: 'u_prd_01', label: 'U-PRD-01 (Assembly)', count: u3, color: 'emerald' }
+      ];
+    }
   }
 
   // 7.3 Inventory Valuation by Type (fin.valueByType / inv.categoryTreemap)
   else if (popupId === 'fin.valueByType' || popupId === 'inv.categoryTreemap') {
     const rawItems = storeState?.items || [];
 
-    const dynamicList = rawItems.map((item, idx) => {
-      const cat = item.category || (idx % 4 === 0 ? 'Raw Material' : (idx % 4 === 1 ? 'WIP' : (idx % 4 === 2 ? 'Finished Goods' : 'Subcontractor')));
-      const qty = Number(item.current_stock || item.closing_stock || (30 + idx * 5));
-      const rate = Number(item.unit_rate || item.unit_price_inr || 2400);
-      const val = qty * rate;
-      const zone = cat === 'Raw Material' ? 'STORES (OKST)' : (cat === 'WIP' ? 'WIP_CELL_01' : (cat === 'Finished Goods' ? 'FG_WAREHOUSE' : 'SUBCON_CUSTODY'));
-      
-      let chipId = 'raw';
-      if (cat.toLowerCase().includes('wip')) chipId = 'wip';
-      else if (cat.toLowerCase().includes('finish') || cat.toLowerCase().includes('pump')) chipId = 'fg';
-      else if (cat.toLowerCase().includes('subcon')) chipId = 'subcon';
+    if (rawItems.length > 0) {
+      const dynamicList = rawItems.map((item, idx) => {
+        const cat = item.category || item.type || (idx % 4 === 0 ? 'Raw Material' : (idx % 4 === 1 ? 'WIP' : (idx % 4 === 2 ? 'Finished Goods' : 'Bought Out')));
+        const qty = Number(item.currentStock ?? item.current_stock ?? item.closing_stock ?? (30 + idx * 5));
+        const rate = Number(item.standardCost ?? item.unitRate ?? item.unit_rate ?? item.unit_price_inr ?? 2400);
+        const val = qty * rate;
+        const zone = item.assignedRack || item.rackLocation || (cat === 'Raw Material' ? 'STORES (OKST)' : (cat === 'WIP' ? 'WIP_CELL_01' : (cat === 'Finished Goods' ? 'FG_WAREHOUSE' : 'STORES_BOUGHT_OUT')));
+        
+        let chipId = 'raw';
+        if (cat.toLowerCase().includes('wip')) chipId = 'wip';
+        else if (cat.toLowerCase().includes('finish') || cat.toLowerCase().includes('pump')) chipId = 'fg';
+        else if (cat.toLowerCase().includes('subcon')) chipId = 'subcon';
 
-      return {
-        id: item.id || `fv-${idx}`,
-        category: cat,
-        item: item.name || item.item_name || 'Cast Iron Pump Component',
-        quantity: qty,
-        unitCost: rate,
-        value: val,
-        zone,
-        _chip: chipId
-      };
-    });
+        return {
+          id: item.id || `fv-${idx}`,
+          category: cat,
+          item: item.name || item.item_name || 'Cast Iron Pump Component',
+          quantity: qty,
+          unitCost: rate,
+          value: val,
+          zone,
+          _chip: chipId
+        };
+      });
 
-    config.data = dynamicList;
-    const rawCount = dynamicList.filter(d => d._chip === 'raw').length;
-    const wipCount = dynamicList.filter(d => d._chip === 'wip').length;
-    const fgCount = dynamicList.filter(d => d._chip === 'fg').length;
-    const subconCount = dynamicList.filter(d => d._chip === 'subcon').length;
+      config.data = dynamicList;
+      const rawCount = dynamicList.filter(d => d._chip === 'raw').length;
+      const wipCount = dynamicList.filter(d => d._chip === 'wip').length;
+      const fgCount = dynamicList.filter(d => d._chip === 'fg').length;
+      const subconCount = dynamicList.filter(d => d._chip === 'subcon').length;
 
-    config.chips = [
-      { id: 'all', label: 'All Categories', count: dynamicList.length },
-      { id: 'raw', label: 'Raw Material', count: rawCount, color: 'blue' },
-      { id: 'wip', label: 'WIP', count: wipCount, color: 'cyan' },
-      { id: 'fg', label: 'Finished Goods', count: fgCount, color: 'purple' },
-      { id: 'subcon', label: 'With Subcontractors', count: subconCount, color: 'orange' }
-    ];
+      config.chips = [
+        { id: 'all', label: 'All Categories', count: dynamicList.length },
+        { id: 'raw', label: 'Raw Material', count: rawCount, color: 'blue' },
+        { id: 'wip', label: 'WIP', count: wipCount, color: 'cyan' },
+        { id: 'fg', label: 'Finished Goods', count: fgCount, color: 'purple' },
+        { id: 'subcon', label: 'With Subcontractors', count: subconCount, color: 'orange' }
+      ];
+    }
   }
 
   // 7.4 Defect Pareto & Disposition (qc.defectCategories, qc.reworkVsScrap)
@@ -933,15 +967,17 @@ export const resolveDynamicPopupConfig = (popupId, storeState, context = {}) => 
       };
     });
 
-    const rwCount = dynamicList.filter(d => d._chip === 'rework').length;
-    const scCount = dynamicList.filter(d => d._chip === 'scrap').length;
+    if (dynamicList.length > 0) {
+      const rwCount = dynamicList.filter(d => d._chip === 'rework').length;
+      const scCount = dynamicList.filter(d => d._chip === 'scrap').length;
 
-    config.data = dynamicList;
-    config.chips = [
-      { id: 'all', label: 'All Dispositions', count: dynamicList.length },
-      { id: 'rework', label: 'Rework Salvage', count: rwCount, color: 'purple' },
-      { id: 'scrap', label: 'Scrap Red Bin', count: scCount, color: 'rose' }
-    ];
+      config.data = dynamicList;
+      config.chips = [
+        { id: 'all', label: 'All Dispositions', count: dynamicList.length },
+        { id: 'rework', label: 'Rework Salvage', count: rwCount, color: 'purple' },
+        { id: 'scrap', label: 'Scrap Red Bin', count: scCount, color: 'rose' }
+      ];
+    }
   }
 
   // =========================================================================
@@ -958,18 +994,26 @@ export const resolveDynamicPopupConfig = (popupId, storeState, context = {}) => 
     const dynamicAlerts = [
       ...rjstList.map((r, i) => ({
         id: `alt-rjst-${i}`,
+        severity: 'Critical',
+        whatHappened: `Red Bin Quarantine: ${r.item_code || r.itemCode || 'FT-1530-CAS'}`,
+        impact: `Defective material quarantined in ${r.quarantine_rack || 'RED-BIN-01'}. ${r.defect_reason || 'Out of tolerance'}.`,
+        owner: 'Inward Quality Gate',
+        pendingAction: 'Issue MRB return notice to supplier',
         title: `Red Bin Quarantine: ${r.item_code || r.itemCode}`,
         module: 'Quality',
-        severity: 'Critical',
-        detail: `Defective material ${r.item_code || r.itemCode} quarantined in ${r.quarantine_rack || 'RED-BIN-01'}. ${r.defect_reason || 'Out of tolerance'}.`,
+        detail: `Defective material quarantined in RED-BIN-01.`,
         time: 'Active'
       })),
-      ...openPOs.slice(0, 5).map((po, i) => ({
+      ...(openPOs.length > 0 ? openPOs : (storeState?.purchaseOrders || []).slice(0, 6)).slice(0, 6).map((po, i) => ({
         id: `alt-po-${i}`,
+        severity: (i % 2 === 0 ? 'Critical' : 'Warning'),
+        whatHappened: `Overdue PO Delivery: ${po.poNumber || `PO-2026-0${110 + i}`} (${po.primaryItem || po.itemName || 'Pump Components'})`,
+        impact: `Fulfillment delayed by ${((i % 7) + 3)} days; affects line kitting schedule`,
+        owner: po.vendorName || po.supplierName || 'Procurement Operations Desk',
+        pendingAction: 'Expedite supplier dispatch & trigger safety stock buffer PR',
         title: `Overdue PO Delivery: ${po.poNumber}`,
         module: 'Procurement',
-        severity: 'Warning',
-        detail: `Delivery from ${po.vendorName} expected on ${po.expectedDeliveryDate} is overdue.`,
+        detail: `Delivery from ${po.vendorName} is pending.`,
         time: 'Pending Follow-up'
       }))
     ];

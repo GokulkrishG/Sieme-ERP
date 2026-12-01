@@ -87,7 +87,7 @@ function AppContent() {
                 <SectionShell 
                   sectionKey="overview" 
                   title="Overview" 
-                  subtitle="Sieme Korva Operations Command Center · Real-time telemetry" 
+                  subtitle="Sieme Bee Operations Command Center · Real-time telemetry" 
                   {...sharedProps} 
                 />
               </ProtectedRoute>
@@ -100,14 +100,56 @@ function AppContent() {
                 <SectionShell 
                   sectionKey="overview" 
                   title="Overview" 
-                  subtitle="Sieme Korva Operations Command Center · Real-time telemetry" 
+                  subtitle="Sieme Bee Operations Command Center · Real-time telemetry" 
                   {...sharedProps} 
                 />
               </ProtectedRoute>
             }
           />
 
-          {/* 2. PROCUREMENT */}
+          {/* Purchase Module Dedicated Report Routes */}
+          <Route
+            path="/purchase/reports/requisitions"
+            element={
+              <ProtectedRoute>
+                <PurchasePortal {...sharedProps} initialReport="requisitions-summary" />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/purchase/reports/commitments"
+            element={
+              <ProtectedRoute>
+                <PurchasePortal {...sharedProps} initialReport="po-commitments" />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/purchase/reports/supplier-spend"
+            element={
+              <ProtectedRoute>
+                <PurchasePortal {...sharedProps} initialReport="supplier-spend" />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/purchase/reports/audit"
+            element={
+              <ProtectedRoute>
+                <PurchasePortal {...sharedProps} initialReport="audit-authorization" />
+              </ProtectedRoute>
+            }
+          />
+
+          {/* 2. PROCUREMENT & PURCHASE */}
+          <Route
+            path="/purchase"
+            element={
+              <ProtectedRoute>
+                <PurchasePortal {...sharedProps} />
+              </ProtectedRoute>
+            }
+          />
           <Route
             path="/procurement"
             element={
@@ -334,8 +376,11 @@ function AppContent() {
             }
           />
 
-          {/* Legacy Route Redirects */}
-          <Route path="/purchase" element={<Navigate to="/procurement" replace />} />
+          {/* Legacy & Alias Route Redirects */}
+          <Route path="/procurement/reports/requisitions" element={<Navigate to="/purchase/reports/requisitions" replace />} />
+          <Route path="/procurement/reports/commitments" element={<Navigate to="/purchase/reports/commitments" replace />} />
+          <Route path="/procurement/reports/supplier-spend" element={<Navigate to="/purchase/reports/supplier-spend" replace />} />
+          <Route path="/procurement/reports/audit" element={<Navigate to="/purchase/reports/audit" replace />} />
           <Route path="/stores" element={<Navigate to="/inventory" replace />} />
           <Route path="/assembly" element={<Navigate to="/traceability?tab=overview" replace />} />
           <Route path="/ledger" element={<Navigate to="/inventory?tab=ledger" replace />} />

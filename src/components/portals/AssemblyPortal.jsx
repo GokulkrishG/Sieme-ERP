@@ -189,20 +189,39 @@ export const AssemblyPortal = ({
     }
   }, [externalTab]);
 
+  // Global Escape key listener to close modals
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setShowBuildModal(false);
+        setShowTestModal(false);
+        setShowFastenerModal(false);
+        setDetailModal(null);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
+
   // Sync external filter → sub-section & status filter
   useEffect(() => {
-    if (!externalFilter || typeof externalFilter !== 'string') return;
+    if (!externalFilter || externalFilter === 'ALL' || externalFilter === 'all') {
+      if (externalTab === 'assembly') setAssemblyStatusFilter('ALL');
+      if (externalTab === 'tests') setTestResultFilter('ALL');
+      if (externalTab === 'fasteners') setFastenerStatusFilter('ALL');
+      return;
+    }
     
     // Check if it's a modal action
-    if (externalFilter.startsWith('START_BUILD')) {
+    if (typeof externalFilter === 'string' && externalFilter.startsWith('START_BUILD')) {
       setShowBuildModal(true);
       return;
     }
-    if (externalFilter.startsWith('RECORD_TEST')) {
+    if (typeof externalFilter === 'string' && externalFilter.startsWith('RECORD_TEST')) {
       setShowTestModal(true);
       return;
     }
-    if (externalFilter.startsWith('SCALE_COUNT')) {
+    if (typeof externalFilter === 'string' && externalFilter.startsWith('SCALE_COUNT')) {
       setShowFastenerModal(true);
       return;
     }
@@ -999,13 +1018,88 @@ export const AssemblyPortal = ({
       {/* ==================================================================== */}
       {activeTab === 'assembly' && (
         <div className="bg-white rounded-[28px] border border-[#EBEBEB] p-6 shadow-finsera space-y-4">
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-4 border-b border-gray-100">
+          {/* Breadcrumb Navigation Bar (Matching Purchase Module) */}
+          <div className="flex items-center justify-between gap-3 flex-wrap">
+            <div className="flex items-center gap-2">
+              {assemblyStatusFilter !== 'ALL' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAssemblyStatusFilter('ALL');
+                    if (onNavigateTab) onNavigateTab('assembly', 'ALL');
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-purple-50 text-purple-700 hover:text-purple-900 border border-purple-200 text-xs font-bold transition-all active:scale-95 cursor-pointer shadow-2xs group"
+                  title="Back to All Orders"
+                >
+                  <Boxes className="w-3.5 h-3.5 text-purple-600" />
+                  <span>Back to All Orders</span>
+                </button>
+              )}
+              <span className="font-mono text-[11px] text-gray-400">
+                Pump Assembly {assemblyStatusFilter !== 'ALL' ? ` › ${assemblyStatusFilter}` : ''}
+              </span>
+            </div>
+          </div>
+
+          {/* Header with Title, Count Badge and Action Controls (No duplicate dropdown; left sidebar controls view) */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-gray-100">
             <div>
-              <h3 className="text-base font-bold text-gray-900">Pump Assembly Register ({filteredAssemblies.length})</h3>
-              <p className="text-xs text-gray-500">Planned build orders, BOM component issue status, and line tracking.</p>
+              <div className="flex items-center gap-2.5">
+                <h3 className="text-base sm:text-lg font-bold text-gray-900">
+                  {assemblyStatusFilter === 'Completed'
+                    ? 'Completed Pump Assemblies'
+                    : assemblyStatusFilter === 'In Progress'
+                    ? 'In-Progress Assembly Builds'
+                    : assemblyStatusFilter === 'Released'
+                    ? 'Released Assembly Orders'
+                    : assemblyStatusFilter === 'Planned'
+                    ? 'Planned Assembly Orders'
+                    : 'Pump Assembly Register'}
+                </h3>
+                <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
+                  assemblyStatusFilter === 'Completed' ? 'bg-emerald-100 text-emerald-800' :
+                  assemblyStatusFilter === 'In Progress' ? 'bg-amber-100 text-amber-800' :
+                  assemblyStatusFilter === 'Released' ? 'bg-blue-100 text-blue-800' :
+                  'bg-purple-100 text-purple-800'
+                }`}>
+                  {filteredAssemblies.length}
+                </span>
+              </div>
+              <p className="text-xs text-gray-500 mt-0.5">
+                {assemblyStatusFilter === 'Completed'
+                  ? 'Completed serial pump builds with 100% verified fasteners and pass certifications.'
+                  : assemblyStatusFilter === 'In Progress'
+                  ? 'Active builds currently on workbenches with barcode scan validations.'
+                  : assemblyStatusFilter === 'Released'
+                  ? 'Assembly orders released for floor staging and component kitting.'
+                  : assemblyStatusFilter === 'Planned'
+                  ? 'Production build schedule pending shop floor material release.'
+                  : 'Planned build orders, BOM component issue status, and line tracking.'}
+              </p>
             </div>
 
+            {/* Controls: Search, Filter Columns, + Start Build */}
             <div className="flex items-center gap-2.5 flex-wrap">
+              <div className="relative w-64">
+                <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+                <input
+                  type="text"
+                  placeholder="Search assembly ID, order, model, component..."
+                  value={assemblySearch}
+                  onChange={(e) => setAssemblySearch(e.target.value)}
+                  className="w-full pl-9 pr-7 py-1.5 bg-gray-50 border border-gray-200 rounded-full text-xs text-gray-800 placeholder-gray-400 focus:outline-none focus:border-purple-500 focus:bg-white transition-all"
+                />
+                {assemblySearch && (
+                  <button
+                    type="button"
+                    onClick={() => setAssemblySearch('')}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 cursor-pointer"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
+
               <ColumnVisibilityDropdown
                 columns={ASSEMBLY_COLUMNS}
                 visibleKeys={visibleAssemblyKeys}
@@ -1022,35 +1116,6 @@ export const AssemblyPortal = ({
                 <Plus className="w-3.5 h-3.5" />
                 <span>+ Start Build</span>
               </button>
-            </div>
-          </div>
-
-          {/* Search & Filters */}
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-            <div className="relative w-full sm:w-72">
-              <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
-              <input
-                type="text"
-                placeholder="Search assembly ID, order, model, component..."
-                value={assemblySearch}
-                onChange={(e) => setAssemblySearch(e.target.value)}
-                className="w-full pl-9 pr-4 py-2 bg-gray-50 border border-gray-200 rounded-full text-xs font-medium focus:outline-none focus:border-purple-600"
-              />
-            </div>
-
-            <div className="flex items-center gap-2">
-              <span className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">Status:</span>
-              <select
-                value={assemblyStatusFilter}
-                onChange={(e) => setAssemblyStatusFilter(e.target.value)}
-                className="text-xs font-bold bg-white border border-gray-200 rounded-xl px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 shadow-2xs cursor-pointer text-gray-800"
-              >
-                <option value="ALL">All Orders</option>
-                <option value="Completed">Completed</option>
-                <option value="In Progress">In Progress</option>
-                <option value="Released">Released</option>
-                <option value="Planned">Planned</option>
-              </select>
             </div>
           </div>
 
@@ -1166,13 +1231,84 @@ export const AssemblyPortal = ({
       {/* ==================================================================== */}
       {activeTab === 'tests' && (
         <div className="bg-white rounded-[28px] border border-[#EBEBEB] p-6 shadow-finsera space-y-4">
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-4 border-b border-gray-100">
+          {/* Breadcrumb Navigation Bar (Matching Purchase Module) */}
+          <div className="flex items-center justify-between gap-3 flex-wrap">
+            <div className="flex items-center gap-2">
+              {testResultFilter !== 'ALL' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTestResultFilter('ALL');
+                    if (onNavigateTab) onNavigateTab('tests', 'ALL');
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-blue-50 text-blue-700 hover:text-blue-900 border border-blue-200 text-xs font-bold transition-all active:scale-95 cursor-pointer shadow-2xs group"
+                  title="Back to All Results"
+                >
+                  <Activity className="w-3.5 h-3.5 text-blue-600" />
+                  <span>Back to All Results</span>
+                </button>
+              )}
+              <span className="font-mono text-[11px] text-gray-400">
+                Pump Tests {testResultFilter !== 'ALL' ? ` › ${testResultFilter}` : ''}
+              </span>
+            </div>
+          </div>
+
+          {/* Header with Title, Count Badge and Action Controls (No duplicate dropdown; left sidebar controls view) */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-gray-100">
             <div>
-              <h3 className="text-base font-bold text-gray-900">Hydraulic Performance & Test Certifications ({filteredTests.length})</h3>
-              <p className="text-xs text-gray-500">Hydrostatic pressure, Q-H curves, motor current, vibration velocity, and thermal run tests.</p>
+              <div className="flex items-center gap-2.5">
+                <h3 className="text-base sm:text-lg font-bold text-gray-900">
+                  {testResultFilter === 'Pass'
+                    ? 'Passed Performance Certifications'
+                    : testResultFilter === 'Fail'
+                    ? 'Failed Test Certifications (Hold & Review)'
+                    : testResultFilter === 'Pending'
+                    ? 'Pending Hydrostatic Tests'
+                    : 'Hydraulic Performance & Test Certifications'}
+                </h3>
+                <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
+                  testResultFilter === 'Pass' ? 'bg-emerald-100 text-emerald-800' :
+                  testResultFilter === 'Fail' ? 'bg-rose-100 text-rose-800' :
+                  testResultFilter === 'Pending' ? 'bg-amber-100 text-amber-800' :
+                  'bg-blue-100 text-blue-800'
+                }`}>
+                  {filteredTests.length}
+                </span>
+              </div>
+              <p className="text-xs text-gray-500 mt-0.5">
+                {testResultFilter === 'Pass'
+                  ? 'Pumps meeting hydrostatic pressure, flow, shut-off head and thermal criteria.'
+                  : testResultFilter === 'Fail'
+                  ? 'Pumps failing hydrostatic pressure or vibration thresholds; flagged for engineering rework.'
+                  : testResultFilter === 'Pending'
+                  ? 'Assembled units staged for hydraulic performance test bench calibration.'
+                  : 'Hydrostatic pressure, Q-H curves, motor current, vibration velocity, and thermal run tests.'}
+              </p>
             </div>
 
+            {/* Controls: Search, Filter Columns, + Record Test */}
             <div className="flex items-center gap-2.5 flex-wrap">
+              <div className="relative w-64">
+                <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+                <input
+                  type="text"
+                  placeholder="Search test ID, assembly, test no, inspector..."
+                  value={testSearch}
+                  onChange={(e) => setTestSearch(e.target.value)}
+                  className="w-full pl-9 pr-7 py-1.5 bg-gray-50 border border-gray-200 rounded-full text-xs text-gray-800 placeholder-gray-400 focus:outline-none focus:border-blue-500 focus:bg-white transition-all"
+                />
+                {testSearch && (
+                  <button
+                    type="button"
+                    onClick={() => setTestSearch('')}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 cursor-pointer"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
+
               <ColumnVisibilityDropdown
                 columns={TEST_COLUMNS}
                 visibleKeys={visibleTestKeys}
@@ -1189,34 +1325,6 @@ export const AssemblyPortal = ({
                 <Plus className="w-3.5 h-3.5" />
                 <span>+ Record Test</span>
               </button>
-            </div>
-          </div>
-
-          {/* Search & Filters */}
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-            <div className="relative w-full sm:w-72">
-              <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
-              <input
-                type="text"
-                placeholder="Search test ID, assembly, test no, inspector..."
-                value={testSearch}
-                onChange={(e) => setTestSearch(e.target.value)}
-                className="w-full pl-9 pr-4 py-2 bg-gray-50 border border-gray-200 rounded-full text-xs font-medium focus:outline-none focus:border-blue-600"
-              />
-            </div>
-
-            <div className="flex items-center gap-2">
-              <span className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">Result:</span>
-              <select
-                value={testResultFilter}
-                onChange={(e) => setTestResultFilter(e.target.value)}
-                className="text-xs font-bold bg-white border border-gray-200 rounded-xl px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 shadow-2xs cursor-pointer text-gray-800"
-              >
-                <option value="ALL">All Results</option>
-                <option value="Pass">Pass</option>
-                <option value="Fail">Fail</option>
-                <option value="Pending">Pending</option>
-              </select>
             </div>
           </div>
 
@@ -1320,13 +1428,79 @@ export const AssemblyPortal = ({
       {/* ==================================================================== */}
       {activeTab === 'fasteners' && (
         <div className="bg-white rounded-[28px] border border-[#EBEBEB] p-6 shadow-finsera space-y-4">
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-4 border-b border-gray-100">
+          {/* Breadcrumb Navigation Bar (Matching Purchase Module) */}
+          <div className="flex items-center justify-between gap-3 flex-wrap">
+            <div className="flex items-center gap-2">
+              {fastenerStatusFilter !== 'ALL' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFastenerStatusFilter('ALL');
+                    if (onNavigateTab) onNavigateTab('fasteners', 'ALL');
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-emerald-50 text-emerald-700 hover:text-emerald-900 border border-emerald-200 text-xs font-bold transition-all active:scale-95 cursor-pointer shadow-2xs group"
+                  title="Back to All Counts"
+                >
+                  <Scale className="w-3.5 h-3.5 text-emerald-600" />
+                  <span>Back to All Counts</span>
+                </button>
+              )}
+              <span className="font-mono text-[11px] text-gray-400">
+                Fastener Counts {fastenerStatusFilter !== 'ALL' ? ` › ${fastenerStatusFilter}` : ''}
+              </span>
+            </div>
+          </div>
+
+          {/* Header with Title, Count Badge and Action Controls (No duplicate dropdown; left sidebar controls view) */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-gray-100">
             <div>
-              <h3 className="text-base font-bold text-gray-900">Weight-Based Fastener Scale Counts ({filteredFasteners.length})</h3>
-              <p className="text-xs text-gray-500">Sample weight calibration, tare deduction, derived piece count, and zero-variance verification.</p>
+              <div className="flex items-center gap-2.5">
+                <h3 className="text-base sm:text-lg font-bold text-gray-900">
+                  {fastenerStatusFilter === 'Verified'
+                    ? 'Verified Scale Fastener Audits'
+                    : fastenerStatusFilter === 'Recount Flagged'
+                    ? 'Recount Flagged Fastener Sets (Discrepancy)'
+                    : 'Fastener Counts (Weight-Based Scale Check)'}
+                </h3>
+                <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
+                  fastenerStatusFilter === 'Verified' ? 'bg-emerald-100 text-emerald-800' :
+                  fastenerStatusFilter === 'Recount Flagged' ? 'bg-rose-100 text-rose-800' :
+                  'bg-emerald-100 text-emerald-800'
+                }`}>
+                  {filteredFasteners.length}
+                </span>
+              </div>
+              <p className="text-xs text-gray-500 mt-0.5">
+                {fastenerStatusFilter === 'Verified'
+                  ? 'Fastener sets within strict 2% count tolerance matching BOM kitting.'
+                  : fastenerStatusFilter === 'Recount Flagged'
+                  ? 'Scale counts with weight variance exceeding tolerance; stores inspection required.'
+                  : 'High-precision weight scale counts, tare deduction, piece count verification, and stores tolerance audits.'}
+              </p>
             </div>
 
+            {/* Controls: Search, Filter Columns, + Record Scale Count */}
             <div className="flex items-center gap-2.5 flex-wrap">
+              <div className="relative w-64">
+                <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+                <input
+                  type="text"
+                  placeholder="Search count ID, assembly, fastener code..."
+                  value={fastenerSearch}
+                  onChange={(e) => setFastenerSearch(e.target.value)}
+                  className="w-full pl-9 pr-7 py-1.5 bg-gray-50 border border-gray-200 rounded-full text-xs text-gray-800 placeholder-gray-400 focus:outline-none focus:border-emerald-500 focus:bg-white transition-all"
+                />
+                {fastenerSearch && (
+                  <button
+                    type="button"
+                    onClick={() => setFastenerSearch('')}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 cursor-pointer"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
+
               <ColumnVisibilityDropdown
                 columns={FASTENER_COLUMNS}
                 visibleKeys={visibleFastenerKeys}
@@ -1343,33 +1517,6 @@ export const AssemblyPortal = ({
                 <Plus className="w-3.5 h-3.5" />
                 <span>+ Record Scale Count</span>
               </button>
-            </div>
-          </div>
-
-          {/* Search & Filters */}
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-            <div className="relative w-full sm:w-72">
-              <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
-              <input
-                type="text"
-                placeholder="Search count ID, assembly, fastener code, description..."
-                value={fastenerSearch}
-                onChange={(e) => setFastenerSearch(e.target.value)}
-                className="w-full pl-9 pr-4 py-2 bg-gray-50 border border-gray-200 rounded-full text-xs font-medium focus:outline-none focus:border-emerald-600"
-              />
-            </div>
-
-            <div className="flex items-center gap-2">
-              <span className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">Status:</span>
-              <select
-                value={fastenerStatusFilter}
-                onChange={(e) => setFastenerStatusFilter(e.target.value)}
-                className="text-xs font-bold bg-white border border-gray-200 rounded-xl px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 shadow-2xs cursor-pointer text-gray-800"
-              >
-                <option value="ALL">All Counts</option>
-                <option value="Verified">Verified</option>
-                <option value="Recount Flagged">Recount Flagged</option>
-              </select>
             </div>
           </div>
 
@@ -1471,11 +1618,33 @@ export const AssemblyPortal = ({
       {/* ==================================================================== */}
       {activeTab === 'reports' && (
         <div className="bg-white rounded-[28px] border border-[#EBEBEB] p-6 sm:p-7 shadow-finsera space-y-6">
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-4 border-b border-gray-100">
+          {/* Breadcrumb Navigation Bar (Matching Purchase Module) */}
+          <div className="flex items-center justify-between gap-3 flex-wrap">
+            <div className="flex items-center gap-2">
+              <span className="font-mono text-[11px] text-gray-400">
+                Assembly Reports › {
+                  reportSubSection === 'assembly_register' ? 'Pump Assembly Register' :
+                  reportSubSection === 'test_certifications' ? 'Hydro-Test Certifications' :
+                  reportSubSection === 'fastener_audits' ? 'Scale Fastener Audits' :
+                  'Digital Birth Certificates'
+                }
+              </span>
+            </div>
+          </div>
+
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-gray-100">
             <div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2.5">
                 <FileSpreadsheet className="w-5 h-5 text-purple-600" />
-                <h3 className="text-lg font-bold text-gray-900">Assembly & Traceability Compliance Reports</h3>
+                <h3 className="text-base sm:text-lg font-bold text-gray-900">
+                  {reportSubSection === 'assembly_register' && 'Pump Assembly Register'}
+                  {reportSubSection === 'test_certifications' && 'Hydro-Test Certifications Log'}
+                  {reportSubSection === 'fastener_audits' && 'Weight-Based Scale Fastener Audits'}
+                  {reportSubSection === 'birth_certificates' && 'Digital Birth Certificates Vault'}
+                </h3>
+                <span className="px-2.5 py-0.5 rounded-full bg-purple-100 text-purple-800 text-[11px] font-bold">
+                  {reportRows.length} records
+                </span>
               </div>
               <p className="text-xs text-gray-500 mt-0.5">
                 Categorized exportable registers for audit defense, NABL test certificates, and weight-scale calibration logs.
@@ -1483,23 +1652,24 @@ export const AssemblyPortal = ({
             </div>
 
             <div className="flex items-center gap-2.5 flex-wrap">
-              <div className="flex items-center gap-2">
-                <span className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">Report:</span>
-                <select
-                  value={reportSubSection}
-                  onChange={(e) => {
-                    const newSub = e.target.value;
-                    setReportSubSection(newSub);
-                    setReportSearch('');
-                    if (onNavigateTab) onNavigateTab('reports', newSub);
-                  }}
-                  className="text-xs font-bold bg-white border border-gray-200 rounded-xl px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 shadow-2xs cursor-pointer text-gray-800"
-                >
-                  <option value="assembly_register">Pump Assembly Register ({pumpAssemblies.length})</option>
-                  <option value="test_certifications">Hydro-Test Certifications ({pumpTests.length})</option>
-                  <option value="fastener_audits">Weight-Based Scale Audits ({fastenerCounts.length})</option>
-                  <option value="birth_certificates">Digital Birth Certificates ({pumpAssemblies.length})</option>
-                </select>
+              <div className="relative w-64">
+                <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+                <input
+                  type="text"
+                  placeholder="Search within this report register..."
+                  value={reportSearch}
+                  onChange={(e) => setReportSearch(e.target.value)}
+                  className="w-full pl-9 pr-7 py-1.5 bg-gray-50 border border-gray-200 rounded-full text-xs text-gray-800 placeholder-gray-400 focus:outline-none focus:border-purple-500 focus:bg-white transition-all"
+                />
+                {reportSearch && (
+                  <button
+                    type="button"
+                    onClick={() => setReportSearch('')}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 cursor-pointer"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                )}
               </div>
 
               <ColumnVisibilityDropdown
@@ -1518,32 +1688,6 @@ export const AssemblyPortal = ({
                 <Download className="w-3.5 h-3.5" />
                 <span>Export CSV</span>
               </button>
-            </div>
-          </div>
-
-          {/* Categorized Sub-Sections — controlled from left sidebar nav */}
-          {/* Sub-section label */}
-          <div className="flex items-center gap-2 pb-1 border-b border-gray-100">
-            {reportSubSection === 'assembly_register' && <span className="text-sm font-bold text-gray-900 flex items-center gap-2"><Boxes className="w-4 h-4 text-purple-600" /> Pump Assembly Register</span>}
-            {reportSubSection === 'test_certifications' && <span className="text-sm font-bold text-gray-900 flex items-center gap-2"><Activity className="w-4 h-4 text-blue-600" /> Hydro-Test Certifications</span>}
-            {reportSubSection === 'fastener_audits' && <span className="text-sm font-bold text-gray-900 flex items-center gap-2"><Scale className="w-4 h-4 text-emerald-600" /> Weight-Based Scale Audits</span>}
-            {reportSubSection === 'birth_certificates' && <span className="text-sm font-bold text-gray-900 flex items-center gap-2"><ShieldCheck className="w-4 h-4 text-amber-600" /> Digital Birth Certificates</span>}
-          </div>
-
-          {/* Search bar inside active report */}
-          <div className="flex items-center justify-between gap-4">
-            <div className="relative w-full sm:w-80">
-              <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
-              <input
-                type="text"
-                placeholder="Search within this report register..."
-                value={reportSearch}
-                onChange={(e) => setReportSearch(e.target.value)}
-                className="w-full pl-9 pr-4 py-2 bg-gray-50 border border-gray-200 rounded-full text-xs font-medium focus:outline-none focus:border-purple-600"
-              />
-            </div>
-            <div className="text-xs text-gray-400 font-mono">
-              Displaying {reportRows.length} audit records
             </div>
           </div>
 

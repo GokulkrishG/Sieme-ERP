@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { 
   ShoppingCart, 
   Package, 
@@ -28,6 +28,12 @@ export const ProcurementDashboard = ({ onOpenScanner, onOpenRoleModal }) => {
   const [timeToggle, setTimeToggle] = useState('Half-year'); // 'Weekly' | 'Monthly' | 'Half-year' | 'Yearly'
   const [dateRange, setDateRange] = useState(getCurrentDateFormatted());
   const [hoveredSupplier, setHoveredSupplier] = useState(null);
+  const [isAnimated, setIsAnimated] = useState(false);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setIsAnimated(true), 80);
+    return () => clearTimeout(timer);
+  }, []);
 
   // Zustand store data
   const purchaseRequisitions = useErpStore((s) => s.purchaseRequisitions || []);
@@ -245,7 +251,7 @@ export const ProcurementDashboard = ({ onOpenScanner, onOpenRoleModal }) => {
   }, [orderedVsReceived]);
 
   return (
-    <div className="space-y-4 font-sans select-none pb-6">
+    <div className={`space-y-4 font-sans select-none pb-6 transition-opacity duration-700 ${isAnimated ? 'opacity-100' : 'opacity-0'}`}>
       
       {/* ============================================================== */}
       {/* HEADER SECTION (Matching Image 1 Header)                       */}
@@ -344,10 +350,10 @@ export const ProcurementDashboard = ({ onOpenScanner, onOpenRoleModal }) => {
         {/* Card 1: Open PO by expected week */}
         <div 
           onClick={() => openPopup('proc.openPO')}
-          className="bg-white rounded-[20px] p-4 border border-[#E9EEF4] shadow-2xs hover:border-indigo-300 transition-all cursor-pointer flex flex-col justify-between group"
+          className="bg-gradient-to-br from-[#F5EEFF] via-[#FAF5FF] to-[#F3E8FF] rounded-2xl p-4 sm:p-5 border border-[#DDD6FE]/80 shadow-2xs hover:shadow-md hover:border-purple-300 transition-all cursor-pointer flex flex-col justify-between group"
         >
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center border border-purple-100">
+            <div className="w-8 h-8 rounded-xl bg-purple-100 text-purple-700 flex items-center justify-center border border-purple-200 shadow-2xs">
               <Package className="w-4 h-4 stroke-[2]" />
             </div>
             <div>
@@ -359,16 +365,16 @@ export const ProcurementDashboard = ({ onOpenScanner, onOpenRoleModal }) => {
           <div className="flex items-end justify-between mt-3">
             <div>
               <span className="text-3xl font-extrabold text-[#1F1F1F] leading-none block">{openPOExpectedCount}</span>
-              <span className="text-[10.5px] font-semibold text-purple-700 bg-purple-50 px-2 py-0.5 rounded-full border border-purple-200 inline-block mt-2">
+              <span className="text-[10.5px] font-bold text-purple-700 bg-purple-100/80 px-2 py-0.5 rounded-full border border-purple-200 inline-block mt-2">
                 {committedAmount} committed
               </span>
             </div>
 
             <div className="flex flex-col items-end gap-1">
-              <ShoppingCart className="w-4 h-4 text-purple-300" />
+              <ShoppingCart className="w-4 h-4 text-purple-400" />
               <div className="w-14 h-6 flex items-end gap-1">
                 {[30, 45, 60, 85, 100].map((h, i) => (
-                  <div key={i} style={{ height: `${h}%` }} className={`flex-1 rounded-t-xs ${i >= 3 ? 'bg-purple-600' : 'bg-purple-200'}`} />
+                  <div key={i} style={{ height: isAnimated ? `${h}%` : '0%' }} className={`flex-1 rounded-t-xs transition-all duration-1000 ease-out ${i >= 3 ? 'bg-purple-600' : 'bg-purple-300'}`} />
                 ))}
               </div>
             </div>
@@ -378,10 +384,10 @@ export const ProcurementDashboard = ({ onOpenScanner, onOpenRoleModal }) => {
         {/* Card 2: PO Performance delivery status */}
         <div 
           onClick={() => openPopup('proc.poPerformance')}
-          className="bg-white rounded-[20px] p-4 border border-[#E9EEF4] shadow-2xs hover:border-blue-300 transition-all cursor-pointer flex flex-col justify-between group"
+          className="bg-gradient-to-br from-[#EFF6FF] via-[#F8FBFE] to-[#E8F3FF] rounded-2xl p-4 sm:p-5 border border-[#BFDBFE]/80 shadow-2xs hover:shadow-md hover:border-blue-300 transition-all cursor-pointer flex flex-col justify-between group"
         >
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center border border-blue-100">
+            <div className="w-8 h-8 rounded-xl bg-blue-100 text-blue-700 flex items-center justify-center border border-blue-200 shadow-2xs">
               <Clock className="w-4 h-4 stroke-[2]" />
             </div>
             <div>
@@ -401,9 +407,9 @@ export const ProcurementDashboard = ({ onOpenScanner, onOpenRoleModal }) => {
               <div className="relative w-16 h-16 flex-shrink-0">
                 <svg viewBox="0 0 36 36" className="w-full h-full -rotate-90">
                   <circle cx="18" cy="18" r="14" fill="none" stroke="#E2E8F0" strokeWidth="4.5" />
-                  <circle cx="18" cy="18" r="14" fill="none" stroke="#10B981" strokeWidth="4.5" strokeDasharray="52 88" strokeDashoffset="0" />
-                  <circle cx="18" cy="18" r="14" fill="none" stroke="#F59E0B" strokeWidth="4.5" strokeDasharray="22 88" strokeDashoffset="-52" />
-                  <circle cx="18" cy="18" r="14" fill="none" stroke="#3B82F6" strokeWidth="4.5" strokeDasharray="14 88" strokeDashoffset="-74" />
+                  <circle cx="18" cy="18" r="14" fill="none" stroke="#10B981" strokeWidth="4.5" strokeDasharray={`${isAnimated ? 52 : 0} 88`} strokeDashoffset="0" style={{ transition: 'stroke-dasharray 1000ms ease-out 100ms' }} />
+                  <circle cx="18" cy="18" r="14" fill="none" stroke="#F59E0B" strokeWidth="4.5" strokeDasharray={`${isAnimated ? 22 : 0} 88`} strokeDashoffset="-52" style={{ transition: 'stroke-dasharray 1000ms ease-out 300ms' }} />
+                  <circle cx="18" cy="18" r="14" fill="none" stroke="#3B82F6" strokeWidth="4.5" strokeDasharray={`${isAnimated ? 14 : 0} 88`} strokeDashoffset="-74" style={{ transition: 'stroke-dasharray 1000ms ease-out 500ms' }} />
                 </svg>
                 <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
                   <span className="text-[10.5px] font-extrabold text-gray-900 leading-none">{totalPOOrders}</span>
@@ -411,7 +417,7 @@ export const ProcurementDashboard = ({ onOpenScanner, onOpenRoleModal }) => {
                 </div>
               </div>
 
-              <div className="space-y-0.5 text-[9.5px] font-medium text-gray-600">
+              <div className="space-y-0.5 text-[9.5px] font-semibold text-gray-700">
                 <div className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-emerald-500" /> On Time</div>
                 <div className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-amber-500" /> Overdue</div>
                 <div className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-blue-500" /> Partial</div>
@@ -423,10 +429,10 @@ export const ProcurementDashboard = ({ onOpenScanner, onOpenRoleModal }) => {
         {/* Card 3: PR Approval today vs backlog */}
         <div 
           onClick={() => openPopup('proc.prApproval')}
-          className="bg-white rounded-[20px] p-4 border border-[#E9EEF4] shadow-2xs hover:border-emerald-300 transition-all cursor-pointer flex flex-col justify-between group"
+          className="bg-gradient-to-br from-[#ECFDF5] via-[#F5FCF8] to-[#E6FAF5] rounded-2xl p-4 sm:p-5 border border-[#A7F3D0]/80 shadow-2xs hover:shadow-md hover:border-emerald-300 transition-all cursor-pointer flex flex-col justify-between group"
         >
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center border border-emerald-100">
+            <div className="w-8 h-8 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center border border-emerald-200 shadow-2xs">
               <FileCheck className="w-4 h-4 stroke-[2]" />
             </div>
             <div>
@@ -438,11 +444,11 @@ export const ProcurementDashboard = ({ onOpenScanner, onOpenRoleModal }) => {
           <div className="flex items-end justify-between mt-3">
             <div>
               <span className="text-3xl font-extrabold text-[#1F1F1F] leading-none block">{prAwaitingCount}</span>
-              <span className="text-[10.5px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200 inline-block mt-2">
+              <span className="text-[10.5px] font-bold text-emerald-700 bg-emerald-100/80 px-2 py-0.5 rounded-full border border-emerald-200 inline-block mt-2">
                 {prAwaitingAmount} awaiting
               </span>
             </div>
-            <div className="w-8 h-8 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center border border-emerald-200">
+            <div className="w-8 h-8 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center border border-emerald-200 shadow-2xs">
               <Check className="w-4 h-4 stroke-[2.5]" />
             </div>
           </div>
@@ -451,10 +457,10 @@ export const ProcurementDashboard = ({ onOpenScanner, onOpenRoleModal }) => {
         {/* Card 4: PO Approval today vs backlog */}
         <div 
           onClick={() => openPopup('proc.poApproval')}
-          className="bg-white rounded-[20px] p-4 border border-[#E9EEF4] shadow-2xs hover:border-amber-300 transition-all cursor-pointer flex flex-col justify-between group"
+          className="bg-gradient-to-br from-[#FFFBEB] via-[#FFFDF5] to-[#FEF3C7] rounded-2xl p-4 sm:p-5 border border-[#FDE68A]/80 shadow-2xs hover:shadow-md hover:border-amber-300 transition-all cursor-pointer flex flex-col justify-between group"
         >
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center border border-amber-100">
+            <div className="w-8 h-8 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center border border-amber-200 shadow-2xs">
               <Layers className="w-4 h-4 stroke-[2]" />
             </div>
             <div>
@@ -466,11 +472,11 @@ export const ProcurementDashboard = ({ onOpenScanner, onOpenRoleModal }) => {
           <div className="flex items-end justify-between mt-3">
             <div>
               <span className="text-3xl font-extrabold text-[#1F1F1F] leading-none block">{poApprovalCount}</span>
-              <span className="text-[10.5px] font-semibold text-amber-800 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200 inline-block mt-2">
+              <span className="text-[10.5px] font-bold text-amber-800 bg-amber-100/80 px-2 py-0.5 rounded-full border border-amber-200 inline-block mt-2">
                 {poApprovalAmount} awaiting
               </span>
             </div>
-            <div className="w-8 h-8 rounded-full bg-amber-50 text-amber-600 flex items-center justify-center border border-amber-200">
+            <div className="w-8 h-8 rounded-full bg-amber-100 text-amber-700 flex items-center justify-center border border-amber-200 shadow-2xs">
               <Check className="w-4 h-4 stroke-[2.5]" />
             </div>
           </div>
@@ -538,65 +544,88 @@ export const ProcurementDashboard = ({ onOpenScanner, onOpenRoleModal }) => {
           </div>
         </div>
 
-        {/* 2. Overdue Days by Supplier (7 cols) */}
-        <div className="lg:col-span-7 bg-white rounded-[24px] p-4 sm:p-5 border border-[#E9EEF4] shadow-2xs flex flex-col justify-between">
-          <div>
-            <div className="flex items-center justify-between pb-2 border-b border-gray-100">
-              <div className="flex items-center gap-2">
-                <div className="w-7 h-7 rounded-lg bg-purple-50 text-purple-600 flex items-center justify-center">
-                  <Users className="w-4 h-4" />
+        {/* 2. Overdue Days by Supplier (7 cols) - Decongested, Fully Occupied & Sleek */}
+        <div className="lg:col-span-7 bg-white rounded-[24px] p-5 sm:p-6 border border-[#E9EEF4] shadow-2xs flex flex-col justify-between min-h-[380px]">
+          <div className="flex-1 flex flex-col justify-between">
+            <div className="flex items-center justify-between pb-3 border-b border-gray-100">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center">
+                  <Users className="w-4.5 h-4.5" />
                 </div>
-                <h3 className="font-bold text-xs text-[#1F1F1F]">Overdue Days by Supplier</h3>
+                <div>
+                  <h3 className="font-bold text-sm text-[#1F1F1F]">Overdue Days by Supplier</h3>
+                  <p className="text-[10px] text-gray-400">Aging accounts payable &amp; dispatch delays</p>
+                </div>
               </div>
               <button 
                 onClick={() => openPopup('proc.poPerformance', { filter: 'overdue' })}
-                className="text-gray-400 hover:text-gray-700"
+                className="flex items-center gap-1.5 text-xs font-bold text-purple-600 hover:text-purple-800 bg-purple-50 hover:bg-purple-100/80 px-2.5 py-1 rounded-full transition-colors border border-purple-200"
               >
-                <ArrowRight className="w-4 h-4" />
+                <span>View All 6 Accounts</span>
+                <ArrowRight className="w-3.5 h-3.5" />
               </button>
             </div>
 
-            {/* Horizontal Bar Chart (SVG/HTML) */}
-            <div className="mt-3 space-y-2">
+            {/* Decongested Horizontal Bar Chart */}
+            <div className="my-auto py-2 space-y-2.5">
               {overdueSuppliers.map((sup, idx) => {
-                const widthPercent = (sup.days / maxOverdueDays) * 100;
+                const widthPercent = Math.min((sup.days / maxOverdueDays) * 100, 100);
+                const isCritical = sup.days >= 120;
+                const isWarning = sup.days >= 60 && sup.days < 120;
                 return (
                   <div 
                     key={idx}
                     onClick={() => openPopup('proc.poPerformance', { supplier: sup.name, filter: 'overdue' })}
-                    className="flex items-center gap-3 text-xs cursor-pointer group"
+                    className="flex items-center gap-3.5 p-2 rounded-xl hover:bg-slate-50 border border-transparent hover:border-gray-200 transition-all cursor-pointer group"
                   >
-                    <span className="w-36 text-[11px] font-semibold text-gray-700 truncate group-hover:text-indigo-600">
-                      {sup.name}
-                    </span>
+                    <div className="w-48 sm:w-52 flex-shrink-0">
+                      <div className="text-xs font-bold text-gray-800 truncate group-hover:text-indigo-600 transition-colors">
+                        {sup.name}
+                      </div>
+                      <div className="text-[10px] text-gray-400 truncate">
+                        {sup.po || 'PO-2026-X'} · {sup.pendingItems || 'Pending items'}
+                      </div>
+                    </div>
 
-                    <div className="flex-1 bg-gray-100 h-4 rounded-full overflow-hidden flex items-center">
+                    <div className="flex-1 bg-gray-100/80 h-5 rounded-full overflow-hidden flex items-center p-0.5 shadow-inner">
                       <div 
                         style={{ width: `${widthPercent}%` }}
-                        className={`h-full rounded-full transition-all ${
-                          sup.days >= 120 ? 'bg-rose-500' : sup.days >= 60 ? 'bg-rose-400' : 'bg-rose-300'
+                        className={`h-full rounded-full transition-all duration-700 ${
+                          isCritical
+                            ? 'bg-gradient-to-r from-rose-500 to-red-600'
+                            : isWarning 
+                            ? 'bg-gradient-to-r from-amber-400 to-rose-500' 
+                            : 'bg-gradient-to-r from-blue-400 to-indigo-500'
                         }`}
                       />
                     </div>
 
-                    <span className="w-8 text-right font-mono font-bold text-gray-900 text-xs">
-                      {sup.days}
-                    </span>
+                    <div className="w-24 text-right flex-shrink-0">
+                      <span className={`inline-block px-2 py-0.5 rounded-full text-[10.5px] font-mono font-bold border ${
+                        isCritical
+                          ? 'bg-rose-50 text-rose-700 border-rose-200'
+                          : isWarning
+                          ? 'bg-amber-50 text-amber-700 border-amber-200'
+                          : 'bg-blue-50 text-blue-700 border-blue-200'
+                      }`}>
+                        {sup.days}d overdue
+                      </span>
+                    </div>
                   </div>
                 );
               })}
 
               {/* X-axis labels perfectly aligned with the bar container */}
-              <div className="flex items-center gap-3 pt-1.5 text-[9.5px] font-mono text-gray-400">
-                <span className="w-36 flex-shrink-0" />
-                <div className="flex-1 flex justify-between px-0.5">
-                  <span>0</span>
-                  <span>45</span>
-                  <span>90</span>
-                  <span>135</span>
-                  <span>180</span>
+              <div className="flex items-center gap-3.5 pt-2 border-t border-gray-100 text-[10px] font-mono text-gray-400">
+                <span className="w-48 sm:w-52 flex-shrink-0 font-sans font-semibold text-gray-500">Scale (Calendar Days):</span>
+                <div className="flex-1 flex justify-between px-1 font-bold">
+                  <span>0d</span>
+                  <span>45d</span>
+                  <span>90d</span>
+                  <span>135d</span>
+                  <span>180d</span>
                 </div>
-                <span className="w-8 flex-shrink-0" />
+                <span className="w-24 flex-shrink-0" />
               </div>
             </div>
           </div>

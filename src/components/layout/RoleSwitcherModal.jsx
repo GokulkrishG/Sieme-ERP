@@ -88,7 +88,7 @@ export const RoleSwitcherModal = ({ isOpen, onClose, initialTab = 'simulate' }) 
     const liveSession = {
       id: 'SES-26-LIVE',
       userId: currentEmployee?.id || 'DEV-SUPER-ADMIN',
-      userName: currentEmployee?.name || 'Sieme Korva Master Admin',
+      userName: currentEmployee?.name || 'Sieme Bee Master Admin',
       userEmail: currentEmployee?.email || 'siemeerp@gmail.com',
       role: activeRole || 'SUPER_ADMIN',
       roleName: activeRole === 'SUPER_ADMIN' ? 'Administrator' : (ROLES[activeRole]?.name || activeRole || 'Master Admin'),
@@ -328,7 +328,7 @@ export const RoleSwitcherModal = ({ isOpen, onClose, initialTab = 'simulate' }) 
   };
 
   const handleCopyAll = (cred) => {
-    const text = `SIEME KORVA ERP CREDENTIALS\nName: ${cred.name}\nEmployee ID: ${cred.id}\nWork Email: ${cred.email}\nPassword: ${cred.password}\nRole: ${cred.roleName || cred.role}\nDepartment: ${cred.department}\nAccess Portal: http://localhost:3000/login`;
+    const text = `SIEME BEE ERP CREDENTIALS\nName: ${cred.name}\nEmployee ID: ${cred.id}\nWork Email: ${cred.email}\nPassword: ${cred.password}\nRole: ${cred.roleName || cred.role}\nDepartment: ${cred.department}\nAccess Portal: http://localhost:3000/login`;
     navigator.clipboard.writeText(text);
     setCopiedKey(cred.id || 'all');
     setTimeout(() => setCopiedKey(null), 2000);
@@ -456,7 +456,7 @@ export const RoleSwitcherModal = ({ isOpen, onClose, initialTab = 'simulate' }) 
             </div>
             <div>
               <h3 className="font-bold text-base text-[#272727]">
-                Sieme Korva User &amp; Credential Governance
+                Sieme Bee User &amp; Credential Governance
               </h3>
               <p className="text-xs text-[#888888]">
                 Role-based access, credentials directory &amp; employee administration
@@ -542,7 +542,7 @@ export const RoleSwitcherModal = ({ isOpen, onClose, initialTab = 'simulate' }) 
             <div>
               <div className="flex items-center gap-2">
                 <span className="font-extrabold text-gray-900 text-xs">
-                  {currentEmployee ? currentEmployee.name : 'Sieme Korva Master Admin'}
+                  {currentEmployee ? currentEmployee.name : 'Sieme Bee Master Admin'}
                 </span>
                 <span className="px-2 py-0.2 rounded-full bg-emerald-100 text-emerald-800 text-[9.5px] font-bold">
                   Active Session
@@ -561,7 +561,7 @@ export const RoleSwitcherModal = ({ isOpen, onClose, initialTab = 'simulate' }) 
           <div className="flex items-center gap-2 flex-shrink-0">
             <button
               onClick={() => {
-                const text = `SIEME KORVA ACTIVE CREDENTIALS\nName: ${currentEmployee?.name || 'Administrator'}\nID: ${currentEmployee?.id || 'EMP-001'}\nEmail: ${currentEmployee?.email || 'admin@sieme.com'}\nPassword: ${currentEmployee?.password || 'Sieme@123'}\nRole: ${activeRole === 'SUPER_ADMIN' ? 'Administrator' : (ROLES[activeRole]?.name || activeRole)}\nPortal: http://localhost:3000/login`;
+                const text = `SIEME BEE ACTIVE CREDENTIALS\nName: ${currentEmployee?.name || 'Administrator'}\nID: ${currentEmployee?.id || 'EMP-001'}\nEmail: ${currentEmployee?.email || 'admin@sieme.com'}\nPassword: ${currentEmployee?.password || 'Sieme@123'}\nRole: ${activeRole === 'SUPER_ADMIN' ? 'Administrator' : (ROLES[activeRole]?.name || activeRole)}\nPortal: http://localhost:3000/login`;
                 handleCopy(text, 'active_user');
               }}
               className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-white border border-gray-200 hover:border-gray-300 text-gray-700 text-[11px] font-bold shadow-2xs hover:bg-gray-50 transition-all"
@@ -1243,7 +1243,7 @@ export const RoleSwitcherModal = ({ isOpen, onClose, initialTab = 'simulate' }) 
         {/* Modal Footer */}
         <div className="px-6 py-3 border-t border-gray-100 bg-[#FAFAFA] flex items-center justify-between text-xs">
           <span className="text-[11px] text-gray-400">
-            Sieme Korva · Zero-trust corporate identity governance
+            Sieme Bee · Zero-trust corporate identity governance
           </span>
           <button
             onClick={onClose}

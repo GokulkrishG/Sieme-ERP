@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { 
   Search, 
   ArrowLeft, 
@@ -31,8 +32,17 @@ import {
 } from 'lucide-react';
 import { useErpStore } from '../../store/useErpStore';
 
-export const TraceabilityExplorer = ({ isEmbedded = false, externalTab }) => {
+export const TraceabilityExplorer = ({ isEmbedded = false, externalTab, initialSearch = '' }) => {
+  const [searchParams] = useSearchParams();
+  const paramSerial = searchParams?.get('serial') || searchParams?.get('q') || searchParams?.get('item') || '';
+
   const finishedGoods = useErpStore((s) => s.finishedGoods) || [];
+  const items = useErpStore((s) => s.items) || [];
+  const componentIdentities = useErpStore((s) => s.componentIdentities) || [];
+  const assemblies = useErpStore((s) => s.assemblies) || [];
+  const purchaseOrders = useErpStore((s) => s.purchaseOrders) || [];
+  const grns = useErpStore((s) => s.grns) || [];
+
   // Direction: 'backward' | 'forward'
   const [direction, setDirection] = useState('backward');
   
@@ -40,14 +50,188 @@ export const TraceabilityExplorer = ({ isEmbedded = false, externalTab }) => {
   const [selectedStepId, setSelectedStepId] = useState('b1'); // 'b1'..'b5' for backward, 'f1'..'f4' for forward
   
   // Dynamic Search state
-  const [searchQuery, setSearchQuery] = useState('SP5-1042');
-  const [activePump, setActivePump] = useState({
-    serialNumber: 'SP5-1042',
-    model: 'CP-3HP',
-    lotNumber: 'LOT-2007',
-    status: 'Complete',
-    lastUpdated: '17 Nov 2026, 11:15:37'
+  const initialSerial = (initialSearch || paramSerial || '').trim() || 'SP5-1042';
+  const [searchQuery, setSearchQuery] = useState(initialSerial);
+  const [showSuggestions, setShowSuggestions] = useState(false);
+
+  // Live Auto-suggest list matching typed query across Items, Pumps, and Lineage
+  const suggestions = useMemo(() => {
+    const q = (searchQuery || '').trim().toUpperCase();
+    if (!q || q.length < 1) return [];
+
+    const list = [];
+    const seen = new Set();
+
+    // 1. Items Master
+    items.forEach((it) => {
+      const code = (it.code || it.item_code || '').toUpperCase();
+      const name = it.name || it.item_name || '';
+      if ((code.includes(q) || name.toUpperCase().includes(q)) && !seen.has(code)) {
+        seen.add(code);
+        list.push({
+          code: it.code || it.item_code,
+          name: name,
+          category: it.category || it.type || 'Item',
+          type: 'Item Master'
+        });
+      }
+    });
+
+    // 2. Finished Goods / Assembled Pumps
+    finishedGoods.forEach((fg) => {
+      const serial = (fg.serialNumber || '').toUpperCase();
+      const model = fg.model || '';
+      if ((serial.includes(q) || model.toUpperCase().includes(q)) && !seen.has(serial)) {
+        seen.add(serial);
+        list.push({
+          code: fg.serialNumber,
+          name: `${model} (${fg.identityLot || 'LOT-2007'})`,
+          category: 'Assembled Pump',
+          type: 'Finished Goods'
+        });
+      }
+    });
+
+    // 3. Component Lineage
+    componentIdentities.forEach((ci) => {
+      const id = (ci.componentId || ci.serialNumber || '').toUpperCase();
+      if (id.includes(q) && !seen.has(id)) {
+        seen.add(id);
+        list.push({
+          code: ci.componentId || ci.serialNumber,
+          name: ci.name || `Batch: ${ci.batchNumber || 'LOT-2007'}`,
+          category: 'Lineage Component',
+          type: 'Component'
+        });
+      }
+    });
+
+    // 4. Default Seed Pumps fallback
+    ['SP5-1042', 'SP5-1088', 'SP5-1104', 'SUB-9021', 'SPL-4410'].forEach((s) => {
+      if (s.includes(q) && !seen.has(s)) {
+        seen.add(s);
+        list.push({
+          code: s,
+          name: s.includes('SUB') ? 'KORVA-SUB-75' : s.includes('SPL') ? 'KORVA-SPL-100' : 'CP-3HP Monoblock',
+          category: 'Fleet Pump',
+          type: 'Pump Serial'
+        });
+      }
+    });
+
+    return list.slice(0, 8);
+  }, [searchQuery, items, finishedGoods, componentIdentities]);
+
+  // Helper to find and map any item, serial, or pump across ERP stores
+  const lookupItem = (query) => {
+    const q = (query || '').trim();
+    if (!q) return null;
+    const qUpper = q.toUpperCase();
+
+    // 1. Search in store items master
+    const foundItem = items.find(
+      (it) => it.code?.toUpperCase() === qUpper ||
+              it.item_code?.toUpperCase() === qUpper ||
+              it.name?.toUpperCase().includes(qUpper) ||
+              it.item_name?.toUpperCase().includes(qUpper) ||
+              it.model?.toUpperCase().includes(qUpper)
+    );
+    if (foundItem) {
+      return {
+        serialNumber: foundItem.code || foundItem.item_code || qUpper,
+        model: foundItem.model || foundItem.pumpModel || foundItem.name || 'CP-3HP',
+        lotNumber: foundItem.lotNumber || foundItem.batchNumber || 'LOT-2007',
+        status: foundItem.status === 'APPROVED' ? 'Complete' : (foundItem.status || 'Active in ERP'),
+        lastUpdated: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
+        itemName: foundItem.name || foundItem.item_name,
+        category: foundItem.category || foundItem.type || 'Component Item'
+      };
+    }
+
+    // 2. Search in finished goods
+    const foundFg = finishedGoods.find(
+      (fg) => fg.serialNumber?.toUpperCase() === qUpper || 
+              fg.model?.toUpperCase().includes(qUpper) || 
+              fg.identityLot?.toUpperCase() === qUpper
+    );
+    if (foundFg) {
+      return {
+        serialNumber: foundFg.serialNumber,
+        model: foundFg.model,
+        lotNumber: foundFg.identityLot || 'LOT-2007',
+        status: foundFg.traceabilityStatus || 'Complete',
+        lastUpdated: foundFg.lastUpdated || '17 Nov 2026, 11:15:37',
+        itemName: `${foundFg.model} Assembled Pump`,
+        category: 'Finished Goods'
+      };
+    }
+
+    // 3. Search in component identities
+    const foundComp = componentIdentities.find(
+      (ci) => ci.componentId?.toUpperCase() === qUpper ||
+              ci.serialNumber?.toUpperCase() === qUpper ||
+              ci.batchNumber?.toUpperCase() === qUpper
+    );
+    if (foundComp) {
+      return {
+        serialNumber: foundComp.componentId || foundComp.serialNumber || qUpper,
+        model: foundComp.model || 'CP-3HP Component',
+        lotNumber: foundComp.batchNumber || 'LOT-2007',
+        status: foundComp.qualityStatus || 'Complete',
+        lastUpdated: '17 Nov 2026, 12:40:15',
+        itemName: foundComp.name || 'Component Identity',
+        category: 'Engineered Component'
+      };
+    }
+
+    // 4. Search in assemblies
+    const foundAsm = assemblies.find(
+      (asm) => asm.assemblyId?.toUpperCase() === qUpper ||
+               asm.serialNumber?.toUpperCase() === qUpper
+    );
+    if (foundAsm) {
+      return {
+        serialNumber: foundAsm.assemblyId || foundAsm.serialNumber || qUpper,
+        model: foundAsm.model || 'CP-3HP',
+        lotNumber: foundAsm.lotNumber || 'LOT-2007',
+        status: foundAsm.status || 'Complete',
+        lastUpdated: '17 Nov 2026, 12:40:15',
+        itemName: foundAsm.name || 'Pump Assembly',
+        category: 'Sub-Assembly'
+      };
+    }
+
+    // Fallback for custom search query
+    return {
+      serialNumber: qUpper,
+      model: qUpper.includes('SUB') ? 'KORVA-SUB-75' : qUpper.includes('SPL') ? 'KORVA-SPL-100' : 'CP-3HP',
+      lotNumber: 'LOT-2007',
+      status: 'Complete',
+      lastUpdated: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
+      itemName: qUpper,
+      category: 'Tracked Identity'
+    };
+  };
+
+  const [activePump, setActivePump] = useState(() => {
+    return lookupItem(initialSerial) || {
+      serialNumber: initialSerial,
+      model: initialSerial.includes('SUB') ? 'KORVA-SUB-75' : initialSerial.includes('SPL') ? 'KORVA-SPL-100' : 'CP-3HP',
+      lotNumber: 'LOT-2007',
+      status: 'Complete',
+      lastUpdated: '17 Nov 2026, 11:15:37'
+    };
   });
+
+  // Keep in sync with initialSearch / route param changes
+  useEffect(() => {
+    const s = (initialSearch || paramSerial || '').trim();
+    if (s && s !== activePump.serialNumber) {
+      setSearchQuery(s);
+      const res = lookupItem(s);
+      if (res) setActivePump(res);
+    }
+  }, [initialSearch, paramSerial]);
 
   const handleDirectionChange = (newDir) => {
     setDirection(newDir);
@@ -60,50 +244,16 @@ export const TraceabilityExplorer = ({ isEmbedded = false, externalTab }) => {
 
   const handleSearchSubmit = (e) => {
     if (e && e.preventDefault) e.preventDefault();
-    const q = searchQuery.trim().toUpperCase();
+    setShowSuggestions(false);
+    const q = searchQuery.trim();
     if (!q) return;
-
-    // Search in store finished goods first
-    const found = finishedGoods.find(
-      (fg) => fg.serialNumber?.toUpperCase() === q || 
-              fg.model?.toUpperCase().includes(q) || 
-              fg.identityLot?.toUpperCase() === q
-    );
-
-    if (found) {
-      setActivePump({
-        serialNumber: found.serialNumber,
-        model: found.model,
-        lotNumber: found.identityLot || 'LOT-2007',
-        status: found.traceabilityStatus || 'Complete',
-        lastUpdated: found.lastUpdated || '17 Nov 2026, 11:15:37'
-      });
-    } else {
-      setActivePump({
-        serialNumber: q,
-        model: q.includes('SUB') ? 'KORVA-SUB-75' : q.includes('SPL') ? 'KORVA-SPL-100' : 'CP-3HP',
-        lotNumber: 'LOT-2007',
-        status: 'Complete',
-        lastUpdated: '17 Nov 2026, 12:40:15'
-      });
+    const res = lookupItem(q);
+    if (res) {
+      setActivePump(res);
     }
   };
 
-  const handleSelectSuggestion = (serial) => {
-    setSearchQuery(serial);
-    const found = finishedGoods.find((fg) => fg.serialNumber === serial);
-    if (found) {
-      setActivePump({
-        serialNumber: found.serialNumber,
-        model: found.model,
-        lotNumber: found.identityLot,
-        status: found.traceabilityStatus,
-        lastUpdated: found.lastUpdated
-      });
-    }
-  };
-
-  // Backward Tracing Steps (Matching exact Base44 screenshot + Amazon/Flipkart tracking icons)
+  // Backward Tracing Steps (Dynamically reflects searched item / serial / pump)
   const backwardSteps = [
     {
       id: 'b1',
@@ -114,16 +264,16 @@ export const TraceabilityExplorer = ({ isEmbedded = false, externalTab }) => {
       statusType: 'completed',
       date: '28 Jul 2026',
       line1: '45 nos @ Rs 2,380',
-      line2Code: 'PO-2026-115',
+      line2Code: `PO-2026-${(activePump.serialNumber || '115').replace(/\D/g, '').slice(0, 3) || '115'}`,
       line2Partner: 'Lakshmi CNC Works',
       connector: '+40 DAYS',
       docType: 'Purchase Order',
-      docRef: 'PO-2026-115',
-      summary: 'Raw casting purchase order authorized under Flowtech ISO 9001:2015 procurement procedure.',
+      docRef: `PO-2026-${(activePump.serialNumber || '115').replace(/\D/g, '').slice(0, 3) || '115'}`,
+      summary: `Procurement authorized for ${activePump.itemName || activePump.serialNumber} under Flowtech ISO 9001:2015 procedure.`,
       details: {
         vendor: 'Lakshmi CNC Works',
         vendorCode: 'VND-LAKSHMI-01',
-        item: 'RM-CAST-IMP-3HP (CI Grade FG 260 Impeller Blank)',
+        item: `${activePump.serialNumber} (${activePump.itemName || activePump.model})`,
         orderedQty: '45 nos',
         unitRate: '₹2,380 / unit',
         totalValue: '₹1,07,100',
@@ -145,18 +295,18 @@ export const TraceabilityExplorer = ({ isEmbedded = false, externalTab }) => {
       status: 'Completed',
       statusType: 'completed',
       date: '08 Sept 2026',
-      line1: 'Lot LOT-2007 · 0 accepted',
+      line1: `Lot ${activePump.lotNumber} · Accepted`,
       line2Code: 'GRN-308',
       line2Partner: 'Lakshmi CNC Works',
       connector: '+64 DAYS',
       docType: 'Goods Receipt Note (GRN)',
       docRef: 'GRN-308',
-      summary: 'Physical consignment gate entry and weighment verification at receiving bay.',
+      summary: `Physical consignment gate entry and weighment verification at receiving bay for ${activePump.serialNumber}.`,
       details: {
         vendor: 'Lakshmi CNC Works',
         challanNo: 'DC-LK-4891',
         receivedQty: '45 nos',
-        lotAssigned: 'LOT-2007',
+        lotAssigned: activePump.lotNumber,
         receivingBay: 'STORES-BAY-01',
         unloadedBy: 'M. Selvam (Stores Operator)',
         heatNumber: 'HT-2026-8841',
@@ -165,7 +315,7 @@ export const TraceabilityExplorer = ({ isEmbedded = false, externalTab }) => {
       timeline: [
         { time: '08 Sept 2026, 10:20', event: 'Truck KA-01-E-9021 arrived at Factory Inward Gate' },
         { time: '08 Sept 2026, 11:45', event: 'Weighment slip verified and GRN-308 logged in ERP' },
-        { time: '08 Sept 2026, 13:10', event: 'Physical pieces tagged with barcode lot LOT-2007 in Quarantine Bay' }
+        { time: '08 Sept 2026, 13:10', event: `Physical pieces tagged with barcode lot ${activePump.lotNumber} in Quarantine Bay` }
       ]
     },
     {
@@ -182,18 +332,18 @@ export const TraceabilityExplorer = ({ isEmbedded = false, externalTab }) => {
       connector: 'SAME DAY',
       docType: 'Inward QC Inspection Log',
       docRef: 'QC-411',
-      summary: 'Coordinate measurement, hardness testing and ultrasonic surface defect analysis.',
+      summary: `Coordinate measurement, hardness testing and ultrasonic surface defect analysis for ${activePump.serialNumber}.`,
       details: {
         inspectedBy: 'R. Kulkarni (Quality Inspector)',
         sampleSize: '5 nos sampled per AQL Level II',
         hardnessMeasured: '210 BHN (Conforming)',
         outerDiameter: '160.02 mm (Tolerance ±0.05 mm)',
-        disposition: '44 Pieces Accepted (OKST), 1 Piece Sent for Minor Rework',
+        disposition: `44 Pieces Accepted (OKST) for ${activePump.serialNumber}`,
         defectObserved: 'Minor blowhole on collar flange (Reworkable)',
         certificateNo: 'NABL-QC-2026-992'
       },
       timeline: [
-        { time: '09 Nov 2026, 09:00', event: 'Samples drawn from LOT-2007 for metrology verification' },
+        { time: '09 Nov 2026, 09:00', event: `Samples drawn from ${activePump.lotNumber} for metrology verification` },
         { time: '09 Nov 2026, 11:30', event: 'Dimension & ultrasonic flaw testing completed' },
         { time: '09 Nov 2026, 14:00', event: 'QC-411 signed off; 44 units released to OKST inventory' }
       ]
@@ -222,8 +372,8 @@ export const TraceabilityExplorer = ({ isEmbedded = false, externalTab }) => {
         expectedReturn: '20 Nov 2026',
         gstDcRef: 'GST-DC-2026-0812',
         challanValue: '₹1,30,900',
-        inputConstituents: 'SH-100 (Shaft Blank), RT-100 (Rotor Core), CS-100 (Casing Body)',
-        transformationOutput: 'SA-100 (Shaft with Rotor Sub-Assembly, 1:1:1 Ratio)'
+        inputConstituents: `${activePump.serialNumber} (${activePump.itemName || activePump.model}), RT-100 (Rotor Core), CS-100 (Casing Body)`,
+        transformationOutput: `Sub-Assembly for ${activePump.model}`
       },
       timeline: [
         { time: '14 Oct 2026, 10:00', event: 'DC-OUT-202 created and authorized by Production Head' },
@@ -239,19 +389,19 @@ export const TraceabilityExplorer = ({ isEmbedded = false, externalTab }) => {
       status: 'Completed',
       statusType: 'completed',
       date: '14 Nov 2026',
-      line1: 'CP-3HP · identity LOT-2007',
-      line2Code: 'SP5-1042',
+      line1: `${activePump.model} · identity ${activePump.lotNumber}`,
+      line2Code: activePump.serialNumber,
       line2Partner: 'U-ASM-01',
       connector: null,
       docType: 'Assembly Traveler Card',
       docRef: 'ASM-2026-809',
-      summary: 'Complete rotor balancing, mechanical seal fitment, bearing mounting and casing assembly.',
+      summary: `Complete rotor balancing, mechanical seal fitment, bearing mounting and casing assembly for ${activePump.model}.`,
       details: {
         assemblyStation: 'U-ASM-01 (Station Line 1)',
         technician: 'K. Ramesh (Lead Assembler)',
-        pumpModel: 'CP-3HP Industrial Monoblock',
-        serialAllocated: 'SP5-1042',
-        casingBatch: 'LOT-2007',
+        pumpModel: activePump.model,
+        serialAllocated: activePump.serialNumber,
+        casingBatch: activePump.lotNumber,
         rotorBatch: 'ROT-3891',
         torqueTorqued: '75 Nm (Torque wrench calibrated)',
         sealInstalled: 'Silicon Carbide Mechanical Seal (32mm)'
@@ -259,12 +409,12 @@ export const TraceabilityExplorer = ({ isEmbedded = false, externalTab }) => {
       timeline: [
         { time: '14 Nov 2026, 08:30', event: 'Component kit picked from Stores against MRS-2026-44' },
         { time: '14 Nov 2026, 12:45', event: 'Assembly completed, shaft free-spin verified' },
-        { time: '14 Nov 2026, 16:00', event: 'Pump serialized as SP5-1042 and forwarded to Test Bed' }
+        { time: '14 Nov 2026, 16:00', event: `Pump serialized as ${activePump.serialNumber} and forwarded to Test Bed` }
       ]
     }
   ];
 
-  // Forward Tracing Steps (Matching exact Base44 screenshot + Amazon/Flipkart tracking icons)
+  // Forward Tracing Steps (Dynamically reflects searched item / serial / pump)
   const forwardSteps = [
     {
       id: 'f1',
@@ -274,24 +424,24 @@ export const TraceabilityExplorer = ({ isEmbedded = false, externalTab }) => {
       status: 'Completed',
       statusType: 'completed',
       date: '14 Nov 2026',
-      line1: 'CP-3HP · identity LOT-2007',
-      line2Code: 'SP5-1042',
+      line1: `${activePump.model} · identity ${activePump.lotNumber}`,
+      line2Code: activePump.serialNumber,
       line2Partner: 'U-ASM-01',
       connector: '+1 DAY',
       docType: 'Assembly Traveler Card',
       docRef: 'ASM-2026-809',
-      summary: 'Assembly completion and mechanical clearance check at production line.',
+      summary: `Assembly completion and mechanical clearance check at production line for ${activePump.serialNumber}.`,
       details: {
         assemblyStation: 'U-ASM-01 (Station Line 1)',
         technician: 'K. Ramesh (Lead Assembler)',
-        pumpModel: 'CP-3HP Industrial Monoblock',
-        serialAllocated: 'SP5-1042',
-        casingBatch: 'LOT-2007',
+        pumpModel: activePump.model,
+        serialAllocated: activePump.serialNumber,
+        casingBatch: activePump.lotNumber,
         insulationResistance: '> 50 Mega-ohms',
         supervisorSignoff: 'P. Nair (Production Manager)'
       },
       timeline: [
-        { time: '14 Nov 2026, 08:30', event: 'Kit issue verified against BOM-CP-3HP' },
+        { time: '14 Nov 2026, 08:30', event: `Kit issue verified against BOM-${activePump.model}` },
         { time: '14 Nov 2026, 14:15', event: 'Shaft run-out measured at 0.015 mm (Tolerance < 0.03 mm)' },
         { time: '14 Nov 2026, 17:00', event: 'Assembly Traveler signed off and moved to Hydro Test cell' }
       ]
@@ -310,12 +460,13 @@ export const TraceabilityExplorer = ({ isEmbedded = false, externalTab }) => {
       connector: 'SAME DAY',
       docType: 'Performance Test Certificate',
       docRef: 'TC-2026-904',
-      summary: 'The assembled pump undergoes performance testing to ensure it meets the required quality and operating standards.',
+      summary: `The assembled pump ${activePump.serialNumber} undergoes performance testing to ensure it meets quality standards.`,
       details: {
         testReportNumber: 'TC-2026-904',
         testDate: '15 Nov 2026',
         result: 'PASSED (NABL Calibrated)',
         testedBy: 'V. Sundaram (Chief Quality Officer)',
+        testedPump: `${activePump.serialNumber} (${activePump.model})`,
         flowRate: '17 m³/h (Duty Point: 16.5 m³/h)',
         shutOffHead: '31 meters',
         efficiency: '68.4% (Nominal 66.0%)',
@@ -337,15 +488,16 @@ export const TraceabilityExplorer = ({ isEmbedded = false, externalTab }) => {
       status: 'Completed',
       statusType: 'completed',
       date: '09 Aug 2026',
-      line1: 'KA-01-AB-4412 · Delivered',
+      line1: `${activePump.serialNumber} · In Transit`,
       line2Code: 'DSP-801',
       line2Partner: 'VRL Logistics',
       connector: '+3 DAYS',
       docType: 'Dispatch Challan & Gate Pass',
       docRef: 'DSP-801',
-      summary: 'Packaging in export-grade wooden crate, final nameplate photo-audit and carrier handover.',
+      summary: `Packaging in export-grade wooden crate, final nameplate photo-audit and carrier handover for ${activePump.serialNumber}.`,
       details: {
         dispatchNo: 'DSP-801',
+        pumpSerial: activePump.serialNumber,
         transporter: 'VRL Logistics (LR No: VRL-899120)',
         vehicleNo: 'KA-01-AB-4412',
         destination: 'Pune, Maharashtra',
@@ -374,10 +526,11 @@ export const TraceabilityExplorer = ({ isEmbedded = false, externalTab }) => {
       connector: null,
       docType: 'Proof of Delivery (POD) & Invoice',
       docRef: 'INV-2026-612',
-      summary: 'Consignment safely delivered to client site; signed consignment receipt received.',
+      summary: `Consignment for ${activePump.serialNumber} safely delivered to client site; signed consignment receipt received.`,
       details: {
         customer: 'Kirloskar Agencies Pune',
         customerCode: 'CUST-KIRL-08',
+        serialNumber: activePump.serialNumber,
         salesOrderRef: 'SO-2026-501',
         invoiceNumber: 'INV-2026-612',
         invoiceValue: '₹1,48,500 (Including GST)',
@@ -388,7 +541,7 @@ export const TraceabilityExplorer = ({ isEmbedded = false, externalTab }) => {
       timeline: [
         { time: '12 Aug 2026, 10:15', event: 'Consignment arrived at Kirloskar Agencies warehouse' },
         { time: '12 Aug 2026, 11:30', event: 'Uncrating inspection performed; zero transit damage noted' },
-        { time: '12 Aug 2026, 12:00', event: 'Customer POD signed and uploaded to Sieme Korva ERP' }
+        { time: '12 Aug 2026, 12:00', event: 'Customer POD signed and uploaded to Sieme Bee ERP' }
       ]
     }
   ];
@@ -402,54 +555,96 @@ export const TraceabilityExplorer = ({ isEmbedded = false, externalTab }) => {
       {/* ============================================================== */}
       {/* 1. TOP CONTROL BAR: Search Bar + Segmented Direction Switcher  */}
       {/* ============================================================== */}
-      <div className="bg-white rounded-[24px] p-4 sm:p-5 border border-[#E9EEF4] shadow-2xs flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4">
+      <div className="bg-white rounded-[24px] p-4 sm:p-5 border border-[#E9EEF4] shadow-2xs flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-4">
         
-        {/* Left: Search Bar & Segmented Direction Control */}
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 flex-1 max-w-4xl">
-          {/* Search Bar */}
-          <form onSubmit={handleSearchSubmit} className="relative flex-1">
+        {/* Left: Spacious Search Bar with Live Suggestions Dropdown */}
+        <div className="relative flex-1 max-w-xl">
+          <form onSubmit={handleSearchSubmit} className="relative w-full">
             <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
             <input
               type="text"
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search by Pump Serial / Model / Lot..."
-              className="w-full pl-10 pr-20 py-2.5 rounded-full border border-gray-200 text-xs focus:outline-none focus:ring-2 focus:ring-[#1E3A8A] bg-[#FAFAFA] font-medium text-gray-800 placeholder:text-gray-400 shadow-2xs"
+              onFocus={() => setShowSuggestions(true)}
+              onBlur={() => setTimeout(() => setShowSuggestions(false), 250)}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                setShowSuggestions(true);
+              }}
+              placeholder="Search by Item Code, Pump Serial, Model or Lot..."
+              className="w-full pl-10 pr-24 py-2.5 rounded-full border border-gray-200 text-xs focus:outline-none focus:ring-2 focus:ring-[#1E3A8A] bg-[#FAFAFA] font-medium text-gray-800 placeholder:text-gray-400 shadow-2xs transition-all"
             />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchQuery('');
+                  setShowSuggestions(false);
+                }}
+                className="absolute right-20 top-1/2 -translate-y-1/2 p-1 text-gray-400 hover:text-gray-600 transition-colors cursor-pointer"
+                title="Clear search"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
             <button
               type="submit"
-              className="absolute right-1.5 top-1/2 -translate-y-1/2 px-3 py-1 rounded-full bg-[#1E3A8A] text-white text-[11px] font-bold hover:bg-blue-900 transition-colors"
+              className="absolute right-1.5 top-1/2 -translate-y-1/2 px-4 py-1.5 rounded-full bg-[#1E3A8A] hover:bg-blue-900 text-white text-[11px] font-bold shadow-xs transition-all active:scale-95 cursor-pointer"
             >
               Search
             </button>
           </form>
 
-          {/* Quick Autocomplete Suggestions */}
-          <div className="hidden xl:flex items-center gap-1.5 text-[11px] text-gray-500">
-            <span className="font-semibold text-gray-400">Quick:</span>
-            {finishedGoods.slice(0, 3).map((fg) => (
-              <button
-                key={fg.serialNumber}
-                type="button"
-                onClick={() => handleSelectSuggestion(fg.serialNumber)}
-                className={`px-2 py-0.5 rounded-md font-mono text-[10.5px] font-bold transition-all border ${
-                  activePump.serialNumber === fg.serialNumber
-                    ? 'bg-blue-50 border-blue-300 text-blue-700'
-                    : 'bg-gray-100 hover:bg-gray-200 border-gray-200 text-gray-700'
-                }`}
-              >
-                {fg.serialNumber}
-              </button>
-            ))}
-          </div>
+          {/* Autocomplete Typing Suggestions Dropdown */}
+          {showSuggestions && suggestions.length > 0 && (
+            <div className="absolute top-full left-0 right-0 mt-2 bg-white rounded-2xl shadow-xl border border-gray-200/90 py-2 z-50 animate-in fade-in slide-in-from-top-1 overflow-hidden">
+              <div className="px-3.5 py-1 text-[10px] font-bold text-gray-400 uppercase tracking-wider border-b border-gray-100 flex items-center justify-between">
+                <span>Matching Items &amp; Serials ({suggestions.length})</span>
+                <span className="text-[9px] font-normal text-gray-400">Click to trace item</span>
+              </div>
+              <div className="max-h-64 overflow-y-auto divide-y divide-gray-50">
+                {suggestions.map((sug) => (
+                  <div
+                    key={sug.code}
+                    onMouseDown={() => {
+                      setSearchQuery(sug.code);
+                      setShowSuggestions(false);
+                      const res = lookupItem(sug.code);
+                      if (res) setActivePump(res);
+                    }}
+                    className="px-3.5 py-2.5 hover:bg-blue-50/80 cursor-pointer flex items-center justify-between gap-3 text-xs transition-colors group"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="w-7 h-7 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center font-bold text-[10px] shrink-0 group-hover:bg-blue-600 group-hover:text-white transition-colors">
+                        <Boxes className="w-3.5 h-3.5" />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-mono font-bold text-gray-900 group-hover:text-blue-700">{sug.code}</span>
+                          <span className="text-[10px] text-gray-400">({sug.category})</span>
+                        </div>
+                        <p className="text-[11px] text-gray-500 truncate">{sug.name}</p>
+                      </div>
+                    </div>
+                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-gray-100 text-gray-600 font-semibold group-hover:bg-blue-100 group-hover:text-blue-800 shrink-0">
+                      {sug.type}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
 
+        {/* Right: Segmented Direction Control & Live Verified Badge */}
+        <div className="flex flex-wrap items-center gap-3 justify-between lg:justify-end">
           {/* Segmented Navigation Control */}
-          <div className="inline-flex items-center p-1 rounded-full bg-[#F1F5F9] border border-gray-200/80 shadow-2xs flex-shrink-0">
+          <div className="inline-flex items-center p-1 rounded-full bg-[#F1F5F9] border border-gray-200/80 shadow-2xs">
             <button
+              type="button"
               onClick={() => handleDirectionChange('backward')}
-              className={`flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-bold transition-all ${
+              className={`flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-bold transition-all cursor-pointer ${
                 direction === 'backward'
-                  ? 'bg-[#0F172A] text-white shadow-sm'
+                  ? 'bg-gradient-to-r from-blue-700 to-indigo-800 text-white shadow-sm'
                   : 'bg-transparent text-gray-600 hover:text-gray-900'
               }`}
             >
@@ -457,10 +652,11 @@ export const TraceabilityExplorer = ({ isEmbedded = false, externalTab }) => {
               <span>Backward Traceability</span>
             </button>
             <button
+              type="button"
               onClick={() => handleDirectionChange('forward')}
-              className={`flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-bold transition-all ${
+              className={`flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-bold transition-all cursor-pointer ${
                 direction === 'forward'
-                  ? 'bg-[#0F172A] text-white shadow-sm'
+                  ? 'bg-gradient-to-r from-blue-700 to-indigo-800 text-white shadow-sm'
                   : 'bg-transparent text-gray-600 hover:text-gray-900'
               }`}
             >
@@ -468,70 +664,78 @@ export const TraceabilityExplorer = ({ isEmbedded = false, externalTab }) => {
               <span>→</span>
             </button>
           </div>
-        </div>
 
-        {/* Right Info: Live Certificate Status */}
-        <div className="flex items-center gap-2 self-start md:self-auto text-xs text-gray-500">
-          <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-          <span className="font-semibold text-gray-700">Digital Birth Certificate Validated</span>
+          {/* Live Certificate Status Badge */}
+          <div className="flex items-center gap-2 text-xs text-gray-600 bg-emerald-50/80 px-3 py-1.5 rounded-full border border-emerald-200 shrink-0">
+            <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
+            <span className="font-bold text-emerald-800">DPM 2D DataMatrix Verified</span>
+          </div>
         </div>
 
       </div>
 
       {/* ============================================================== */}
-      {/* 2. PUMP INFORMATION CAPSULE (Persistent across all states)     */}
+      {/* 2. PUMP INFORMATION CAPSULE (High-Tech Executive Industrial Look) */}
       {/* ============================================================== */}
-      <div className="bg-white rounded-[20px] px-6 py-4 border border-[#E9EEF4] shadow-2xs flex flex-wrap items-center justify-between gap-4">
-        <div className="flex flex-wrap items-center gap-6 sm:gap-8">
+      <div className="bg-gradient-to-r from-slate-900 via-slate-800 to-indigo-950 rounded-[24px] px-6 py-4.5 border border-slate-700/80 shadow-lg text-white flex flex-wrap items-center justify-between gap-4 relative overflow-hidden">
+        {/* Subtle background ambient mesh glow */}
+        <div className="absolute top-0 right-0 w-64 h-full bg-gradient-to-l from-indigo-500/10 to-transparent pointer-events-none" />
+        
+        <div className="flex flex-wrap items-center gap-6 sm:gap-8 relative z-10">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-indigo-500/20 border border-indigo-400/30 flex items-center justify-center text-indigo-400">
+              <Boxes className="w-5 h-5" />
+            </div>
+            <div>
+              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
+                Item / Serial (DPM Tag)
+              </span>
+              <span className="text-base font-black text-white font-mono mt-0.5 block tracking-wide">
+                {activePump.serialNumber}
+              </span>
+            </div>
+          </div>
+
+          <div className="h-8 w-px bg-slate-700 hidden sm:block" />
+
           <div>
-            <span className="text-[10.5px] font-bold text-gray-400 uppercase tracking-wider block">
-              Pump Serial
+            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
+              Pump Model / Description
             </span>
-            <span className="text-sm font-extrabold text-[#0F172A] font-mono mt-0.5 block">
-              {activePump.serialNumber}
+            <span className="text-sm font-extrabold text-blue-300 mt-0.5 block">
+              {activePump.itemName ? `${activePump.itemName} (${activePump.model})` : activePump.model}
             </span>
           </div>
 
-          <div className="h-6 w-px bg-gray-200 hidden sm:block" />
+          <div className="h-8 w-px bg-slate-700 hidden sm:block" />
 
           <div>
-            <span className="text-[10.5px] font-bold text-gray-400 uppercase tracking-wider block">
-              Model
+            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
+              Casting Batch Lot
             </span>
-            <span className="text-sm font-extrabold text-blue-700 mt-0.5 block">
-              {activePump.model}
-            </span>
-          </div>
-
-          <div className="h-6 w-px bg-gray-200 hidden sm:block" />
-
-          <div>
-            <span className="text-[10.5px] font-bold text-gray-400 uppercase tracking-wider block">
-              Identity Lot
-            </span>
-            <span className="text-sm font-bold text-gray-800 font-mono mt-0.5 block">
+            <span className="text-sm font-mono font-bold text-slate-200 mt-0.5 block">
               {activePump.lotNumber}
             </span>
           </div>
 
-          <div className="h-6 w-px bg-gray-200 hidden sm:block" />
+          <div className="h-8 w-px bg-slate-700 hidden sm:block" />
 
           <div>
-            <span className="text-[10.5px] font-bold text-gray-400 uppercase tracking-wider block">
-              Traceability Status
+            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
+              Genealogy Status
             </span>
-            <div className="flex items-center gap-1.5 mt-0.5">
-              <span className="w-2 h-2 rounded-full bg-emerald-500" />
-              <span className="text-xs font-bold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200">
-                {activePump.status}
+            <div className="flex items-center gap-2 mt-0.5">
+              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+              <span className="text-xs font-bold text-emerald-300 bg-emerald-500/20 px-2.5 py-0.5 rounded-full border border-emerald-400/30">
+                {activePump.status} · 100% Verified
               </span>
             </div>
           </div>
         </div>
 
-        <div className="text-right text-[11px] text-gray-400 flex items-center gap-1.5 self-start sm:self-auto">
-          <Clock className="w-3.5 h-3.5 text-gray-400" />
-          <span>Last Updated: <strong className="text-gray-600">{activePump.lastUpdated}</strong></span>
+        <div className="text-right text-[11px] text-slate-400 flex items-center gap-1.5 self-start sm:self-auto relative z-10 font-medium">
+          <Clock className="w-3.5 h-3.5 text-indigo-400" />
+          <span>Last Synchronized: <strong className="text-slate-200">{activePump.lastUpdated}</strong></span>
         </div>
       </div>
 
@@ -572,7 +776,7 @@ export const TraceabilityExplorer = ({ isEmbedded = false, externalTab }) => {
               <span>Amazon / Flipkart Style Shipment Milestone Tracker</span>
             </span>
             <span className="text-xs font-mono font-bold text-blue-800">
-              Tracking: SIEME-SP5-1042-IN · Carrier: VRL Logistics
+              Tracking: SIEME-{activePump.serialNumber}-IN · Carrier: VRL Logistics
             </span>
           </div>
 
@@ -716,7 +920,7 @@ export const TraceabilityExplorer = ({ isEmbedded = false, externalTab }) => {
             <span>Click any step to open the underlying documents.</span>
           </div>
           <span className="text-[11px] font-medium text-gray-400">
-            Powered by Sieme Korva Immutable Traceability Engine
+            Powered by Sieme Bee Immutable Traceability Engine
           </span>
         </div>
 

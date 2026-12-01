@@ -1,4 +1,5 @@
 ﻿import React, { useState, useMemo, useEffect } from 'react';
+import { useNavigate, Link } from 'react-router-dom';
 import { 
   RotateCw,
   Download,
@@ -27,6 +28,7 @@ import {
   Coins,
   Send,
   Barcode,
+  QrCode,
   ChevronDown,
   Info,
   Calendar,
@@ -51,6 +53,7 @@ import { useErpStore } from '../../store/useErpStore';
 import { StatusBadge } from '../common/StatusBadge';
 import { EmptyState } from '../common/EmptyState';
 import { FinseraBreadcrumb } from '../layout/FinseraBreadcrumb';
+import { PumpTraceabilityModal } from '../common/PumpTraceabilityModal';
 
 // Table Column Visibility Configurations
 const ITEM_TABLE_COLUMNS = [
@@ -227,6 +230,7 @@ const OPTIONAL_BOM_FIELDS_CONFIG = {
 };
 
 export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackupModal, onOpenTestGuide }) => {
+  const navigate = useNavigate();
   const todayIso = new Date().toISOString().split('T')[0];
   // Global ERP Store state
   const storeState = useErpStore();
@@ -476,6 +480,10 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
   const [editingBom, setEditingBom] = useState(null);
   const [isEditBomModalOpen, setIsEditBomModalOpen] = useState(false);
 
+  // In-Module Traceability Modal state (stays strictly inside Engineering module)
+  const [traceModalOpen, setTraceModalOpen] = useState(false);
+  const [traceSerial, setTraceSerial] = useState('');
+
   // Delete Confirmation state
   const [deleteConfirmData, setDeleteConfirmData] = useState(null); // { type: 'item' | 'bom', id: string, code: string, name?: string }
 
@@ -491,7 +499,12 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
     type: 'Component',
     category: 'Mechanical',
     uom: 'Nos',
-    trackingType: 'INDIVIDUAL',
+    isTraceable: false, // Item Traceability: false by default (click to enable)
+    traceabilityMode: 'INDIVIDUAL',
+    serialPrefix: '',
+    markingMethod: 'Laser DPM & DataMatrix QR',
+    traceabilityCheckpoint: 'ALL_STAGES',
+    trackingType: 'QUANTITY',
     makeOrBuy: 'Buy',
     qcRequired: true,
     productFamily: 'Centrifugal Process Pump',
@@ -545,6 +558,15 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
   const [tempSelectedBomFieldIds, setTempSelectedBomFieldIds] = useState([]);
   const [isAddBomFieldsModalOpen, setIsAddBomFieldsModalOpen] = useState(false);
   const [bomFieldSearchQuery, setBomFieldSearchQuery] = useState('');
+
+  // Filter items eligible for BOM: Exclude Semi Finished Goods (no need to show semi finished goods in BOM)
+  const bomEligibleItems = useMemo(() => {
+    return (items || []).filter(i => {
+      const cat = String(i.category || i.item_category || '').toLowerCase();
+      const typ = String(i.type || i.item_type || '').toLowerCase();
+      return !cat.includes('semi') && !typ.includes('semi');
+    });
+  }, [items]);
 
 
 
@@ -828,6 +850,9 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
     }
 
     try {
+      const isTraceable = Boolean(itemForm.isTraceable);
+      const trackingTypeVal = isTraceable ? (itemForm.traceabilityMode || itemForm.trackingType || 'INDIVIDUAL') : 'QUANTITY';
+
       const payload = {
         code: itemForm.code,
         name: itemForm.name,
@@ -835,7 +860,14 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
         type: itemForm.type,
         category: itemForm.category,
         uom: itemForm.uom,
-        trackingType: itemForm.trackingType,
+        isTraceable,
+        itemTraceability: isTraceable,
+        traceabilityMode: isTraceable ? (itemForm.traceabilityMode || 'INDIVIDUAL') : 'NONE',
+        serialPrefix: isTraceable ? (itemForm.serialPrefix || '') : '',
+        markingMethod: isTraceable ? (itemForm.markingMethod || 'Laser DPM & DataMatrix QR') : 'None',
+        traceabilityCheckpoint: isTraceable ? (itemForm.traceabilityCheckpoint || 'ALL_STAGES') : 'NONE',
+        trackingType: trackingTypeVal,
+        tracking_level: isTraceable ? (trackingTypeVal === 'LOT' ? 'Lot' : 'Serial') : 'Quantity',
         makeOrBuy: itemForm.makeOrBuy,
         qcRequired: itemForm.qcRequired,
         productFamily: itemForm.productFamily,
@@ -962,6 +994,11 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
 
   // Edit Item Handlers
   const handleOpenEditItem = (item) => {
+    const isTraceableInitial = Boolean(
+      item.isTraceable !== undefined 
+        ? item.isTraceable 
+        : (item.itemTraceability || item.trackingType === 'INDIVIDUAL' || item.trackingType === 'LOT' || item.trackingLevel === 'Serial' || item.tracking_level === 'Serial')
+    );
     setEditingItem(item);
     setEditItemForm({
       code: item.code || item.item_code || '',
@@ -970,7 +1007,12 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
       type: item.type || item.item_type || 'Component',
       category: item.category || item.item_category || 'Mechanical',
       uom: item.uom || item.stock_uom || 'Nos',
-      trackingType: item.trackingType || 'INDIVIDUAL',
+      isTraceable: isTraceableInitial,
+      traceabilityMode: item.traceabilityMode || (item.trackingType === 'LOT' ? 'LOT' : 'INDIVIDUAL'),
+      serialPrefix: item.serialPrefix || '',
+      markingMethod: item.markingMethod || 'Laser DPM & DataMatrix QR',
+      traceabilityCheckpoint: item.traceabilityCheckpoint || 'ALL_STAGES',
+      trackingType: isTraceableInitial ? (item.trackingType || 'INDIVIDUAL') : 'QUANTITY',
       makeOrBuy: item.makeOrBuy || 'Buy',
       qcRequired: item.qcRequired !== undefined ? item.qcRequired : true,
       productFamily: item.productFamily || item.product_family || 'Centrifugal Process Pump',
@@ -987,6 +1029,9 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
       return;
     }
     try {
+      const isTraceable = Boolean(editItemForm.isTraceable);
+      const trackingTypeVal = isTraceable ? (editItemForm.traceabilityMode || editItemForm.trackingType || 'INDIVIDUAL') : 'QUANTITY';
+
       updateItem(editingItem.id, {
         name: editItemForm.name,
         item_name: editItemForm.name,
@@ -997,8 +1042,14 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
         item_category: editItemForm.category,
         uom: editItemForm.uom,
         stock_uom: editItemForm.uom,
-        trackingType: editItemForm.trackingType,
-        tracking_level: editItemForm.trackingType,
+        isTraceable,
+        itemTraceability: isTraceable,
+        traceabilityMode: isTraceable ? (editItemForm.traceabilityMode || 'INDIVIDUAL') : 'NONE',
+        serialPrefix: isTraceable ? (editItemForm.serialPrefix || '') : '',
+        markingMethod: isTraceable ? (editItemForm.markingMethod || 'Laser DPM & DataMatrix QR') : 'None',
+        traceabilityCheckpoint: isTraceable ? (editItemForm.traceabilityCheckpoint || 'ALL_STAGES') : 'NONE',
+        trackingType: trackingTypeVal,
+        tracking_level: isTraceable ? (trackingTypeVal === 'LOT' ? 'Lot' : 'Serial') : 'Quantity',
         makeOrBuy: editItemForm.makeOrBuy,
         qcRequired: editItemForm.qcRequired,
         productFamily: editItemForm.productFamily,
@@ -2776,15 +2827,34 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
                           </td>
                         )}
 
-                        {/* Type / Category */}
+                        {/* Type / Category & Traceability Status */}
                         {itemVisibleColumns.includes('type') && (
                           <td className="py-3.5 px-4 whitespace-nowrap">
-                            <span className="px-2 py-0.5 rounded-md bg-gray-100 text-gray-700 text-[11px] font-medium mr-1.5">
-                              {item.type || item.item_type || 'Component'}
-                            </span>
-                            <span className="text-gray-500 text-[11px]">
-                              {item.category || item.item_category || 'Mechanical'}
-                            </span>
+                            <div className="flex flex-col gap-1 items-start">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span className={`px-2 py-0.5 rounded-md text-[11px] font-bold ${
+                                  (item.type || '').includes('Semi') || (item.category || '').includes('Semi')
+                                    ? 'bg-amber-100 text-amber-800 border border-amber-200'
+                                    : 'bg-gray-100 text-gray-700'
+                                }`}>
+                                  {item.type || item.item_type || 'Component'}
+                                </span>
+                                <span className="text-gray-500 text-[11px]">
+                                  {item.category || item.item_category || 'Mechanical'}
+                                </span>
+                              </div>
+                              {/* Traceability Flag: Traceable only if enabled */}
+                              {(item.isTraceable || item.itemTraceability || item.trackingLevel === 'Serial' || item.trackingType === 'INDIVIDUAL' || item.trackingType === 'LOT') ? (
+                                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 font-bold text-[10px] border border-emerald-200">
+                                  <QrCode className="w-2.5 h-2.5 text-emerald-600" />
+                                  <span>Traceable</span>
+                                </span>
+                              ) : (
+                                <span className="text-[10px] text-gray-400 font-medium">
+                                  Non-Traceable
+                                </span>
+                              )}
+                            </div>
                           </td>
                         )}
 
@@ -3012,13 +3082,15 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
 
                                 {/* Approved -> View Mode */}
                                 {status === 'APPROVED' && (
-                                  <button
-                                    onClick={() => setViewDetailItem(item)}
-                                    title="View Approved Item"
-                                    className="p-1.5 rounded-lg hover:bg-gray-100 text-gray-500 cursor-pointer"
-                                  >
-                                    <Eye className="w-4 h-4" />
-                                  </button>
+                                  <>
+                                    <button
+                                      onClick={() => setViewDetailItem(item)}
+                                      title="View Approved Item"
+                                      className="p-1.5 rounded-lg hover:bg-gray-100 text-gray-500 cursor-pointer"
+                                    >
+                                      <Eye className="w-4 h-4" />
+                                    </button>
+                                  </>
                                 )}
                               </>
                             )}
@@ -3444,6 +3516,7 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
                     >
                       <option value="Component">Component</option>
                       <option value="Raw Material">Raw Material</option>
+                      <option value="Semi Finished Goods">Semi Finished Goods</option>
                       <option value="Finished Good">Finished Good</option>
                       <option value="Sub-Assembly">Sub-Assembly</option>
                       <option value="Consumable">Consumable</option>
@@ -3466,11 +3539,12 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
                       <option value="Casting">Casting</option>
                       <option value="Machining">Machining</option>
                       <option value="Packaging">Packaging</option>
+                      <option value="Semi Finished Goods">Semi Finished Goods</option>
                     </select>
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                   {/* Stock UOM */}
                   <div>
                     <label className="block text-[11px] font-bold text-gray-700 mb-1">
@@ -3489,24 +3563,6 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
                     </select>
                   </div>
 
-                  {/* Tracking Level */}
-                  <div>
-                    <label className="block text-[11px] font-bold text-gray-700 mb-1">
-                      Tracking Level <span className="text-red-500">*</span>
-                    </label>
-                    <select
-                      value={itemForm.trackingType}
-                      onChange={(e) => setItemForm({ ...itemForm, trackingType: e.target.value })}
-                      className="w-full px-3 py-2 bg-white rounded-xl text-xs border border-gray-200 focus:outline-none focus:ring-2 focus:ring-purple-500"
-                    >
-                      <option value="INDIVIDUAL">Individual Serialized (Direct Part Mark)</option>
-                      <option value="LOT">Lot / Batch Tracked</option>
-                      <option value="QUANTITY">Quantity Only</option>
-                    </select>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   {/* Make or Buy */}
                   <div>
                     <label className="block text-[11px] font-bold text-gray-700 mb-1">
@@ -3537,6 +3593,119 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
                       <option value="No">No (Direct Stores Release)</option>
                     </select>
                   </div>
+                </div>
+
+                {/* ITEM TRACEABILITY SECTION (Click to trace; otherwise not needed) */}
+                <div className={`p-4 rounded-2xl border transition-all duration-200 ${itemForm.isTraceable ? 'bg-amber-50/60 border-amber-200 ring-1 ring-amber-300/40' : 'bg-gray-50/80 border-gray-200/80'}`}>
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3">
+                      <div className={`w-9 h-9 rounded-xl flex items-center justify-center font-bold transition-colors ${itemForm.isTraceable ? 'bg-amber-500 text-white shadow-xs' : 'bg-gray-200 text-gray-500'}`}>
+                        <QrCode className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <label 
+                            className="text-xs font-bold text-gray-900 cursor-pointer select-none"
+                            onClick={() => setItemForm(prev => ({ 
+                              ...prev, 
+                              isTraceable: !prev.isTraceable,
+                              trackingType: !prev.isTraceable ? (prev.traceabilityMode || 'INDIVIDUAL') : 'QUANTITY'
+                            }))}
+                          >
+                            Item Traceability
+                          </label>
+                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${itemForm.isTraceable ? 'bg-amber-100 text-amber-900 border border-amber-300' : 'bg-gray-200 text-gray-600'}`}>
+                            {itemForm.isTraceable ? 'Traceability Active' : 'Disabled (Standard Inventory)'}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-gray-500 mt-0.5">
+                          {itemForm.isTraceable 
+                            ? 'Traceability enabled: Serial & Lot genealogy will be tracked in Sieme Traceability Engine.' 
+                            : 'Click Item Traceability to track this item. Otherwise, only standard quantity tracking is applied.'}
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Toggle Button */}
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={Boolean(itemForm.isTraceable)}
+                      onClick={() => setItemForm(prev => ({ 
+                        ...prev, 
+                        isTraceable: !prev.isTraceable,
+                        trackingType: !prev.isTraceable ? (prev.traceabilityMode || 'INDIVIDUAL') : 'QUANTITY'
+                      }))}
+                      className={`relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${itemForm.isTraceable ? 'bg-amber-500' : 'bg-gray-300'}`}
+                    >
+                      <span
+                        className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-md ring-0 transition duration-200 ease-in-out ${itemForm.isTraceable ? 'translate-x-5' : 'translate-x-0'}`}
+                      />
+                    </button>
+                  </div>
+
+                  {/* EXTRA TRACEABILITY FIELDS — Shown ONLY if item traceability is clicked/enabled */}
+                  {itemForm.isTraceable && (
+                    <div className="mt-4 pt-3 border-t border-amber-200/70 grid grid-cols-1 sm:grid-cols-2 gap-3.5 animate-in fade-in duration-200">
+                      <div>
+                        <label className="block text-[11px] font-bold text-gray-800 mb-1">
+                          Traceability Tracking Mode <span className="text-red-500">*</span>
+                        </label>
+                        <select
+                          value={itemForm.traceabilityMode || 'INDIVIDUAL'}
+                          onChange={(e) => setItemForm({ ...itemForm, traceabilityMode: e.target.value, trackingType: e.target.value })}
+                          className="w-full px-3 py-2 bg-white rounded-xl text-xs border border-amber-200 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                        >
+                          <option value="INDIVIDUAL">Individual Serialized (Direct Part Mark / 2D Matrix)</option>
+                          <option value="LOT">Lot / Heat Batch Genealogy Tracked</option>
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] font-bold text-gray-800 mb-1">
+                          Serial / Trace Prefix
+                        </label>
+                        <input
+                          type="text"
+                          value={itemForm.serialPrefix || ''}
+                          onChange={(e) => setItemForm({ ...itemForm, serialPrefix: e.target.value })}
+                          placeholder="e.g. SN-IMP, LOT-CAS"
+                          className="w-full px-3 py-2 bg-white rounded-xl text-xs border border-amber-200 focus:outline-none focus:ring-2 focus:ring-amber-500 font-mono"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] font-bold text-gray-800 mb-1">
+                          Marking & Identification Method
+                        </label>
+                        <select
+                          value={itemForm.markingMethod || 'Laser DPM & DataMatrix QR'}
+                          onChange={(e) => setItemForm({ ...itemForm, markingMethod: e.target.value })}
+                          className="w-full px-3 py-2 bg-white rounded-xl text-xs border border-amber-200 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                        >
+                          <option value="Laser DPM & DataMatrix QR">Laser DPM & DataMatrix QR</option>
+                          <option value="Barcode 128 Label">Barcode 128 Scannable Label</option>
+                          <option value="Dot Peen Metal Stamping">Dot Peen Metal Stamping</option>
+                          <option value="RFID Tag / NFC Chip">RFID Tag / NFC Chip</option>
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] font-bold text-gray-800 mb-1">
+                          Traceability Checkpoints
+                        </label>
+                        <select
+                          value={itemForm.traceabilityCheckpoint || 'ALL_STAGES'}
+                          onChange={(e) => setItemForm({ ...itemForm, traceabilityCheckpoint: e.target.value })}
+                          className="w-full px-3 py-2 bg-white rounded-xl text-xs border border-amber-200 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                        >
+                          <option value="ALL_STAGES">All Stages (IQC → Machining → Assembly → Testing → Dispatch)</option>
+                          <option value="IQC_AND_ASSEMBLY">Inward IQC & Assembly Genealogy Only</option>
+                          <option value="DISPATCH_ONLY">Finished Testing & Customer Dispatch</option>
+                        </select>
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -3940,7 +4109,7 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
                   <button
                     type="button"
                     onClick={() => {
-                      const firstItem = items[0] || {};
+                      const firstItem = bomEligibleItems[0] || items[0] || {};
                       setBomForm({
                         ...bomForm,
                         components: [
@@ -3967,11 +4136,11 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
                   {bomForm.components.map((comp, idx) => (
                     <div key={idx} className="p-3 rounded-xl bg-gray-50 border border-gray-200 grid grid-cols-12 gap-2 items-center text-xs">
                       <div className="col-span-5">
-                        <label className="text-[10px] text-gray-400 font-bold block">Part / Item</label>
+                        <label className="text-[10px] text-gray-400 font-bold block">Part / Item (Raw Material / Component)</label>
                         <select
                           value={comp.itemCode}
                           onChange={(e) => {
-                            const selected = items.find(i => (i.code || i.item_code) === e.target.value);
+                            const selected = bomEligibleItems.find(i => (i.code || i.item_code) === e.target.value) || items.find(i => (i.code || i.item_code) === e.target.value);
                             const updated = [...bomForm.components];
                             updated[idx] = {
                               ...updated[idx],
@@ -3983,7 +4152,7 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
                           }}
                           className="w-full px-2 py-1 bg-white rounded text-xs border border-gray-200"
                         >
-                          {items.map(i => (
+                          {bomEligibleItems.map(i => (
                             <option key={i.code || i.item_code} value={i.code || i.item_code}>
                               {i.code || i.item_code} - {i.name || i.item_name}
                             </option>
@@ -4525,15 +4694,6 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
                   </div>
 
                   <div>
-                    <label className="block text-[11px] font-bold text-gray-500 mb-1">Tracking Level</label>
-                    <div className="p-2.5 rounded-xl bg-white border border-gray-200 text-xs font-medium text-gray-800">
-                      {viewDetailItem.trackingType || viewDetailItem.tracking_level || 'INDIVIDUAL'}
-                    </div>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
                     <label className="block text-[11px] font-bold text-gray-500 mb-1">Make or Buy</label>
                     <div className="p-2.5 rounded-xl bg-white border border-gray-200 text-xs font-medium text-gray-800">
                       {viewDetailItem.makeOrBuy || 'Buy'}
@@ -4570,6 +4730,71 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
                     </div>
                   </div>
                 </div>
+              </div>
+
+              {/* ITEM TRACEABILITY DETAILS CARD */}
+              <div className={`p-5 rounded-2xl border ${
+                (viewDetailItem.isTraceable || viewDetailItem.itemTraceability || viewDetailItem.trackingLevel === 'Serial' || viewDetailItem.trackingType === 'INDIVIDUAL' || viewDetailItem.trackingType === 'LOT')
+                  ? 'bg-amber-50/50 border-amber-200'
+                  : 'bg-gray-50 border-gray-200'
+              } space-y-3`}>
+                <div className="flex items-center justify-between pb-1 border-b border-gray-200/60">
+                  <div className="flex items-center gap-2">
+                    <QrCode className={`w-4 h-4 ${
+                      (viewDetailItem.isTraceable || viewDetailItem.itemTraceability || viewDetailItem.trackingLevel === 'Serial' || viewDetailItem.trackingType === 'INDIVIDUAL' || viewDetailItem.trackingType === 'LOT')
+                        ? 'text-amber-600'
+                        : 'text-gray-400'
+                    }`} />
+                    <span className="text-xs font-bold text-gray-900">Item Traceability Governance</span>
+                  </div>
+                  <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
+                    (viewDetailItem.isTraceable || viewDetailItem.itemTraceability || viewDetailItem.trackingLevel === 'Serial' || viewDetailItem.trackingType === 'INDIVIDUAL' || viewDetailItem.trackingType === 'LOT')
+                      ? 'bg-amber-100 text-amber-900 border border-amber-300'
+                      : 'bg-gray-200 text-gray-600'
+                  }`}>
+                    {(viewDetailItem.isTraceable || viewDetailItem.itemTraceability || viewDetailItem.trackingLevel === 'Serial' || viewDetailItem.trackingType === 'INDIVIDUAL' || viewDetailItem.trackingType === 'LOT')
+                      ? 'Traceability Active'
+                      : 'Disabled (Standard Inventory)'}
+                  </span>
+                </div>
+
+                {(viewDetailItem.isTraceable || viewDetailItem.itemTraceability || viewDetailItem.trackingLevel === 'Serial' || viewDetailItem.trackingType === 'INDIVIDUAL' || viewDetailItem.trackingType === 'LOT') ? (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 text-xs">
+                    <div>
+                      <span className="text-[10px] text-gray-500 font-bold block">Tracking Mode</span>
+                      <span className="font-semibold text-gray-800">{viewDetailItem.traceabilityMode || viewDetailItem.trackingType || 'INDIVIDUAL (Serialized)'}</span>
+                    </div>
+                    <div>
+                      <span className="text-[10px] text-gray-500 font-bold block">Serial Prefix</span>
+                      <span className="font-mono font-bold text-amber-900">{viewDetailItem.serialPrefix || 'Auto-assigned'}</span>
+                    </div>
+                    <div>
+                      <span className="text-[10px] text-gray-500 font-bold block">Marking Method</span>
+                      <span className="font-medium text-gray-700">{viewDetailItem.markingMethod || 'Laser DPM & QR Code'}</span>
+                    </div>
+                    <div>
+                      <span className="text-[10px] text-gray-500 font-bold block">Checkpoints</span>
+                      <span className="font-medium text-gray-700">{viewDetailItem.traceabilityCheckpoint || 'All Production Stages'}</span>
+                    </div>
+                    <div className="sm:col-span-2 pt-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setTraceSerial(viewDetailItem.code || viewDetailItem.item_code);
+                          setTraceModalOpen(true);
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs shadow-xs transition-all cursor-pointer"
+                      >
+                        <QrCode className="w-3.5 h-3.5" />
+                        <span>Trace in Traceability Explorer →</span>
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <p className="text-[11px] text-gray-500">
+                    This item is configured for standard quantity stocking without serial / lot genealogy tracking.
+                  </p>
+                )}
               </div>
 
               {/* SECTION 2: Configured Additional Information (Optional Form Fields) */}
@@ -5104,6 +5329,7 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
                   >
                     <option value="Component">Component</option>
                     <option value="Raw Material">Raw Material</option>
+                    <option value="Semi Finished Goods">Semi Finished Goods</option>
                     <option value="Finished Good">Finished Good</option>
                     <option value="Sub-Assembly">Sub-Assembly</option>
                     <option value="Consumable">Consumable</option>
@@ -5123,9 +5349,123 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
                     <option value="Casting">Casting</option>
                     <option value="Machining">Machining</option>
                     <option value="Packaging">Packaging</option>
+                    <option value="Semi Finished Goods">Semi Finished Goods</option>
                     <option value="Sealing">Sealing</option>
                   </select>
                 </div>
+              </div>
+
+              {/* ITEM TRACEABILITY SECTION IN EDIT MODAL */}
+              <div className={`p-4 rounded-2xl border transition-all duration-200 ${editItemForm.isTraceable ? 'bg-amber-50/60 border-amber-200 ring-1 ring-amber-300/40' : 'bg-gray-50/80 border-gray-200/80'}`}>
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    <div className={`w-9 h-9 rounded-xl flex items-center justify-center font-bold transition-colors ${editItemForm.isTraceable ? 'bg-amber-500 text-white shadow-xs' : 'bg-gray-200 text-gray-500'}`}>
+                      <QrCode className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <label 
+                          className="text-xs font-bold text-gray-900 cursor-pointer select-none"
+                          onClick={() => setEditItemForm(prev => ({ 
+                            ...prev, 
+                            isTraceable: !prev.isTraceable,
+                            trackingType: !prev.isTraceable ? (prev.traceabilityMode || 'INDIVIDUAL') : 'QUANTITY'
+                          }))}
+                        >
+                          Item Traceability
+                        </label>
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${editItemForm.isTraceable ? 'bg-amber-100 text-amber-900 border border-amber-300' : 'bg-gray-200 text-gray-600'}`}>
+                          {editItemForm.isTraceable ? 'Traceability Active' : 'Disabled (Standard Inventory)'}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-gray-500 mt-0.5">
+                        {editItemForm.isTraceable 
+                          ? 'Traceability active: Serial & Lot genealogy tracked in Sieme Traceability Engine.' 
+                          : 'Click Item Traceability to track this item. Otherwise, standard quantity tracking is applied.'}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Toggle Button */}
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={Boolean(editItemForm.isTraceable)}
+                    onClick={() => setEditItemForm(prev => ({ 
+                      ...prev, 
+                      isTraceable: !prev.isTraceable,
+                      trackingType: !prev.isTraceable ? (prev.traceabilityMode || 'INDIVIDUAL') : 'QUANTITY'
+                    }))}
+                    className={`relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${editItemForm.isTraceable ? 'bg-amber-500' : 'bg-gray-300'}`}
+                  >
+                    <span
+                      className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-md ring-0 transition duration-200 ease-in-out ${editItemForm.isTraceable ? 'translate-x-5' : 'translate-x-0'}`}
+                    />
+                  </button>
+                </div>
+
+                {/* Extra fields if traceable */}
+                {editItemForm.isTraceable && (
+                  <div className="mt-4 pt-3 border-t border-amber-200/70 grid grid-cols-1 sm:grid-cols-2 gap-3.5 animate-in fade-in duration-200">
+                    <div>
+                      <label className="block text-[11px] font-bold text-gray-800 mb-1">
+                        Traceability Tracking Mode <span className="text-red-500">*</span>
+                      </label>
+                      <select
+                        value={editItemForm.traceabilityMode || 'INDIVIDUAL'}
+                        onChange={(e) => setEditItemForm({ ...editItemForm, traceabilityMode: e.target.value, trackingType: e.target.value })}
+                        className="w-full px-3 py-2 bg-white rounded-xl text-xs border border-amber-200 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                      >
+                        <option value="INDIVIDUAL">Individual Serialized (Direct Part Mark / 2D Matrix)</option>
+                        <option value="LOT">Lot / Heat Batch Genealogy Tracked</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-bold text-gray-800 mb-1">
+                        Serial / Trace Prefix
+                      </label>
+                      <input
+                        type="text"
+                        value={editItemForm.serialPrefix || ''}
+                        onChange={(e) => setEditItemForm({ ...editItemForm, serialPrefix: e.target.value })}
+                        placeholder="e.g. SN-IMP, LOT-CAS"
+                        className="w-full px-3 py-2 bg-white rounded-xl text-xs border border-amber-200 focus:outline-none focus:ring-2 focus:ring-amber-500 font-mono"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-bold text-gray-800 mb-1">
+                        Marking & Identification Method
+                      </label>
+                      <select
+                        value={editItemForm.markingMethod || 'Laser DPM & DataMatrix QR'}
+                        onChange={(e) => setEditItemForm({ ...editItemForm, markingMethod: e.target.value })}
+                        className="w-full px-3 py-2 bg-white rounded-xl text-xs border border-amber-200 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                      >
+                        <option value="Laser DPM & DataMatrix QR">Laser DPM & DataMatrix QR</option>
+                        <option value="Barcode 128 Label">Barcode 128 Scannable Label</option>
+                        <option value="Dot Peen Metal Stamping">Dot Peen Metal Stamping</option>
+                        <option value="RFID Tag / NFC Chip">RFID Tag / NFC Chip</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-bold text-gray-800 mb-1">
+                        Traceability Checkpoints
+                      </label>
+                      <select
+                        value={editItemForm.traceabilityCheckpoint || 'ALL_STAGES'}
+                        onChange={(e) => setEditItemForm({ ...editItemForm, traceabilityCheckpoint: e.target.value })}
+                        className="w-full px-3 py-2 bg-white rounded-xl text-xs border border-amber-200 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                      >
+                        <option value="ALL_STAGES">All Stages (IQC → Machining → Assembly → Testing → Dispatch)</option>
+                        <option value="IQC_AND_ASSEMBLY">Inward IQC & Assembly Genealogy Only</option>
+                        <option value="DISPATCH_ONLY">Finished Testing & Customer Dispatch</option>
+                      </select>
+                    </div>
+                  </div>
+                )}
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -5451,6 +5791,16 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
           </div>
         </div>
       )}
+
+      {/* PUMP TRACEABILITY & GENEALOGY MODAL (STAYS STRICTLY INSIDE ENGINEERING MODULE) */}
+      <PumpTraceabilityModal
+        isOpen={traceModalOpen}
+        onClose={() => {
+          setTraceModalOpen(false);
+          setTraceSerial('');
+        }}
+        initialSerial={traceSerial}
+      />
 
     </div>
   );

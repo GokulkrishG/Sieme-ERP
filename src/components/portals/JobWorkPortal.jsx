@@ -1843,14 +1843,19 @@ export const JobWorkPortal = ({
                                 )}
                                 {returnsVisibleColumns.includes('rackAssigned') && (
                                   <td className="py-3.5 px-4 text-center">
-                                    {(jwr.assignedRack || jwr.rackLocation || jwr.targetRack) ? (
-                                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold font-mono bg-emerald-50 text-emerald-800 border border-emerald-200">
-                                        <MapPin className="w-3 h-3" />
-                                        {jwr.assignedRack || jwr.rackLocation || jwr.targetRack}
-                                      </span>
-                                    ) : (
-                                      <span className="text-gray-400 text-[11px]">Pending IQC</span>
-                                    )}
+                                    {(() => {
+                                      const assignedCode = jwr.rackAssigned || jwr.assignedRack || jwr.rackLocation || jwr.targetRack;
+                                      if (!assignedCode) {
+                                        return <span className="text-gray-400 text-[11px]">Pending IQC</span>;
+                                      }
+                                      const isRed = (assignedCode || '').toUpperCase().includes('RED') || (assignedCode || '').toUpperCase().includes('Q01') || (jwr.status || '').toUpperCase() === 'RJST';
+                                      return (
+                                        <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold font-mono border ${isRed ? 'bg-rose-50 text-rose-800 border-rose-200' : 'bg-emerald-50 text-emerald-800 border-emerald-200'}`}>
+                                          <MapPin className="w-3 h-3" />
+                                          {assignedCode}
+                                        </span>
+                                      );
+                                    })()}
                                   </td>
                                 )}
                                 {returnsVisibleColumns.includes('status') && (
