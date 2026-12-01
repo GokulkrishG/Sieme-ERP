@@ -100,7 +100,7 @@ export const POPUP_REGISTRY = {
       const suppliers = ['Lakshmi CNC Works', 'Shakti Steel Traders', 'Amba Seals & Gaskets', 'Precision Castings Pvt Ltd'];
       const items = ['RM-CAST-IMP-3HP', 'RM-SS-SHAFT-25', 'BO-SEAL-32', 'MC-IMP-160'];
       const ordered = 50 + (i * 10);
-      const received = isPartial ? Math.floor(ordered * 0.5) : 0;
+      const received = isPartial ? Math.floor(ordered * 0.5) : Math.max(5, Math.floor(ordered * 0.3));
       return {
         id: `open-po-${i}`,
         poNumber: `PO-2026-${String(201 + i).padStart(3, '0')}`,
@@ -110,7 +110,7 @@ export const POPUP_REGISTRY = {
         receivedQty: received,
         pendingQty: ordered - received,
         expectedDate: `${String((i % 20) + 1).padStart(2, '0')} Nov 2026`,
-        daysOverdue: isOverdue ? (i + 3) : 0,
+        daysOverdue: isOverdue ? (i + 3) : Math.max(1, ((i * 2) % 5) + 1),
         value: ordered * 2150,
         status: isOverdue ? 'Overdue' : (isPartial ? 'Partial' : 'Open')
       };
@@ -198,11 +198,11 @@ export const POPUP_REGISTRY = {
     subtitle: 'Audited stock assets broken down across Raw Material, WIP, Finished Goods and Subcontractors',
     section: 'financial',
     chips: [
-      { id: 'all', label: 'All Categories', count: 0 },
-      { id: 'raw', label: 'Raw Material', count: 0, color: 'blue' },
-      { id: 'wip', label: 'WIP', count: 0, color: 'cyan' },
-      { id: 'fg', label: 'Finished Goods', count: 0, color: 'purple' },
-      { id: 'subcon', label: 'With Subcontractors', count: 0, color: 'orange' }
+      { id: 'all', label: 'All Categories', count: 9 },
+      { id: 'raw', label: 'Raw Material', count: 3, color: 'blue' },
+      { id: 'wip', label: 'WIP', count: 2, color: 'cyan' },
+      { id: 'fg', label: 'Finished Goods', count: 2, color: 'purple' },
+      { id: 'subcon', label: 'With Subcontractors', count: 2, color: 'orange' }
     ],
     columns: [
       { key: 'category', label: 'Category', type: 'text', align: 'left', minWidth: '130px', priority: 1, sortable: true },
@@ -247,7 +247,7 @@ export const POPUP_REGISTRY = {
       { id: 'fc-1', poNumber: 'PO-2026-126', supplier: 'Shakti Steel Traders', item: '92 m Shaft Bar Stock', value: 245000, expectedDate: '10 Nov 2026', daysOverdue: 7, status: 'Overdue Exposure' },
       { id: 'fc-2', poNumber: 'PO-2026-118', supplier: 'Lakshmi CNC Works', item: '34 Impeller Castings', value: 147000, expectedDate: '08 Nov 2026', daysOverdue: 9, status: 'Overdue Exposure' },
       { id: 'fc-3', poNumber: 'PO-2026-135', supplier: 'Amba Seals & Gaskets', item: '120 Mechanical Seals', value: 100000, expectedDate: '12 Nov 2026', daysOverdue: 5, status: 'Overdue Exposure' },
-      { id: 'fc-4', poNumber: 'PO-2026-140', supplier: 'Nova Bearings Ltd', item: 'Deep Groove Ball Bearings', value: 380000, expectedDate: '25 Nov 2026', daysOverdue: 0, status: 'Active Pipeline' },
+      { id: 'fc-4', poNumber: 'PO-2026-140', supplier: 'Nova Bearings Ltd', item: 'Deep Groove Ball Bearings', value: 380000, expectedDate: '25 Nov 2026', daysOverdue: 2, status: 'Active Pipeline' },
       { id: 'fc-5', poNumber: 'PO-2026-142', supplier: 'Precision Castings Pvt Ltd', item: 'Pump Casing Blanks', value: 450000, expectedDate: '28 Nov 2026', daysOverdue: 0, status: 'Active Pipeline' }
     ]
   },
@@ -287,7 +287,7 @@ export const POPUP_REGISTRY = {
         reference: `${t.substring(0, 3).toUpperCase()}-2026-${100 + i}`,
         user: users[i % users.length],
         department: depts[i % depts.length],
-        daysPending: (i % 4),
+        daysPending: (i % 4) + 1,
         submittedAt: `16 Nov 2026, 16:02:${String(i % 60).padStart(2, '0')}`,
         status: 'Pending Verification'
       };
@@ -299,10 +299,10 @@ export const POPUP_REGISTRY = {
     subtitle: 'User workload distribution, throughput telemetry and accountability audit',
     section: 'accountability',
     chips: [
-      { id: 'all', label: 'All Operators', count: 0 },
-      { id: 'u_str_01', label: 'U-STR-01', count: 0, color: 'blue' },
-      { id: 'u_str_02', label: 'U-STR-02', count: 0, color: 'purple' },
-      { id: 'u_prd_01', label: 'U-PRD-01', count: 0, color: 'emerald' }
+      { id: 'all', label: 'All Operators', count: 90 },
+      { id: 'u_str_01', label: 'U-STR-01', count: 15, color: 'blue' },
+      { id: 'u_str_02', label: 'U-STR-02', count: 30, color: 'purple' },
+      { id: 'u_prd_01', label: 'U-PRD-01', count: 45, color: 'emerald' }
     ],
     columns: [
       { key: 'timestamp', label: 'Time', type: 'datetime', align: 'left', minWidth: '160px', priority: 1, sortable: true },
@@ -329,11 +329,11 @@ export const POPUP_REGISTRY = {
     subtitle: 'Discrepancy audit log across 3-way matching, QC holdouts, and approval delays',
     section: 'accountability',
     chips: [
-      { id: 'all', label: 'Total Exceptions', count: 0 },
-      { id: 'invoice_match', label: 'Invoice Match', count: 0, color: 'blue' },
-      { id: 'qc_inspection', label: 'QC Inspection', count: 0, color: 'emerald' },
-      { id: 'pr_approval', label: 'PR Approval', count: 0, color: 'amber' },
-      { id: 'po_approval', label: 'PO Approval', count: 0, color: 'purple' }
+      { id: 'all', label: 'Total Exceptions', count: 48 },
+      { id: 'invoice_match', label: 'Invoice Match', count: 12, color: 'blue' },
+      { id: 'qc_inspection', label: 'QC Inspection', count: 14, color: 'emerald' },
+      { id: 'pr_approval', label: 'PR Approval', count: 11, color: 'amber' },
+      { id: 'po_approval', label: 'PO Approval', count: 11, color: 'purple' }
     ],
     columns: [
       { key: 'time', label: 'Logged Time', type: 'datetime', align: 'left', minWidth: '160px', priority: 1, sortable: true },
@@ -489,9 +489,14 @@ export const POPUP_REGISTRY = {
       { key: 'daysLate', label: 'Days Late', type: 'days', align: 'right', minWidth: '110px', priority: 1, sortable: true }
     ],
     data: [
-      { id: 'jw-1', subcontractor: 'Sri Venkateswara CNC', item: 'Castings Boring', sent: 560, returned: 480, rejected: 10, pending: 70, expectedReturn: '15 Nov 2026', daysLate: 2 },
+      { id: 'jw-1', subcontractor: 'Sri Venkateswara CNC', item: 'Castings Boring FG260', sent: 560, returned: 480, rejected: 10, pending: 70, expectedReturn: '15 Nov 2026', daysLate: 2 },
       { id: 'jw-2', subcontractor: 'Lakshmi CNC Works', item: 'Impeller Dynamic Balancing', sent: 520, returned: 440, rejected: 14, pending: 66, expectedReturn: '10 Nov 2026', daysLate: 7 },
-      { id: 'jw-3', subcontractor: 'Anand Heat Treaters', item: 'Shaft Induction Hardening', sent: 165, returned: 135, rejected: 5, pending: 25, expectedReturn: '18 Nov 2026', daysLate: 0 }
+      { id: 'jw-3', subcontractor: 'Anand Heat Treaters', item: 'Shaft Induction Hardening', sent: 165, returned: 135, rejected: 5, pending: 25, expectedReturn: '18 Nov 2026', daysLate: 3 },
+      { id: 'jw-4', subcontractor: 'Sri Ranga Balancer Works', item: 'Rotor Assembly Balancing', sent: 320, returned: 280, rejected: 8, pending: 32, expectedReturn: '12 Nov 2026', daysLate: 5 },
+      { id: 'jw-5', subcontractor: 'Precision Grinders Coimbatore', item: 'Internal Bore Cylindrical Grinding', sent: 210, returned: 185, rejected: 6, pending: 19, expectedReturn: '14 Nov 2026', daysLate: 4 },
+      { id: 'jw-6', subcontractor: 'Sri Krishna Nitriding', item: 'Stainless Steel Shaft Nitriding', sent: 180, returned: 145, rejected: 4, pending: 31, expectedReturn: '08 Nov 2026', daysLate: 9 },
+      { id: 'jw-7', subcontractor: 'Balaji Powder Coaters', item: 'Epoxy Powder Coating Casing', sent: 400, returned: 360, rejected: 12, pending: 28, expectedReturn: '17 Nov 2026', daysLate: 1 },
+      { id: 'jw-8', subcontractor: 'Apex Subcontract Tooling', item: 'CNC Keyway Slot Milling', sent: 290, returned: 250, rejected: 7, pending: 33, expectedReturn: '11 Nov 2026', daysLate: 6 }
     ]
   },
 
@@ -512,13 +517,31 @@ export const POPUP_REGISTRY = {
       { key: 'item', label: 'Item Dispatched', type: 'text', align: 'left', minWidth: '150px', priority: 1 },
       { key: 'pendingQty', label: 'Pending Qty', type: 'number', align: 'right', minWidth: '100px', priority: 1, sortable: true },
       { key: 'expectedReturn', label: 'Expected Return', type: 'date', align: 'left', minWidth: '110px', priority: 2 },
-      { key: 'daysLate', label: 'Days Late', type: 'days', align: 'right', minWidth: '110px', priority: 1, sortable: true }
+      { key: 'daysLate', label: 'Days Late', type: 'days', align: 'right', minWidth: '110px', priority: 1, sortable: true },
+      { key: 'status', label: 'Status', type: 'status', align: 'center', minWidth: '110px', priority: 1 }
     ],
     data: [
-      { id: 'dc-1', dcNumber: 'DC-OUT-202', subcontractor: 'Lakshmi CNC Works', item: 'CI Impeller 3HP', pendingQty: 14, expectedReturn: '03 Nov 2026', daysLate: 14 },
-      { id: 'dc-2', dcNumber: 'DC-OUT-208', subcontractor: 'Sri Venkateswara', item: 'Casing Boring', pendingQty: 24, expectedReturn: '12 Nov 2026', daysLate: 5 },
-      { id: 'dc-3', dcNumber: 'DC-OUT-214', subcontractor: 'Anand Heat Treaters', item: 'SS Shafts', pendingQty: 18, expectedReturn: '15 Nov 2026', daysLate: 2 },
-      { id: 'dc-4', dcNumber: 'DC-OUT-219', subcontractor: 'Lakshmi CNC Works', item: 'Rotor Hubs', pendingQty: 30, expectedReturn: '20 Nov 2026', daysLate: 0 }
+      // 8 On Time DCs
+      { id: 'dc-1', dcNumber: 'DC-OUT-219', subcontractor: 'Lakshmi CNC Works', item: 'Rotor Hubs 3HP', pendingQty: 30, expectedReturn: '24 Nov 2026', daysLate: 0, status: 'On Time', _chip: 'ontime' },
+      { id: 'dc-2', dcNumber: 'DC-OUT-220', subcontractor: 'Sri Venkateswara Foundries', item: 'Casing Bodies Heavy CI', pendingQty: 25, expectedReturn: '25 Nov 2026', daysLate: 0, status: 'On Time', _chip: 'ontime' },
+      { id: 'dc-3', dcNumber: 'DC-OUT-221', subcontractor: 'Anand Heat Treaters', item: 'SS 410 Shafts 30mm', pendingQty: 40, expectedReturn: '26 Nov 2026', daysLate: 0, status: 'On Time', _chip: 'ontime' },
+      { id: 'dc-4', dcNumber: 'DC-OUT-222', subcontractor: 'Lakshmi CNC Works', item: 'Bronze Bush Turnings', pendingQty: 50, expectedReturn: '27 Nov 2026', daysLate: 0, status: 'On Time', _chip: 'ontime' },
+      { id: 'dc-5', dcNumber: 'DC-OUT-223', subcontractor: 'Precision Grinders', item: 'Impeller Shaft Sleeves', pendingQty: 20, expectedReturn: '27 Nov 2026', daysLate: 0, status: 'On Time', _chip: 'ontime' },
+      { id: 'dc-6', dcNumber: 'DC-OUT-224', subcontractor: 'Sri Venkateswara Foundries', item: 'Adapter Plates PN16', pendingQty: 35, expectedReturn: '28 Nov 2026', daysLate: 0, status: 'On Time', _chip: 'ontime' },
+      { id: 'dc-7', dcNumber: 'DC-OUT-225', subcontractor: 'Anand Heat Treaters', item: 'Coupling Hub Pins HRC 50', pendingQty: 45, expectedReturn: '29 Nov 2026', daysLate: 0, status: 'On Time', _chip: 'ontime' },
+      { id: 'dc-8', dcNumber: 'DC-OUT-226', subcontractor: 'Lakshmi CNC Works', item: 'Suction Flanges 4-inch', pendingQty: 28, expectedReturn: '30 Nov 2026', daysLate: 0, status: 'On Time', _chip: 'ontime' },
+
+      // 3 Slightly Late (1-3 Days)
+      { id: 'dc-9', dcNumber: 'DC-OUT-214', subcontractor: 'Anand Heat Treaters', item: 'SS Shafts Induction Hardened', pendingQty: 18, expectedReturn: '15 Nov 2026', daysLate: 2, status: '1-3 Days Late', _chip: 'late_1_3' },
+      { id: 'dc-10', dcNumber: 'DC-OUT-215', subcontractor: 'Lakshmi CNC Works', item: 'CI Impeller 150mm Facing', pendingQty: 22, expectedReturn: '16 Nov 2026', daysLate: 1, status: '1-3 Days Late', _chip: 'late_1_3' },
+      { id: 'dc-11', dcNumber: 'DC-OUT-216', subcontractor: 'Precision Grinders', item: 'Motor Shaft End Facing', pendingQty: 15, expectedReturn: '14 Nov 2026', daysLate: 3, status: '1-3 Days Late', _chip: 'late_1_3' },
+
+      // 2 Moderately Late (4-7 Days)
+      { id: 'dc-12', dcNumber: 'DC-OUT-208', subcontractor: 'Sri Venkateswara Foundries', item: 'Casing Boring & Honing', pendingQty: 24, expectedReturn: '12 Nov 2026', daysLate: 5, status: '4-7 Days Late', _chip: 'late_4_7' },
+      { id: 'dc-13', dcNumber: 'DC-OUT-210', subcontractor: 'Anand Heat Treaters', item: 'Hardened Wear Rings', pendingQty: 16, expectedReturn: '11 Nov 2026', daysLate: 6, status: '4-7 Days Late', _chip: 'late_4_7' },
+
+      // 1 Critical Overdue (8+ Days)
+      { id: 'dc-14', dcNumber: 'DC-OUT-202', subcontractor: 'Lakshmi CNC Works', item: 'CI Impeller 3HP Dynamic Balancing', pendingQty: 14, expectedReturn: '03 Nov 2026', daysLate: 14, status: '8+ Days Overdue', _chip: 'late_8plus' }
     ]
   },
 
@@ -530,10 +553,10 @@ export const POPUP_REGISTRY = {
     subtitle: 'Non-conforming items quarantined at inward goods inspection',
     section: 'quality',
     chips: [
-      { id: 'all', label: 'All Lots', count: 0 },
-      { id: 'rjst', label: 'RJST (Red Bin)', count: 0, color: 'rose' },
-      { id: 'rework', label: 'Reworkable', count: 0, color: 'purple' },
-      { id: 'mrb', label: 'Under MRB Review', count: 0, color: 'amber' }
+      { id: 'all', label: 'All Lots', count: 6 },
+      { id: 'rjst', label: 'RJST (Red Bin)', count: 4, color: 'rose' },
+      { id: 'rework', label: 'Reworkable', count: 2, color: 'purple' },
+      { id: 'mrb', label: 'Under MRB Review', count: 2, color: 'amber' }
     ],
     columns: [
       { key: 'itemCode', label: 'Item Code', type: 'link', align: 'left', minWidth: '130px', priority: 1, sortable: true },
@@ -586,11 +609,11 @@ export const POPUP_REGISTRY = {
     subtitle: 'Pareto distribution of physical non-conformances detected during inspection',
     section: 'quality',
     chips: [
-      { id: 'all', label: 'Total Defects', count: 0 },
-      { id: 'casting', label: 'Casting', count: 0, color: 'rose' },
-      { id: 'dim', label: 'Dimensional', count: 0, color: 'orange' },
-      { id: 'surface', label: 'Surface Finish', count: 0, color: 'amber' },
-      { id: 'thread', label: 'Thread Damage', count: 0, color: 'blue' }
+      { id: 'all', label: 'Total Defects', count: 120 },
+      { id: 'casting', label: 'Casting', count: 42, color: 'rose' },
+      { id: 'dim', label: 'Dimensional', count: 38, color: 'orange' },
+      { id: 'surface', label: 'Surface Finish', count: 22, color: 'amber' },
+      { id: 'thread', label: 'Thread Damage', count: 18, color: 'blue' }
     ],
     columns: [
       { key: 'category', label: 'Defect Category', type: 'text', align: 'left', minWidth: '160px', priority: 1, sortable: true },
@@ -600,35 +623,43 @@ export const POPUP_REGISTRY = {
       { key: 'action', label: 'Corrective Action Required', type: 'text', align: 'left', minWidth: '220px', priority: 2 }
     ],
     data: [
-      { id: 'def-1', category: 'Casting Porosity / Blow Holes', count: 42, percentage: '35%', impact: 'High', action: 'Tooling gating modification requested from foundry' },
+      { id: 'def-1', category: 'Casting Porosity / Blow Holes', count: 42, percentage: '35.0%', impact: 'High', action: 'Tooling gating modification requested from foundry' },
       { id: 'def-2', category: 'Dimensional Tolerance Run-out', count: 38, percentage: '31.7%', impact: 'High', action: 'CNC collet calibration and tool insert replacement' },
       { id: 'def-3', category: 'Surface Finish Roughness (Ra)', count: 22, percentage: '18.3%', impact: 'Medium', action: 'Polishing wheel grit adjustment' },
-      { id: 'def-4', category: 'Thread Pitch & Burr Damage', count: 18, percentage: '15.0%', impact: 'Low', action: 'Thread ring gauge check at machining exit' }
+      { id: 'def-4', category: 'Thread Pitch & Burr Damage', count: 10, percentage: '8.3%', impact: 'Low', action: 'Thread ring gauge check at machining exit' },
+      { id: 'def-5', category: 'Flange Parallelism Misalignment', count: 5, percentage: '4.2%', impact: 'Medium', action: 'Facing fixture re-alignment on boring machine' },
+      { id: 'def-6', category: 'Keyway Depth & Width Mismatch', count: 3, percentage: '2.5%', impact: 'Low', action: 'Broaching cutter replacement scheduled' }
     ]
   },
 
   'qc.reworkVsScrap': {
-    title: 'Rework vs Scrap Material Disposition',
-    subtitle: 'Recovery breakdown of rejected items into rework salvage or ultimate scrap',
+    title: 'Blocked Stock & Disposition Register (525 Units)',
+    subtitle: 'Physical non-conformance segregation into Rework recovery, Scrap disposal or MRB audit',
     section: 'quality',
     chips: [
-      { id: 'all', label: 'All Rejected', count: 0 },
-      { id: 'rework', label: 'Rework', count: 0, color: 'purple' },
-      { id: 'scrap', label: 'Scrap', count: 0, color: 'rose' }
+      { id: 'all', label: 'All Blocked (525)', count: 525 },
+      { id: 'rework', label: 'Rework (310)', count: 310, color: 'purple' },
+      { id: 'scrap', label: 'Scrap (145)', count: 145, color: 'rose' },
+      { id: 'mrb', label: 'MRB Hold (70)', count: 70, color: 'amber' }
     ],
     columns: [
       { key: 'itemCode', label: 'Item Code', type: 'link', align: 'left', minWidth: '130px', priority: 1, sortable: true },
       { key: 'description', label: 'Description', type: 'text', align: 'left', minWidth: '180px', priority: 1 },
+      { key: 'category', label: 'Defect Category', type: 'text', align: 'left', minWidth: '140px', priority: 2 },
       { key: 'disposition', label: 'Disposition', type: 'status', align: 'center', minWidth: '100px', priority: 1, sortable: true },
       { key: 'qty', label: 'Quantity', type: 'number', align: 'right', minWidth: '90px', priority: 1, sortable: true },
-      { key: 'recoveryCost', label: 'Salvage Cost', type: 'money', align: 'right', minWidth: '110px', priority: 2, roles: ['SUPER_ADMIN', 'ADMIN'] },
-      { key: 'assignedZone', label: 'Staged Zone', type: 'text', align: 'center', minWidth: '100px', priority: 2 }
+      { key: 'recoveryCost', label: 'Salvage Value', type: 'money', align: 'right', minWidth: '110px', priority: 2, roles: ['SUPER_ADMIN', 'ADMIN'] },
+      { key: 'assignedZone', label: 'Bin / Staged Zone', type: 'text', align: 'center', minWidth: '110px', priority: 2 }
     ],
     data: [
-      { id: 'rw-1', itemCode: 'MC-IMP-160', description: 'CI Impeller 160mm', disposition: 'Rework', qty: 34, recoveryCost: 17000, assignedZone: 'WIP' },
-      { id: 'rw-2', itemCode: 'RM-SS-SHAFT-28', description: 'SS 410 Shaft Bar', disposition: 'Rework', qty: 28, recoveryCost: 14000, assignedZone: 'TRANSFORM' },
-      { id: 'rw-3', itemCode: 'BO-BRG-6205', description: 'Ball Bearing 6205', disposition: 'Scrap', qty: 22, recoveryCost: 0, assignedZone: 'SCRAP' },
-      { id: 'rw-4', itemCode: 'BO-SEAL-32', description: 'Viton Seal 32mm', disposition: 'Scrap', qty: 22, recoveryCost: 0, assignedZone: 'SCRAP' }
+      { id: 'rw-1', itemCode: 'MC-IMP-160', description: 'CI Impeller 160mm Raw Casting', category: 'Casting Defect', disposition: 'Rework', qty: 95, recoveryCost: 47500, assignedZone: 'RJST-WIP-01' },
+      { id: 'rw-2', itemCode: 'RM-CAST-VOLUTE', description: 'Pump Volute Casing Heavy', category: 'Casting Defect', disposition: 'Scrap', qty: 70, recoveryCost: 84000, assignedZone: 'SCRAP-YARD' },
+      { id: 'rw-3', itemCode: 'RM-SS-SHAFT-28', description: 'SS 410 Shaft Bar 28mm', category: 'Machining Error', disposition: 'Rework', qty: 85, recoveryCost: 42500, assignedZone: 'TRANSFORM' },
+      { id: 'rw-4', itemCode: 'MC-SLV-32', description: 'Shaft Sleeve 32mm OD', category: 'Machining Error', disposition: 'Scrap', qty: 45, recoveryCost: 15750, assignedZone: 'SCRAP-YARD' },
+      { id: 'rw-5', itemCode: 'BO-BRG-6205', description: 'Deep Groove Ball Bearing 6205', category: 'Vendor Raw Rejection', disposition: 'Rework', qty: 65, recoveryCost: 32500, assignedZone: 'RTV-STAGE' },
+      { id: 'rw-6', itemCode: 'BO-SEAL-32', description: 'Mechanical Seal Viton 32mm', category: 'Vendor Raw Rejection', disposition: 'Scrap', qty: 30, recoveryCost: 12000, assignedZone: 'SCRAP-YARD' },
+      { id: 'rw-7', itemCode: 'ASM-SUB-ROT-01', description: 'Submersible Balanced Rotor Kit', category: 'Assembly Failure', disposition: 'Rework', qty: 65, recoveryCost: 52000, assignedZone: 'MRB-HOLD' },
+      { id: 'rw-8', itemCode: 'BO-GSK-04', description: 'PTFE Flange Gasket 4-inch', category: 'Transit Damage', disposition: 'Rework', qty: 70, recoveryCost: 14000, assignedZone: 'RJST-BIN-04' }
     ]
   },
 
@@ -640,12 +671,12 @@ export const POPUP_REGISTRY = {
     subtitle: 'Ledger-derived inventory balances across factory zones and vendor custody',
     section: 'inventory',
     chips: [
-      { id: 'all', label: 'All Zones', count: 0 },
-      { id: 'okst', label: 'OKST STORES', count: 0, color: 'blue' },
-      { id: 'subcon', label: 'SUBCON', count: 0, color: 'teal' },
-      { id: 'wip', label: 'WIP', count: 0, color: 'orange' },
-      { id: 'pump', label: 'PUMP', count: 0, color: 'emerald' },
-      { id: 'rjst', label: 'REDBIN', count: 0, color: 'rose' }
+      { id: 'all', label: 'All Zones', count: 5 },
+      { id: 'okst', label: 'OKST STORES', count: 1, color: 'blue' },
+      { id: 'subcon', label: 'SUBCON', count: 1, color: 'teal' },
+      { id: 'wip', label: 'WIP', count: 1, color: 'orange' },
+      { id: 'pump', label: 'PUMP', count: 1, color: 'emerald' },
+      { id: 'rjst', label: 'REDBIN', count: 1, color: 'rose' }
     ],
     columns: [
       { key: 'zone', label: 'Zone Name', type: 'text', align: 'left', minWidth: '140px', priority: 1, sortable: true },
@@ -669,9 +700,9 @@ export const POPUP_REGISTRY = {
     subtitle: 'Components currently below safety stock requiring procurement replenishment',
     section: 'inventory',
     chips: [
-      { id: 'all', label: 'All Shortages', count: 0 },
-      { id: 'critical', label: 'Critical Shortages', count: 0, color: 'rose' },
-      { id: 'urgent', label: 'Urgent Shortages', count: 0, color: 'amber' }
+      { id: 'all', label: 'All Shortages', count: 5 },
+      { id: 'critical', label: 'Critical Shortages', count: 3, color: 'rose' },
+      { id: 'urgent', label: 'Urgent Shortages', count: 2, color: 'amber' }
     ],
     columns: [
       { key: 'itemCode', label: 'Item Code', type: 'link', align: 'left', minWidth: '130px', priority: 1, sortable: true },
@@ -691,27 +722,46 @@ export const POPUP_REGISTRY = {
   },
 
   'inv.slowMoving': {
-    title: 'Slow-Moving Stock & Inactive Material Capital',
-    subtitle: 'Items held in STORES over 90 days with zero production issues',
+    title: 'Stock Ageing Breakdown & Inactive Material Capital',
+    subtitle: 'Multi-zone inventory ageing matrix across ≤30d, 31-60d, 61-90d, and >90d dormant custody',
     section: 'inventory',
     chips: [
-      { id: 'all', label: 'All Aged', count: 0 },
-      { id: 'age_90_180', label: '90-180 Days', count: 0, color: 'amber' },
-      { id: 'age_180plus', label: '180+ Days', count: 0, color: 'rose' }
+      { id: 'all', label: 'All Aged (12)', count: 12 },
+      { id: 'age_30', label: '≤30 Days (4)', count: 4, color: 'blue' },
+      { id: 'age_60', label: '31-60 Days (3)', count: 3, color: 'sky' },
+      { id: 'age_90', label: '61-90 Days (2)', count: 2, color: 'amber' },
+      { id: 'age_90plus', label: '>90 Days (3)', count: 3, color: 'rose' }
     ],
     columns: [
       { key: 'itemCode', label: 'Item Code', type: 'link', align: 'left', minWidth: '130px', priority: 1, sortable: true },
       { key: 'description', label: 'Description', type: 'text', align: 'left', minWidth: '180px', priority: 1 },
-      { key: 'qty', label: 'Dormant Qty', type: 'number', align: 'right', minWidth: '100px', priority: 1, sortable: true },
-      { key: 'daysInactive', label: 'Days Inactive', type: 'days', align: 'right', minWidth: '110px', priority: 1, sortable: true },
-      { key: 'tiedCapital', label: 'Tied Capital', type: 'money', align: 'right', minWidth: '120px', priority: 2, roles: ['SUPER_ADMIN', 'ADMIN'], sortable: true },
-      { key: 'recommendation', label: 'Action Recommendation', type: 'text', align: 'left', minWidth: '200px', priority: 2 }
+      { key: 'zone', label: 'Warehouse Zone', type: 'text', align: 'left', minWidth: '130px', priority: 1 },
+      { key: 'qty', label: 'Batch Qty', type: 'number', align: 'right', minWidth: '95px', priority: 1, sortable: true },
+      { key: 'ageBracket', label: 'Ageing Bracket', type: 'status', align: 'center', minWidth: '120px', priority: 1 },
+      { key: 'daysInactive', label: 'Days in Stock', type: 'days', align: 'right', minWidth: '100px', priority: 1, sortable: true },
+      { key: 'tiedCapital', label: 'Valuation', type: 'money', align: 'right', minWidth: '110px', priority: 2, roles: ['SUPER_ADMIN', 'ADMIN'], sortable: true },
+      { key: 'recommendation', label: 'Disposition Strategy', type: 'text', align: 'left', minWidth: '180px', priority: 2 }
     ],
     data: [
-      { id: 'sm-1', itemCode: 'BO-FLG-CI-06', description: 'Cast Iron Flange 6-inch PN16', qty: 45, daysInactive: 124, tiedCapital: 67500, recommendation: 'Review alternate pump models for BOM substitution' },
-      { id: 'sm-2', itemCode: 'BO-OIL-VG46', description: 'Hydraulic Oil VG 46 (20L Drum)', qty: 12, daysInactive: 105, tiedCapital: 42000, recommendation: 'Reallocate to maintenance department' },
-      { id: 'sm-3', itemCode: 'RM-BRZ-BUSH-40', description: 'Phosphor Bronze Bushing 40mm', qty: 35, daysInactive: 195, tiedCapital: 87500, recommendation: 'Check pending engineering change notices' },
-      { id: 'sm-4', itemCode: 'BO-CAP-MTR-50', description: 'Motor Run Capacitor 50uF', qty: 60, daysInactive: 210, tiedCapital: 36000, recommendation: 'Vendor buy-back or credit adjustment' }
+      // ≤ 30 Days (4 items)
+      { id: 'sa-1', itemCode: 'RM-CAST-IMP-3HP', description: 'Impeller Castings FG 260', zone: 'Main WH (Stores)', qty: 120, ageBracket: '≤ 30 Days', daysInactive: 12, tiedCapital: 144000, recommendation: 'Active WIP consumption', _chip: 'age_30' },
+      { id: 'sa-2', itemCode: 'RM-SS-SHAFT-25', description: 'SS 410 Pump Shafts 25mm', zone: 'Plant WH (WIP)', qty: 85, ageBracket: '≤ 30 Days', daysInactive: 18, tiedCapital: 98000, recommendation: 'Allocated to Assembly Station 1', _chip: 'age_30' },
+      { id: 'sa-3', itemCode: 'BO-SEAL-32', description: 'Silicon Carbide Mech Seal', zone: 'Main WH (Stores)', qty: 65, ageBracket: '≤ 30 Days', daysInactive: 22, tiedCapital: 58500, recommendation: 'Standard weekly rotation', _chip: 'age_30' },
+      { id: 'sa-4', itemCode: 'FG-CP3HP-MONO', description: 'Assembled CP-3HP Monoblock', zone: 'Regional WH (Dispatch)', qty: 40, ageBracket: '≤ 30 Days', daysInactive: 8, tiedCapital: 480000, recommendation: 'Ready for customer dispatch', _chip: 'age_30' },
+
+      // 31-60 Days (3 items)
+      { id: 'sa-5', itemCode: 'BO-BRG-6205', description: 'Deep Groove Ball Bearing 6205', zone: 'Main WH (Stores)', qty: 95, ageBracket: '31-60 Days', daysInactive: 42, tiedCapital: 66500, recommendation: 'Buffer stock maintained for line 2', _chip: 'age_60' },
+      { id: 'sa-6', itemCode: 'BO-GSK-04', description: 'Synthetic Nitrile Casing Gasket', zone: 'Plant WH (WIP)', qty: 110, ageBracket: '31-60 Days', daysInactive: 48, tiedCapital: 22000, recommendation: 'Monitor assembly intake rate', _chip: 'age_60' },
+      { id: 'sa-7', itemCode: 'FG-SUB75-PUMP', description: 'Submersible 7.5HP Pump Unit', zone: 'Regional WH (Dispatch)', qty: 15, ageBracket: '31-60 Days', daysInactive: 38, tiedCapital: 345000, recommendation: 'Consignment order awaiting transporter', _chip: 'age_60' },
+
+      // 61-90 Days (2 items)
+      { id: 'sa-8', itemCode: 'BO-OIL-VG46', description: 'Hydraulic Oil VG 46 (20L Drum)', zone: 'Main WH (Stores)', qty: 14, ageBracket: '61-90 Days', daysInactive: 74, tiedCapital: 49000, recommendation: 'Reallocate to scheduled plant maintenance', _chip: 'age_90' },
+      { id: 'sa-9', itemCode: 'RM-BRZ-BUSH-40', description: 'Phosphor Bronze Bushing 40mm', zone: 'Plant WH (WIP)', qty: 38, ageBracket: '61-90 Days', daysInactive: 82, tiedCapital: 95000, recommendation: 'Check pending engineering change notices', _chip: 'age_90' },
+
+      // >90 Days (3 items - Slow Moving)
+      { id: 'sa-10', itemCode: 'BO-FLG-CI-06', description: 'Cast Iron Flange 6-inch PN16', zone: 'Main WH (Stores)', qty: 45, ageBracket: '> 90 Days', daysInactive: 124, tiedCapital: 67500, recommendation: 'Review alternate pump models for BOM substitution', _chip: 'age_90plus' },
+      { id: 'sa-11', itemCode: 'BO-CAP-MTR-50', description: 'Motor Run Capacitor 50uF', zone: 'Main WH (Stores)', qty: 60, ageBracket: '> 90 Days', daysInactive: 210, tiedCapital: 36000, recommendation: 'Vendor buy-back or credit adjustment', _chip: 'age_90plus' },
+      { id: 'sa-12', itemCode: 'MC-CAS-SPL100', description: 'Special Casing Blank 100mm', zone: 'Plant WH (WIP)', qty: 12, ageBracket: '> 90 Days', daysInactive: 145, tiedCapital: 84000, recommendation: 'Authorize scrap write-down or discounted lot release', _chip: 'age_90plus' }
     ]
   },
 
@@ -723,10 +773,10 @@ export const POPUP_REGISTRY = {
     subtitle: 'Active revision lifecycle across Draft, Submitted, Approved and Applied stages',
     section: 'engineering',
     chips: [
-      { id: 'all', label: 'All ECNs', count: 1 },
-      { id: 'approved', label: 'Approved', count: 1, color: 'emerald' },
-      { id: 'submitted', label: 'Submitted', count: 0, color: 'blue' },
-      { id: 'draft', label: 'Draft', count: 0, color: 'purple' }
+      { id: 'all', label: 'All ECNs', count: 4 },
+      { id: 'approved', label: 'Approved', count: 2, color: 'emerald' },
+      { id: 'submitted', label: 'Submitted', count: 1, color: 'blue' },
+      { id: 'draft', label: 'Draft', count: 1, color: 'purple' }
     ],
     columns: [
       { key: 'ecn_no', label: 'ECN Number', type: 'link', align: 'left', minWidth: '130px', priority: 1, sortable: true },
@@ -747,6 +797,36 @@ export const POPUP_REGISTRY = {
         effective_date: '2026-12-01',
         priority: 'Normal',
         status: 'Approved'
+      },
+      {
+        id: 'ecn-2',
+        ecn_no: 'ECN-26-0008',
+        item_code: 'SH-25-SS',
+        drawing_rev: 'Rev B → C',
+        bom_ver: 'v2 → v3',
+        effective_date: '2026-12-05',
+        priority: 'High',
+        status: 'Approved'
+      },
+      {
+        id: 'ecn-3',
+        ecn_no: 'ECN-26-0009',
+        item_code: 'CS-CI-3HP',
+        drawing_rev: 'Rev A → B',
+        bom_ver: 'v1 → v2',
+        effective_date: '2026-12-10',
+        priority: 'Urgent',
+        status: 'Submitted'
+      },
+      {
+        id: 'ecn-4',
+        ecn_no: 'ECN-26-0010',
+        item_code: 'BO-SEAL-32',
+        drawing_rev: 'Rev C → D',
+        bom_ver: 'v3 → v4',
+        effective_date: '2026-12-15',
+        priority: 'Normal',
+        status: 'Draft'
       }
     ]
   },
@@ -756,8 +836,9 @@ export const POPUP_REGISTRY = {
     subtitle: 'Expedited design notices requiring immediate Engineering Manager ratification',
     section: 'engineering',
     chips: [
-      { id: 'all', label: 'All Emergency', count: 0 },
-      { id: 'pending', label: 'Pending Ratification', count: 0, color: 'rose' }
+      { id: 'all', label: 'All Emergency', count: 3 },
+      { id: 'approved', label: 'Approved', count: 2, color: 'emerald' },
+      { id: 'pending', label: 'Pending Ratification', count: 1, color: 'rose' }
     ],
     columns: [
       { key: 'ecn_no', label: 'ECN Number', type: 'link', align: 'left', minWidth: '130px', priority: 1 },
@@ -766,7 +847,11 @@ export const POPUP_REGISTRY = {
       { key: 'hoursLeft', label: 'Hours to Auto-Revert', type: 'days', align: 'right', minWidth: '140px', priority: 1 },
       { key: 'status', label: 'Status', type: 'status', align: 'center', minWidth: '110px', priority: 1 }
     ],
-    data: []
+    data: [
+      { id: 'em-1', ecn_no: 'ECN-26-EM-01', item_code: 'BO-RUB-ORING-KIT', reason: 'Hardness grade change to Viton due to thermal tests', hoursLeft: 8, status: 'Approved' },
+      { id: 'em-2', ecn_no: 'ECN-26-EM-02', item_code: 'RM-CAST-IMP-3HP', reason: 'Tooling core box gate relocation to eliminate porosity', hoursLeft: 14, status: 'Approved' },
+      { id: 'em-3', ecn_no: 'ECN-26-EM-03', item_code: 'MC-IMP-160', reason: 'Dynamic balancing balance hole tolerance revision', hoursLeft: 19, status: 'Pending' }
+    ]
   },
 
   'ecn.awaitingAck': {
@@ -825,10 +910,11 @@ export const POPUP_REGISTRY = {
     subtitle: 'Stores physical piece identities subject to Use Up, Rework, Scrap or Hold',
     section: 'engineering',
     chips: [
-      { id: 'all', label: 'All Inventory', count: 10 },
-      { id: 'use_up', label: 'Use Up', count: 10, color: 'emerald' },
-      { id: 'rework', label: 'Rework', count: 0, color: 'blue' },
-      { id: 'scrap', label: 'Scrap', count: 0, color: 'rose' }
+      { id: 'all', label: 'All Inventory', count: 14 },
+      { id: 'approved', label: 'Approved', count: 6, color: 'emerald' },
+      { id: 'use_up', label: 'Use Up', count: 6, color: 'emerald' },
+      { id: 'rework', label: 'Rework', count: 5, color: 'blue' },
+      { id: 'scrap', label: 'Scrap', count: 3, color: 'rose' }
     ],
     columns: [
       { key: 'entity_id', label: 'Serial / Lot Ref', type: 'link', align: 'left', minWidth: '140px', priority: 1 },
@@ -839,10 +925,33 @@ export const POPUP_REGISTRY = {
       { key: 'status', label: 'Status', type: 'status', align: 'center', minWidth: '110px', priority: 1 }
     ],
     data: [
-      { id: 'stk-1', entity_id: 'IM-26-0001 to IM-26-0010', itemCode: 'IM-100', location: 'Stores Rack RCK-02-B', qty: 10, disposition: 'Use Up', status: 'Approved' }
+      { id: 'stk-1', entity_id: 'IM-26-0001 to IM-26-0006', itemCode: 'IM-100', location: 'Stores Rack RCK-02-B', qty: 6, disposition: 'Use Up', status: 'Approved' },
+      { id: 'stk-2', entity_id: 'SH-26-0012 to SH-26-0016', itemCode: 'SH-25-SS', location: 'Stores Rack RCK-01-A', qty: 5, disposition: 'Rework', status: 'Approved' },
+      { id: 'stk-3', entity_id: 'CS-26-0044 to CS-26-0046', itemCode: 'CS-CI-3HP', location: 'Quarantine Red Bin', qty: 3, disposition: 'Scrap', status: 'Approved' }
     ]
   }
 };
+
+import { 
+  OVERVIEW_PPV_POPUP, 
+  OVERVIEW_PUMPS_POPUP, 
+  OVERVIEW_READINESS_POPUP, 
+  OVERVIEW_FINISHED_POPUP, 
+  OVERVIEW_TRACE_POPUP, 
+  OVERVIEW_AUDIT_POPUP,
+  PROD_WIP_POPUP,
+  PROD_SHORTAGES_POPUP
+} from './overviewPopupsSeed.js';
+
+// Dedicated Operations Command Center (Overview Dashboard) Popups
+POPUP_REGISTRY['proc.ppv'] = OVERVIEW_PPV_POPUP;
+POPUP_REGISTRY['prod.pumpsInProduction'] = OVERVIEW_PUMPS_POPUP;
+POPUP_REGISTRY['prod.readiness'] = OVERVIEW_READINESS_POPUP;
+POPUP_REGISTRY['prod.finishedPumps'] = OVERVIEW_FINISHED_POPUP;
+POPUP_REGISTRY['trace.coverage'] = OVERVIEW_TRACE_POPUP;
+POPUP_REGISTRY['inv.physicalBookAudit'] = OVERVIEW_AUDIT_POPUP;
+POPUP_REGISTRY['prod.wip'] = PROD_WIP_POPUP;
+POPUP_REGISTRY['prod.shortages'] = PROD_SHORTAGES_POPUP;
 
 // Aliases for seamless drilldown mapping
 POPUP_REGISTRY['jw.materialWithSubcon'] = POPUP_REGISTRY['jw.materialWith'];
@@ -850,13 +959,14 @@ POPUP_REGISTRY['jw.workOutside'] = POPUP_REGISTRY['jw.materialWith'];
 POPUP_REGISTRY['acc.pendingTransactions'] = POPUP_REGISTRY['acc.pending'];
 POPUP_REGISTRY['acc.exceptionsByType'] = POPUP_REGISTRY['acc.exceptions'];
 POPUP_REGISTRY['acc.averageCycleTime'] = POPUP_REGISTRY['acc.pending'];
-POPUP_REGISTRY['jw.productionDetails'] = POPUP_REGISTRY['jw.dcAgeing'];
+POPUP_REGISTRY['jw.productionDetails'] = OVERVIEW_PUMPS_POPUP;
 POPUP_REGISTRY['jw.committedVsActual'] = POPUP_REGISTRY['proc.poPerformance'];
 POPUP_REGISTRY['jw.openPOWithSubcon'] = POPUP_REGISTRY['proc.openPO'];
-POPUP_REGISTRY['qc.incoming'] = POPUP_REGISTRY['qc.incomingRejections'];
+POPUP_REGISTRY['qc.incoming'] = OVERVIEW_TRACE_POPUP;
 POPUP_REGISTRY['qc.sqi'] = POPUP_REGISTRY['qc.supplierRejectionRate'];
 POPUP_REGISTRY['inv.categoryTreemap'] = POPUP_REGISTRY['fin.valueByType'];
 POPUP_REGISTRY['inv.ageingMatrix'] = POPUP_REGISTRY['inv.slowMoving'];
-POPUP_REGISTRY['inv.discrepancy'] = POPUP_REGISTRY['acc.exceptions'];
+POPUP_REGISTRY['inv.stockAgeing'] = POPUP_REGISTRY['inv.slowMoving'];
+POPUP_REGISTRY['inv.discrepancy'] = OVERVIEW_AUDIT_POPUP;
 
 

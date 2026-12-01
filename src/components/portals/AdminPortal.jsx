@@ -213,7 +213,7 @@ export const AdminPortal = ({
     const liveSession = {
       id: 'SES-26-LIVE',
       userId: currentEmployee?.id || 'DEV-SUPER-ADMIN',
-      userName: currentEmployee?.name || 'Sieme Korva Master Admin',
+      userName: currentEmployee?.name || 'Sieme Bee Master Admin',
       userEmail: currentEmployee?.email || 'siemeerp@gmail.com',
       role: activeRole || 'SUPER_ADMIN',
       roleName: activeRole === 'SUPER_ADMIN' ? 'Administrator' : (ROLES[activeRole]?.name || activeRole || 'Master Admin'),
@@ -584,7 +584,7 @@ export const AdminPortal = ({
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h1 className="text-xl font-bold text-[#1F1F1F]">Sieme Korva Administration & Governance</h1>
+                <h1 className="text-xl font-bold text-[#1F1F1F]">Sieme Bee Administration & Governance</h1>
                 <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-semibold text-[10px] border border-emerald-200">
                   Executive Dashboard Active
                 </span>

@@ -47,13 +47,13 @@ export const ROLE_DEFAULT_ROUTES = {
   ASSEMBLY_MANAGER: '/traceability?tab=overview',
 
   // 8. Sales
-  SALES_STAFF: '/sales?tab=orders',
-  SALES_MANAGER: '/sales?tab=orders',
+  SALES_STAFF: '/sales?tab=overview',
+  SALES_MANAGER: '/sales?tab=overview',
 
   // 9. Dispatch
-  DISPATCH_STAFF: '/sales?tab=dispatches',
-  DISPATCH_MANAGER: '/sales?tab=dispatches',
-  FINISHED_GOODS_DISPATCH: '/sales?tab=dispatches',
+  DISPATCH_STAFF: '/sales?tab=overview',
+  DISPATCH_MANAGER: '/sales?tab=overview',
+  FINISHED_GOODS_DISPATCH: '/sales?tab=overview',
 
   // 10. Accounts
   ACCOUNTS_STAFF: '/sales?tab=invoices',

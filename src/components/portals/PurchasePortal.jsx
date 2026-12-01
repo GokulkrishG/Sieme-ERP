@@ -1,5 +1,5 @@
-import React, { useState, useMemo, useEffect, useRef } from 'react';
-import { useSearchParams } from 'react-router-dom';
+﻿import React, { useState, useMemo, useEffect, useRef } from 'react';
+import { useSearchParams, useNavigate, useLocation } from 'react-router-dom';
 import {
   ArrowLeft,
   ShoppingCart, 
@@ -376,13 +376,32 @@ const DEFAULT_PUMP_LINES = {
   ]
 };
 
+export const REPORT_ROUTE_MAP = {
+  'requisitions-summary': '/purchase/reports/requisitions',
+  'po-commitments': '/purchase/reports/commitments',
+  'supplier-spend': '/purchase/reports/supplier-spend',
+  'audit-authorization': '/purchase/reports/audit'
+};
+
+export const PATH_TO_REPORT = {
+  '/purchase/reports/requisitions': 'requisitions-summary',
+  '/purchase/reports/commitments': 'po-commitments',
+  '/purchase/reports/supplier-spend': 'supplier-spend',
+  '/purchase/reports/audit': 'audit-authorization',
+  '/procurement/reports/requisitions': 'requisitions-summary',
+  '/procurement/reports/commitments': 'po-commitments',
+  '/procurement/reports/supplier-spend': 'supplier-spend',
+  '/procurement/reports/audit': 'audit-authorization'
+};
+
 export const PurchasePortal = ({ 
   onOpenScanner, 
   onOpenRoleModal, 
   onOpenBackupModal, 
   onOpenTestGuide,
   isEmbedded = false,
-  externalTab = 'orders'
+  externalTab = 'orders',
+  initialReport = null
 }) => {
   const normalizeTab = (tab) => {
     const t = String(tab || '').toLowerCase().trim();
@@ -458,9 +477,13 @@ export const PurchasePortal = ({
   const greeting = getTimeBasedGreeting(currentTime);
   const formattedTime = formatTimestamp(currentTime);
 
+  const navigate = useNavigate();
+  const location = useLocation();
+  const currentRouteReport = PATH_TO_REPORT[location.pathname] || initialReport;
+
   // Dedicated Creator / Manager Sidebar Navigation state
   // section: 'overview' | 'requisitions' | 'orders' | 'partners' | 'approvals' | 'reports'
-  const [creatorNavSection, setCreatorNavSection] = useState('overview');
+  const [creatorNavSection, setCreatorNavSection] = useState(() => currentRouteReport ? 'reports' : 'overview');
   // subSection: 'all' | 'create' | 'draft' | 'pending' | 'approved' | 'ordered' | 'pending-prs' | 'pending-pos' | 'mapping'
   const [creatorSubSection, setCreatorSubSection] = useState('all');
 
@@ -470,7 +493,7 @@ export const PurchasePortal = ({
     requisitions: true,
     orders: false,
     partners: false,
-    reports: false
+    reports: Boolean(currentRouteReport)
   });
 
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
@@ -498,11 +521,31 @@ export const PurchasePortal = ({
 
   
   // Inline Reports Workspace State (replaces floating popup modal)
-  const [activeReportType, setActiveReportType] = useState('requisitions-summary');
+  const [activeReportType, setActiveReportType] = useState(() => currentRouteReport || 'requisitions-summary');
   const [reportDateRange, setReportDateRange] = useState('ALL');
+  const [reportSupplierFilter, setReportSupplierFilter] = useState('ALL');
   const [reportSearchQuery, setReportSearchQuery] = useState('');
   const [reportPage, setReportPage] = useState(1);
-  const [reportVisibleColumns, setReportVisibleColumns] = useState(() => REQUISITIONS_REPORT_COLUMNS.map(c => c.key));
+  const [reportVisibleColumns, setReportVisibleColumns] = useState(() => {
+    if (currentRouteReport === 'po-commitments') return PO_REPORT_COLUMNS.map(c => c.key);
+    if (currentRouteReport === 'supplier-spend') return SUPPLIER_REPORT_COLUMNS.map(c => c.key);
+    if (currentRouteReport === 'audit-authorization') return AUDIT_REPORT_COLUMNS.map(c => c.key);
+    return REQUISITIONS_REPORT_COLUMNS.map(c => c.key);
+  });
+
+  // Sync route changes with report view
+  useEffect(() => {
+    const reportFromPath = PATH_TO_REPORT[location.pathname] || initialReport;
+    if (reportFromPath) {
+      setCreatorNavSection('reports');
+      setActiveReportType(reportFromPath);
+      setOpenSidebarMenus(prev => ({ ...prev, reports: true }));
+      if (reportFromPath === 'po-commitments') setReportVisibleColumns(PO_REPORT_COLUMNS.map(c => c.key));
+      else if (reportFromPath === 'supplier-spend') setReportVisibleColumns(SUPPLIER_REPORT_COLUMNS.map(c => c.key));
+      else if (reportFromPath === 'audit-authorization') setReportVisibleColumns(AUDIT_REPORT_COLUMNS.map(c => c.key));
+      else setReportVisibleColumns(REQUISITIONS_REPORT_COLUMNS.map(c => c.key));
+    }
+  }, [location.pathname, initialReport]);
 
   // Clean Modals for PO Rejection & Item Resubmission
   const [rejectPoModalData, setRejectPoModalData] = useState(null);
@@ -577,15 +620,27 @@ export const PurchasePortal = ({
     } else if (section === 'deleted') {
       setActiveTab('deleted');
       setCreatorSubSection(subSection === 'pos' ? 'pos' : 'prs');
+      if (location.pathname.startsWith('/purchase/reports')) {
+        navigate('/purchase');
+      }
     } else if (section === 'reports') {
       setActiveTab('reports');
       setOpenSidebarMenus(prev => ({ ...prev, reports: true }));
       const targetSub = (!subSection || subSection === 'all') ? 'requisitions-summary' : subSection;
       setActiveReportType(targetSub);
+      const targetRoute = REPORT_ROUTE_MAP[targetSub];
+      if (targetRoute && location.pathname !== targetRoute) {
+        navigate(targetRoute);
+      }
       if (targetSub === 'po-commitments') setReportVisibleColumns(PO_REPORT_COLUMNS.map(c => c.key));
       else if (targetSub === 'supplier-spend') setReportVisibleColumns(SUPPLIER_REPORT_COLUMNS.map(c => c.key));
       else if (targetSub === 'audit-authorization') setReportVisibleColumns(AUDIT_REPORT_COLUMNS.map(c => c.key));
       else setReportVisibleColumns(REQUISITIONS_REPORT_COLUMNS.map(c => c.key));
+      return;
+    }
+
+    if (section !== 'reports' && location.pathname.startsWith('/purchase/reports')) {
+      navigate('/purchase');
     }
   };
 
@@ -1224,7 +1279,7 @@ export const PurchasePortal = ({
       case 'po-commitments':
         return {
           id: 'po-commitments',
-          title: 'Purchase Orders Register & Commitment Horizon Report',
+          title: 'PO Commitments',
           description: 'Active commercial commitments, delivery schedules, vendor allocations, and goods inward pipeline.',
           columns: PO_REPORT_COLUMNS,
           rows: poReportDataset
@@ -1232,15 +1287,15 @@ export const PurchasePortal = ({
       case 'supplier-spend':
         return {
           id: 'supplier-spend',
-          title: 'Supplier Spend & Directory Performance Report',
-          description: 'Vendor master performance, category classifications, tax compliance, and purchase contact directory.',
+          title: 'Supplier Spend Matrix',
+          description: 'Vendor master spend, category classifications, tax compliance, and purchase contact directory.',
           columns: SUPPLIER_REPORT_COLUMNS,
           rows: supplierReportDataset
         };
       case 'audit-authorization':
         return {
           id: 'audit-authorization',
-          title: 'Purchase Maker-Checker & Audit Trail Report',
+          title: 'Audit & Sign-offs',
           description: 'Comprehensive audit log of requisition sign-offs, manager approvals, rejections, and commercial audit remarks.',
           columns: AUDIT_REPORT_COLUMNS,
           rows: auditReportDataset
@@ -1249,7 +1304,7 @@ export const PurchasePortal = ({
       default:
         return {
           id: 'requisitions-summary',
-          title: 'Purchase Requisitions Summary & Pipeline Report',
+          title: 'Requisitions Summary',
           description: 'Departmental material demand, BOM requirements, budget authorizations, and approval velocity.',
           columns: REQUISITIONS_REPORT_COLUMNS,
           rows: requisitionsReportDataset
@@ -1257,8 +1312,42 @@ export const PurchasePortal = ({
     }
   }, [activeReportType, requisitionsReportDataset, poReportDataset, supplierReportDataset, auditReportDataset]);
 
+  const reportSupplierOptions = useMemo(() => {
+    const set = new Set();
+    (activeReportConfig.rows || []).forEach(r => {
+      const s = r.vendorName || r.supplierName || r.supplier || r.vendor || r.supplier_name;
+      if (s && String(s).trim() && String(s).trim() !== '-') set.add(String(s).trim());
+    });
+    return Array.from(set).sort();
+  }, [activeReportConfig.rows]);
+
   const filteredReportRows = useMemo(() => {
     let list = activeReportConfig.rows;
+    if (reportSupplierFilter && reportSupplierFilter !== 'ALL') {
+      list = list.filter(row => {
+        const s = row.vendorName || row.supplierName || row.supplier || row.vendor || row.supplier_name;
+        return String(s || '').trim() === reportSupplierFilter;
+      });
+    }
+    if (reportDateRange && reportDateRange !== 'ALL') {
+      const now = new Date();
+      list = list.filter(row => {
+        const dStr = row.date || row.orderDate || row.requisitionDate;
+        if (!dStr) return true;
+        const d = new Date(dStr);
+        if (isNaN(d.getTime())) return true;
+        if (reportDateRange === 'THIS_MONTH') {
+          return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth();
+        }
+        if (reportDateRange === 'LAST_30') {
+          return (now - d) <= (30 * 24 * 60 * 60 * 1000);
+        }
+        if (reportDateRange === 'LAST_90') {
+          return (now - d) <= (90 * 24 * 60 * 60 * 1000);
+        }
+        return true;
+      });
+    }
     if (reportSearchQuery.trim()) {
       const q = reportSearchQuery.toLowerCase();
       list = list.filter(row =>
@@ -1266,7 +1355,7 @@ export const PurchasePortal = ({
       );
     }
     return list;
-  }, [activeReportConfig.rows, reportSearchQuery]);
+  }, [activeReportConfig.rows, reportSupplierFilter, reportDateRange, reportSearchQuery]);
 
   const reportPageSize = 10;
   const reportTotalPages = Math.ceil(filteredReportRows.length / reportPageSize) || 1;
@@ -1277,7 +1366,11 @@ export const PurchasePortal = ({
 
   useEffect(() => {
     setReportPage(1);
-  }, [activeReportType, reportSearchQuery]);
+  }, [activeReportType, reportSupplierFilter, reportDateRange, reportSearchQuery]);
+
+  useEffect(() => {
+    setReportSupplierFilter('ALL');
+  }, [activeReportType]);
 
   const handleExportPurchaseReport = () => {
     if (filteredReportRows.length === 0) {
@@ -3922,18 +4015,14 @@ export const PurchasePortal = ({
                     value={activeReportType}
                     onChange={(e) => {
                       const newType = e.target.value;
-                      setActiveReportType(newType);
-                      if (newType === 'po-commitments') setReportVisibleColumns(PO_REPORT_COLUMNS.map(c => c.key));
-                      else if (newType === 'supplier-spend') setReportVisibleColumns(SUPPLIER_REPORT_COLUMNS.map(c => c.key));
-                      else if (newType === 'audit-authorization') setReportVisibleColumns(AUDIT_REPORT_COLUMNS.map(c => c.key));
-                      else setReportVisibleColumns(REQUISITIONS_REPORT_COLUMNS.map(c => c.key));
+                      handleCreatorNav('reports', newType);
                     }}
                     className="text-xs font-bold bg-white border border-gray-200 rounded-xl px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 shadow-2xs cursor-pointer text-gray-800"
                   >
-                    <option value="requisitions-summary">Requisitions Summary Report</option>
-                    <option value="po-commitments">PO Commitments & Orders Report</option>
-                    <option value="supplier-spend">Supplier Spend & Directory Report</option>
-                    <option value="audit-authorization">Purchase Audit & Authorization Report</option>
+                    <option value="requisitions-summary">Requisitions Summary</option>
+                    <option value="po-commitments">PO Commitments</option>
+                    <option value="supplier-spend">Supplier Spend Matrix</option>
+                    <option value="audit-authorization">Audit & Sign-offs</option>
                   </select>
                 </div>
 
@@ -3943,6 +4032,20 @@ export const PurchasePortal = ({
                     value={reportDateRange}
                     onChange={(range) => setReportDateRange(range)}
                   />
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <span className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">Supplier:</span>
+                  <select
+                    value={reportSupplierFilter}
+                    onChange={(e) => setReportSupplierFilter(e.target.value)}
+                    className="text-xs font-bold bg-white border border-gray-200 rounded-xl px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 shadow-2xs cursor-pointer text-gray-800"
+                  >
+                    <option value="ALL">All Suppliers</option>
+                    {reportSupplierOptions.map(s => (
+                      <option key={s} value={s}>{s}</option>
+                    ))}
+                  </select>
                 </div>
               </div>
             </div>
@@ -3987,7 +4090,7 @@ export const PurchasePortal = ({
                   title="Export currently filtered and visible columns to Excel"
                 >
                   <Download className="w-3.5 h-3.5" />
-                  <span>Download Excel</span>
+                  <span>Export to Excel</span>
                 </button>
               </div>
             </div>
@@ -4007,8 +4110,8 @@ export const PurchasePortal = ({
                 <tbody className="divide-y divide-gray-100 text-gray-700 font-medium">
                   {paginatedReportRows.length === 0 ? (
                     <tr>
-                      <td colSpan={reportVisibleColumns.length} className="py-12 text-center text-gray-400">
-                        No report records matching criteria.
+                      <td colSpan={reportVisibleColumns.length} className="py-12 text-center text-gray-400 font-medium">
+                        No records for this period
                       </td>
                     </tr>
                   ) : (

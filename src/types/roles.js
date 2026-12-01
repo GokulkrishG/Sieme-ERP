@@ -368,8 +368,7 @@ export const WORKSPACES = [
   { id: 'sales', name: 'Sales & Dispatch', icon: 'Send', path: '/sales' },
   { id: 'financial', name: 'Financial Exposure', icon: 'IndianRupee', path: '/financial' },
   { id: 'alerts', name: 'Open Alerts', icon: 'Bell', path: '/alerts' },
-  { id: 'accountability', name: 'Accountability', icon: 'Layers', path: '/accountability' },
-  { id: 'settings', name: 'Settings', icon: 'Settings', path: '/settings' }
+  { id: 'accountability', name: 'Accountability', icon: 'Layers', path: '/accountability' }
 ];
 
 // Three Independent Status Dimensions

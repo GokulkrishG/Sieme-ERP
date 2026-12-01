@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { 
   PackageCheck, 
   RotateCw, 
@@ -25,6 +25,12 @@ export const InventoryAnalyticsDashboard = () => {
   const { openPopup } = useDataPopup();
   const [dateRange, setDateRange] = useState(getCurrentDateFormatted());
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [isAnimated, setIsAnimated] = useState(false);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setIsAnimated(true), 80);
+    return () => clearTimeout(timer);
+  }, []);
 
   // Zustand Store
   const items = useErpStore((s) => s.items);
@@ -91,7 +97,7 @@ export const InventoryAnalyticsDashboard = () => {
   };
 
   return (
-    <div className="space-y-4 font-sans select-none pb-6">
+    <div className={`space-y-4 font-sans select-none pb-6 transition-opacity duration-700 ${isAnimated ? 'opacity-100' : 'opacity-0'}`}>
       
       {/* ============================================================== */}
       {/* HEADER SECTION (Matching Image 2 Header)                       */}
@@ -174,7 +180,8 @@ export const InventoryAnalyticsDashboard = () => {
         {/* CARD 1: Stock Status by Zone (Sankey Flow Chart) */}
         <div 
           onClick={() => openPopup('inv.zoneFlow')}
-          className="bg-white rounded-[24px] p-5 border border-[#E9EEF4] shadow-2xs flex flex-col justify-between cursor-pointer hover:border-blue-300 transition-all group"
+          style={{ transitionDelay: '50ms' }}
+          className="bg-white rounded-[24px] p-5 border border-[#E9EEF4] shadow-2xs hover:shadow-md hover:border-blue-300 transform transition-all duration-500 hover:-translate-y-1 flex flex-col justify-between cursor-pointer group"
         >
           <div>
             <h3 className="font-bold text-xs text-[#1F1F1F] pb-2 border-b border-gray-100 flex items-center justify-between">
@@ -242,7 +249,8 @@ export const InventoryAnalyticsDashboard = () => {
         {/* CARD 2: Stock Category (4-Quadrant Treemap Block) */}
         <div 
           onClick={() => openPopup('fin.valueByType')}
-          className="bg-white rounded-[24px] p-5 border border-[#E9EEF4] shadow-2xs flex flex-col justify-between cursor-pointer hover:border-emerald-300 transition-all group"
+          style={{ transitionDelay: '100ms' }}
+          className="bg-white rounded-[24px] p-5 border border-[#E9EEF4] shadow-2xs hover:shadow-md hover:border-emerald-300 transform transition-all duration-500 hover:-translate-y-1 flex flex-col justify-between cursor-pointer group"
         >
           <div>
             <h3 className="font-bold text-xs text-[#1F1F1F] pb-2 border-b border-gray-100 flex items-center justify-between">
@@ -284,39 +292,65 @@ export const InventoryAnalyticsDashboard = () => {
           </div>
         </div>
 
-        {/* CARD 3: Stock Ageing (Heatmap Matrix Table) */}
+        {/* CARD 3: Stock Ageing (Heatmap Matrix Table with Clean Non-Overlapping Alignment) */}
         <div 
-          onClick={() => openPopup('inv.slowMoving')}
-          className="bg-white rounded-[24px] p-5 border border-[#E9EEF4] shadow-2xs flex flex-col justify-between cursor-pointer hover:border-purple-300 transition-all group"
+          onClick={() => openPopup('inv.stockAgeing')}
+          className="bg-white rounded-[24px] p-5 border border-[#E9EEF4] shadow-2xs hover:shadow-md hover:border-purple-300 transition-all flex flex-col justify-between cursor-pointer group"
+          title="Click to view comprehensive Stock Ageing Matrix & Dormant Capital"
         >
           <div>
-            <h3 className="font-bold text-xs text-[#1F1F1F] pb-2 border-b border-gray-100 flex items-center justify-between">
-              <span>Stock Ageing</span>
-              <span className="text-[10px] text-purple-600 font-semibold group-hover:underline">Batch Details →</span>
-            </h3>
+            <div className="flex items-center justify-between pb-2 border-b border-gray-100">
+              <div className="flex items-center gap-2">
+                <div className="w-7 h-7 rounded-lg bg-purple-50 text-purple-600 flex items-center justify-center">
+                  <Layers className="w-4 h-4" />
+                </div>
+                <h3 className="font-bold text-xs text-[#1F1F1F]">Stock Ageing</h3>
+              </div>
+              <span className="text-[10px] text-purple-600 font-bold group-hover:underline flex items-center gap-1">
+                <span>Ageing Details</span>
+                <ArrowRight className="w-3 h-3 group-hover:translate-x-0.5 transition-transform" />
+              </span>
+            </div>
 
-            {/* Matrix Table */}
+            {/* Matrix Table with Guaranteed Column Spacing & Zero Overlap */}
             <div className="mt-3 overflow-x-auto">
-              <table className="w-full text-center border-collapse">
+              <table className="w-full text-center border-collapse table-fixed">
                 <thead>
                   <tr className="text-[10px] font-bold text-gray-400 border-b border-gray-100">
-                    <th className="py-1.5 text-left font-normal">Zone</th>
-                    <th className="py-1.5 px-2">≤ 30d</th>
-                    <th className="py-1.5 px-2">31-60d</th>
-                    <th className="py-1.5 px-2">61-90d</th>
-                    <th className="py-1.5 px-2">&gt; 90d</th>
+                    <th className="py-2 text-left font-semibold w-[36%]">Warehouse Zone</th>
+                    <th className="py-2 px-1 w-[16%]">≤30d</th>
+                    <th className="py-2 px-1 w-[16%]">31-60d</th>
+                    <th className="py-2 px-1 w-[16%]">61-90d</th>
+                    <th className="py-2 px-1 w-[16%]">&gt;90d</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-50 text-[11px]">
                   {ageingData.map((row, i) => (
-                    <tr key={i} className="hover:bg-gray-50/50">
-                      <td className="py-2.5 text-left font-semibold text-gray-800 text-[10.5px]">
-                        {row.zone.split(' ')[0]} {row.zone.split(' ')[1]}
+                    <tr key={i} className="hover:bg-purple-50/30 transition-colors">
+                      <td className="py-2.5 text-left font-bold text-gray-800 text-[10.5px] truncate pr-1">
+                        <span className="inline-block px-1.5 py-0.5 rounded bg-gray-100 text-gray-700 font-mono text-[9.5px] mr-1">Z{i+1}</span>
+                        {row.zone.replace(' (Stores)', '').replace(' (WIP)', '').replace(' (Dispatch)', '')}
                       </td>
-                      <td className={`py-2 px-2 rounded ${getCellBg(row.b30)}`}>{row.b30}%</td>
-                      <td className={`py-2 px-2 rounded ${getCellBg(row.b60)}`}>{row.b60}%</td>
-                      <td className={`py-2 px-2 rounded ${getCellBg(row.b90)}`}>{row.b90}%</td>
-                      <td className={`py-2 px-2 rounded ${getCellBg(row.g90)}`}>{row.g90}%</td>
+                      <td className="py-1 px-1">
+                        <span className={`inline-block w-full py-1 rounded text-center text-[10.5px] ${getCellBg(row.b30)}`}>
+                          {row.b30}%
+                        </span>
+                      </td>
+                      <td className="py-1 px-1">
+                        <span className={`inline-block w-full py-1 rounded text-center text-[10.5px] ${getCellBg(row.b60)}`}>
+                          {row.b60}%
+                        </span>
+                      </td>
+                      <td className="py-1 px-1">
+                        <span className={`inline-block w-full py-1 rounded text-center text-[10.5px] ${getCellBg(row.b90)}`}>
+                          {row.b90}%
+                        </span>
+                      </td>
+                      <td className="py-1 px-1">
+                        <span className={`inline-block w-full py-1 rounded text-center text-[10.5px] ${getCellBg(row.g90)} font-bold text-rose-700 bg-rose-50 border border-rose-200/60`}>
+                          {row.g90}%
+                        </span>
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -324,16 +358,19 @@ export const InventoryAnalyticsDashboard = () => {
             </div>
           </div>
 
-          <div className="pt-2 border-t border-gray-100 flex items-center justify-between text-[10px] text-gray-500">
+          <div className="pt-2 border-t border-gray-100 flex items-center justify-between text-[10px] text-gray-500 mt-2">
             <span>Slow-moving threshold: &gt;90 days</span>
-            <span className="font-bold text-amber-600">Review 10%</span>
+            <span className="font-bold text-rose-600 bg-rose-50 px-2 py-0.5 rounded-full border border-rose-200">
+              Aged &gt;90d: 8-11%
+            </span>
           </div>
         </div>
 
         {/* CARD 4: Discrepancy History (Waterfall Chart) */}
         <div 
           onClick={() => openPopup('acc.exceptions')}
-          className="bg-white rounded-[24px] p-5 border border-[#E9EEF4] shadow-2xs flex flex-col justify-between cursor-pointer hover:border-blue-300 transition-all group"
+          style={{ transitionDelay: '200ms' }}
+          className="bg-white rounded-[24px] p-5 border border-[#E9EEF4] shadow-2xs hover:shadow-md hover:border-blue-300 transform transition-all duration-500 hover:-translate-y-1 flex flex-col justify-between cursor-pointer group"
         >
           <div>
             <h3 className="font-bold text-xs text-[#1F1F1F] pb-2 border-b border-gray-100 flex items-center justify-between">
@@ -403,7 +440,8 @@ export const InventoryAnalyticsDashboard = () => {
         {/* CARD 5: Low & Zero Stock (Horizontal Target Progress Bars) */}
         <div 
           onClick={() => openPopup('inv.lowStock')}
-          className="bg-white rounded-[24px] p-5 border border-[#E9EEF4] shadow-2xs flex flex-col justify-between cursor-pointer hover:border-amber-300 transition-all group"
+          style={{ transitionDelay: '250ms' }}
+          className="bg-white rounded-[24px] p-5 border border-[#E9EEF4] shadow-2xs hover:shadow-md hover:border-amber-300 transform transition-all duration-500 hover:-translate-y-1 flex flex-col justify-between cursor-pointer group"
         >
           <div>
             <h3 className="font-bold text-xs text-[#1F1F1F] pb-2 border-b border-gray-100 flex items-center justify-between">
@@ -470,8 +508,9 @@ export const InventoryAnalyticsDashboard = () => {
 
         {/* CARD 6: Slow-moving Value (Pareto Chart) */}
         <div 
-          onClick={() => openPopup('inv.slowMoving')}
-          className="bg-white rounded-[24px] p-5 border border-[#E9EEF4] shadow-2xs flex flex-col justify-between cursor-pointer hover:border-blue-300 transition-all group"
+          onClick={() => openPopup('inv.stockAgeing')}
+          style={{ transitionDelay: '300ms' }}
+          className="bg-white rounded-[24px] p-5 border border-[#E9EEF4] shadow-2xs hover:shadow-md hover:border-blue-300 transform transition-all duration-500 hover:-translate-y-1 flex flex-col justify-between cursor-pointer group"
         >
           <div>
             <h3 className="font-bold text-xs text-[#1F1F1F] pb-2 border-b border-gray-100 flex items-center justify-between">

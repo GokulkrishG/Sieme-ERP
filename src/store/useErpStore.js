@@ -30,6 +30,7 @@ import {
 import { INITIAL_SEEDED_GRNS } from './initialGrns.js';
 import { INITIAL_COMPONENT_IDENTITIES } from './initialComponentIdentities.js';
 import { INITIAL_PUMP_ASSEMBLIES, INITIAL_PUMP_TESTS, INITIAL_FASTENER_COUNTS } from './initialAssemblySeed.js';
+import { INITIAL_CUSTOMERS, INITIAL_SALES_ORDERS, INITIAL_DISPATCHES, INITIAL_INVOICES, INITIAL_WARRANTY_CLAIMS } from './initialSalesSeed.js';
 
 export const DEFAULT_DELETED_ITEMS = [
   {
@@ -686,6 +687,36 @@ const loadInitialState = () => {
     const missingSeedFasteners = INITIAL_FASTENER_COUNTS.filter(f => !existingFastenerIds.has((f.fastener_count_id || f.id)?.toUpperCase()));
     const reconciledFastenerCounts = [...parsedFastenerCounts, ...missingSeedFasteners];
 
+    // Reconcile Customers (Prompt Sheet: customer)
+    const parsedCustomers = (parsed.customers && parsed.customers.length > 0) ? parsed.customers : INITIAL_CUSTOMERS;
+    const existingCustCodes = new Set(parsedCustomers.map(c => (c.customer_code || c.id)?.toUpperCase()));
+    const missingSeedCustomers = INITIAL_CUSTOMERS.filter(c => !existingCustCodes.has((c.customer_code || c.id)?.toUpperCase()));
+    const reconciledCustomers = [...parsedCustomers, ...missingSeedCustomers];
+
+    // Reconcile Sales Orders (Prompt Sheet: sales order)
+    const parsedSalesOrders = (parsed.salesOrders && parsed.salesOrders.length > 0) ? parsed.salesOrders : INITIAL_SALES_ORDERS;
+    const existingSoNos = new Set(parsedSalesOrders.map(s => (s.so_no || s.soNumber || s.id)?.toUpperCase()));
+    const missingSeedSos = INITIAL_SALES_ORDERS.filter(s => !existingSoNos.has((s.so_no || s.soNumber || s.id)?.toUpperCase()));
+    const reconciledSalesOrders = [...parsedSalesOrders, ...missingSeedSos];
+
+    // Reconcile Customer Dispatches (Prompt Sheet: dispatch)
+    const parsedDispatches = (parsed.salesDispatches && parsed.salesDispatches.length > 0) ? parsed.salesDispatches : INITIAL_DISPATCHES;
+    const existingDcNos = new Set(parsedDispatches.map(d => (d.dispatch_no || d.dcNumber || d.id)?.toUpperCase()));
+    const missingSeedDcs = INITIAL_DISPATCHES.filter(d => !existingDcNos.has((d.dispatch_no || d.dcNumber || d.id)?.toUpperCase()));
+    const reconciledDispatches = [...parsedDispatches, ...missingSeedDcs];
+
+    // Reconcile Invoices
+    const parsedInvoices = (parsed.salesInvoices && parsed.salesInvoices.length > 0) ? parsed.salesInvoices : INITIAL_INVOICES;
+    const existingInvNos = new Set(parsedInvoices.map(i => (i.invoice_no || i.id)?.toUpperCase()));
+    const missingSeedInvs = INITIAL_INVOICES.filter(i => !existingInvNos.has((i.invoice_no || i.id)?.toUpperCase()));
+    const reconciledInvoices = [...parsedInvoices, ...missingSeedInvs];
+
+    // Reconcile Warranty Claims
+    const parsedWarranty = (parsed.warrantyClaims && parsed.warrantyClaims.length > 0) ? parsed.warrantyClaims : INITIAL_WARRANTY_CLAIMS;
+    const existingClaimNos = new Set(parsedWarranty.map(w => (w.claim_no || w.id)?.toUpperCase()));
+    const missingSeedClaims = INITIAL_WARRANTY_CLAIMS.filter(w => !existingClaimNos.has((w.claim_no || w.id)?.toUpperCase()));
+    const reconciledWarranty = [...parsedWarranty, ...missingSeedClaims];
+
     return {
       ...initialErpState,
       ...INITIAL_ENTERPRISE_SEED,
@@ -725,6 +756,14 @@ const loadInitialState = () => {
       assemblies: reconciledPumpAssemblies,
       pumpTests: reconciledPumpTests,
       fastenerCounts: reconciledFastenerCounts,
+      customers: reconciledCustomers,
+      deletedCustomers: parsed.deletedCustomers || [],
+      salesOrders: reconciledSalesOrders,
+      deletedSalesOrders: parsed.deletedSalesOrders || [],
+      salesDispatches: reconciledDispatches,
+      deletedDispatches: parsed.deletedDispatches || [],
+      salesInvoices: reconciledInvoices,
+      warrantyClaims: reconciledWarranty,
       settings: { ...initialErpState.settings, ...(parsed.settings || {}) }
     };
   } catch (err) {
@@ -779,8 +818,14 @@ const saveStateToStorage = (state) => {
       finishedGoods: state.finishedGoods,
       pumpTests: state.pumpTests,
       fastenerCounts: state.fastenerCounts,
+      customers: state.customers,
+      deletedCustomers: state.deletedCustomers || [],
       salesOrders: state.salesOrders,
+      deletedSalesOrders: state.deletedSalesOrders || [],
       salesDispatches: state.salesDispatches,
+      deletedDispatches: state.deletedDispatches || [],
+      salesInvoices: state.salesInvoices,
+      warrantyClaims: state.warrantyClaims,
       transactions: state.transactions,
       notifications: state.notifications,
       auditLogs: state.auditLogs,
@@ -1160,6 +1205,11 @@ export const useErpStore = create((set, get) => ({
       stock_uom: itemData.uom || itemData.stock_uom || 'Nos',
       trackingType: itemData.trackingType || itemData.tracking_level || 'INDIVIDUAL',
       tracking_level: itemData.trackingType || itemData.tracking_level || 'INDIVIDUAL',
+      isTraceable: Boolean(itemData.isTraceable),
+      itemTraceability: Boolean(itemData.isTraceable),
+      traceabilityMode: itemData.traceabilityMode || (itemData.isTraceable ? 'INDIVIDUAL' : 'NONE'),
+      markingMethod: itemData.markingMethod || 'None',
+      traceabilityCheckpoint: itemData.traceabilityCheckpoint || 'NONE',
       makeOrBuy: itemData.makeOrBuy || 'Buy',
       qcRequired: itemData.qcRequired !== false && itemData.qc_required !== 'No',
 
@@ -1460,14 +1510,17 @@ export const useErpStore = create((set, get) => ({
     const currentEmp = get().currentEmployee;
     const initialStatus = bomData.status || (bomData.isDraft ? 'DRAFT' : 'PENDING_APPROVAL');
 
+    const parentCode = bomData.itemCode || bomData.productModel || bomData.bomNumber || `BOM-${String(get().boms.length + 1).padStart(4, '0')}`;
+    const parentName = bomData.itemName || bomData.productModel || `BOM ${parentCode}`;
+
     const newBOM = {
       ...bomData,
       id: bomData.id || `BOM-${Date.now()}`,
       bomNumber: bomData.bomNumber || `BOM-${String(get().boms.length + 1).padStart(4, '0')}`,
-      productModel: bomData.productModel || bomData.model || '',
-      itemCode: bomData.itemCode || '',
-      itemName: bomData.itemName || bomData.productModel || '',
-      description: bomData.description || `Bill of Materials for ${bomData.productModel}`,
+      productModel: bomData.productModel || bomData.model || parentCode,
+      itemCode: parentCode,
+      itemName: parentName,
+      description: bomData.description || `Bill of Materials for ${parentName}`,
       revision: bomData.revision || 'Rev 1.0',
       baseQuantity: Number(bomData.baseQuantity || 1),
       uom: bomData.uom || 'Nos',
@@ -1483,60 +1536,63 @@ export const useErpStore = create((set, get) => ({
       rejectionReason: null
     };
 
-    // Automatically generate linked Purchase Requisition (PR) from newly created BOM
-    const prSeq = (get().purchaseRequisitions || []).length + 1;
-    const reqId = `PR${String(prSeq).padStart(4, '0')}`;
-    const requisitionNo = `PR-${new Date().getFullYear()}-${String(prSeq).padStart(4, '0')}`;
-    const prLines = (newBOM.components || []).map((c, idx) => ({
-      lineId: `${reqId}-L${String(idx + 1).padStart(2, '0')}`,
-      requisitionId: reqId,
-      bomId: newBOM.bomNumber,
-      bomLineId: c.itemId || `BOM-LINE-${idx + 1}`,
-      parentItemId: newBOM.itemCode || '',
-      itemId: c.itemId || c.id || c.itemCode || `ITM-${idx + 1}`,
-      itemCode: c.itemCode || c.code || `COMP-${idx + 1}`,
-      itemName: c.itemName || c.name || `Component ${idx + 1}`,
-      productionQty: Number(newBOM.baseQuantity || 1),
-      qtyPerBom: Number(c.quantity || c.qtyPerBom || 1),
-      requestedQty: Number(c.quantity || c.qtyPerBom || 1) * Number(newBOM.baseQuantity || 1),
-      uom: c.uom || 'NOS',
-      requiredDate: new Date(Date.now() + 7 * 86400000).toISOString().split('T')[0],
-      unitCostEstimate: Number(c.unitCost || c.standardCost || 0) || 500,
-      estimatedLineValue: (Number(c.quantity || c.qtyPerBom || 1) * Number(newBOM.baseQuantity || 1)) * (Number(c.unitCost || c.standardCost || 0) || 500),
-      lineStatus: 'PENDING_APPROVAL'
-    }));
+    // Only generate linked Purchase Requisition (PR) if BOM is NOT rejected
+    let linkedPR = null;
+    if (initialStatus !== 'REJECTED') {
+      const prSeq = (get().purchaseRequisitions || []).length + 1;
+      const reqId = `PR${String(prSeq).padStart(4, '0')}`;
+      const requisitionNo = `PR-${new Date().getFullYear()}-${String(prSeq).padStart(4, '0')}`;
+      const prLines = (newBOM.components || []).map((c, idx) => ({
+        lineId: `${reqId}-L${String(idx + 1).padStart(2, '0')}`,
+        requisitionId: reqId,
+        bomId: newBOM.bomNumber,
+        bomLineId: c.itemId || `BOM-LINE-${idx + 1}`,
+        parentItemId: newBOM.itemCode || '',
+        itemId: c.itemId || c.id || c.itemCode || `ITM-${idx + 1}`,
+        itemCode: c.itemCode || c.code || `COMP-${idx + 1}`,
+        itemName: c.itemName || c.name || `Component ${idx + 1}`,
+        productionQty: Number(newBOM.baseQuantity || 1),
+        qtyPerBom: Number(c.quantity || c.qtyPerBom || 1),
+        requestedQty: Number(c.quantity || c.qtyPerBom || 1) * Number(newBOM.baseQuantity || 1),
+        uom: c.uom || 'NOS',
+        requiredDate: new Date(Date.now() + 7 * 86400000).toISOString().split('T')[0],
+        unitCostEstimate: Number(c.unitCost || c.standardCost || 0) || 500,
+        estimatedLineValue: (Number(c.quantity || c.qtyPerBom || 1) * Number(newBOM.baseQuantity || 1)) * (Number(c.unitCost || c.standardCost || 0) || 500),
+        lineStatus: 'PENDING_APPROVAL'
+      }));
 
-    const totalEstimatedValue = prLines.reduce((sum, l) => sum + (l.estimatedLineValue || 0), 0);
-    const totalQuantity = prLines.reduce((sum, l) => sum + (l.requestedQty || 0), 0);
+      const totalEstimatedValue = prLines.reduce((sum, l) => sum + (l.estimatedLineValue || 0), 0);
+      const totalQuantity = prLines.reduce((sum, l) => sum + (l.requestedQty || 0), 0);
 
-    const linkedPR = {
-      id: reqId,
-      requisitionNo,
-      requisitionDate: new Date().toISOString().split('T')[0],
-      requestedBy: currentEmp ? currentEmp.id : 'EMP004',
-      requestedByName: currentEmp ? currentEmp.name : 'Engineering System',
-      department: 'Engineering',
-      plant: 'Bangalore Plant',
-      parentItemId: newBOM.itemCode || '',
-      parentItemCode: newBOM.itemCode || newBOM.productModel || '',
-      parentItemName: newBOM.itemName || newBOM.productModel || '',
-      bomId: newBOM.bomNumber,
-      requiredDate: new Date(Date.now() + 7 * 86400000).toISOString().split('T')[0],
-      priority: 'NORMAL',
-      status: 'PENDING_APPROVAL',
-      remarks: `Requirement derived from ${newBOM.bomNumber} (${newBOM.productModel || newBOM.itemName || 'Engineering BOM'})`,
-      lines: prLines,
-      totalEstimatedValue,
-      totalQuantity,
-      itemCount: prLines.length,
-      createdAt: new Date().toISOString(),
-      createdBy: currentEmp ? currentEmp.name : 'Engineering System',
-      createdById: currentEmp ? currentEmp.id : null
-    };
+      linkedPR = {
+        id: reqId,
+        requisitionNo,
+        requisitionDate: new Date().toISOString().split('T')[0],
+        requestedBy: currentEmp ? currentEmp.id : 'EMP004',
+        requestedByName: currentEmp ? currentEmp.name : 'Engineering System',
+        department: 'Engineering',
+        plant: 'Bangalore Plant',
+        parentItemId: newBOM.itemCode || '',
+        parentItemCode: parentCode,
+        parentItemName: parentName,
+        bomId: newBOM.bomNumber,
+        requiredDate: new Date(Date.now() + 7 * 86400000).toISOString().split('T')[0],
+        priority: 'NORMAL',
+        status: initialStatus === 'DRAFT' ? 'DRAFT' : 'PENDING_APPROVAL',
+        remarks: `Requirement derived from ${newBOM.bomNumber} (${parentName})`,
+        lines: prLines,
+        totalEstimatedValue,
+        totalQuantity,
+        itemCount: prLines.length,
+        createdAt: new Date().toISOString(),
+        createdBy: currentEmp ? currentEmp.name : 'Engineering System',
+        createdById: currentEmp ? currentEmp.id : null
+      };
+    }
 
     get()._updateAndSave((state) => ({
       boms: [newBOM, ...state.boms],
-      purchaseRequisitions: [linkedPR, ...state.purchaseRequisitions],
+      purchaseRequisitions: linkedPR ? [linkedPR, ...state.purchaseRequisitions] : state.purchaseRequisitions,
       notifications: [
         {
           id: `NOTIF-${Date.now()}`,
@@ -1648,6 +1704,17 @@ export const useErpStore = create((set, get) => ({
         approvalRemarks: remarks,
         rejectionReason: null
       } : b),
+      // Reflect approved BOM in Purchase Requisitions: ensure linked PR is in PENDING_APPROVAL
+      purchaseRequisitions: (state.purchaseRequisitions || []).map(pr => {
+        if (pr.bomId === bom.bomNumber || pr.bomId === bom.id) {
+          return {
+            ...pr,
+            status: pr.status === 'REJECTED' ? 'PENDING_APPROVAL' : pr.status,
+            rejectionReason: null
+          };
+        }
+        return pr;
+      }),
       auditLogs: [
         {
           id: `AUD-${Date.now()}`,
@@ -1675,6 +1742,19 @@ export const useErpStore = create((set, get) => ({
         approvedAt: new Date().toISOString(),
         rejectionReason: reason
       } : b),
+      // When BOM is rejected, it must NOT go to active Purchase module: mark any linked PR as REJECTED
+      purchaseRequisitions: (state.purchaseRequisitions || []).map(pr => {
+        if (pr.bomId === bom.bomNumber || pr.bomId === bom.id) {
+          return {
+            ...pr,
+            status: 'REJECTED',
+            rejectionReason: `Linked Engineering BOM ${bom.bomNumber} was rejected: ${reason}`,
+            rejectedBy: rejecterName,
+            rejectedAt: new Date().toISOString()
+          };
+        }
+        return pr;
+      }),
       notifications: [
         {
           id: `NOTIF-${Date.now()}`,
@@ -1815,10 +1895,90 @@ export const useErpStore = create((set, get) => ({
       vendors: state.vendors.map(v => v.id === vendorId ? {
         ...v,
         status: 'APPROVED',
+        partner_status: 'Active',
         approvedBy: approverEmployee?.name || 'Purchase Head',
         approvedAt: new Date().toISOString()
       } : v)
     }));
+  },
+
+  updateVendor: (vendorIdOrCode, vendorData) => {
+    const currentEmp = get().currentEmployee;
+    const cleanId = String(vendorIdOrCode || '').toUpperCase();
+    get()._updateAndSave((state) => ({
+      vendors: (state.vendors || []).map(v => {
+        const vId = String(v.id || '').toUpperCase();
+        const vCode = String(v.code || v.partner_code || '').toUpperCase();
+        if (vId === cleanId || vCode === cleanId) {
+          const updatedName = vendorData.name || vendorData.partner_name || v.name || v.partner_name;
+          const updatedStatus = vendorData.status || (vendorData.partner_status?.toUpperCase() === 'ACTIVE' ? 'APPROVED' : vendorData.partner_status) || v.status;
+          return {
+            ...v,
+            ...vendorData,
+            name: updatedName,
+            partner_name: updatedName,
+            contactPerson: vendorData.contactPerson || vendorData.contact_person || v.contactPerson,
+            contact_person: vendorData.contactPerson || vendorData.contact_person || v.contact_person,
+            paymentTerms: vendorData.paymentTerms || vendorData.payment_terms || v.paymentTerms,
+            payment_terms: vendorData.paymentTerms || vendorData.payment_terms || v.payment_terms,
+            status: updatedStatus,
+            partner_status: updatedStatus === 'BLOCKED' ? 'Blocked' : (updatedStatus === 'APPROVED' ? 'Active' : updatedStatus),
+            updatedBy: currentEmp ? currentEmp.name : 'Purchase Manager',
+            updatedAt: new Date().toISOString()
+          };
+        }
+        return v;
+      })
+    }));
+    return true;
+  },
+
+  blockVendor: (vendorIdOrCode, reason) => {
+    const currentEmp = get().currentEmployee;
+    const cleanId = String(vendorIdOrCode || '').toUpperCase();
+    get()._updateAndSave((state) => ({
+      vendors: (state.vendors || []).map(v => {
+        const vId = String(v.id || '').toUpperCase();
+        const vCode = String(v.code || v.partner_code || '').toUpperCase();
+        if (vId === cleanId || vCode === cleanId) {
+          return {
+            ...v,
+            status: 'BLOCKED',
+            partner_status: 'Blocked',
+            blockedReason: reason || 'Commercial hold placed by Purchase Head',
+            blocked_reason: reason || 'Commercial hold placed by Purchase Head',
+            blockedBy: currentEmp ? currentEmp.name : 'Purchase Head',
+            blockedAt: new Date().toISOString()
+          };
+        }
+        return v;
+      })
+    }));
+    return true;
+  },
+
+  unblockVendor: (vendorIdOrCode) => {
+    const currentEmp = get().currentEmployee;
+    const cleanId = String(vendorIdOrCode || '').toUpperCase();
+    get()._updateAndSave((state) => ({
+      vendors: (state.vendors || []).map(v => {
+        const vId = String(v.id || '').toUpperCase();
+        const vCode = String(v.code || v.partner_code || '').toUpperCase();
+        if (vId === cleanId || vCode === cleanId) {
+          return {
+            ...v,
+            status: 'APPROVED',
+            partner_status: 'Active',
+            blockedReason: null,
+            blocked_reason: null,
+            unblockedBy: currentEmp ? currentEmp.name : 'Purchase Head',
+            unblockedAt: new Date().toISOString()
+          };
+        }
+        return v;
+      })
+    }));
+    return true;
   },
 
   createVendorItemMapping: (mappingData) => {
@@ -2856,7 +3016,7 @@ export const useErpStore = create((set, get) => ({
     return { grnNumber: restoredGrn.grnNumber };
   },
 
-  qcInspectGRN: ({ grnId, result, rackLocation, defectReason, remarks, inspectorName }) => {
+  qcInspectGRN: ({ grnId, result, rackLocation, shelf, bin, defectReason, remarks, inspectorName }) => {
     let grn = get().grns.find(g => g.id === grnId || g.grnNumber === grnId);
     let jwReturn = null;
     let isJobWork = false;
@@ -2889,7 +3049,9 @@ export const useErpStore = create((set, get) => ({
     const inspector = inspectorName || (currentEmp ? currentEmp.name : 'Suresh Kumar (QC Inspector)');
     const isOkst = result === 'OKST' || result === 'APPROVED';
     const newStatus = isOkst ? 'APPROVED' : 'REJECTED';
-    const assignedRack = isOkst ? (rackLocation || 'RCK-A-01') : (rackLocation || 'RED-BIN-01');
+    const assignedRack = rackLocation || (isOkst ? 'STAGING-IQC-CLEARED' : 'RED-BIN-01');
+    const assignedShelf = shelf || (isOkst ? 'STAGING' : 'R-1');
+    const assignedBin = bin || (isOkst ? 'INWARD-BAY' : 'RB-1');
     const targetZone = isOkst ? 'STORES' : 'REDBIN';
 
     // 1. Create QC Inspection Record
@@ -2908,6 +3070,8 @@ export const useErpStore = create((set, get) => ({
       acceptedQuantity: isOkst ? grn.receivedQuantity : 0,
       rejectedQuantity: isOkst ? 0 : grn.receivedQuantity,
       assignedRack,
+      assignedShelf,
+      assignedBin,
       targetZone,
       defectReason: isOkst ? '' : (defectReason || 'Dimensional out of tolerance / visual flaw'),
       inspector,
@@ -2943,6 +3107,9 @@ export const useErpStore = create((set, get) => ({
           ...c,
           qualityStatus: isOkst ? 'OKST' : 'RJST',
           custodyLocation: assignedRack,
+          shelf: assignedShelf,
+          bin: assignedBin,
+          binLocation: `${assignedRack} / ${assignedShelf} / ${assignedBin}`,
           lifecycleStatus: isOkst ? 'STORED' : 'BLOCKED',
           currentRack: assignedRack,
           qcRecordId: newQcRecord.id,
@@ -2974,6 +3141,9 @@ export const useErpStore = create((set, get) => ({
             receivedDate: timestamp.split('T')[0],
             qualityStatus: 'OKST',
             custodyLocation: assignedRack,
+            shelf: assignedShelf,
+            bin: assignedBin,
+            binLocation: `${assignedRack} / ${assignedShelf} / ${assignedBin}`,
             lifecycleStatus: 'STORED',
             currentRack: assignedRack,
             qrBarcode: `2D-DM-${serialId}`,
@@ -2995,6 +3165,11 @@ export const useErpStore = create((set, get) => ({
           status: newStatus,
           qcStatus: isOkst ? 'OKST' : 'RJST',
           rackLocation: assignedRack,
+          assignedRack: assignedRack,
+          targetRack: assignedRack,
+          shelf: assignedShelf,
+          bin: assignedBin,
+          binLocation: `${assignedRack} / ${assignedShelf} / ${assignedBin}`,
           zone: targetZone,
           inspectedAt: timestamp,
           inspectedBy: inspector,
@@ -3077,7 +3252,42 @@ export const useErpStore = create((set, get) => ({
       is_job_work: isJobWorkRecord
     };
 
-    get()._updateAndSave((state) => ({
+    get()._updateAndSave((state) => {
+      // Ensure assigned rack exists in state.racks
+      const rackExists = (state.racks || []).some(r => r.code === assignedRack || r.id === assignedRack);
+      const isRedRack = (assignedRack || '').toUpperCase().includes('RED') || (assignedRack || '').toUpperCase().includes('Q01');
+      const updatedRacks = rackExists ? (state.racks || []) : [
+        {
+          id: `RCK-${Date.now()}`,
+          code: assignedRack,
+          zone: isRedRack ? 'Quarantine Red Bin Area' : (isJobWorkRecord ? 'Job Work Finished Bay' : 'Stores Main Bay'),
+          shelf: 'S-1',
+          bin: 'B-1',
+          category: isRedRack ? 'Rejected Inward Material (RJST)' : `${grn.itemName || 'Mechanical Parts'}`,
+          barcode: `LOC-${assignedRack}`
+        },
+        ...(state.racks || [])
+      ];
+
+      // Update items master stock and primary rack
+      const updatedItems = (state.items || []).map(it => {
+        if (it.code === grn.itemCode || it.item_code === grn.itemCode || it.id === grn.itemId) {
+          const qty = Number(grn.receivedQuantity) || 1;
+          return {
+            ...it,
+            currentStock: isOkst ? (Number(it.currentStock || 0) + qty) : Number(it.currentStock || 0),
+            okstQty: isOkst ? (Number(it.okstQty || 0) + qty) : Number(it.okstQty || 0),
+            rjstQty: !isOkst ? (Number(it.rjstQty || 0) + qty) : Number(it.rjstQty || 0),
+            assignedRack: isOkst ? assignedRack : (it.assignedRack || assignedRack),
+            redBinRack: !isOkst ? assignedRack : (it.redBinRack || assignedRack)
+          };
+        }
+        return it;
+      });
+
+      return {
+      racks: updatedRacks,
+      items: updatedItems,
       qcInspections: [newQcRecord, ...state.qcInspections],
       grns: updatedGrns,
       jobWorkReturns: isJobWorkRecord
@@ -3095,17 +3305,20 @@ export const useErpStore = create((set, get) => ({
             assignedRack: assignedRack,
             rackLocation: assignedRack,
             targetRack: assignedRack,
+            rackAssigned: assignedRack,
             returnedPieces: (r.returnedPieces && r.returnedPieces.length > 0)
               ? r.returnedPieces.map(p => ({
                   ...p,
                   result: isOkst ? 'OKST' : 'RJST',
                   rackAssigned: assignedRack,
+                  assignedRack: assignedRack,
                   putawayDone: true
                 }))
               : Array.from({ length: Math.min(Number(grn.receivedQuantity) || 1, 10) }, (_, pIdx) => ({
                   serial: `FT26-${grn.itemCode}-${(grn.batchNumber || 'B01')}-${String(pIdx + 1).padStart(3, '0')}`,
                   result: isOkst ? 'OKST' : 'RJST',
                   rackAssigned: assignedRack,
+                  assignedRack: assignedRack,
                   putawayDone: true
                 }))
           } : r)
@@ -3169,7 +3382,8 @@ export const useErpStore = create((set, get) => ({
         },
         ...state.notifications
       ]
-    }));
+    };
+  });
 
     return { qcRecord: newQcRecord, grn: updatedGrns.find(g => g.id === grn.id), okstRelease: newOkstRelease, rjstRecord: newRjstRecord };
   },
@@ -3262,7 +3476,7 @@ export const useErpStore = create((set, get) => ({
 
     const isOkst = result === 'OKST' || result === 'APPROVED';
     const newQualityStatus = isOkst ? 'OKST' : 'RJST';
-    const assignedRack = isOkst ? (targetLocation || comp.currentRack || 'RCK-A-01') : 'RED-BIN-01';
+    const assignedRack = targetLocation || (isOkst ? (comp.currentRack || 'RCK-A-01') : 'RED-BIN-01');
     const targetZone = isOkst ? 'STORES' : 'REDBIN';
     const newLifecycle = isOkst ? 'STORED' : 'BLOCKED';
 
@@ -3281,6 +3495,8 @@ export const useErpStore = create((set, get) => ({
       defectReason: !isOkst ? (defectReason || 'Dimensional out of tolerance / visual flaw') : '',
       sampleQuantity: sampleQuantity || 1,
       assignedRack,
+      assignedShelf,
+      assignedBin,
       targetZone,
       inspector,
       inspectorId: currentEmp ? currentEmp.id : null,
@@ -4484,23 +4700,36 @@ export const useErpStore = create((set, get) => ({
     return { count, targetRack };
   },
 
-  assignRackToOkstGrn: ({ grnId, rackCode }) => {
+  assignRackToOkstGrn: ({ grnId, rackCode, shelf, bin }) => {
     const grn = (get().grns || []).find(g => g.id === grnId || g.grnNumber === grnId);
+    const rackObj = (get().racks || []).find(r => r.code === rackCode);
+    const resolvedShelf = shelf || rackObj?.shelf || 'S-1';
+    const resolvedBin = bin || rackObj?.bin || 'B-1';
+    const fullLocation = `${rackCode} / ${resolvedShelf} / ${resolvedBin}`;
+
     get()._updateAndSave((state) => ({
       grns: (state.grns || []).map(g => (g.id === grnId || g.grnNumber === grnId) ? {
         ...g,
         rackLocation: rackCode,
         assignedRack: rackCode,
+        shelf: resolvedShelf,
+        bin: resolvedBin,
+        binLocation: fullLocation,
         zone: rackCode.includes('RED') ? 'REDBIN' : 'STORES'
       } : g),
       okstReleases: (state.okstReleases || []).map(o => (o.grn_id === grnId || o.grn_no === grnId || (grn && (o.grn_id === grn.id || o.grn_no === grn.grnNumber))) ? {
         ...o,
         release_location: rackCode,
-        releaseLocation: rackCode
+        releaseLocation: rackCode,
+        shelf: resolvedShelf,
+        bin: resolvedBin,
+        binLocation: fullLocation
       } : o),
       rjstRecords: (state.rjstRecords || []).map(r => (r.grn_id === grnId || r.grn_no === grnId || (grn && (r.grn_id === grn.id || r.grn_no === grn.grnNumber))) ? {
         ...r,
-        quarantine_rack: rackCode
+        quarantine_rack: rackCode,
+        shelf: resolvedShelf,
+        bin: resolvedBin
       } : r),
       jobWorkReturns: (state.jobWorkReturns || []).map(r => 
         (r.id === grnId || r.returnNumber === grnId || r.grnNumber === grnId || (grn && (r.returnNumber === grn.grnNumber || r.id === grn.id || (grn.linkedDcNo && r.dcNumber === grn.linkedDcNo)))) ? {
@@ -4508,16 +4737,22 @@ export const useErpStore = create((set, get) => ({
           assignedRack: rackCode,
           rackLocation: rackCode,
           targetRack: rackCode,
+          shelf: resolvedShelf,
+          bin: resolvedBin,
           returnedPieces: (r.returnedPieces && r.returnedPieces.length > 0)
             ? r.returnedPieces.map(p => ({
                 ...p,
                 rackAssigned: rackCode,
+                shelf: resolvedShelf,
+                bin: resolvedBin,
                 putawayDone: true
               }))
             : Array.from({ length: 1 }, () => ({
                 serial: `FT26-${r.outputItemCode || 'CMP'}-001`,
                 result: 'OKST',
                 rackAssigned: rackCode,
+                shelf: resolvedShelf,
+                bin: resolvedBin,
                 putawayDone: true
               }))
         } : r
@@ -4526,9 +4761,19 @@ export const useErpStore = create((set, get) => ({
         (c.grnNumber === grnId || (grn && (c.grnNumber === grn.grnNumber || c.grnId === grn.id))) ? {
           ...c,
           custodyLocation: rackCode,
-          currentRack: rackCode
+          currentRack: rackCode,
+          shelf: resolvedShelf,
+          bin: resolvedBin,
+          binLocation: fullLocation
         } : c
-      )
+      ),
+      items: grn ? (state.items || []).map(i => (i.code === grn.itemCode || i.item_code === grn.itemCode) ? {
+        ...i,
+        assignedRack: rackCode,
+        rackLocation: rackCode,
+        shelf: resolvedShelf,
+        bin: resolvedBin
+      } : i) : state.items
     }));
   },
 
@@ -5193,99 +5438,540 @@ export const useErpStore = create((set, get) => ({
   },
 
   // ---------------------------------------------
-  // DEPARTMENT 8: SALES & CUSTOMER DISPATCH
+  // DEPARTMENT 8: SALES & CUSTOMER DISPATCH (MAKER-CHECKER GOVERNANCE)
   // ---------------------------------------------
-  createSalesOrder: (soData) => {
+  createCustomer: (custData) => {
     const currentEmp = get().currentEmployee;
-    const soNumber = `SO-${new Date().getFullYear()}-${String(get().salesOrders.length + 1).padStart(4, '0')}`;
-
-    const newSO = {
-      id: `SO-${Date.now()}`,
-      soNumber,
-      customerName: soData.customerName,
-      customerAddress: soData.customerAddress || '',
-      productModel: soData.productModel,
-      orderedQuantity: Number(soData.orderedQuantity) || 1,
-      dispatchedQuantity: 0,
-      pricePerUnit: Number(soData.pricePerUnit) || 0,
-      status: 'OPEN',
-      createdBy: currentEmp ? currentEmp.name : 'Sales Executive',
-      createdAt: new Date().toISOString()
+    const count = (get().customers?.length || 0) + 1;
+    const customer_code = custData.customer_code || `CU-SMP-${String(count).padStart(4, '0')}`;
+    const newCust = {
+      id: `CUST-SMP-${String(count).padStart(3, '0')}`,
+      customer_code,
+      name: custData.name || custData.customer_name || 'New Enterprise Client',
+      customer_name: custData.name || custData.customer_name || 'New Enterprise Client',
+      customer_type: custData.customer_type || 'Business',
+      contact_person: custData.contact_person || '',
+      email: custData.email || '',
+      phone: custData.phone || '',
+      gstin: custData.gstin || '',
+      pan: custData.pan || '',
+      billing_address: custData.billing_address || '',
+      shipping_address: custData.shipping_address || custData.billing_address || '',
+      city: custData.city || '',
+      state: custData.state || 'Karnataka',
+      postal_code: custData.postal_code || '',
+      country: custData.country || 'India',
+      currency: custData.currency || 'INR',
+      payment_terms: custData.payment_terms || 'Net 30',
+      credit_limit: Number(custData.credit_limit || custData.credit_limit_inr) || 500000,
+      credit_limit_inr: Number(custData.credit_limit || custData.credit_limit_inr) || 500000,
+      credit_days: Number(custData.credit_days) || 30,
+      status: custData.status || 'Pending Approval', // Staff creates as Pending Approval for Manager
+      created_date: new Date().toISOString(),
+      createdBy: currentEmp ? currentEmp.name : 'Sales Staff',
+      remarks: custData.remarks || 'Registered via Customer Accounts Master'
     };
 
     get()._updateAndSave((state) => ({
-      salesOrders: [newSO, ...state.salesOrders]
+      customers: [newCust, ...(state.customers || [])]
     }));
+    return newCust;
+  },
 
+  updateCustomer: (customerCode, custData) => {
+    const currentEmp = get().currentEmployee;
+    const updater = (list) => (list || []).map(c => {
+      if ((c.customer_code && c.customer_code.toUpperCase() === String(customerCode).toUpperCase()) ||
+          (c.id && c.id.toUpperCase() === String(customerCode).toUpperCase())) {
+        return {
+          ...c,
+          ...custData,
+          modified_by: currentEmp ? currentEmp.name : 'Sales Manager',
+          modified_at: new Date().toISOString()
+        };
+      }
+      return c;
+    });
+
+    get()._updateAndSave((state) => ({
+      customers: updater(state.customers)
+    }));
+    return true;
+  },
+
+  approveCustomer: (customerCode, isApproved = true) => {
+    const currentEmp = get().currentEmployee;
+    const nowStr = new Date().toISOString();
+    const updater = (list) => (list || []).map(c => {
+      if ((c.customer_code && c.customer_code.toUpperCase() === String(customerCode).toUpperCase()) ||
+          (c.id && c.id.toUpperCase() === String(customerCode).toUpperCase())) {
+        return {
+          ...c,
+          status: isApproved ? 'Active' : 'Draft',
+          approved_by: currentEmp ? currentEmp.name : 'Sales Manager',
+          approved_at: nowStr
+        };
+      }
+      return c;
+    });
+
+    get()._updateAndSave((state) => ({
+      customers: updater(state.customers)
+    }));
+    return true;
+  },
+
+  blockCustomer: (customerCode, reason) => {
+    const currentEmp = get().currentEmployee;
+    const updater = (list) => (list || []).map(c => {
+      if ((c.customer_code && c.customer_code.toUpperCase() === String(customerCode).toUpperCase()) ||
+          (c.id && c.id.toUpperCase() === String(customerCode).toUpperCase())) {
+        return {
+          ...c,
+          status: 'Blocked',
+          blocked_reason: reason || 'Commercial hold placed by Sales Manager',
+          blocked_by: currentEmp ? currentEmp.name : 'Sales Manager',
+          blocked_at: new Date().toISOString()
+        };
+      }
+      return c;
+    });
+
+    get()._updateAndSave((state) => ({
+      customers: updater(state.customers)
+    }));
+    return true;
+  },
+
+  unblockCustomer: (customerCode) => {
+    const currentEmp = get().currentEmployee;
+    const updater = (list) => (list || []).map(c => {
+      if ((c.customer_code && c.customer_code.toUpperCase() === String(customerCode).toUpperCase()) ||
+          (c.id && c.id.toUpperCase() === String(customerCode).toUpperCase())) {
+        return {
+          ...c,
+          status: 'Active',
+          blocked_reason: null,
+          unblocked_by: currentEmp ? currentEmp.name : 'Sales Manager',
+          unblocked_at: new Date().toISOString()
+        };
+      }
+      return c;
+    });
+
+    get()._updateAndSave((state) => ({
+      customers: updater(state.customers)
+    }));
+    return true;
+  },
+
+  rejectCustomer: (customerCode, reason) => {
+    const currentEmp = get().currentEmployee;
+    const nowStr = new Date().toISOString();
+    const updater = (list) => (list || []).map(c => {
+      if ((c.customer_code && c.customer_code.toUpperCase() === String(customerCode).toUpperCase()) ||
+          (c.id && c.id.toUpperCase() === String(customerCode).toUpperCase())) {
+        return {
+          ...c,
+          status: 'Rejected',
+          rejection_reason: reason || 'Account KYC / commercial registration rejected by Sales Manager',
+          rejected_by: currentEmp ? currentEmp.name : 'Sales Manager',
+          rejected_at: nowStr
+        };
+      }
+      return c;
+    });
+
+    get()._updateAndSave((state) => ({
+      customers: updater(state.customers)
+    }));
+    return true;
+  },
+
+  deleteCustomer: (customerCode, reason) => {
+    const currentEmp = get().currentEmployee;
+    const cust = (get().customers || []).find(c =>
+      (c.customer_code && c.customer_code.toUpperCase() === String(customerCode).toUpperCase()) ||
+      (c.id && c.id.toUpperCase() === String(customerCode).toUpperCase())
+    );
+    if (!cust) return false;
+
+    const deletedRecord = {
+      ...cust,
+      deletedAt: new Date().toISOString(),
+      deletedBy: currentEmp ? currentEmp.name : 'Sales Manager',
+      deleteReason: reason || 'Archived by manager'
+    };
+
+    get()._updateAndSave((state) => ({
+      customers: (state.customers || []).filter(c =>
+        c.customer_code?.toUpperCase() !== String(customerCode).toUpperCase() &&
+        c.id?.toUpperCase() !== String(customerCode).toUpperCase()
+      ),
+      deletedCustomers: [deletedRecord, ...(state.deletedCustomers || [])]
+    }));
+    return true;
+  },
+
+  createSalesOrder: (soData) => {
+    const currentEmp = get().currentEmployee;
+    const count = (get().salesOrders?.length || 0) + 1;
+    const soNumber = soData.so_no || soData.soNumber || `SO-${new Date().getFullYear()}-SMP-${String(count).padStart(4, '0')}`;
+    const qty = Number(soData.orderedQuantity || soData.qty) || 1;
+    const rate = Number(soData.pricePerUnit || soData.rate) || 18000;
+    const subtotal = Number(soData.subtotal || (qty * rate));
+    const tax = Number(soData.tax_amount || (subtotal * 0.18));
+    const grand_total = Number(soData.grand_total || (subtotal + tax));
+
+    const newSO = {
+      id: `SO-SMP-${String(count).padStart(4, '0')}`,
+      so_no: soNumber,
+      soNumber,
+      customer_id: soData.customer_id || soData.customer_code || 'CUST-SMP-001',
+      customer_code: soData.customer_code || 'CU-SMP-0001',
+      customerName: soData.customerName || 'Customer Client',
+      customer_po_no: soData.customer_po_no || `PO/2026/${count}`,
+      order_date: soData.order_date || new Date().toISOString().slice(0, 10),
+      delivery_date: soData.delivery_date || new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10),
+      currency: 'INR',
+      payment_terms: soData.payment_terms || 'Net 30',
+      billing_address: soData.billing_address || '',
+      shipping_address: soData.shipping_address || '',
+      productModel: soData.productModel || 'Transformer Oil Pump Assembly',
+      item_code: soData.item_code || soData.productCode || 'FT-1530-ASM',
+      qty,
+      orderedQuantity: qty,
+      dispatchedQuantity: 0,
+      rate,
+      pricePerUnit: rate,
+      subtotal,
+      tax_amount: tax,
+      grand_total,
+      total_amount: grand_total,
+      credit_check: 'Pending',
+      allocation_status: 'Unallocated',
+      status: soData.status || 'Pending Approval',
+      createdBy: currentEmp ? currentEmp.name : 'Sales Staff',
+      createdAt: new Date().toISOString(),
+      remarks: soData.remarks || 'Standard customer sales order'
+    };
+
+    get()._updateAndSave((state) => ({
+      salesOrders: [newSO, ...(state.salesOrders || [])]
+    }));
     return newSO;
   },
 
-  dispatchSales: (dispatchData) => {
-    const { soId, pumpSerialNumber, customerName, invoiceReference, remarks } = dispatchData;
-    const pump = get().finishedGoods.find(f => f.serialNumber === pumpSerialNumber);
-    if (!pump) throw new Error('Pump not found.');
-
-    if (pump.qualityStatus !== 'OKST') {
-      throw new Error(`Only tested & passed (OKST) pumps can be dispatched. Current status: ${pump.qualityStatus}`);
-    }
-
-    if (pump.lifecycleStatus === 'DISPATCHED' || pump.lifecycleStatus === 'SOLD') {
-      throw new Error(`Pump ${pumpSerialNumber} is already dispatched.`);
-    }
-
+  updateSalesOrder: (soNo, soData) => {
     const currentEmp = get().currentEmployee;
-    const timestamp = new Date().toISOString();
-    const dcNumber = `DISP-DC-${new Date().getFullYear()}-${String(get().salesDispatches.length + 1).padStart(3, '0')}`;
+    const updater = (list) => (list || []).map(s => {
+      if ((s.so_no && s.so_no.toUpperCase() === String(soNo).toUpperCase()) ||
+          (s.soNumber && s.soNumber.toUpperCase() === String(soNo).toUpperCase()) ||
+          (s.id && s.id.toUpperCase() === String(soNo).toUpperCase())) {
+        return {
+          ...s,
+          ...soData,
+          modified_by: currentEmp ? currentEmp.name : 'Sales Manager',
+          modified_at: new Date().toISOString()
+        };
+      }
+      return s;
+    });
 
-    const newDispatch = {
-      id: `DSP-${Date.now()}`,
-      dcNumber,
-      soId: soId || null,
-      pumpSerialNumber,
-      productModel: pump.productModel,
-      customerName: customerName || pump.customerName || 'Customer Client',
-      invoiceReference: invoiceReference || 'INV-SALES-01',
-      dispatchedBy: currentEmp ? currentEmp.name : 'Dispatch Operator',
-      timestamp,
-      remarks: remarks || ''
-    };
+    get()._updateAndSave((state) => ({
+      salesOrders: updater(state.salesOrders)
+    }));
+    return true;
+  },
 
-    const newTx = {
-      id: `TX-${Date.now()}`,
-      transactionId: `TX-SLS-${Date.now()}`,
-      materialId: pumpSerialNumber,
-      batchId: 'SALES-DELIVERY',
-      quantity: 1,
-      uom: 'UNIT',
-      sourceLocation: pump.warehouseRack || 'FINISHED_GOODS',
-      destinationLocation: `Customer: ${newDispatch.customerName}`,
-      type: 'SALES_DISPATCH',
-      qualityState: 'OKST',
-      lifecycleState: 'DISPATCHED',
-      employee: currentEmp ? currentEmp.name : 'Dispatch Operator',
-      timestamp,
-      linkedDocument: dcNumber,
-      remarks: `Dispatched to customer ${newDispatch.customerName} under invoice ${newDispatch.invoiceReference}`
+  approveSalesOrder: (soNo, isApproved = true) => {
+    const currentEmp = get().currentEmployee;
+    const nowStr = new Date().toISOString();
+    const updater = (list) => (list || []).map(s => {
+      if ((s.so_no && s.so_no.toUpperCase() === String(soNo).toUpperCase()) ||
+          (s.soNumber && s.soNumber.toUpperCase() === String(soNo).toUpperCase()) ||
+          (s.id && s.id.toUpperCase() === String(soNo).toUpperCase())) {
+        return {
+          ...s,
+          status: isApproved ? 'Confirmed' : 'Draft',
+          credit_check: isApproved ? 'OK' : 'Pending',
+          allocation_status: isApproved ? 'Allocated' : 'Unallocated',
+          approved_by: currentEmp ? currentEmp.name : 'Sales Manager',
+          approved_at: nowStr
+        };
+      }
+      return s;
+    });
+
+    get()._updateAndSave((state) => ({
+      salesOrders: updater(state.salesOrders)
+    }));
+    return true;
+  },
+
+  rejectSalesOrder: (soNo, reason) => {
+    const currentEmp = get().currentEmployee;
+    const nowStr = new Date().toISOString();
+    const updater = (list) => (list || []).map(s => {
+      if ((s.so_no && s.so_no.toUpperCase() === String(soNo).toUpperCase()) ||
+          (s.soNumber && s.soNumber.toUpperCase() === String(soNo).toUpperCase()) ||
+          (s.id && s.id.toUpperCase() === String(soNo).toUpperCase())) {
+        return {
+          ...s,
+          status: 'Rejected',
+          rejection_reason: reason || 'Sales Order returned by Manager for specification/credit revision',
+          rejected_by: currentEmp ? currentEmp.name : 'Sales Manager',
+          rejected_at: nowStr
+        };
+      }
+      return s;
+    });
+
+    get()._updateAndSave((state) => ({
+      salesOrders: updater(state.salesOrders)
+    }));
+    return true;
+  },
+
+  deleteSalesOrder: (soNo, reason) => {
+    const currentEmp = get().currentEmployee;
+    const so = (get().salesOrders || []).find(s =>
+      (s.so_no && s.so_no.toUpperCase() === String(soNo).toUpperCase()) ||
+      (s.soNumber && s.soNumber.toUpperCase() === String(soNo).toUpperCase()) ||
+      (s.id && s.id.toUpperCase() === String(soNo).toUpperCase())
+    );
+    if (!so) return false;
+
+    const deletedRecord = {
+      ...so,
+      deletedAt: new Date().toISOString(),
+      deletedBy: currentEmp ? currentEmp.name : 'Sales Manager',
+      deleteReason: reason || 'Deleted by manager'
     };
 
     get()._updateAndSave((state) => ({
-      salesDispatches: [newDispatch, ...state.salesDispatches],
-      finishedGoods: state.finishedGoods.map(f => f.serialNumber === pumpSerialNumber ? {
-        ...f,
-        custodyLocation: 'CUSTOMER',
-        lifecycleStatus: 'DISPATCHED',
-        dispatchedAt: timestamp,
-        customerName: newDispatch.customerName
-      } : f),
-      salesOrders: soId ? state.salesOrders.map(s => s.id === soId ? {
-        ...s,
-        dispatchedQuantity: (s.dispatchedQuantity || 0) + 1,
-        status: (s.dispatchedQuantity || 0) + 1 >= s.orderedQuantity ? 'FULFILLED' : 'PARTIAL'
-      } : s) : state.salesOrders,
-      transactions: [newTx, ...state.transactions]
+      salesOrders: (state.salesOrders || []).filter(s =>
+        s.so_no?.toUpperCase() !== String(soNo).toUpperCase() &&
+        s.soNumber?.toUpperCase() !== String(soNo).toUpperCase() &&
+        s.id?.toUpperCase() !== String(soNo).toUpperCase()
+      ),
+      deletedSalesOrders: [deletedRecord, ...(state.deletedSalesOrders || [])]
     }));
+    return true;
+  },
 
+  createDispatch: (dispatchData) => {
+    const currentEmp = get().currentEmployee;
+    const count = (get().salesDispatches?.length || 0) + 1;
+    const dcNumber = dispatchData.dispatch_no || dispatchData.dcNumber || `DC-${new Date().getFullYear()}-SMP-${String(count).padStart(4, '0')}`;
+    const newDispatch = {
+      id: `DSP-SMP-${String(count).padStart(4, '0')}`,
+      dispatch_no: dcNumber,
+      dcNumber,
+      sales_order_id: dispatchData.sales_order_id || dispatchData.so_no || 'SO-SMP-0001',
+      so_no: dispatchData.so_no || dispatchData.sales_order_id || 'SO-2026-SMP-0001',
+      customer_id: dispatchData.customer_id || 'CUST-SMP-001',
+      customer_code: dispatchData.customer_code || 'CU-SMP-0001',
+      customerName: dispatchData.customerName || 'Customer Client',
+      dispatch_date: dispatchData.dispatch_date || new Date().toISOString().slice(0, 10),
+      dispatchDate: dispatchData.dispatch_date || new Date().toISOString().slice(0, 10),
+      warehouse_id: dispatchData.warehouse_id || 'WH-TEST-01',
+      ship_to_address: dispatchData.ship_to_address || 'Warehouse Zone',
+      transporter: dispatchData.transporter || 'Sample Logistics',
+      courierOrDriver: dispatchData.transporter || 'Sample Logistics',
+      vehicle_no: dispatchData.vehicle_no || 'TN-SMP-1000',
+      vehicleNumber: dispatchData.vehicle_no || 'TN-SMP-1000',
+      lr_tracking_no: dispatchData.lr_tracking_no || `LR-SMP-${String(count).padStart(5, '0')}`,
+      lr_number: dispatchData.lr_tracking_no || `LR-SMP-${String(count).padStart(5, '0')}`,
+      dispatch_status: dispatchData.status || 'Prepared',
+      status: dispatchData.status || 'Prepared',
+      total_packages: Number(dispatchData.total_packages) || 1,
+      total_qty: Number(dispatchData.total_qty || dispatchData.dispatch_qty) || 1,
+      pump_serial: dispatchData.pump_serial || dispatchData.pumpSerialNumber || `PUMP-2026-SMP-${String(count).padStart(4, '0')}`,
+      pumpSerialNumber: dispatchData.pump_serial || dispatchData.pumpSerialNumber || `PUMP-2026-SMP-${String(count).padStart(4, '0')}`,
+      item_code: dispatchData.item_code || 'FT-1530-ASM',
+      packing_type: dispatchData.packing_type || 'Wooden Crate',
+      gross_weight_kg: Number(dispatchData.gross_weight_kg) || 12.5,
+      net_weight_kg: Number(dispatchData.net_weight_kg) || 11.0,
+      delivery_status: 'Prepared',
+      delivery_date: dispatchData.delivery_date || new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10),
+      received_by: dispatchData.received_by || '',
+      createdBy: currentEmp ? currentEmp.name : 'Dispatch Staff',
+      createdAt: new Date().toISOString(),
+      remarks: dispatchData.remarks || 'Customer delivery challan'
+    };
+
+    get()._updateAndSave((state) => ({
+      salesDispatches: [newDispatch, ...(state.salesDispatches || [])]
+    }));
     return newDispatch;
+  },
+
+  updateDispatch: (dcNo, dispatchData) => {
+    const currentEmp = get().currentEmployee;
+    const updater = (list) => (list || []).map(d => {
+      if ((d.dispatch_no && d.dispatch_no.toUpperCase() === String(dcNo).toUpperCase()) ||
+          (d.dcNumber && d.dcNumber.toUpperCase() === String(dcNo).toUpperCase()) ||
+          (d.id && d.id.toUpperCase() === String(dcNo).toUpperCase())) {
+        return {
+          ...d,
+          ...dispatchData,
+          modified_by: currentEmp ? currentEmp.name : 'Dispatch Manager',
+          modified_at: new Date().toISOString()
+        };
+      }
+      return d;
+    });
+
+    get()._updateAndSave((state) => ({
+      salesDispatches: updater(state.salesDispatches)
+    }));
+    return true;
+  },
+
+  approveDispatch: (dcNo) => {
+    const currentEmp = get().currentEmployee;
+    const nowStr = new Date().toISOString();
+    let affectedSoNo = null;
+
+    const updater = (list) => (list || []).map(d => {
+      if ((d.dispatch_no && d.dispatch_no.toUpperCase() === String(dcNo).toUpperCase()) ||
+          (d.dcNumber && d.dcNumber.toUpperCase() === String(dcNo).toUpperCase()) ||
+          (d.id && d.id.toUpperCase() === String(dcNo).toUpperCase())) {
+        affectedSoNo = d.so_no || d.sales_order_id;
+        return {
+          ...d,
+          status: 'Dispatched',
+          dispatch_status: 'Dispatched',
+          delivery_status: 'Shipped',
+          approved_by: currentEmp ? currentEmp.name : 'Dispatch Manager',
+          approved_at: nowStr
+        };
+      }
+      return d;
+    });
+
+    get()._updateAndSave((state) => ({
+      salesDispatches: updater(state.salesDispatches),
+      salesOrders: affectedSoNo ? (state.salesOrders || []).map(s => {
+        if (s.so_no === affectedSoNo || s.soNumber === affectedSoNo || s.id === affectedSoNo) {
+          return { ...s, status: 'Partially Dispatched' };
+        }
+        return s;
+      }) : state.salesOrders
+    }));
+    return true;
+  },
+
+  deleteDispatch: (dcNo, reason) => {
+    const currentEmp = get().currentEmployee;
+    const disp = (get().salesDispatches || []).find(d =>
+      (d.dispatch_no && d.dispatch_no.toUpperCase() === String(dcNo).toUpperCase()) ||
+      (d.dcNumber && d.dcNumber.toUpperCase() === String(dcNo).toUpperCase()) ||
+      (d.id && d.id.toUpperCase() === String(dcNo).toUpperCase())
+    );
+    if (!disp) return false;
+
+    const deletedRecord = {
+      ...disp,
+      deletedAt: new Date().toISOString(),
+      deletedBy: currentEmp ? currentEmp.name : 'Dispatch Manager',
+      deleteReason: reason || 'Deleted by manager'
+    };
+
+    get()._updateAndSave((state) => ({
+      salesDispatches: (state.salesDispatches || []).filter(d =>
+        d.dispatch_no?.toUpperCase() !== String(dcNo).toUpperCase() &&
+        d.dcNumber?.toUpperCase() !== String(dcNo).toUpperCase() &&
+        d.id?.toUpperCase() !== String(dcNo).toUpperCase()
+      ),
+      deletedDispatches: [deletedRecord, ...(state.deletedDispatches || [])]
+    }));
+    return true;
+  },
+
+  dispatchSales: (dispatchData) => {
+    return get().createDispatch(dispatchData);
+  },
+
+  createSalesInvoice: (invData) => {
+    const count = (get().salesInvoices?.length || 0) + 1;
+    const invNo = invData.invoice_no || `INV-2026-SMP-${String(count).padStart(4, '0')}`;
+    const newInv = {
+      id: `INV-${Date.now()}`,
+      invoice_no: invNo,
+      invoice_date: invData.invoice_date || new Date().toISOString().slice(0, 10),
+      dispatch_no: invData.dispatch_no || 'DC-2026-SMP-0001',
+      so_no: invData.so_no || 'SO-2026-SMP-0001',
+      customer_name: invData.customer_name || 'Customer Client',
+      customer_code: invData.customer_code || 'CU-SMP-0001',
+      taxable_value: Number(invData.taxable_value) || 300000,
+      tax: Number(invData.tax) || 54000,
+      total_amount: Number(invData.total_amount) || 354000,
+      due_date: invData.due_date || new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10),
+      payment_status: invData.payment_status || 'Open'
+    };
+    get()._updateAndSave((state) => ({
+      salesInvoices: [newInv, ...(state.salesInvoices || [])]
+    }));
+    return newInv;
+  },
+
+  approveSalesInvoice: (invNo) => {
+    const updater = (list) => (list || []).map(i => {
+      if ((i.invoice_no && i.invoice_no.toUpperCase() === String(invNo).toUpperCase()) ||
+          (i.id && i.id.toUpperCase() === String(invNo).toUpperCase())) {
+        return { ...i, payment_status: 'Paid', paid_at: new Date().toISOString() };
+      }
+      return i;
+    });
+    get()._updateAndSave((state) => ({
+      salesInvoices: updater(state.salesInvoices)
+    }));
+    return true;
+  },
+
+  deleteSalesInvoice: (invNo) => {
+    get()._updateAndSave((state) => ({
+      salesInvoices: (state.salesInvoices || []).filter(i =>
+        i.invoice_no?.toUpperCase() !== String(invNo).toUpperCase() &&
+        i.id?.toUpperCase() !== String(invNo).toUpperCase()
+      )
+    }));
+    return true;
+  },
+
+  createWarrantyClaim: (claimData) => {
+    const count = (get().warrantyClaims?.length || 0) + 1;
+    const newClaim = {
+      id: `CLM-${Date.now()}`,
+      claim_no: claimData.claim_no || `CLM-2026-${String(count).padStart(4, '0')}`,
+      pump_serial: claimData.pump_serial || 'PUMP-2026-SMP-0001',
+      customer_name: claimData.customer_name || 'Customer Client',
+      warranty_start: claimData.warranty_start || new Date().toISOString().slice(0, 10),
+      warranty_end: claimData.warranty_end || new Date(Date.now() + 730 * 86400000).toISOString().slice(0, 10),
+      issue: claimData.issue || 'Vibration / pressure check',
+      status: 'Open',
+      created_date: new Date().toISOString().slice(0, 10)
+    };
+    get()._updateAndSave((state) => ({
+      warrantyClaims: [newClaim, ...(state.warrantyClaims || [])]
+    }));
+    return newClaim;
+  },
+
+  resolveWarrantyClaim: (claimNo, resolution) => {
+    const updater = (list) => (list || []).map(w => {
+      if ((w.claim_no && w.claim_no.toUpperCase() === String(claimNo).toUpperCase()) ||
+          (w.id && w.id.toUpperCase() === String(claimNo).toUpperCase())) {
+        return { ...w, status: 'Closed', resolution: resolution || 'Service completed', resolved_at: new Date().toISOString() };
+      }
+      return w;
+    });
+    get()._updateAndSave((state) => ({
+      warrantyClaims: updater(state.warrantyClaims)
+    }));
+    return true;
   },
 
   // ---------------------------------------------

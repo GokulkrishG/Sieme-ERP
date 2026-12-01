@@ -99,6 +99,15 @@
   animation: float-gentle-2 8s ease-in-out infinite;
 }
 
+@keyframes float-bee {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-3px); }
+}
+
+.animate-float {
+  animation: float-bee 3s ease-in-out infinite;
+}
+
 .animate-shake {
   animation: form-shake 320ms ease-in-out;
 }
@@ -108,7 +117,7 @@
   .aurora-gradient {
     animation: none !important;
   }
-  .animate-float-1, .animate-float-2, .animate-shake {
+  .animate-float, .animate-float-1, .animate-float-2, .animate-shake {
     animation: none !important;
     transform: none !important;
   }
@@ -175,4 +184,173 @@
 
 .animate-modal-pop {
   animation: modal-pop-in 240ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Luminous Shiny Light Sweep Animation for Mascot and Badges */
+@keyframes shine-sweep {
+  0% {
+    transform: translateX(-150%) skewX(-20deg);
+    opacity: 0;
+  }
+  15% {
+    opacity: 0.9;
+  }
+  85% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translateX(250%) skewX(-20deg);
+    opacity: 0;
+  }
+}
+
+.animate-shine-sweep {
+  animation: shine-sweep 3.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+/* Dynamic 2-Letter Glow Sweep Animation (Right-to-Left) */
+@keyframes glow-sweep-rtl {
+  0% {
+    left: 100%;
+    opacity: 0;
+    transform: translateY(-50%) scale(0.85);
+  }
+  10% {
+    opacity: 0.95;
+    transform: translateY(-50%) scale(1.15);
+  }
+  50% {
+    opacity: 0.9;
+    transform: translateY(-50%) scale(1);
+  }
+  90% {
+    opacity: 0.95;
+    transform: translateY(-50%) scale(1.15);
+  }
+  100% {
+    left: -50px;
+    opacity: 0;
+    transform: translateY(-50%) scale(0.85);
+  }
+}
+
+.animate-glow-sweep-rtl {
+  animation: glow-sweep-rtl 3.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+/* Sequential Text-Only Light Sweep via background-clip: text */
+/* Line 1 sweeps ("One" -> "Ecosystem.") -> Line 2 sweeps -> Line 3 sweeps in sequence */
+/* Starts cleanly before the text "One", never from the center */
+
+@keyframes text-sheen-line1-seq {
+  0%   { background-position: 85% center; }
+  3%   { background-position: 75% center; } /* enters "One" */
+  23%  { background-position: 25% center; } /* exits "Ecosystem." */
+  27%  { background-position: 15% center; }
+  28%  { background-position: 85% center; }
+  100% { background-position: 85% center; }
+}
+
+@keyframes text-sheen-line2-seq {
+  0%, 30% { background-position: 85% center; }
+  33%     { background-position: 85% center; }
+  36%     { background-position: 75% center; } /* enters "Connected" */
+  56%     { background-position: 25% center; } /* exits "Intelligence." */
+  60%     { background-position: 15% center; }
+  61%     { background-position: 85% center; }
+  100%    { background-position: 85% center; }
+}
+
+@keyframes text-sheen-line3-seq {
+  0%, 63% { background-position: 85% center; }
+  66%     { background-position: 85% center; }
+  69%     { background-position: 75% center; } /* enters "Limitless" */
+  89%     { background-position: 25% center; } /* exits "Possibilities." */
+  93%     { background-position: 15% center; }
+  94%     { background-position: 85% center; }
+  100%    { background-position: 85% center; }
+}
+
+.text-sheen-line1 {
+  background-color: #0F172A;
+  background-image: linear-gradient(
+    105deg,
+    #0F172A 0%,
+    #0F172A 40%,
+    #FB923C 46%,
+    #FFFFFF 50%,
+    #FED7AA 54%,
+    #0F172A 60%,
+    #0F172A 100%
+  );
+  background-size: 300% 100%;
+  background-repeat: no-repeat;
+  background-position: 85% center;
+  background-clip: text;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
+  display: inline-block;
+  animation: text-sheen-line1-seq 12s ease-in-out infinite;
+}
+
+.text-sheen-line2 {
+  background-color: #EA580C;
+  background-image: linear-gradient(
+    105deg,
+    #EA580C 0%,
+    #EA580C 40%,
+    #FED7AA 46%,
+    #FFFFFF 50%,
+    #FDBA74 54%,
+    #EA580C 60%,
+    #EA580C 100%
+  );
+  background-size: 300% 100%;
+  background-repeat: no-repeat;
+  background-position: 85% center;
+  background-clip: text;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
+  display: inline-block;
+  animation: text-sheen-line2-seq 12s ease-in-out infinite;
+}
+
+.text-sheen-line3 {
+  background-color: #0F172A;
+  background-image: linear-gradient(
+    105deg,
+    #0F172A 0%,
+    #0F172A 40%,
+    #FB923C 46%,
+    #FFFFFF 50%,
+    #FED7AA 54%,
+    #0F172A 60%,
+    #0F172A 100%
+  );
+  background-size: 300% 100%;
+  background-repeat: no-repeat;
+  background-position: 85% center;
+  background-clip: text;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
+  display: inline-block;
+  animation: text-sheen-line3-seq 12s ease-in-out infinite;
+}
+
+@keyframes pulse-hex-glow {
+  0%, 100% {
+    opacity: 0.35;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.8;
+    transform: scale(1.06);
+  }
+}
+
+.animate-hex-glow {
+  animation: pulse-hex-glow 4s ease-in-out infinite;
 }

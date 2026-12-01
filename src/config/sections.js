@@ -11,8 +11,7 @@ export const SECTIONS = [
   { id: 'sales', name: 'Sales', path: '/sales', defaultTab: 'orders', icon: 'Send' },
   { id: 'financial', name: 'Financial Exposure', path: '/financial', defaultTab: 'ppv', icon: 'IndianRupee' },
   { id: 'alerts', name: 'Open Alerts', path: '/alerts', defaultTab: 'shortages', icon: 'Bell' },
-  { id: 'accountability', name: 'Accountability', path: '/accountability', defaultTab: 'approvals', icon: 'Layers' },
-  { id: 'settings', name: 'Settings', path: '/settings', defaultTab: 'overview', icon: 'Settings' }
+  { id: 'accountability', name: 'Accountability', path: '/accountability', defaultTab: 'approvals', icon: 'Layers' }
 ];
 
 export const SECTION_TABS = {
@@ -95,11 +94,5 @@ export const SECTION_TABS = {
     { id: 'approvals', label: 'Maker-Checker Approval Queue' },
     { id: 'audit', label: 'Immutable Audit Log' },
     { id: 'roles', label: 'Roles & Responsibilities' }
-  ],
-  settings: [
-    { id: 'overview', label: 'Executive Dashboard' },
-    { id: 'users', label: 'Users & Roles' },
-    { id: 'approvals-matrix', label: 'Who Can Approve What' },
-    { id: 'audit', label: 'Audit Log' }
   ]
 };

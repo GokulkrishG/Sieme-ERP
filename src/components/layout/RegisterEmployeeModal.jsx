@@ -27,7 +27,7 @@ export const RegisterEmployeeModal = ({ isOpen, onClose }) => {
     : null;
 
   const handleCopy = (cred) => {
-    const text = `SIEME KORVA CREDENTIALS\nName: ${cred.name}\nEmployee ID: ${cred.id}\nEmail: ${cred.email}\nPassword: ${cred.password}\nRole: ${cred.roleName}\nDepartment: ${cred.department}\nPortal: http://localhost:3000/login`;
+    const text = `SIEME BEE CREDENTIALS\nName: ${cred.name}\nEmployee ID: ${cred.id}\nEmail: ${cred.email}\nPassword: ${cred.password}\nRole: ${cred.roleName}\nDepartment: ${cred.department}\nPortal: http://localhost:3000/login`;
     navigator.clipboard.writeText(text);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);

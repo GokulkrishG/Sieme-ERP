@@ -6,7 +6,7 @@ import { getTimeBasedGreeting, formatTimestamp } from '../../utils/dateUtils';
 
 export const FinseraBreadcrumb = ({
   department = 'Overview',
-  title = 'Sieme Korva Operations Command Center',
+  title = 'Sieme Bee Operations Command Center',
   subtitle = 'A connected view of procurement, inventory, quality and manufacturing operations.',
   actionLabel = null,
   onAction = null,
@@ -31,19 +31,15 @@ export const FinseraBreadcrumb = ({
   return (
     <div className="max-w-[1720px] mx-auto px-4 sm:px-6 pt-3 pb-2 flex flex-col md:flex-row md:items-end justify-between gap-2">
       {/* Title & Breadcrumbs matching reference screenshot */}
-      <div>
-        <div className="flex items-center gap-1.5 text-[11px] text-[#888888] font-medium mb-0.5 font-sans">
-          <span>Workspaces</span>
-          <ChevronRight className="w-3 h-3 text-gray-400" />
-          <span className="text-[#555] font-semibold">{department}</span>
-        </div>
-        <h1 className="text-2xl sm:text-3xl font-extralight tracking-tight text-[#1F1F1F] font-sans leading-tight">
-          {title}
-        </h1>
+      <div className="flex flex-wrap items-center gap-2 text-xs font-sans py-1">
+        <span className="text-[11px] font-bold text-[#888888] tracking-wider uppercase">WORKSPACES</span>
+        <span className="text-gray-300 font-light text-sm">/</span>
+        <span className="font-bold text-[#1F1F1F] text-sm sm:text-base tracking-tight">{title}</span>
         {subtitle && (
-          <p className="text-[11px] text-[#888888] mt-0.5 font-normal font-sans">
-            {subtitle}
-          </p>
+          <span className="text-[#666666] font-normal text-xs hidden sm:inline flex items-center gap-1.5">
+            <span className="text-gray-300">·</span>
+            <span>{subtitle}</span>
+          </span>
         )}
       </div>
 
