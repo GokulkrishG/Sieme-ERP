@@ -60,6 +60,8 @@ import {
   getCurrentDateFormatted
 } from '../../utils/dateUtils';
 import { exportTableToExcel } from '../../services/excelExportService';
+import { computeInventorySnapshot, selectEffectiveBom } from '../../services/mrpEngineService';
+import { PUMP_PRODUCTION_STAGES } from '../../store/mrpSeed';
 
 // -------------------------------------------------------------
 // COLUMN VISIBILITY DROPDOWN
@@ -973,36 +975,42 @@ export const ProductionPortal = ({
         approvedBy: m.approvedBy || 'Pending'
       }));
     } else if (activeReportId === 'bom_readiness') {
-      const standardBomItems = [
-        { code: 'FT-1530-CAS', name: 'Pump Casing Cast Iron FG 260', qtyPerPump: 1, rack: 'RCK-A-01' },
-        { code: 'FT-1530-IMP', name: 'Closed Impeller Bronze LTB-2', qtyPerPump: 1, rack: 'RCK-B-02' },
-        { code: 'FT-1530-SHA', name: 'Pump Drive Shaft EN-8 High Tensile', qtyPerPump: 1, rack: 'RCK-C-01' },
-        { code: 'FT-1530-MSL', name: 'Mechanical Carbon-Ceramic Face Seal', qtyPerPump: 1, rack: 'RCK-D-03' },
-        { code: 'BRG-6308-2RS', name: 'Deep Groove Ball Bearing 6308-2RS', qtyPerPump: 2, rack: 'RCK-E-01' },
-        { code: 'GSK-1530-TFL', name: 'Teflon Flange Gasket Set', qtyPerPump: 2, rack: 'RCK-E-04' }
-      ];
+      const stateNow = useErpStore.getState();
+      const invSnapshot = computeInventorySnapshot(stateNow);
+      const bomsList = stateNow.boms || [];
+      const itemsList = stateNow.items || [];
 
       rows = [];
       manufacturingOrders.forEach(mo => {
-        standardBomItems.forEach(bom => {
-          const targetQty = Number(mo.targetQuantity) || 5;
-          const reqQty = targetQty * bom.qtyPerPump;
-          const matchingComps = (componentIdentities || []).filter(c => (c.itemCode || c.item_code) === bom.code && (c.qualityStatus === 'OKST' || c.quality_status === 'OKST') && c.custodyLocation !== 'SCRAP');
-          const stockOnHand = matchingComps.length > 0 ? matchingComps.length : (reqQty >= 5 ? 12 : 3);
+        const targetQty = Math.max(1, Number(mo.targetQuantity) || 1);
+        const { bom } = selectEffectiveBom(mo.productCode, mo.startDate, bomsList, mo.bomNumber || mo.bomId);
+        const bomComps = (bom?.components && bom.components.length > 0)
+          ? bom.components
+          : (mo.items && mo.items.length > 0 ? mo.items : []);
+
+        bomComps.forEach(comp => {
+          const code = (comp.itemCode || comp.code || '').toUpperCase();
+          if (!code) return;
+          const itemObj = itemsList.find(i => (i.code || i.item_code || '').toUpperCase() === code);
+          const qtyPerPump = Number(comp.quantity ?? comp.qtyPerBom ?? 1) / Math.max(1, Number(bom?.baseQuantity || 1));
+          const scrapPct = Number(comp.scrapPct ?? comp.scrapPercentage ?? 0);
+          const reqQty = Math.ceil((targetQty * qtyPerPump) / (1 - Math.min(0.95, scrapPct / 100)));
+          const bucket = invSnapshot.byItem[code];
+          const stockOnHand = bucket ? bucket.netUsableStock : 0;
           const shortage = Math.max(0, reqQty - stockOnHand);
           const isReady = shortage === 0;
 
           rows.push({
             moNumber: mo.moNumber,
             productModel: mo.productModel,
-            componentCode: bom.code,
-            componentName: bom.name,
+            componentCode: code,
+            componentName: comp.itemName || comp.name || itemObj?.name || code,
             requiredQty: reqQty,
-            stockOnHand: stockOnHand,
+            stockOnHand,
             shortageQty: shortage,
             readinessState: isReady ? 'READY (100%)' : (stockOnHand > 0 ? 'PARTIAL (Shortage)' : 'CRITICAL (Out of Stock)'),
-            rackLocation: bom.rack,
-            sourcingAction: shortage > 0 ? `Raise PR (${shortage} Shortage)` : 'Ready for Floor Issue'
+            rackLocation: itemObj?.defaultRack || itemObj?.assignedRack || 'STORES_RACK',
+            sourcingAction: shortage > 0 ? `MRP Proposal (${shortage} Shortage)` : 'Ready for Floor Issue'
           });
         });
       });
@@ -1459,6 +1467,72 @@ export const ProductionPortal = ({
                 )}
               </div>
             )}
+            {/* 8-Stage Pump Manufacturing Routing (SIEME BEE Standard Lead Time) */}
+            <div className="bg-white rounded-[28px] border border-[#EBEBEB] p-6 shadow-finsera space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h4 className="text-sm font-black uppercase tracking-wider text-gray-900">
+                    8-Stage Pump Manufacturing Routing (FG Lead Time: {PUMP_PRODUCTION_STAGES.reduce((s, x) => s + x.leadTimeDays, 0)} Days)
+                  </h4>
+                  <p className="text-xs text-gray-500 mt-0.5">
+                    Standard sequential stages from machining through job work, assembly, testing, painting, and FG dispatch.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => navigateToTab('mrp_pump')}
+                  className="px-3.5 py-1.5 rounded-full bg-purple-50 hover:bg-purple-100 border border-purple-200 text-purple-800 text-xs font-bold cursor-pointer inline-flex items-center gap-1.5"
+                >
+                  <span>Open MRP Pump Demand View</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-gray-200 text-gray-500 uppercase text-[11px]">
+                      <th className="py-2 px-3">#</th>
+                      <th className="py-2 px-3">Stage</th>
+                      <th className="py-2 px-3">Process Description</th>
+                      <th className="py-2 px-3">Route</th>
+                      <th className="py-2 px-3">Owner</th>
+                      <th className="py-2 px-3 text-right">Setup (Hrs)</th>
+                      <th className="py-2 px-3 text-right">Run (Min/Unit)</th>
+                      <th className="py-2 px-3 text-right">Lead Time</th>
+                      <th className="py-2 px-3 text-right">Cumulative Window</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-100">
+                    {(() => {
+                      let cum = 0;
+                      return PUMP_PRODUCTION_STAGES.map((st) => {
+                        const start = cum;
+                        cum += st.leadTimeDays;
+                        return (
+                          <tr key={st.stageNo} className="hover:bg-gray-50/70">
+                            <td className="py-2 px-3 font-mono font-bold text-purple-800">{st.stageNo}</td>
+                            <td className="py-2 px-3 font-bold text-gray-900">{st.name}</td>
+                            <td className="py-2 px-3 text-gray-600">{st.desc}</td>
+                            <td className="py-2 px-3">
+                              <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                st.route === 'Job work' ? 'bg-teal-50 text-teal-800 border border-teal-200' : 'bg-purple-50 text-purple-800 border border-purple-200'
+                              }`}>
+                                {st.route}
+                              </span>
+                            </td>
+                            <td className="py-2 px-3 text-gray-700">{st.owner}</td>
+                            <td className="py-2 px-3 text-right font-mono text-gray-600">{st.setupTimeHrs}h</td>
+                            <td className="py-2 px-3 text-right font-mono text-gray-600">{st.runTimeMinPerUnit}m</td>
+                            <td className="py-2 px-3 text-right font-mono font-bold">{st.leadTimeDays} days</td>
+                            <td className="py-2 px-3 text-right font-mono text-gray-600">Day {start} – {cum}</td>
+                          </tr>
+                        );
+                      });
+                    })()}
+                  </tbody>
+                </table>
+              </div>
+            </div>
           </div>
         )}
 

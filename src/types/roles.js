@@ -191,14 +191,14 @@ export const ROLES = {
     isManager: false
   },
   PRODUCTION_PLANNER: {
-    id: 'PRODUCTION_STAFF',
-    name: 'Production Staff',
+    id: 'PRODUCTION_PLANNER',
+    name: 'Production Planner',
     department: 'Production',
-    description: 'Production Planner alias.',
+    description: 'Executes SIEME BEE MRP runs inside Production, maintains demand forecasts, firms authorized proposals and reviews shortages/exceptions.',
     canPlanProduction: true,
+    canRunMRP: true,
     isStaff: true,
-    isManager: false,
-    deprecated: true
+    isManager: false
   },
   PRODUCTION_OPERATOR: {
     id: 'PRODUCTION_STAFF',

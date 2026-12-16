@@ -14,6 +14,12 @@ import {
   INITIAL_JWT_OUTPUT_LINES,
   INITIAL_GENEALOGY_LINKS
 } from './initialTransformationSeed.js';
+import {
+  INITIAL_MRP_CONFIG,
+  INITIAL_SALES_FORECASTS,
+  INITIAL_MRP_DEMAND_ORDERS,
+  INITIAL_MRP_MANUAL_PLANNED
+} from './mrpSeed.js';
 
 // ZERO MOCK DATA - Strictly pristine empty state
 // All collections begin completely empty as requested in Part 1.
@@ -64,6 +70,27 @@ export const initialErpState = {
   materialIssueOrders: [], // Material Issue Orders (MIO)
   materialRequisitions: INITIAL_MATERIAL_REQUISITIONS || [], // Material Requisition Slips (MRS)
   componentLoadings: [], // Scanned component loading sessions
+
+  // Department 5B: SIEME BEE MRP & Planning
+  mrpConfig: INITIAL_MRP_CONFIG,
+  salesForecasts: INITIAL_SALES_FORECASTS || [],
+  mrpDemandOrders: INITIAL_MRP_DEMAND_ORDERS || [],
+  mrpRuns: [], // MRP_RUN_HEADER
+  mrpRunDetails: [], // MRP_RUN_DETAILS
+  mrpDemands: [], // MRP_DEMAND
+  mrpSupplies: [], // MRP_SUPPLY
+  mrpNetRequirements: [], // MRP_NET_REQUIREMENTS
+  mrpProposals: [], // MRP_PLANNED_ORDERS
+  mrpManualPlanned: INITIAL_MRP_MANUAL_PLANNED || [],
+  mrpPegging: [], // MRP_PEGGING
+  mrpExceptions: [], // MRP_EXCEPTIONS (EX-001..EX-014)
+  mrpActionMessages: [], // Create, Split, Reschedule In/Out, Cancel, Excess, Expedite, Frozen
+  mrpBatchAllocations: [], // MRP_BATCH_ALLOCATION
+  mrpJobWorkSupplies: [], // MRP_JOBWORK_SUPPLY
+  mrpApprovals: [], // MRP_APPROVALS
+  mrpRunHistory: [], // MRP_RUN_HISTORY snapshots
+  mrpLastFingerprints: {}, // For Net-Change / Regenerative diffing
+  mrpRunLock: false, // Concurrency protection (TC-025)
 
   // Department 6: Job Work
   jwManufacturingOrders: INITIAL_JOB_WORK_MO || [], // Job-work manufacturing orders (JW MO)

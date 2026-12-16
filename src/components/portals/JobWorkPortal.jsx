@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { 
   Truck, 
   Plus, 
@@ -120,6 +121,7 @@ export const JobWorkPortal = ({
   onSelectTab
 }) => {
   const [activeTab, setActiveTab] = useState(externalTab || 'jw_mo');
+  const navigate = useNavigate();
   const [feedback, setFeedback] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -221,6 +223,8 @@ export const JobWorkPortal = ({
   const vendors = useErpStore((s) => s.vendors) || [];
   const componentIdentities = useErpStore((s) => s.componentIdentities) || [];
   const items = useErpStore((s) => s.items) || [];
+  const mrpProposals = useErpStore((s) => s.mrpProposals) || [];
+  const pendingMrpJwCount = mrpProposals.filter(p => p.proposalType === 'JOB_WORK' && !p.converted).length;
   const racks = useErpStore((s) => s.racks) || [];
   const currentEmployee = useErpStore((s) => s.currentEmployee);
   const activeRole = useErpStore((s) => s.activeRole);
@@ -950,6 +954,24 @@ export const JobWorkPortal = ({
 
           return (
             <div className="space-y-6">
+              {pendingMrpJwCount > 0 && (
+                <div className="p-4 rounded-2xl bg-teal-50/90 border border-teal-200 flex flex-wrap items-center justify-between gap-3 text-xs">
+                  <div className="flex items-center gap-2 text-teal-950 font-semibold">
+                    <Sparkles className="w-4 h-4 text-teal-600 shrink-0" />
+                    <span>
+                      <strong>{pendingMrpJwCount} SIEME BEE MRP Subcontract Proposal{pendingMrpJwCount > 1 ? 's' : ''}</strong> awaiting Job Work Manager approval &amp; JW MO conversion.
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => navigate('/production?tab=mrp_proposals')}
+                    className="px-3.5 py-1.5 rounded-full bg-teal-700 hover:bg-teal-800 text-white font-bold cursor-pointer flex items-center gap-1"
+                  >
+                    <span>Review MRP Subcontracting</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
               {/* JW MO Register Table */}
               <div className="bg-white rounded-[28px] border border-[#EBEBEB] p-6 shadow-finsera space-y-4">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-gray-100">

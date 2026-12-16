@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { 
   Factory, 
   Layers, 
@@ -28,6 +29,7 @@ import { useDataPopup } from '../../store/useDataPopup';
 
 export const ProductionDashboard = ({ onOpenScanner, onOpenRoleModal }) => {
   const { openPopup } = useDataPopup();
+  const navigate = useNavigate();
   const [timeToggle, setTimeToggle] = useState('Half-year'); // 'Weekly' | 'Monthly' | 'Half-year' | 'Yearly'
   const [hoveredDelay, setHoveredDelay] = useState(null);
   const [selectedPoint, setSelectedPoint] = useState(null);
@@ -808,6 +810,38 @@ export const ProductionDashboard = ({ onOpenScanner, onOpenRoleModal }) => {
           </div>
         </div>
 
+      </div>
+
+      {/* SIEME BEE MRP & Planning Section Card */}
+      <div className="bg-white rounded-[24px] border border-[#EBEBEB] p-5 shadow-2xs flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <span className="px-2.5 py-0.5 rounded-full bg-indigo-100 text-indigo-800 text-[10px] font-bold uppercase tracking-wider">
+            Production Section · SIEME BEE MRP
+          </span>
+          <h3 className="text-base font-extrabold text-gray-900 mt-1">
+            Material Requirements Planning &amp; Shortage Governance
+          </h3>
+          <p className="text-xs text-gray-500">
+            Execute Full/Simulation MRP runs, inspect BOM demand pegging, resolve EX-001–EX-014 exceptions, and export 14 MRP reports.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => navigate('/production?tab=mrp_dashboard')}
+            className="px-4 py-2 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer flex items-center gap-1.5"
+          >
+            <span>Open MRP &amp; Planning</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => navigate('/production?tab=mrp_run')}
+            className="px-4 py-2 rounded-full bg-white hover:bg-gray-50 border border-gray-200 text-gray-800 text-xs font-bold cursor-pointer"
+          >
+            Execute MRP Run
+          </button>
+        </div>
       </div>
 
     </div>

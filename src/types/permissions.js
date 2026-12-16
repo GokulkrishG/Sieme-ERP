@@ -53,8 +53,9 @@ export const DEPARTMENT_ROLES = {
   },
   Production: {
     staff: 'PRODUCTION_STAFF',
+    planner: 'PRODUCTION_PLANNER',
     manager: 'PRODUCTION_MANAGER',
-    menus: ['Manufacturing orders', 'Material requisition slips']
+    menus: ['Manufacturing orders', 'Material requisition slips', 'MRP & Planning (Section)']
   },
   'Job Work': {
     staff: 'JOB_WORK_STAFF',
@@ -120,8 +121,15 @@ export const ROUTE_PERMISSIONS = {
     label: 'Quality & Inward Inspection Portal'
   },
   '/production': {
-    allowedRoles: ['SUPER_ADMIN', 'ADMIN', 'CEO', 'PRODUCTION_STAFF', 'PRODUCTION_PLANNER', 'PRODUCTION_OPERATOR', 'PRODUCTION_MANAGER', 'MANAGEMENT_VIEWER'],
-    label: 'Production & Shopfloor Portal'
+    allowedRoles: [
+      'SUPER_ADMIN', 'ADMIN', 'CEO',
+      'PRODUCTION_STAFF', 'PRODUCTION_PLANNER', 'PRODUCTION_OPERATOR', 'PRODUCTION_MANAGER',
+      'PURCHASE_STAFF', 'PURCHASE_CREATOR', 'PURCHASE_MANAGER',
+      'JOB_WORK_STAFF', 'JOB_WORK_MANAGER',
+      'ENGINEERING_MANAGER', 'STORES_MANAGER', 'QC_MANAGER',
+      'MANAGEMENT_VIEWER'
+    ],
+    label: 'Production & MRP Planning Portal'
   },
   '/job-work': {
     allowedRoles: ['SUPER_ADMIN', 'ADMIN', 'CEO', 'JOB_WORK_STAFF', 'JOB_WORK_MANAGER', 'PURCHASE_MANAGER', 'MANAGEMENT_VIEWER'],
@@ -323,5 +331,148 @@ export const hasDepartmentAccess = (activeRole, department) => {
   if (activeRole === 'SUPER_ADMIN' || activeRole === 'ADMIN' || activeRole === 'CEO' || activeRole === 'MANAGEMENT_VIEWER') return true;
   const deptRoles = DEPARTMENT_ROLES[department];
   if (!deptRoles) return false;
-  return deptRoles.staff === activeRole || deptRoles.manager === activeRole;
+  return deptRoles.staff === activeRole || deptRoles.manager === activeRole || deptRoles.planner === activeRole;
+};
+
+/**
+ * Spec Section 16: SIEME BEE MRP User Permissions Matrix
+ * Exact mapping across Planner, Purchase, Production, Management, and Admin.
+ */
+export const MRP_PERMISSION_MATRIX = [
+  { key: 'EXECUTE_MRP', label: 'Execute MRP', planner: 'Yes', purchase: 'No', production: 'No', management: 'Optional', admin: 'Yes' },
+  { key: 'VIEW_RESULTS', label: 'View MRP results', planner: 'Yes', purchase: 'Yes', production: 'Yes', management: 'Yes', admin: 'Yes' },
+  { key: 'APPROVE_PURCHASE', label: 'Approve purchase proposal', planner: 'No', purchase: 'Yes', production: 'No', management: 'As configured', admin: 'Yes' },
+  { key: 'APPROVE_PRODUCTION', label: 'Approve production proposal', planner: 'No', purchase: 'No', production: 'Yes', management: 'As configured', admin: 'Yes' },
+  { key: 'APPROVE_JOB_WORK', label: 'Approve job work proposal', planner: 'No', purchase: 'Configurable', production: 'Configurable', management: 'As configured', admin: 'Yes' },
+  { key: 'CHANGE_PARAMS', label: 'Change planning parameters', planner: 'No', purchase: 'Limited', production: 'Limited', management: 'No', admin: 'Yes' },
+  { key: 'FIRM_PROPOSAL', label: 'Firm planning proposal', planner: 'Yes, if authorized', purchase: 'Limited', production: 'Limited', management: 'Optional', admin: 'Configurable' },
+  { key: 'VIEW_AUDIT_LOGS', label: 'View audit logs', planner: 'Limited', purchase: 'Limited', production: 'Limited', management: 'Yes', admin: 'Yes' }
+];
+
+export const getMrpRoleColumn = (activeRole) => {
+  if (!activeRole) return 'NONE';
+  if (activeRole === 'SUPER_ADMIN' || activeRole === 'ADMIN') return 'ADMIN';
+  if (activeRole === 'CEO' || activeRole === 'MANAGEMENT_VIEWER') return 'MANAGEMENT';
+  if (activeRole === 'PRODUCTION_PLANNER' || activeRole === 'PRODUCTION_STAFF' || activeRole === 'MRP_PLANNER') return 'PLANNER';
+  if (activeRole === 'PRODUCTION_MANAGER' || activeRole === 'PRODUCTION_OPERATOR' || activeRole === 'JOB_WORK_MANAGER' || activeRole === 'JOB_WORK_STAFF') return 'PRODUCTION';
+  if (activeRole.startsWith('PURCHASE_') || activeRole.startsWith('PROCUREMENT_')) return 'PURCHASE';
+  if (activeRole === 'ENGINEERING_MANAGER' || activeRole === 'STORES_MANAGER' || activeRole === 'QC_MANAGER') return 'LINKED_VIEW';
+  return 'NONE';
+};
+
+/**
+ * Evaluates an MRP action against Spec Section 16 & plant/warehouse/tenant restrictions.
+ */
+export const evaluateMrpPermission = (activeRole, actionKey, mrpConfig = {}, context = {}) => {
+  const col = getMrpRoleColumn(activeRole);
+  const rp = mrpConfig.rolePermissions || {};
+
+  // Plant / Warehouse / Tenant access restriction check
+  const emp = context.employee;
+  if (emp && col !== 'ADMIN') {
+    const reqTenant = mrpConfig.tenantId;
+    if (reqTenant && emp.tenantId && emp.tenantId !== 'ALL' && emp.tenantId !== reqTenant) {
+      return { allowed: false, level: 'None', reason: `Tenant access restricted to ${emp.tenantId}` };
+    }
+    const reqPlant = mrpConfig.plant;
+    if (reqPlant && emp.plantAccess && emp.plantAccess !== 'ALL' && emp.plantAccess !== reqPlant) {
+      return { allowed: false, level: 'None', reason: `Plant access restricted to ${emp.plantAccess}` };
+    }
+    const reqWh = mrpConfig.warehouse;
+    if (reqWh && emp.warehouseAccess && emp.warehouseAccess !== 'ALL' && emp.warehouseAccess !== reqWh) {
+      return { allowed: false, level: 'None', reason: `Warehouse access restricted to ${emp.warehouseAccess}` };
+    }
+  }
+
+  switch (actionKey) {
+    case 'EXECUTE_MRP':
+      if (col === 'ADMIN' || col === 'PLANNER') return { allowed: true, level: 'Yes' };
+      if (col === 'MANAGEMENT') {
+        const ok = Boolean(rp.managementCanExecuteMrp);
+        return { allowed: ok, level: 'Optional', reason: ok ? '' : 'Disabled by Management MRP config' };
+      }
+      return { allowed: false, level: 'No', reason: 'Only Production Planner (Production Team) or Admin executes MRP runs' };
+
+    case 'VIEW_RESULTS':
+      return { allowed: col !== 'NONE', level: col !== 'NONE' ? 'Yes' : 'No' };
+
+    case 'APPROVE_PURCHASE':
+      if (col === 'ADMIN') return { allowed: true, level: 'Yes' };
+      if (activeRole === 'PURCHASE_MANAGER') return { allowed: true, level: 'Yes' };
+      if (col === 'MANAGEMENT') {
+        const ok = Boolean(rp.managementCanApprovePurchase);
+        return { allowed: ok, level: 'As configured', reason: ok ? '' : 'Not configured for Management approval' };
+      }
+      return { allowed: false, level: 'No', reason: 'Purchase Manager approval required' };
+
+    case 'APPROVE_PRODUCTION':
+      if (col === 'ADMIN') return { allowed: true, level: 'Yes' };
+      if (activeRole === 'PRODUCTION_MANAGER') return { allowed: true, level: 'Yes' };
+      if (col === 'MANAGEMENT') {
+        const ok = Boolean(rp.managementCanApproveProduction);
+        return { allowed: ok, level: 'As configured', reason: ok ? '' : 'Not configured for Management approval' };
+      }
+      return { allowed: false, level: 'No', reason: 'Production Manager approval required' };
+
+    case 'APPROVE_JOB_WORK':
+      if (col === 'ADMIN' || activeRole === 'JOB_WORK_MANAGER') return { allowed: true, level: 'Yes' };
+      if (activeRole === 'PURCHASE_MANAGER') {
+        const ok = Boolean(rp.purchaseCanApproveJobWork);
+        return { allowed: ok, level: 'Configurable', reason: ok ? '' : 'Enable Purchase JW Approval in MRP settings' };
+      }
+      if (activeRole === 'PRODUCTION_MANAGER') {
+        const ok = Boolean(rp.productionCanApproveJobWork);
+        return { allowed: ok, level: 'Configurable', reason: ok ? '' : 'Enable Production JW Approval in MRP settings' };
+      }
+      if (col === 'MANAGEMENT') {
+        const ok = Boolean(rp.managementCanApproveJobWork);
+        return { allowed: ok, level: 'As configured', reason: ok ? '' : 'Not configured for Management approval' };
+      }
+      return { allowed: false, level: 'No', reason: 'Authorized Subcontracting / Configured Manager required' };
+
+    case 'CHANGE_PARAMS':
+      if (col === 'ADMIN') return { allowed: true, level: 'Yes' };
+      if (col === 'PURCHASE' || col === 'PRODUCTION') {
+        if (context.scope === 'GLOBAL_CONFIG') {
+          return { allowed: false, level: 'Limited', reason: 'Global planning parameters require Admin' };
+        }
+        return { allowed: true, level: 'Limited' };
+      }
+      return { allowed: false, level: 'No', reason: 'Only Admin changes global planning parameters' };
+
+    case 'FIRM_PROPOSAL':
+      if (col === 'ADMIN') {
+        const ok = rp.adminCanFirm !== false;
+        return { allowed: ok, level: 'Configurable', reason: ok ? '' : 'Admin firming disabled' };
+      }
+      if (col === 'PLANNER') {
+        const ok = rp.plannerAuthorizedToFirm !== false;
+        return { allowed: ok, level: 'Yes, if authorized', reason: ok ? '' : 'Planner not authorized to firm' };
+      }
+      if (activeRole === 'PURCHASE_MANAGER') {
+        const ok = !context.proposalType || context.proposalType === 'PURCHASE';
+        return { allowed: ok, level: 'Limited', reason: ok ? '' : 'Purchase can only firm Buy proposals' };
+      }
+      if (activeRole === 'PRODUCTION_MANAGER') {
+        const ok = !context.proposalType || context.proposalType === 'PRODUCTION';
+        return { allowed: ok, level: 'Limited', reason: ok ? '' : 'Production can only firm Make proposals' };
+      }
+      if (activeRole === 'JOB_WORK_MANAGER') {
+        const ok = !context.proposalType || context.proposalType === 'JOB_WORK';
+        return { allowed: ok, level: 'Limited' };
+      }
+      if (col === 'MANAGEMENT') {
+        const ok = Boolean(rp.managementCanFirm);
+        return { allowed: ok, level: 'Optional', reason: ok ? '' : 'Management firming disabled' };
+      }
+      return { allowed: false, level: 'No' };
+
+    case 'VIEW_AUDIT_LOGS':
+      if (col === 'ADMIN' || col === 'MANAGEMENT') return { allowed: true, level: 'Yes' };
+      if (col === 'PLANNER' || col === 'PURCHASE' || col === 'PRODUCTION') return { allowed: true, level: 'Limited' };
+      return { allowed: false, level: 'No' };
+
+    default:
+      return { allowed: false, level: 'No' };
+  }
 };

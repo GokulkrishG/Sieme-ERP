@@ -30,12 +30,16 @@ export const ROLE_DEFAULT_ROUTES = {
   QC_MANAGER: '/quality',
   QUALITY_MANAGER: '/quality',
 
-  // 5. Production
+  // 5. Production (includes MRP & Planning Section)
   PRODUCTION_STAFF: '/production',
-  PRODUCTION_PLANNER: '/production',
+  PRODUCTION_PLANNER: '/production?tab=mrp_dashboard',
   PRODUCTION_MANAGER: '/production',
   PRODUCTION_SUPERVISOR: '/production',
   PRODUCTION_OPERATOR: '/production',
+
+  // Fallback aliases
+  MRP_PLANNER: '/production?tab=mrp_dashboard',
+  MRP_MANAGER: '/production?tab=mrp_dashboard',
 
   // 6. Job Work
   JOB_WORK_STAFF: '/job-work',

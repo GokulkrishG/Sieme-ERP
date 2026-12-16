@@ -9,7 +9,7 @@ The application navigation consists of:
 1. **Overview** (`/overview` or `/`) — Executive end-to-end command center.
 2. **Procurement** (`/procurement?tab=...`) — PRs, POs, GRN, Vendor management.
 3. **Inventory** (`/inventory?tab=...`) — Stores, Rack putaway, Stock ledger, Stock adjustments.
-4. **Production** (`/production?tab=...`) — Manufacturing orders (MO), MRS slips, shop floor progress.
+4. **Production** (`/production?tab=...`) — Manufacturing orders (MO), MRS slips, shop floor progress, plus embedded **MRP & Planning (SIEME BEE)** section (`/production?tab=mrp_*`; see [docs/MRP_SECTION_SPEC.md](file:///c:/Users/Gokul/Desktop/Sieme/flowtech-main/docs/MRP_SECTION_SPEC.md)).
 5. **Job Work** (`/job-work?tab=...`) — Subcontractor POs, DCs, material tracking & returns.
 6. **Pump Traceability** (`/traceability?tab=...`) — Pump assembly, genealogy, serial numbers, pump test records.
 7. **Quality & Suppliers** (`/quality?tab=...`) — Inward QC, piece inspection, OKST / RJST disposition, vendor ratings.

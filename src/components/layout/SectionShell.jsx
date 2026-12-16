@@ -52,7 +52,8 @@ import {
   Wrench,
   Gauge,
   Scale,
-  FileCheck
+  FileCheck,
+  Calculator
 } from 'lucide-react';
 import { SECTION_TABS } from '../../config/sections';
 import { ROLES } from '../../types/roles';
@@ -67,6 +68,7 @@ import { OverviewDashboard } from '../dashboard/OverviewDashboard';
 import { PurchasePortal } from '../portals/PurchasePortal';
 import { StoresPortal } from '../portals/StoresPortal';
 import { ProductionPortal } from '../portals/ProductionPortal';
+import { MrpPortal } from '../portals/MrpPortal';
 import { JobWorkPortal } from '../portals/JobWorkPortal';
 import { AssemblyPortal } from '../portals/AssemblyPortal';
 import { QualityPortal } from '../portals/QualityPortal';
@@ -194,6 +196,54 @@ export const SECTION_METADATA = {
     reports: {
       title: 'Production Reports & Registers',
       subtitle: 'Batch velocity, material consumption, assembly pass rate & CSV/Excel export'
+    },
+    mrp_dashboard: {
+      title: 'SIEME BEE MRP & Planning Section',
+      subtitle: 'Material requirements planning inside Production — demand pegging, shortages & approvals'
+    },
+    mrp_run: {
+      title: 'MRP Run & Execution Parameters',
+      subtitle: 'Full, Regenerative, Net Change, Selective, What-If Simulation & Emergency planning'
+    },
+    mrp_pump: {
+      title: 'Pump & Demand View',
+      subtitle: 'Finished pump readiness, monthly forecasts, confirmed sales orders & forecast consumption'
+    },
+    mrp_md04: {
+      title: 'Stock & Requirements List',
+      subtitle: 'Time-phased balances, scheduled receipts, manual planned orders & item MRP 1–4 settings'
+    },
+    mrp_proposals: {
+      title: 'Proposals & Demand Pegging',
+      subtitle: 'Role-gated Buy, Make & Subcontract proposals with full demand-to-supply pegging'
+    },
+    mrp_messages: {
+      title: 'Action Messages',
+      subtitle: 'Create, split, reschedule in/out, cancel, expedite and planning fence alerts'
+    },
+    mrp_exceptions: {
+      title: 'MRP Exception Register (EX-001 – EX-014)',
+      subtitle: 'Shortages, excess stock, overdue supplies, missing BOMs & QC hold alerts'
+    },
+    mrp_batches: {
+      title: 'Batch Availability & Job Work Custody',
+      subtitle: 'Supplier batch vs internal GRN batch segregation and subcontractor reconciliation'
+    },
+    mrp_comparison: {
+      title: 'MRP Run Comparison',
+      subtitle: 'Run-to-run change detection across new, increased, reduced and cancelled proposals'
+    },
+    mrp_reports: {
+      title: 'SIEME BEE MRP Reports (14)',
+      subtitle: 'All 14 functional specification reports with instant Excel export'
+    },
+    mrp_checks: {
+      title: 'Functional Acceptance Tests (TC-001 – TC-025)',
+      subtitle: 'Automated verification of all 25 SIEME BEE MRP business rules and scenarios'
+    },
+    mrp_settings: {
+      title: 'Working Calendar, Rules & User Permissions',
+      subtitle: 'Section 16 permission matrix, plant/warehouse/tenant access & working day holidays'
     }
   },
   'job-work': {
@@ -440,7 +490,8 @@ export const SectionShell = ({
 
   // Store Manager access for stores module deletion / approval workflow
   const isStoreManager = activeRole === 'SUPER_ADMIN' || activeRole === 'ADMIN' || activeRole === 'CEO' || activeRole === 'STORES_MANAGER' || activeRole === 'STORES_HEAD';
-  // Production Manager authorization access (Maker-Checker governance)
+  // Production team vs cross-department MRP viewer
+  const isProductionTeam = activeRole === 'SUPER_ADMIN' || activeRole === 'ADMIN' || activeRole === 'CEO' || activeRole?.startsWith('PRODUCTION_');
   const isProductionManager = activeRole === 'SUPER_ADMIN' || activeRole === 'ADMIN' || activeRole === 'CEO' || activeRole === 'PRODUCTION_MANAGER' || activeRole === 'PLANT_MANAGER' || activeRole === 'PRODUCTION_HEAD';
   // Sales & Dispatch Manager access
   const isSalesManager = activeRole === 'SUPER_ADMIN' || activeRole === 'ADMIN' || activeRole === 'CEO' || activeRole === 'SALES_MANAGER' || activeRole === 'DISPATCH_MANAGER';
@@ -462,7 +513,9 @@ export const SectionShell = ({
   // Every module has an 'Overview' (dashboard) landing page, followed by operational tabs
   const rawTabs = SECTION_TABS[sectionKey] || [];
   const urlTab = searchParams.get('tab');
-  const activeTab = urlTab || (sectionKey === 'production' || sectionKey === 'sales' ? 'overview' : 'dashboard');
+  const defaultProdTab = isProductionTeam ? 'overview' : 'mrp_dashboard';
+  const activeTab = urlTab || (sectionKey === 'production' ? defaultProdTab : sectionKey === 'sales' ? 'overview' : 'dashboard');
+  const isMrpSubTab = sectionKey === 'production' && activeTab.startsWith('mrp_');
   const urlFilter = searchParams.get('filter');
   const activeFilter = urlFilter || 'ALL';
 
@@ -536,6 +589,7 @@ export const SectionShell = ({
     orders: true,
     slips: true,
     wip: false,
+    mrp: true,
     reports: true
   });
 
@@ -928,6 +982,9 @@ export const SectionShell = ({
       case 'audit': return store.auditLogs?.length;
       case 'shortages': return store.alerts?.filter(a => a.type === 'shortage')?.length || 4;
       case 'overdue_pos': return store.alerts?.filter(a => a.type === 'overdue')?.length || 2;
+      case 'proposals': return (store.mrpProposals || []).filter(p => !p.converted).length;
+      case 'exceptions': return (store.mrpExceptions || []).filter(e => e.status !== 'Resolved').length;
+      case 'messages': return (store.mrpActionMessages || []).length;
       case 'blocked_stock': return store.alerts?.filter(a => a.type === 'quarantine')?.length || 1;
       default: return null;
     }
@@ -961,7 +1018,7 @@ export const SectionShell = ({
         return [
           { label: 'TOTAL ORDERS', value: `${productionCounts?.totalMos || 12} MOs`, badge: `${productionCounts?.approvedMos || 4} Approved`, icon: Factory, color: 'purple', onClick: () => handleTabChange('orders', 'all') },
           { label: 'IN-FLIGHT DRAFTS', value: `${productionCounts?.draftMos || 2}`, badge: 'Editable Drafts', icon: Pencil, color: 'blue', onClick: () => handleTabChange('orders', 'draft') },
-          { label: 'UNDER REVIEW', value: `${productionCounts?.pendingMos || 3}`, badge: `${productionCounts?.pendingMos || 3} Pending sign-off`, icon: Clock, color: 'amber', onClick: () => handleTabChange(isProductionManager ? 'approvals' : 'orders', 'pending') },
+          { label: 'MRP PROPOSALS', value: `${(store.mrpProposals || []).filter(p => !p.converted).length}`, badge: `${(store.mrpExceptions || []).filter(e => e.status !== 'Resolved').length} Exceptions`, icon: Calculator, color: 'amber', onClick: () => handleTabChange('mrp_dashboard') },
           { label: 'SHOP FLOOR WIP', value: `${productionCounts?.inProgressMos || 5} Batches`, badge: 'Active Floor', icon: Cog, color: 'emerald', onClick: () => handleTabChange('orders', 'in_progress') }
         ];
       case 'job-work':
@@ -1032,7 +1089,7 @@ export const SectionShell = ({
       case 'procurement': return ShoppingCart;
       case 'inventory': return PackageCheck;
       case 'quality': return ShieldCheck;
-      case 'production': return Factory;
+      case 'production': return isMrpSubTab ? Calculator : Factory;
       case 'job-work': return Truck;
       case 'traceability': return Boxes;
       case 'sales': return Send;
@@ -1146,13 +1203,14 @@ export const SectionShell = ({
           title: `${greeting}, ${currentEmployee?.name || (isProductionManager ? 'Production Manager' : 'Production Staff')}!`,
           subtitle: 'Production Dashboard summary — Manage shop floor batches, BOM material requisitions, assembly execution, and quality testing.',
           buttons: [
+            { label: 'Run MRP', onClick: () => handleTabChange('mrp_run') },
             { label: 'Create MO', onClick: () => handleTabChange('orders', `CREATE_MO_${Date.now()}`) },
             { label: 'Create MRS', onClick: () => handleTabChange('slips', `CREATE_MRS_${Date.now()}`) }
           ],
           quickActions: [
+            { label: 'MRP & Planning', desc: 'Run MRP, pegging & proposals', icon: Calculator, onClick: () => handleTabChange('mrp_dashboard') },
             { label: 'New MO', desc: 'Create production order', icon: Plus, onClick: () => handleTabChange('orders', `CREATE_MO_${Date.now()}`) },
             { label: 'New MRS', desc: 'Material requisition slip', icon: FileText, onClick: () => handleTabChange('slips', `CREATE_MRS_${Date.now()}`) },
-            { label: 'Floor WIP', desc: 'Track active machining moves', icon: Cog, onClick: () => handleTabChange('wip') },
             { label: 'Production Reports', desc: 'Shop floor execution & velocity', icon: FileSpreadsheet, onClick: () => handleTabChange('reports') }
           ]
         };
@@ -2584,8 +2642,73 @@ export const SectionShell = ({
             </div>
           ) : sectionKey === 'production' ? (
             <div className="space-y-3">
-              {/* 1. APPROVAL QUEUE (Production Manager Exclusive - Matching Picture 2) */}
-              {isProductionManager && (
+              {/* 0. MRP & PLANNING SECTION (SIEME BEE - Dedicated Section inside Production) */}
+              <div className="space-y-1">
+                {isSidebarOpen ? (
+                  <button
+                    type="button"
+                    onClick={() => toggleProductionMenu('mrp')}
+                    className="w-full flex items-center justify-between px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-indigo-700 hover:text-indigo-900 transition-colors cursor-pointer text-left"
+                  >
+                    <div className="flex items-center gap-1.5">
+                      <Calculator className="w-3.5 h-3.5 text-indigo-600" />
+                      <span>MRP &amp; Planning</span>
+                    </div>
+                    <div className="flex items-center gap-1">
+                      <span className="text-[9px] font-black px-1.5 py-0.5 rounded-full bg-indigo-100 text-indigo-800 border border-indigo-200">
+                        {(store.mrpProposals || []).filter(p => !p.converted).length}
+                      </span>
+                      <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${openProductionMenus.mrp ? 'rotate-180 text-indigo-700' : 'text-gray-400'}`} />
+                    </div>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => handleTabChange('mrp_dashboard')}
+                    title="MRP & Planning (SIEME BEE)"
+                    className={`w-full flex justify-center p-2 rounded-xl text-xs transition-all cursor-pointer ${
+                      isMrpSubTab ? 'bg-indigo-100/70 text-indigo-900 font-bold' : 'text-gray-600 hover:bg-gray-50'
+                    }`}
+                  >
+                    <Calculator className="w-4 h-4 text-indigo-700" />
+                  </button>
+                )}
+
+                {isSidebarOpen && openProductionMenus.mrp && (
+                  <div className="space-y-0.5 pl-2 border-l-2 border-indigo-200/70 ml-3">
+                    {[
+                      { id: 'mrp_dashboard', label: 'MRP Overview' },
+                      { id: 'mrp_run', label: 'MRP Run & Config' },
+                      { id: 'mrp_pump', label: 'Pump & Demand View' },
+                      { id: 'mrp_md04', label: 'Stock & Requirements' },
+                      { id: 'mrp_proposals', label: 'Proposals & Pegging' },
+                      { id: 'mrp_messages', label: 'Action Messages' },
+                      { id: 'mrp_exceptions', label: 'Exception Register' },
+                      { id: 'mrp_batches', label: 'Batch Availability' },
+                      { id: 'mrp_comparison', label: 'Run Comparison' },
+                      { id: 'mrp_reports', label: 'MRP Reports (14)' },
+                      { id: 'mrp_checks', label: 'Acceptance Tests (25)' },
+                      { id: 'mrp_settings', label: 'Calendar & Permissions' }
+                    ].map((m) => (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => handleTabChange(m.id)}
+                        className={`w-full flex items-center justify-between px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${
+                          activeTab === m.id
+                            ? 'bg-indigo-100/90 text-indigo-950 font-bold shadow-2xs'
+                            : 'text-gray-700 hover:bg-gray-50 hover:text-gray-900'
+                        }`}
+                      >
+                        <span className="truncate">{m.label}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* 1. APPROVAL QUEUE (Production Manager Exclusive) */}
+              {isProductionTeam && isProductionManager && (
                 <div className="space-y-1">
                   {isSidebarOpen ? (
                     <button
@@ -2664,7 +2787,9 @@ export const SectionShell = ({
                 </div>
               )}
 
-              {/* 2. MANUFACTURING ORDERS (Accordion - Matching Picture 1 & 2) */}
+              {/* 2. MANUFACTURING ORDERS (Production Team Only) */}
+              {isProductionTeam && (
+              <>
               <div className="space-y-1">
                 {isSidebarOpen ? (
                   <button
@@ -3069,6 +3194,8 @@ export const SectionShell = ({
                   </div>
                 )}
               </div>
+              </>
+              )}
             </div>
           ) : sectionKey === 'traceability' ? (
             <div className="space-y-4">
@@ -4155,8 +4282,8 @@ export const SectionShell = ({
             </div>
           )}
 
-          {/* Section: REPORTS & EXPORTS (Excluded for inventory, quality, job-work, production, traceability & sales to avoid duplicate entry with dedicated Reports & Registers) */}
-          {sectionKey !== 'inventory' && sectionKey !== 'quality' && sectionKey !== 'job-work' && sectionKey !== 'production' && sectionKey !== 'traceability' && sectionKey !== 'sales' && (
+          {/* Section: REPORTS & EXPORTS (Excluded for inventory, quality, job-work, production, mrp, traceability & sales to avoid duplicate entry with dedicated Reports & Registers) */}
+          {sectionKey !== 'inventory' && sectionKey !== 'quality' && sectionKey !== 'job-work' && sectionKey !== 'production' && sectionKey !== 'mrp' && sectionKey !== 'traceability' && sectionKey !== 'sales' && (
             <div className="space-y-1 pt-2 border-t border-gray-100">
               {isSidebarOpen && (
                 <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400 px-3 block mb-1">
@@ -4327,7 +4454,7 @@ export const SectionShell = ({
         )}
 
         {/* Full-Width Greeting / Page Header Card (Radius 20px, 24px Title) */}
-        {sectionKey !== 'overview' && (sectionKey !== 'inventory' || activeTab === 'dashboard') && (sectionKey !== 'production' || activeTab === 'overview' || activeTab === 'dashboard') && sectionKey !== 'traceability' && (
+        {sectionKey !== 'overview' && (sectionKey !== 'inventory' || activeTab === 'dashboard') && (sectionKey !== 'production' || activeTab === 'overview' || activeTab === 'dashboard' || isMrpSubTab) && sectionKey !== 'traceability' && (
           <div className="bg-white rounded-3xl border border-gray-200/80 p-5 sm:p-6 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4 shrink-0">
             <div className="flex items-start gap-4">
               <div className="w-12 h-12 rounded-2xl bg-white text-purple-700 border border-purple-200/80 shadow-xs flex items-center justify-center shrink-0">
@@ -4392,7 +4519,7 @@ export const SectionShell = ({
         )}
 
         {/* When activeTab === 'dashboard' or 'overview': render 4 KPI cards + 4 Quick Actions (for operational modules) */}
-        {(activeTab === 'dashboard' || activeTab === 'overview') && sectionKey !== 'overview' && sectionKey !== 'traceability' && (
+        {(activeTab === 'dashboard' || activeTab === 'overview') && sectionKey !== 'overview' && sectionKey !== 'traceability' && !isMrpSubTab && (
           <div className="space-y-6 animate-in fade-in duration-200">
             {/* Row of 4 KPI Metric Cards (Equal Height) */}
             {sectionKey === 'job-work' && jwStats ? (
@@ -4990,10 +5117,18 @@ export const SectionShell = ({
               activeTab !== 'dashboard' && <StoresPortal {...sharedProps} externalTab={activeTab} externalFilter={activeFilter} />
             )}
 
-            {/* PRODUCTION SECTION */}
+            {/* PRODUCTION SECTION (Includes dedicated SIEME BEE MRP & Planning sub-tabs) */}
             {sectionKey === 'production' && (
-              activeTab !== 'dashboard' && activeTab !== 'overview' && (
-                <ProductionPortal {...sharedProps} externalTab={activeTab} externalFilter={activeFilter} />
+              isMrpSubTab ? (
+                <MrpPortal
+                  {...sharedProps}
+                  externalTab={activeTab.replace('mrp_', '')}
+                  onNavigateTab={(sub) => handleTabChange(`mrp_${sub}`)}
+                />
+              ) : (
+                activeTab !== 'dashboard' && activeTab !== 'overview' && (
+                  <ProductionPortal {...sharedProps} externalTab={activeTab} externalFilter={activeFilter} />
+                )
               )
             )}
 

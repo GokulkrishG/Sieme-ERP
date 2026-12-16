@@ -52,13 +52,25 @@ export const SECTION_TABS = {
     { id: 'reports', label: 'Assembly reports' }
   ],
 
-  // 6. Production > Overview, Approval queue, Production orders (MO), Material requisition slips (MRS), Production reports
+  // 6. Production > Overview, Approval queue, Production orders (MO), Material requisition slips (MRS), Production reports + MRP & Planning Section
   production: [
     { id: 'overview', label: 'Overview' },
     { id: 'approvals', label: 'Approval queue' },
     { id: 'orders', label: 'Production orders (MO)' },
     { id: 'slips', label: 'Material requisition slips (MRS)' },
-    { id: 'reports', label: 'Production reports' }
+    { id: 'reports', label: 'Production reports' },
+    { id: 'mrp_dashboard', label: 'MRP Overview' },
+    { id: 'mrp_run', label: 'MRP Run & Config' },
+    { id: 'mrp_pump', label: 'Pump & Demand View' },
+    { id: 'mrp_md04', label: 'Stock & Requirements' },
+    { id: 'mrp_proposals', label: 'Proposals & Pegging' },
+    { id: 'mrp_messages', label: 'Action Messages' },
+    { id: 'mrp_exceptions', label: 'Exception Register' },
+    { id: 'mrp_batches', label: 'Batch Availability' },
+    { id: 'mrp_comparison', label: 'Run Comparison' },
+    { id: 'mrp_reports', label: 'MRP Reports (14)' },
+    { id: 'mrp_checks', label: 'Acceptance Tests (25)' },
+    { id: 'mrp_settings', label: 'Calendar & Permissions' }
   ],
 
   // 7. Job Work > JW manufacturing orders, JW material slips, Job work POs, Job work DCs, JW returns, Reports

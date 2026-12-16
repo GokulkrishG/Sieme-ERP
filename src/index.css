@@ -351,6 +351,41 @@
   }
 }
 
+/* Responsive MRP table-to-card transformation on mobile viewports */
+@media (max-width: 767px) {
+  .mrp-responsive-table thead {
+    display: none;
+  }
+  .mrp-responsive-table tbody {
+    display: block;
+  }
+  .mrp-responsive-table tbody tr {
+    display: block;
+    border: 1px solid #EBEBEB;
+    border-radius: 14px;
+    margin-bottom: 10px;
+    padding: 8px 10px;
+    background: #FFFFFF;
+  }
+  .mrp-responsive-table tbody td {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    border: 0 !important;
+    padding: 4px 2px !important;
+    text-align: right !important;
+  }
+  .mrp-responsive-table tbody td::before {
+    content: attr(data-label);
+    color: #6B7280;
+    font-weight: 700;
+    font-size: 11px;
+    text-align: left;
+    flex-shrink: 0;
+  }
+}
+
 .animate-hex-glow {
   animation: pulse-hex-glow 4s ease-in-out infinite;
 }
