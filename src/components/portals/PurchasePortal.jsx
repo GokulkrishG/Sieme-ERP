@@ -1,4 +1,4 @@
-﻿import React, { useState, useMemo, useEffect, useRef } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { useSearchParams, useNavigate, useLocation } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -451,6 +451,8 @@ export const PurchasePortal = ({
 
   // Purchase Requisitions Maker-Checker Store Hooks
   const purchaseRequisitions = useErpStore((s) => s.purchaseRequisitions || []);
+  const mrpProposals = useErpStore((s) => s.mrpProposals || []);
+  const pendingMrpBuyCount = mrpProposals.filter(p => p.proposalType === 'PURCHASE' && !p.converted).length;
   const deletedPurchaseRequisitions = useErpStore((s) => s.deletedPurchaseRequisitions || []);
   const createPurchaseRequisition = useErpStore((s) => s.createPurchaseRequisition);
   const updatePurchaseRequisition = useErpStore((s) => s.updatePurchaseRequisition);
@@ -4182,6 +4184,24 @@ export const PurchasePortal = ({
             {/* TAB: PURCHASE REQUISITIONS (PR) REGISTER */}
             {(activeTab === 'requisitions' || activeTab === 'pr') && (
               <div className="bg-white rounded-[28px] border border-[#EBEBEB] p-4 sm:p-6 shadow-finsera space-y-4">
+                {pendingMrpBuyCount > 0 && (
+                  <div className="p-3.5 rounded-2xl bg-indigo-50/90 border border-indigo-200 flex flex-wrap items-center justify-between gap-3 text-xs">
+                    <div className="flex items-center gap-2 text-indigo-950 font-semibold">
+                      <Sparkles className="w-4 h-4 text-indigo-600 shrink-0" />
+                      <span>
+                        <strong>{pendingMrpBuyCount} SIEME BEE MRP Buy Proposal{pendingMrpBuyCount > 1 ? 's' : ''}</strong> awaiting Purchase Manager approval &amp; PR conversion.
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => navigate('/production?tab=mrp_proposals')}
+                      className="px-3.5 py-1.5 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold cursor-pointer flex items-center gap-1"
+                    >
+                      <span>Review MRP Proposals</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                )}
                 {/* Universal Back Navigation Bar */}
                 <div className="flex items-center justify-between pb-3 border-b border-gray-100 flex-wrap gap-2 animate-in fade-in">
                   <div className="flex items-center gap-2 flex-wrap">

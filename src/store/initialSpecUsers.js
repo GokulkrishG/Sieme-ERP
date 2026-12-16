@@ -101,6 +101,22 @@ export const SPEC_SAMPLE_USERS = [
     invitationStatus: "Accepted"
   },
   {
+    id: "EMP-502",
+    code: "EMP-502",
+    name: "Kavita Krishnan",
+    email: "kavita.plan@sieme.com",
+    password: "Sieme@123",
+    phone: "+91 98450 50202",
+    department: "Production",
+    role: "PRODUCTION_PLANNER",
+    reportingManager: "Arunachalam Murthy",
+    startDate: "2026-03-12",
+    status: "Active",
+    twoFactorEnabled: false,
+    lastSignIn: "21 Nov 2026, 09:45:00",
+    invitationStatus: "Accepted"
+  },
+  {
     id: "EMP-601",
     code: "EMP-601",
     name: "Sales Staff (sample)",

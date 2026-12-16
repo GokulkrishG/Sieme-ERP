@@ -1,4 +1,4 @@
-﻿import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { 
   Shield, 
@@ -153,8 +153,8 @@ export const AdminPortal = ({
   const openPOs = purchaseOrders.filter(p => p.status !== 'FULLY_RECEIVED' && p.status !== 'CANCELLED' && p.status !== 'Closed');
   const approvedVendors = vendors.filter(v => v.status === 'APPROVED' || v.status === 'Active');
 
-  // Available roles for assignment by Admin (Excluding SUPER_ADMIN developer role)
-  const assignableRoles = Object.entries(ROLES).filter(([key]) => key !== 'SUPER_ADMIN');
+  // Available roles for assignment by Admin (Excluding SUPER_ADMIN developer role and deprecated aliases)
+  const assignableRoles = Object.entries(ROLES).filter(([key, roleObj]) => key !== 'SUPER_ADMIN' && !roleObj.deprecated);
 
   const handleCreateUser = (e) => {
     e.preventDefault();

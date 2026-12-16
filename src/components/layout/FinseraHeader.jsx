@@ -193,23 +193,47 @@ export const FinseraHeader = ({
         { id: 'accountability', name: 'Accountability', icon: Users, path: '/accountability' }
       ];
     }
+    if (activeRole === 'ENGINEERING_MANAGER') {
+      return [
+        ...allNavItems.filter(item => item.id === 'engineering'),
+        { id: 'production', name: 'MRP Results', icon: Factory, path: '/production?tab=mrp_exceptions' }
+      ];
+    }
     if (activeRole?.startsWith('ENGINEERING_')) {
       return allNavItems.filter(item => item.id === 'engineering');
     }
     if (activeRole?.startsWith('PURCHASE_') || activeRole?.startsWith('PROCUREMENT_')) {
-      return allNavItems.filter(item => item.id === 'procurement');
+      return [
+        ...allNavItems.filter(item => item.id === 'procurement'),
+        { id: 'production', name: 'MRP Results', icon: Factory, path: '/production?tab=mrp_proposals' }
+      ];
+    }
+    if (activeRole === 'STORES_MANAGER') {
+      return [
+        { id: 'inventory', name: 'Stores', icon: PackageCheck, path: '/inventory' },
+        { id: 'production', name: 'MRP Stock', icon: Factory, path: '/production?tab=mrp_batches' }
+      ];
     }
     if (activeRole?.startsWith('STORES_') || activeRole?.startsWith('INVENTORY_')) {
       return [{ id: 'inventory', name: 'Stores', icon: PackageCheck, path: '/inventory' }];
     }
+    if (activeRole === 'QC_MANAGER' || activeRole === 'QUALITY_MANAGER') {
+      return [
+        ...allNavItems.filter(item => item.id === 'quality'),
+        { id: 'production', name: 'MRP Exceptions', icon: Factory, path: '/production?tab=mrp_exceptions' }
+      ];
+    }
     if (activeRole?.startsWith('QC_') || activeRole?.startsWith('QUALITY_') || activeRole?.startsWith('IQC_')) {
       return allNavItems.filter(item => item.id === 'quality');
     }
-    if (activeRole?.startsWith('PRODUCTION_')) {
+    if (activeRole?.startsWith('PRODUCTION_') || activeRole?.startsWith('MRP_')) {
       return allNavItems.filter(item => item.id === 'production');
     }
     if (activeRole?.startsWith('JOB_WORK_')) {
-      return allNavItems.filter(item => item.id === 'job-work');
+      return [
+        ...allNavItems.filter(item => item.id === 'job-work'),
+        { id: 'production', name: 'MRP Job Work', icon: Factory, path: '/production?tab=mrp_proposals' }
+      ];
     }
     if (activeRole?.startsWith('ASSEMBLY_') || activeRole?.startsWith('TRACEABILITY_')) {
       return allNavItems.filter(item => item.id === 'traceability');

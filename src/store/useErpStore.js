@@ -31,6 +31,27 @@ import { INITIAL_SEEDED_GRNS } from './initialGrns.js';
 import { INITIAL_COMPONENT_IDENTITIES } from './initialComponentIdentities.js';
 import { INITIAL_PUMP_ASSEMBLIES, INITIAL_PUMP_TESTS, INITIAL_FASTENER_COUNTS } from './initialAssemblySeed.js';
 import { INITIAL_CUSTOMERS, INITIAL_SALES_ORDERS, INITIAL_DISPATCHES, INITIAL_INVOICES, INITIAL_WARRANTY_CLAIMS } from './initialSalesSeed.js';
+import {
+  INITIAL_MRP_CONFIG,
+  INITIAL_SALES_FORECASTS,
+  INITIAL_MRP_DEMAND_ORDERS,
+  INITIAL_MRP_MANUAL_PLANNED,
+  hydrateItemMrpFields
+} from './mrpSeed.js';
+import { runSiemeMrpEngine } from '../services/mrpEngineService.js';
+import { evaluateMrpPermission } from '../types/permissions.js';
+
+const assertMrpPermission = (state, actionKey, context = {}) => {
+  const role = state?.activeRole;
+  if (!role) return;
+  const res = evaluateMrpPermission(role, actionKey, state.mrpConfig || INITIAL_MRP_CONFIG, {
+    employee: state.currentEmployee,
+    ...context
+  });
+  if (!res.allowed) {
+    throw new Error(res.reason || `MRP action "${actionKey}" not permitted for role ${role}.`);
+  }
+};
 
 export const DEFAULT_DELETED_ITEMS = [
   {
@@ -318,14 +339,14 @@ const hydrateItemStatus = (item) => {
     };
   }
   if (code === 'FT-CA105-CAS' || code === 'FT-1143L-MOT') {
-    return {
+    return hydrateItemMrpFields({
       ...item,
       status: 'DRAFT',
       createdBy: 'Rajesh Sharma (ENG-STAFF)',
       createdAt: '2026-03-04T11:00:00.000Z'
-    };
+    });
   }
-  return item;
+  return hydrateItemMrpFields(item);
 };
 
 const hydrateBomStatus = (bom) => {
@@ -364,9 +385,33 @@ const hydrateBomStatus = (bom) => {
   return bom;
 };
 
+const seedInitialMrpSnapshotIfEmpty = (baseState) => {
+  if (!baseState || (baseState.mrpRuns || []).length > 0) return baseState;
+  try {
+    const out = runSiemeMrpEngine(baseState, { runMode: 'FULL' });
+    return {
+      ...baseState,
+      mrpRuns: [out.runHeader],
+      mrpRunHistory: [out.runHeader],
+      mrpRunDetails: out.runDetails,
+      mrpDemands: out.demands,
+      mrpNetRequirements: out.netRequirements,
+      mrpProposals: out.proposals,
+      mrpPegging: out.pegging,
+      mrpExceptions: out.exceptions,
+      mrpActionMessages: out.actionMessages,
+      mrpBatchAllocations: out.inventory.batchAllocations,
+      mrpJobWorkSupplies: out.inventory.jobWorkSupplies,
+      mrpLastFingerprints: out.fingerprints
+    };
+  } catch {
+    return baseState;
+  }
+};
+
 const loadInitialState = () => {
   if (typeof window === 'undefined') {
-    return {
+    return seedInitialMrpSnapshotIfEmpty({
       ...initialErpState,
       ...INITIAL_ENTERPRISE_SEED,
       items: INITIAL_ENTERPRISE_SEED.items.map(hydrateItemStatus),
@@ -383,16 +428,16 @@ const loadInitialState = () => {
       deletedGrns: DEFAULT_DELETED_GRNS,
       deletedItems: DEFAULT_DELETED_ITEMS,
       deletedBoms: DEFAULT_DELETED_BOMS
-    };
+    });
   }
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) {
       // Seed initial enterprise dataset so the ERP has full connected life immediately
-      const seeded = {
+      const seededBase = {
         ...initialErpState,
         ...INITIAL_ENTERPRISE_SEED,
-        items: INITIAL_ENTERPRISE_SEED.items.map(hydrateItemStatus),
+        items: INITIAL_ENTERPRISE_SEED.items.map((it) => hydrateItemMrpFields(hydrateItemStatus(it))),
         boms: INITIAL_ENTERPRISE_SEED.boms.map(hydrateBomStatus),
         vendors: INITIAL_PARTNERS,
         purchaseOrders: INITIAL_PURCHASE_ORDERS.map(hydratePO),
@@ -412,13 +457,16 @@ const loadInitialState = () => {
         deletedBoms: DEFAULT_DELETED_BOMS,
         activeRole: 'ADMIN' // Default to CEO/Admin overview
       };
+      const seeded = seedInitialMrpSnapshotIfEmpty(seededBase);
       saveStateToStorage(seeded);
       return seeded;
     }
     const parsed = JSON.parse(raw);
     
-    // Merge seed employees with any user-added employees
-    const parsedEmployees = parsed.employees || [];
+    // Merge seed employees with any user-added employees (prune obsolete standalone MRP module seed ids)
+    const parsedEmployees = (parsed.employees || []).filter(
+      (e) => e.id !== 'EMP-024' && e.id !== 'EMP-025' && e.role !== 'MRP_PLANNER' && e.role !== 'MRP_MANAGER'
+    );
     const existingEmails = new Set(parsedEmployees.map(e => e.email?.toLowerCase()));
     const missingSeedEmployees = INITIAL_ENTERPRISE_SEED.employees.filter(e => !existingEmails.has(e.email?.toLowerCase()));
     const reconciledEmployees = [...parsedEmployees, ...missingSeedEmployees].map(e => ({
@@ -430,7 +478,7 @@ const loadInitialState = () => {
     const parsedItems = parsed.items || [];
     const existingItemCodes = new Set(parsedItems.map(i => (i.code || i.item_code)?.toUpperCase()));
     const missingSeedItems = INITIAL_ENTERPRISE_SEED.items.filter(i => !existingItemCodes.has((i.code || i.item_code)?.toUpperCase()));
-    let reconciledItems = [...parsedItems, ...missingSeedItems];
+    let reconciledItems = [...parsedItems, ...missingSeedItems].map(hydrateItemMrpFields);
 
     // Ensure demonstrative Items have PENDING_APPROVAL, REJECTED, and DRAFT statuses for testing engineering workflows
     const hasPendingItem = reconciledItems.some(i => (i.status || '').toUpperCase() === 'PENDING_APPROVAL');
@@ -717,7 +765,7 @@ const loadInitialState = () => {
     const missingSeedClaims = INITIAL_WARRANTY_CLAIMS.filter(w => !existingClaimNos.has((w.claim_no || w.id)?.toUpperCase()));
     const reconciledWarranty = [...parsedWarranty, ...missingSeedClaims];
 
-    return {
+    return seedInitialMrpSnapshotIfEmpty({
       ...initialErpState,
       ...INITIAL_ENTERPRISE_SEED,
       ...parsed,
@@ -764,8 +812,34 @@ const loadInitialState = () => {
       deletedDispatches: parsed.deletedDispatches || [],
       salesInvoices: reconciledInvoices,
       warrantyClaims: reconciledWarranty,
+      mrpConfig: {
+        ...INITIAL_MRP_CONFIG,
+        ...(parsed.mrpConfig || {}),
+        rolePermissions: {
+          ...INITIAL_MRP_CONFIG.rolePermissions,
+          ...(parsed.mrpConfig?.rolePermissions || {})
+        }
+      },
+      salesForecasts: (parsed.salesForecasts && parsed.salesForecasts.length > 0) ? parsed.salesForecasts : INITIAL_SALES_FORECASTS,
+      mrpDemandOrders: (parsed.mrpDemandOrders && parsed.mrpDemandOrders.length > 0) ? parsed.mrpDemandOrders : INITIAL_MRP_DEMAND_ORDERS,
+      mrpManualPlanned: (parsed.mrpManualPlanned && parsed.mrpManualPlanned.length > 0) ? parsed.mrpManualPlanned : INITIAL_MRP_MANUAL_PLANNED,
+      mrpRuns: parsed.mrpRuns || [],
+      mrpRunDetails: parsed.mrpRunDetails || [],
+      mrpDemands: parsed.mrpDemands || [],
+      mrpSupplies: parsed.mrpSupplies || [],
+      mrpNetRequirements: parsed.mrpNetRequirements || [],
+      mrpProposals: parsed.mrpProposals || [],
+      mrpPegging: parsed.mrpPegging || [],
+      mrpExceptions: parsed.mrpExceptions || [],
+      mrpActionMessages: parsed.mrpActionMessages || [],
+      mrpBatchAllocations: parsed.mrpBatchAllocations || [],
+      mrpJobWorkSupplies: parsed.mrpJobWorkSupplies || [],
+      mrpApprovals: parsed.mrpApprovals || [],
+      mrpRunHistory: parsed.mrpRunHistory || [],
+      mrpLastFingerprints: parsed.mrpLastFingerprints || {},
+      mrpRunLock: false,
       settings: { ...initialErpState.settings, ...(parsed.settings || {}) }
-    };
+    });
   } catch (err) {
     console.error('Error loading LocalStorage data for Flowtech ERP:', err);
     return { ...initialErpState, ...INITIAL_ENTERPRISE_SEED, racks: DEFAULT_RACKS };
@@ -829,6 +903,24 @@ const saveStateToStorage = (state) => {
       transactions: state.transactions,
       notifications: state.notifications,
       auditLogs: state.auditLogs,
+      mrpConfig: state.mrpConfig,
+      salesForecasts: state.salesForecasts,
+      mrpDemandOrders: state.mrpDemandOrders,
+      mrpRuns: state.mrpRuns,
+      mrpRunDetails: state.mrpRunDetails,
+      mrpDemands: state.mrpDemands,
+      mrpSupplies: state.mrpSupplies,
+      mrpNetRequirements: state.mrpNetRequirements,
+      mrpProposals: state.mrpProposals,
+      mrpManualPlanned: state.mrpManualPlanned,
+      mrpPegging: state.mrpPegging,
+      mrpExceptions: state.mrpExceptions,
+      mrpActionMessages: state.mrpActionMessages,
+      mrpBatchAllocations: state.mrpBatchAllocations,
+      mrpJobWorkSupplies: state.mrpJobWorkSupplies,
+      mrpApprovals: state.mrpApprovals,
+      mrpRunHistory: state.mrpRunHistory,
+      mrpLastFingerprints: state.mrpLastFingerprints,
       currentEmployee: state.currentEmployee,
       activeRole: state.activeRole,
       settings: state.settings
@@ -878,6 +970,13 @@ export const useErpStore = create((set, get) => ({
       genealogy_links: refreshed.genealogy_links || state.genealogy_links,
       manufacturingOrders: refreshed.manufacturingOrders || state.manufacturingOrders,
       materialRequisitions: refreshed.materialRequisitions || state.materialRequisitions,
+      mrpConfig: refreshed.mrpConfig || state.mrpConfig,
+      salesForecasts: refreshed.salesForecasts || state.salesForecasts,
+      mrpDemandOrders: refreshed.mrpDemandOrders || state.mrpDemandOrders,
+      mrpRuns: refreshed.mrpRuns || state.mrpRuns,
+      mrpProposals: refreshed.mrpProposals || state.mrpProposals,
+      mrpManualPlanned: refreshed.mrpManualPlanned || state.mrpManualPlanned,
+      mrpExceptions: refreshed.mrpExceptions || state.mrpExceptions,
       notifications: refreshed.notifications || state.notifications,
       auditLogs: refreshed.auditLogs || state.auditLogs
     }));
@@ -1536,9 +1635,9 @@ export const useErpStore = create((set, get) => ({
       rejectionReason: null
     };
 
-    // Only generate linked Purchase Requisition (PR) if BOM is NOT rejected
+    // Only generate linked Purchase Requisition (PR) when explicitly requested (MRP drives demand-based PRs)
     let linkedPR = null;
-    if (initialStatus !== 'REJECTED') {
+    if (initialStatus !== 'REJECTED' && bomData.autoGeneratePr === true) {
       const prSeq = (get().purchaseRequisitions || []).length + 1;
       const reqId = `PR${String(prSeq).padStart(4, '0')}`;
       const requisitionNo = `PR-${new Date().getFullYear()}-${String(prSeq).padStart(4, '0')}`;
@@ -1603,15 +1702,15 @@ export const useErpStore = create((set, get) => ({
           timestamp: new Date().toISOString(),
           read: false
         },
-        {
+        ...(linkedPR ? [{
           id: `NOTIF-${Date.now()}-PR`,
           department: 'Purchase',
           targetRole: 'PURCHASE_MANAGER',
           title: 'PR Generated from BOM',
-          message: `Requisition ${requisitionNo} automatically generated from BOM ${newBOM.bomNumber} awaiting Purchase Manager approval.`,
+          message: `Requisition ${linkedPR.requisitionNo} automatically generated from BOM ${newBOM.bomNumber} awaiting Purchase Manager approval.`,
           timestamp: new Date().toISOString(),
           read: false
-        },
+        }] : []),
         ...state.notifications
       ],
       auditLogs: [
@@ -5986,6 +6085,524 @@ export const useErpStore = create((set, get) => ({
   clearAllNotifications: () => {
     get()._updateAndSave((state) => ({
       notifications: state.notifications.map(n => ({ ...n, read: true }))
+    }));
+  },
+
+  // ---------------------------------------------
+  // PRODUCTION SECTION: SIEME BEE MRP & PLANNING ENGINE
+  // ---------------------------------------------
+  updateMrpConfig: (updates) => {
+    assertMrpPermission(get(), 'CHANGE_PARAMS', { scope: 'GLOBAL_CONFIG' });
+    const prevCfg = get().mrpConfig || INITIAL_MRP_CONFIG;
+    const actor = get().currentEmployee?.name || 'Production Planner';
+    const actorRole = get().activeRole || 'SYSTEM';
+    const changedKeys = Object.keys(updates || {});
+    get()._updateAndSave((state) => ({
+      mrpConfig: { ...(state.mrpConfig || INITIAL_MRP_CONFIG), ...updates },
+      auditLogs: [
+        {
+          id: `AUD-${Date.now()}`,
+          module: 'Production > MRP',
+          documentId: 'MRP_CONFIG',
+          fieldChanged: changedKeys.join(', '),
+          oldValue: changedKeys.map((k) => `${k}:${JSON.stringify(prevCfg[k])}`).join('; '),
+          newValue: changedKeys.map((k) => `${k}:${JSON.stringify(updates[k])}`).join('; '),
+          action: 'UPDATE_MRP_CONFIG',
+          details: `Updated SIEME BEE MRP configuration (${changedKeys.join(', ')})`,
+          actor,
+          actorRole,
+          timestamp: new Date().toISOString()
+        },
+        ...(state.auditLogs || [])
+      ]
+    }));
+  },
+
+  updateItemMrpParams: (itemCode, mrpUpdates) => {
+    assertMrpPermission(get(), 'CHANGE_PARAMS', { scope: 'ITEM' });
+    const codeUpper = String(itemCode || '').toUpperCase();
+    const prevItem = (get().items || []).find((i) => (i.code || i.item_code || '').toUpperCase() === codeUpper) || {};
+    const actor = get().currentEmployee?.name || 'Production Planner';
+    const actorRole = get().activeRole || 'SYSTEM';
+    const reasonTxt = mrpUpdates.changeReason ? ` · Reason: ${mrpUpdates.changeReason}` : '';
+    get()._updateAndSave((state) => ({
+      items: (state.items || []).map((it) => {
+        if ((it.code || it.item_code || '').toUpperCase() !== codeUpper) return it;
+        return hydrateItemMrpFields({ ...it, ...mrpUpdates, changedBy: actor, updatedAt: new Date().toISOString() });
+      }),
+      auditLogs: [
+        {
+          id: `AUD-${Date.now()}`,
+          module: 'Production > MRP',
+          documentId: codeUpper,
+          fieldChanged: 'MRP 1-4 Parameters',
+          oldValue: `Method:${prevItem.planningMethod || '-'}, Safety:${prevItem.safetyStock ?? '-'}, MOQ:${prevItem.moq ?? '-'}`,
+          newValue: `Method:${mrpUpdates.planningMethod || prevItem.planningMethod || '-'}, Safety:${mrpUpdates.safetyStock ?? '-'}, MOQ:${mrpUpdates.moq ?? '-'}${reasonTxt}`,
+          action: 'UPDATE_ITEM_MRP',
+          details: `Updated MRP parameters for ${codeUpper}${reasonTxt}`,
+          actor,
+          actorRole,
+          timestamp: new Date().toISOString()
+        },
+        ...(state.auditLogs || [])
+      ]
+    }));
+  },
+
+  saveSalesForecast: (fcData) => {
+    const actor = get().currentEmployee?.name || 'Production Planner';
+    const itemCode = String(fcData.itemCode || '').toUpperCase();
+    const period = String(fcData.period || '').slice(0, 7);
+    const qty = Math.max(0, Number(fcData.qty || 0));
+    const itemObj = (get().items || []).find((i) => (i.code || i.item_code || '').toUpperCase() === itemCode);
+
+    get()._updateAndSave((state) => {
+      const existingIdx = (state.salesForecasts || []).findIndex(
+        (f) => f.id === fcData.id || (f.itemCode === itemCode && f.period === period)
+      );
+      let nextForecasts = [...(state.salesForecasts || [])];
+      if (existingIdx >= 0) {
+        nextForecasts[existingIdx] = {
+          ...nextForecasts[existingIdx],
+          ...fcData,
+          itemCode,
+          itemName: itemObj?.name || fcData.itemName || itemCode,
+          period,
+          qty,
+          updatedAt: new Date().toISOString()
+        };
+      } else {
+        nextForecasts.unshift({
+          id: `FC-${Date.now()}`,
+          itemCode,
+          itemName: itemObj?.name || fcData.itemName || itemCode,
+          period,
+          qty,
+          plant: state.mrpConfig?.plant || 'Bangalore Plant',
+          strategyGroup: fcData.strategyGroup || itemObj?.strategyGroup || 'MTS_CONSUMPTION',
+          status: 'ACTIVE',
+          createdBy: actor,
+          createdAt: new Date().toISOString()
+        });
+      }
+      return {
+        salesForecasts: nextForecasts,
+        auditLogs: [
+          {
+            id: `AUD-${Date.now()}`,
+            action: 'UPSERT_SALES_FORECAST',
+            details: `Forecast ${itemCode} (${period}) = ${qty}`,
+            actor,
+            timestamp: new Date().toISOString()
+          },
+          ...(state.auditLogs || [])
+        ]
+      };
+    });
+  },
+
+  deleteSalesForecast: (fcId) => {
+    get()._updateAndSave((state) => ({
+      salesForecasts: (state.salesForecasts || []).filter((f) => f.id !== fcId)
+    }));
+  },
+
+  createMrpDemandOrder: (dmdData) => {
+    const actor = get().currentEmployee?.name || 'Production Planner';
+    const code = String(dmdData.itemCode || '').toUpperCase();
+    const itemObj = (get().items || []).find((i) => (i.code || i.item_code || '').toUpperCase() === code);
+    const count = (get().mrpDemandOrders || []).length + 1;
+    const newDmd = {
+      id: `DMD-${Date.now()}`,
+      demandNo: dmdData.demandNo || `${(dmdData.sourceType || 'SPR').slice(0, 3)}-${new Date().getFullYear()}-${String(count).padStart(3, '0')}`,
+      sourceType: dmdData.sourceType || 'SPARES',
+      itemCode: code,
+      itemName: itemObj?.name || dmdData.itemName || code,
+      qty: Math.max(1, Number(dmdData.qty || 1)),
+      uom: itemObj?.uom || dmdData.uom || 'NOS',
+      requiredDate: dmdData.requiredDate || new Date().toISOString().slice(0, 10),
+      plant: get().mrpConfig?.plant || 'Bangalore Plant',
+      warehouse: get().mrpConfig?.warehouse || 'WH-BLR-01',
+      priority: dmdData.sourceType === 'INTERNAL' ? 4 : 5,
+      status: 'CONFIRMED',
+      remarks: dmdData.remarks || '',
+      createdBy: actor,
+      createdAt: new Date().toISOString()
+    };
+    get()._updateAndSave((state) => ({
+      mrpDemandOrders: [newDmd, ...(state.mrpDemandOrders || [])],
+      auditLogs: [
+        {
+          id: `AUD-${Date.now()}`,
+          action: 'CREATE_MRP_DEMAND',
+          details: `Added ${newDmd.sourceType} demand ${newDmd.demandNo} (${code} x ${newDmd.qty})`,
+          actor,
+          timestamp: new Date().toISOString()
+        },
+        ...(state.auditLogs || [])
+      ]
+    }));
+    return newDmd;
+  },
+
+  cancelMrpDemandOrder: (dmdId) => {
+    get()._updateAndSave((state) => ({
+      mrpDemandOrders: (state.mrpDemandOrders || []).map((d) =>
+        d.id === dmdId ? { ...d, status: 'CANCELLED' } : d
+      )
+    }));
+  },
+
+  executeMrpRun: (overrides = {}) => {
+    assertMrpPermission(get(), 'EXECUTE_MRP');
+    if (get().mrpRunLock) {
+      throw new Error('Concurrent MRP execution blocked: another planning run is currently in progress (TC-025).');
+    }
+    const actor = get().currentEmployee?.name || 'Production Planner';
+    set({ mrpRunLock: true });
+    try {
+      const currentState = get();
+      const result = runSiemeMrpEngine(currentState, overrides);
+      const isSim = result.runHeader.isSimulation;
+
+      if (isSim) {
+        get()._updateAndSave((state) => ({
+          mrpRunLock: false,
+          mrpRunHistory: [result.runHeader, ...(state.mrpRunHistory || [])].slice(0, 50),
+          auditLogs: [
+            {
+              id: `AUD-${Date.now()}`,
+              action: 'MRP_SIMULATION_RUN',
+              details: `Simulation ${result.runHeader.runId}: ${result.runHeader.summaryMetrics.totalProposals} proposals (no transactional writes)`,
+              actor,
+              timestamp: new Date().toISOString()
+            },
+            ...(state.auditLogs || [])
+          ]
+        }));
+      } else {
+        get()._updateAndSave((state) => ({
+          mrpRunLock: false,
+          mrpConfig: { ...(state.mrpConfig || INITIAL_MRP_CONFIG), ...overrides },
+          mrpRuns: [result.runHeader, ...(state.mrpRuns || [])].slice(0, 50),
+          mrpRunHistory: [result.runHeader, ...(state.mrpRunHistory || [])].slice(0, 50),
+          mrpRunDetails: result.runDetails,
+          mrpDemands: result.demands,
+          mrpNetRequirements: result.netRequirements,
+          mrpProposals: result.proposals,
+          mrpPegging: result.pegging,
+          mrpExceptions: result.exceptions,
+          mrpActionMessages: result.actionMessages,
+          mrpBatchAllocations: result.inventory.batchAllocations,
+          mrpJobWorkSupplies: result.inventory.jobWorkSupplies,
+          mrpLastFingerprints: result.fingerprints,
+          notifications: [
+            {
+              id: `NOTIF-${Date.now()}`,
+              department: 'Production',
+              targetRole: 'PRODUCTION_MANAGER',
+              title: `SIEME BEE MRP Run Complete: ${result.runHeader.runId}`,
+              message: `${result.runHeader.summaryMetrics.totalProposals} proposals (${result.runHeader.summaryMetrics.itemsWithShortage} items short, ${result.runHeader.summaryMetrics.totalExceptions} exceptions).`,
+              timestamp: new Date().toISOString(),
+              read: false
+            },
+            ...(state.notifications || [])
+          ],
+          auditLogs: [
+            {
+              id: `AUD-${Date.now()}`,
+              action: 'MRP_EXECUTE_RUN',
+              details: `${result.runHeader.runMode} run ${result.runHeader.runId} generated ${result.runHeader.summaryMetrics.totalProposals} proposals and ${result.runHeader.summaryMetrics.totalExceptions} exceptions.`,
+              actor,
+              timestamp: new Date().toISOString()
+            },
+            ...(state.auditLogs || [])
+          ]
+        }));
+      }
+      return result;
+    } catch (err) {
+      set({ mrpRunLock: false });
+      throw err;
+    }
+  },
+
+  createManualPlannedOrder: (data) => {
+    const actor = get().currentEmployee?.name || 'Production Planner';
+    const code = String(data.itemCode || '').toUpperCase();
+    const itemObj = (get().items || []).find((i) => (i.code || i.item_code || '').toUpperCase() === code);
+    const seq = (get().mrpManualPlanned || []).length + 301;
+    const newPl = {
+      id: `PL-${new Date().getFullYear()}-${String(seq).padStart(4, '0')}`,
+      itemCode: code,
+      itemName: itemObj?.name || code,
+      period: data.period || (data.requiredDate ? data.requiredDate.slice(0, 7) : '2026-11'),
+      requiredDate: data.requiredDate || `${data.period || '2026-11'}-01`,
+      qty: Math.max(1, Number(data.qty || 1)),
+      uom: itemObj?.uom || 'NOS',
+      firmed: Boolean(data.firmed),
+      status: data.firmed ? 'FIRMED' : 'PLANNED',
+      createdBy: actor,
+      createdAt: new Date().toISOString()
+    };
+    get()._updateAndSave((state) => ({
+      mrpManualPlanned: [newPl, ...(state.mrpManualPlanned || [])],
+      auditLogs: [
+        {
+          id: `AUD-${Date.now()}`,
+          action: 'CREATE_MANUAL_PLANNED_ORDER',
+          details: `Created ${newPl.id} for ${code} (${newPl.qty} ${newPl.uom})`,
+          actor,
+          timestamp: new Date().toISOString()
+        },
+        ...(state.auditLogs || [])
+      ]
+    }));
+    return newPl;
+  },
+
+  firmManualPlannedOrder: (plId) => {
+    assertMrpPermission(get(), 'FIRM_PROPOSAL');
+    const actor = get().currentEmployee?.name || 'Production Planner';
+    get()._updateAndSave((state) => ({
+      mrpManualPlanned: (state.mrpManualPlanned || []).map((p) =>
+        p.id === plId ? { ...p, firmed: true, status: 'FIRMED', firmedBy: actor, firmedAt: new Date().toISOString() } : p
+      ),
+      auditLogs: [
+        {
+          id: `AUD-${Date.now()}`,
+          action: 'FIRM_MANUAL_PLANNED_ORDER',
+          details: `Firmed manual planned order ${plId}`,
+          actor,
+          timestamp: new Date().toISOString()
+        },
+        ...(state.auditLogs || [])
+      ]
+    }));
+  },
+
+  deleteManualPlannedOrder: (plId) => {
+    const existing = (get().mrpManualPlanned || []).find((p) => p.id === plId);
+    if (existing?.firmed) {
+      throw new Error('Firmed orders are protected and cannot be deleted directly.');
+    }
+    get()._updateAndSave((state) => ({
+      mrpManualPlanned: (state.mrpManualPlanned || []).filter((p) => p.id !== plId)
+    }));
+  },
+
+  firmMrpProposal: (proposalId) => {
+    const prop = (get().mrpProposals || []).find((p) => p.id === proposalId || p.key === proposalId);
+    assertMrpPermission(get(), 'FIRM_PROPOSAL', { proposalType: prop?.proposalType || null });
+    const actor = get().currentEmployee?.name || 'Production Planner';
+    get()._updateAndSave((state) => ({
+      mrpProposals: (state.mrpProposals || []).map((p) =>
+        p.id === proposalId || p.key === proposalId
+          ? { ...p, firmed: true, status: p.approved ? p.status : 'FIRMED', firmedBy: actor, firmedAt: new Date().toISOString() }
+          : p
+      ),
+      auditLogs: [
+        {
+          id: `AUD-${Date.now()}`,
+          action: 'FIRM_MRP_PROPOSAL',
+          details: `Firmed MRP proposal ${proposalId}`,
+          actor,
+          timestamp: new Date().toISOString()
+        },
+        ...(state.auditLogs || [])
+      ]
+    }));
+  },
+
+  approveMrpProposal: (proposalId) => {
+    const emp = get().currentEmployee;
+    const actor = emp?.name || 'Department Manager';
+    const prop = (get().mrpProposals || []).find((p) => p.id === proposalId || p.key === proposalId);
+    if (!prop) throw new Error('MRP proposal not found.');
+    const approveActionKey =
+      prop.proposalType === 'PURCHASE'
+        ? 'APPROVE_PURCHASE'
+        : prop.proposalType === 'PRODUCTION'
+        ? 'APPROVE_PRODUCTION'
+        : 'APPROVE_JOB_WORK';
+    assertMrpPermission(get(), approveActionKey, { proposalType: prop.proposalType });
+    if (prop.blockedByQcHold) throw new Error('Blocked: Quality-hold stock must be inspected/released first.');
+
+    const approvalRecord = {
+      id: `MRA-${Date.now()}`,
+      proposalId: prop.id,
+      itemCode: prop.itemCode,
+      proposalType: prop.proposalType,
+      qty: prop.qty,
+      approvedBy: actor,
+      approvedAt: new Date().toISOString(),
+      status: 'APPROVED'
+    };
+
+    get()._updateAndSave((state) => ({
+      mrpProposals: (state.mrpProposals || []).map((p) =>
+        p.id === proposalId || p.key === proposalId
+          ? { ...p, approved: true, firmed: true, status: 'APPROVED', approvedBy: actor, approvedAt: new Date().toISOString() }
+          : p
+      ),
+      mrpApprovals: [approvalRecord, ...(state.mrpApprovals || [])],
+      auditLogs: [
+        {
+          id: `AUD-${Date.now()}`,
+          module: 'Production > MRP',
+          documentId: prop.id,
+          fieldChanged: 'status',
+          oldValue: prop.status || 'PROPOSED',
+          newValue: 'APPROVED',
+          action: 'APPROVE_MRP_PROPOSAL',
+          details: `Approved ${prop.proposalType} proposal ${prop.id} (${prop.itemCode} x ${prop.qty})`,
+          actor,
+          actorRole: get().activeRole || 'SYSTEM',
+          timestamp: new Date().toISOString()
+        },
+        ...(state.auditLogs || [])
+      ]
+    }));
+  },
+
+  rejectMrpProposal: (proposalId, reason = 'Rejected during MRP review') => {
+    const actor = get().currentEmployee?.name || 'Department Manager';
+    get()._updateAndSave((state) => ({
+      mrpProposals: (state.mrpProposals || []).map((p) =>
+        p.id === proposalId || p.key === proposalId
+          ? { ...p, approved: false, status: 'REJECTED', rejectionReason: reason, rejectedBy: actor, rejectedAt: new Date().toISOString() }
+          : p
+      ),
+      auditLogs: [
+        {
+          id: `AUD-${Date.now()}`,
+          action: 'REJECT_MRP_PROPOSAL',
+          details: `Rejected MRP proposal ${proposalId}: ${reason}`,
+          actor,
+          timestamp: new Date().toISOString()
+        },
+        ...(state.auditLogs || [])
+      ]
+    }));
+  },
+
+  convertMrpProposal: (proposalId) => {
+    const prop = (get().mrpProposals || []).find((p) => p.id === proposalId || p.key === proposalId);
+    if (!prop) throw new Error('MRP proposal not found.');
+    if (!prop.approved) throw new Error('Proposal must be approved by the authorized department manager before conversion (BR-017).');
+    if (prop.converted) return prop.convertedDocNo;
+
+    const itemObj = (get().items || []).find((i) => (i.code || i.item_code || '').toUpperCase() === prop.itemCode);
+    const actor = get().currentEmployee?.name || 'Department Manager';
+    let createdDocNo = '';
+
+    if (prop.proposalType === 'PURCHASE') {
+      const pr = get().createPurchaseRequisition({
+        department: 'Production',
+        parentItemCode: prop.pegs?.[0]?.parentItemCode || prop.itemCode,
+        parentItemName: prop.itemName,
+        requiredDate: prop.requiredDate,
+        priority: prop.isPastDue ? 'HIGH' : 'NORMAL',
+        status: 'APPROVED',
+        remarks: `Converted from SIEME BEE MRP Proposal ${prop.id} (Run ${prop.runId})`,
+        lines: [
+          {
+            itemId: itemObj?.id || prop.itemCode,
+            itemCode: prop.itemCode,
+            itemName: prop.itemName,
+            requestedQty: prop.qty,
+            uom: prop.uom || 'NOS',
+            requiredDate: prop.requiredDate,
+            unitCostEstimate: Number(itemObj?.standardCost || itemObj?.purchase_price || 500)
+          }
+        ]
+      });
+      createdDocNo = pr.requisitionNo;
+    } else if (prop.proposalType === 'PRODUCTION') {
+      const mo = get().createManufacturingOrder({
+        productCode: prop.itemCode,
+        productModel: prop.itemName,
+        bomNumber: prop.bomRevisions?.[0] || `BOM-${prop.itemCode}`,
+        targetQuantity: prop.qty,
+        priority: prop.isPastDue ? 'High' : 'Medium',
+        startDate: prop.plannedReleaseDate,
+        plannedCompletionDate: prop.requiredDate,
+        remarks: `Converted from SIEME BEE MRP Proposal ${prop.id} (Run ${prop.runId})`
+      });
+      createdDocNo = mo.moNumber;
+    } else {
+      const count = (get().jwManufacturingOrders || []).length + 1;
+      const jwNo = `JW-MRP-${new Date().getFullYear()}-${String(count).padStart(4, '0')}`;
+      const newJw = {
+        id: jwNo,
+        moNumber: jwNo,
+        vendorId: prop.vendorCode || 'SUB001',
+        vendorName: prop.vendorCode || 'Subcontractor',
+        outputItemCode: prop.itemCode,
+        outputItemName: prop.itemName,
+        plannedQuantity: prop.qty,
+        rate: Number(itemObj?.standardCost || 500),
+        currency: 'INR',
+        processName: prop.subcontractProcess || 'Subcontracting & Job Work',
+        status: 'APPROVED',
+        startDate: prop.plannedReleaseDate,
+        expectedCompletionDate: prop.requiredDate,
+        createdBy: actor,
+        createdAt: new Date().toISOString(),
+        approvedBy: actor,
+        approvedAt: new Date().toISOString(),
+        mrpProposalId: prop.id
+      };
+      get()._updateAndSave((state) => ({
+        jwManufacturingOrders: [newJw, ...(state.jwManufacturingOrders || [])]
+      }));
+      createdDocNo = jwNo;
+    }
+
+    get()._updateAndSave((state) => ({
+      mrpProposals: (state.mrpProposals || []).map((p) =>
+        p.id === prop.id
+          ? { ...p, converted: true, convertedDocNo: createdDocNo, status: 'CONVERTED', convertedBy: actor, convertedAt: new Date().toISOString() }
+          : p
+      ),
+      auditLogs: [
+        {
+          id: `AUD-${Date.now()}`,
+          action: 'CONVERT_MRP_PROPOSAL',
+          details: `Converted ${prop.id} (${prop.proposalType}) into ${createdDocNo}`,
+          actor,
+          timestamp: new Date().toISOString()
+        },
+        ...(state.auditLogs || [])
+      ]
+    }));
+    return createdDocNo;
+  },
+
+  resolveMrpException: (exceptionId, remarks = 'Resolved by planner') => {
+    const actor = get().currentEmployee?.name || 'Production Planner';
+    get()._updateAndSave((state) => ({
+      mrpExceptions: (state.mrpExceptions || []).map((ex) =>
+        ex.id === exceptionId
+          ? { ...ex, status: 'Resolved', resolutionRemarks: remarks, closureDate: new Date().toISOString().slice(0, 10), resolvedBy: actor }
+          : ex
+      ),
+      auditLogs: [
+        {
+          id: `AUD-${Date.now()}`,
+          module: 'Production > MRP',
+          documentId: exceptionId,
+          fieldChanged: 'status',
+          oldValue: 'Open',
+          newValue: `Resolved (${remarks})`,
+          action: 'RESOLVE_MRP_EXCEPTION',
+          details: `Resolved ${exceptionId}: ${remarks}`,
+          actor,
+          actorRole: get().activeRole || 'SYSTEM',
+          timestamp: new Date().toISOString()
+        },
+        ...(state.auditLogs || [])
+      ]
     }));
   },
 

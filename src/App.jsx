@@ -182,21 +182,31 @@ function AppContent() {
             }
           />
 
-          {/* 4. PRODUCTION */}
+          {/* 4. PRODUCTION (Includes MRP & Planning Section) */}
           <Route
             path="/production"
             element={
               <ProtectedRoute>
-                {isAdmin ? (
+                {isAdmin && !location.search.includes('tab=') ? (
                   <ProductionDashboard {...sharedProps} />
                 ) : (
                   <SectionShell 
                     sectionKey="production" 
                     title="Production" 
-                    subtitle="Manufacturing Orders, Material Requisitions & Shop Floor WIP" 
+                    subtitle="Manufacturing Orders, Material Requisitions, MRP & Planning" 
                     {...sharedProps} 
                   />
                 )}
+              </ProtectedRoute>
+            }
+          />
+
+          {/* Redirect legacy /mrp bookmark into Production's MRP & Planning section */}
+          <Route
+            path="/mrp"
+            element={
+              <ProtectedRoute>
+                <Navigate to="/production?tab=mrp_dashboard" replace />
               </ProtectedRoute>
             }
           />

@@ -1,4 +1,4 @@
-﻿import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { 
   RotateCw,
@@ -91,6 +91,9 @@ const OPTIONAL_FIELDS_CONFIG = {
       { id: 'drawingRevision', label: 'Drawing Revision', type: 'text', placeholder: 'e.g. Rev B' },
       { id: 'technicalSpecification', label: 'Specification', type: 'text', placeholder: 'e.g. Cast Iron FG260 / SS304' },
       { id: 'technicalRemarks', label: 'Technical Remarks', type: 'text', placeholder: 'Special machining notes' },
+      { id: 'longDescription', label: 'Long Description', type: 'text', placeholder: 'Detailed technical item description' },
+      { id: 'materialGroup', label: 'Material Group', type: 'text', placeholder: 'e.g. PUMP-COMP / FASTENERS' },
+      { id: 'alternativeUom', label: 'Alternative UOM', type: 'text', placeholder: 'e.g. Box / Set' },
       { id: 'revisionDate', label: 'Revision Date', type: 'date' }
     ]
   },
@@ -105,7 +108,23 @@ const OPTIONAL_FIELDS_CONFIG = {
       { id: 'purchaseUom', label: 'Purchase UOM', type: 'text', placeholder: 'Nos / Sets' },
       { id: 'preferredSupplier', label: 'Preferred Supplier', type: 'text', placeholder: 'e.g. Lakshmi CNC Works (VEN001)' },
       { id: 'leadTimeDays', label: 'Lead Time (Days)', type: 'number', placeholder: '15' },
-      { id: 'supplierPartNo', label: 'Supplier Part No', type: 'text', placeholder: 'e.g. LC-1530-CAS' }
+      { id: 'supplierTransitDays', label: 'Supplier Transit (Days)', type: 'number', placeholder: '2' },
+      { id: 'receivingInspectionDays', label: 'GR + IQC Processing (Days)', type: 'number', placeholder: '2' },
+      { id: 'moq', label: 'Minimum Order Qty (MOQ)', type: 'number', placeholder: '10' },
+      { id: 'orderMultiple', label: 'Order Multiple / Rounding', type: 'number', placeholder: '5' },
+      { id: 'maxOrderQty', label: 'Max Order Qty (0 = Unlimited)', type: 'number', placeholder: '500' },
+      { id: 'uomConversionFactor', label: 'Purchase UOM Factor', type: 'number', placeholder: '1' },
+      { id: 'supplierPartNo', label: 'Supplier Part No', type: 'text', placeholder: 'e.g. LC-1530-CAS' },
+      { id: 'vendorItemNo', label: 'Vendor Item Number', type: 'text', placeholder: 'Supplier SKU reference' },
+      { id: 'purchasePrice', label: 'Purchase Price (₹)', type: 'number', placeholder: '0' },
+      { id: 'priceUnit', label: 'Price Unit', type: 'number', placeholder: '1' },
+      { id: 'priceValidFrom', label: 'Price Valid From', type: 'date' },
+      { id: 'priceValidTo', label: 'Price Valid To', type: 'date' },
+      { id: 'purchasingGroup', label: 'Purchasing Group', type: 'text', placeholder: 'e.g. PG-01 (Mechanical)' },
+      { id: 'incoterms', label: 'Incoterms', type: 'select', options: ['FOR Plant', 'EXW', 'FOB', 'CIF', 'DDP'] },
+      { id: 'paymentTerms', label: 'Payment Terms', type: 'select', options: ['Net 30', 'Net 45', 'Net 60', 'Advance', 'On Delivery'] },
+      { id: 'grnOverTolerancePct', label: 'GRN Over Tolerance (%)', type: 'number', placeholder: '5' },
+      { id: 'grnUnderTolerancePct', label: 'GRN Under Tolerance (%)', type: 'number', placeholder: '5' }
     ]
   },
   inventory: {
@@ -119,7 +138,8 @@ const OPTIONAL_FIELDS_CONFIG = {
       { id: 'reorderLevel', label: 'Reorder Level', type: 'number', placeholder: '25' },
       { id: 'defaultRack', label: 'Default Rack', type: 'text', placeholder: 'e.g. RCK-01-A' },
       { id: 'defaultBin', label: 'Default Bin / Location', type: 'text', placeholder: 'e.g. BIN-04' },
-      { id: 'inventoryAgeingDays', label: 'Inventory Ageing (Days)', type: 'number', placeholder: '90' }
+      { id: 'inventoryAgeingDays', label: 'Inventory Ageing (Days)', type: 'number', placeholder: '90' },
+      { id: 'expiryHandling', label: 'Expiry / Issue Policy', type: 'select', options: ['FIFO', 'FEFO', 'NONE'] }
     ]
   },
   identification: {
@@ -149,6 +169,52 @@ const OPTIONAL_FIELDS_CONFIG = {
       { id: 'finalQcRequired', label: 'Final QC Required', type: 'select', options: ['Yes', 'No'] }
     ]
   },
+  mrpPlanning: {
+    title: 'SIEME BEE MRP Parameters',
+    subtitle: 'Planning method, lot sizing, safety stock, fence & demand strategy',
+    color: 'indigo',
+    icon: Layers,
+    fields: [
+      { id: 'planningMethod', label: 'Planning Method', type: 'select', options: ['MRP', 'Reorder', 'Manual', 'Excluded'] },
+      { id: 'procurementType', label: 'Procurement Type', type: 'select', options: ['Buy', 'Make', 'Subcontract', 'Both'] },
+      { id: 'specialProcurement', label: 'Special Procurement', type: 'select', options: ['', 'Subcontract', 'Consignment', 'Other'] },
+      { id: 'mrpController', label: 'MRP Controller', type: 'text', placeholder: 'e.g. Planner 1' },
+      { id: 'lotSizingMethod', label: 'Lot Sizing Method', type: 'select', options: ['Lot-for-Lot', 'MOQ', 'Fixed', 'Multiple', 'Period', 'Monthly', 'Weekly', 'Daily'] },
+      { id: 'fixedLotSize', label: 'Fixed Lot Size', type: 'number', placeholder: '0' },
+      { id: 'periodMonths', label: 'Period Lot (Months Combined)', type: 'number', placeholder: '2' },
+      { id: 'safetyStock', label: 'Safety Stock', type: 'number', placeholder: '5' },
+      { id: 'manufacturingLeadTimeDays', label: 'In-House Production Time (Days)', type: 'number', placeholder: '5' },
+      { id: 'jobWorkLeadTimeDays', label: 'Job Work Lead Time (Days)', type: 'number', placeholder: '10' },
+      { id: 'schedulingMarginDays', label: 'Scheduling Margin (Days)', type: 'number', placeholder: '0' },
+      { id: 'openingPeriodDays', label: 'Opening Period (Days)', type: 'number', placeholder: '2' },
+      { id: 'floatBeforeProdDays', label: 'Float Before Production (Days)', type: 'number', placeholder: '1' },
+      { id: 'floatAfterProdDays', label: 'Float After Production (Days)', type: 'number', placeholder: '1' },
+      { id: 'internalHandlingDays', label: 'Internal Handling (Days)', type: 'number', placeholder: '1' },
+      { id: 'planningTimeFenceDays', label: 'Planning Freeze Fence (Days)', type: 'number', placeholder: '10' },
+      { id: 'reschedulingHorizonDays', label: 'Rescheduling Horizon (Days)', type: 'number', placeholder: '5' },
+      { id: 'safetyTimeDays', label: 'Safety Time / Coverage (Days)', type: 'number', placeholder: '0' },
+      { id: 'dampenerQty', label: 'Dampener Quantity', type: 'number', placeholder: '0' },
+      { id: 'dampenerDays', label: 'Dampener Days', type: 'number', placeholder: '0' },
+      { id: 'forecastModel', label: 'Forecast Model', type: 'select', options: ['ENTERED_FORECAST', 'AVG_LAST_N_MONTHS'] },
+      { id: 'forecastAvgMonths', label: 'Forecast Avg (Last N Months)', type: 'number', placeholder: '3' },
+      { id: 'planningCalendar', label: 'Planning Calendar ID', type: 'text', placeholder: 'PLANT-BLR-MON-SAT' },
+      { id: 'issueStorageLocation', label: 'Issue Storage Location / Bin', type: 'text', placeholder: 'e.g. WH-BLR-01 / RCK-A-01' },
+      { id: 'yieldPct', label: 'Yield (%)', type: 'number', placeholder: '100' },
+      { id: 'scrapPct', label: 'Scrap (%)', type: 'number', placeholder: '0' },
+      { id: 'productionStage', label: 'Production Stage (0-8)', type: 'select', options: ['0', '1', '2', '3', '4', '5', '6', '7', '8'] },
+      { id: 'productionUnit', label: 'Production Unit', type: 'text', placeholder: 'NOS' },
+      { id: 'productionBatchSize', label: 'Production Batch Size', type: 'number', placeholder: '10' },
+      { id: 'routingRef', label: 'Routing Reference', type: 'text', placeholder: 'e.g. RTG-PUMP-8STG' },
+      { id: 'strategyGroup', label: 'Demand Strategy', type: 'select', options: ['MTS_CONSUMPTION', 'GROSS_FORECAST', 'MTO'] },
+      { id: 'consumptionMode', label: 'Forecast Consumption Mode', type: 'select', options: ['BACKWARD_FORWARD', 'BACKWARD', 'FORWARD', 'PERIOD'] },
+      { id: 'batchControl', label: 'Batch Control', type: 'select', options: ['true', 'false'] },
+      { id: 'serialControl', label: 'Serial Control', type: 'select', options: ['false', 'true'] },
+      { id: 'isPhantomAssembly', label: 'Phantom Assembly', type: 'select', options: ['false', 'true'] },
+      { id: 'allocationMode', label: 'Allocation Mode', type: 'select', options: ['FREE_STOCK', 'DEMAND_SPECIFIC'] },
+      { id: 'subcontractProcess', label: 'Subcontract Process', type: 'text', placeholder: 'e.g. CNC Precision Machining' },
+      { id: 'preferredSubcontractor', label: 'Preferred Subcontractor', type: 'text', placeholder: 'e.g. SUB001' }
+    ]
+  },
   costing: {
     title: 'Cost & Other Details',
     subtitle: 'Costing and additional information',
@@ -157,6 +223,8 @@ const OPTIONAL_FIELDS_CONFIG = {
     fields: [
       { id: 'standardCost', label: 'Standard Cost', type: 'number', placeholder: '₹ 14,500' },
       { id: 'valuationMethod', label: 'Valuation Method', type: 'select', options: ['FIFO', 'Weighted Average', 'Standard Cost'] },
+      { id: 'valuationClass', label: 'Valuation Class', type: 'text', placeholder: 'e.g. 3000 - Raw Materials' },
+      { id: 'priceControl', label: 'Price Control', type: 'select', options: ['Standard Price (S)', 'Moving Average (V)'] },
       { id: 'shelfLifeDays', label: 'Shelf Life (Days)', type: 'number', placeholder: '365' },
       { id: 'warrantyMonths', label: 'Warranty (Months)', type: 'number', placeholder: '24' },
       { id: 'weightKg', label: 'Weight (Kg/Piece)', type: 'number', placeholder: '18.5' },
@@ -189,6 +257,7 @@ const OPTIONAL_BOM_FIELDS_CONFIG = {
     icon: Layers,
     fields: [
       { id: 'scrapPercentage', label: 'Scrap %', type: 'number', placeholder: '2' },
+      { id: 'processLossPct', label: 'Process Loss %', type: 'number', placeholder: '0' },
       { id: 'lineType', label: 'Line Type', type: 'select', options: ['Assembly Line 1', 'Main Line', 'Sub-Assembly Bay'] },
       { id: 'source', label: 'Source (Purchased / In-house)', type: 'select', options: ['Purchased', 'In-house', 'Subcontract'] },
       { id: 'issueMethod', label: 'Issue Method', type: 'select', options: ['Backflush', 'Manual Issue', 'Pre-issue'] },
