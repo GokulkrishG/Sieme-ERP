@@ -811,7 +811,13 @@ export const selectEffectiveBom = (parentCode, reqDate, boms = [], frozenBomNumb
     if (to && dateStr > to) return false;
     return true;
   });
-  const chosen = effective.find((b) => b.isDefault) || effective[0] || approved.find((b) => b.isDefault) || approved[0];
+  const chosen = effective.find((b) => b.isDefault) || effective[0] || null;
+  if (!chosen) {
+    return {
+      bom: null,
+      error: `No effective BOM for ${code} on ${dateStr} (EX-005)`
+    };
+  }
   return { bom: chosen, error: null };
 };
 
@@ -1135,9 +1141,17 @@ export const runSiemeMrpEngine = (state, runOverrides = {}) => {
         parentItemCode: code,
         bomNumber: bom.bomNumber || bom.id,
         bomRevision: bom.revision || 'A',
+        sourceBomRevision: `${bom.bomNumber || bom.id} (${bom.revision || 'A'})`,
+        effectiveFrom: bom.effectiveFrom || bom.optionalValues?.effectiveFrom || '',
+        effectiveTo: bom.effectiveTo || bom.optionalValues?.effectiveTo || '',
         level: level + 1,
         componentCode: childCode,
         componentName: comp.itemName || comp.name || itemMap.get(childCode)?.name || childCode,
+        operationSequence: Number(comp.operationSequence ?? comp.sequence ?? 10),
+        issueLocation: comp.issueLocation || itemMap.get(childCode)?.issueStorageLocation || 'WH-BLR-01 / RCK-A-01',
+        alternativeIndicator: comp.alternativeIndicator || comp.alternateItem ? 'Alternative' : 'Primary',
+        processLossPct,
+        scrapPercentage: scrapPct,
         qtyPerUnit: qtyPerParent,
         scrapPct,
         processLossPct,
@@ -1329,7 +1343,8 @@ export const runSiemeMrpEngine = (state, runOverrides = {}) => {
         }
       });
 
-      if (plannedOrderQty > 0 && plannedOrderQty >= Number(config.dampenerQty || 0)) {
+      const effectiveDampenerQty = Math.max(Number(config.dampenerQty || 0), Number(it.dampenerQty || 0));
+      if (plannedOrderQty > 0 && plannedOrderQty >= effectiveDampenerQty) {
         const proposalType = it.procurementType === 'Make' ? 'PRODUCTION' : it.procurementType === 'Subcontract' ? 'JOB_WORK' : 'PURCHASE';
         let targetDoc = proposalType === 'PRODUCTION' ? 'Manufacturing Order (MO)' : proposalType === 'JOB_WORK' ? 'Job Work MO' : 'Purchase Requisition (PR)';
         if (proposalType === 'PURCHASE' && config.creationIndicator === 'PLANNED_ORDERS_ONLY') {

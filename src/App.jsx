@@ -44,7 +44,8 @@ function AppContent() {
   const [isTestGuideOpen, setIsTestGuideOpen] = useState(false);
 
   const activeRole = useErpStore((s) => s.activeRole);
-  const isAdmin = activeRole === 'SUPER_ADMIN' || activeRole === 'ADMIN' || activeRole === 'CEO';
+  const isAdminRole = activeRole === 'SUPER_ADMIN' || activeRole === 'ADMIN';
+  const isAdmin = activeRole === 'CEO' || activeRole === 'MANAGEMENT_VIEWER' || activeRole === 'MANAGEMENT';
 
   // Real-time Cross-Tab Multi-Creator Concurrency Synchronization
   useEffect(() => {
@@ -84,12 +85,18 @@ function AppContent() {
             path="/"
             element={
               <ProtectedRoute>
-                <SectionShell 
-                  sectionKey="overview" 
-                  title="Overview" 
-                  subtitle="Sieme Bee Operations Command Center · Real-time telemetry" 
-                  {...sharedProps} 
-                />
+                {isAdminRole ? (
+                  <Navigate to="/admin/users" replace />
+                ) : isAdmin ? (
+                  <Navigate to="/management" replace />
+                ) : (
+                  <SectionShell 
+                    sectionKey="overview" 
+                    title="Overview" 
+                    subtitle="Sieme Bee Operations Command Center · Real-time telemetry" 
+                    {...sharedProps} 
+                  />
+                )}
               </ProtectedRoute>
             }
           />
@@ -97,12 +104,16 @@ function AppContent() {
             path="/overview"
             element={
               <ProtectedRoute>
-                <SectionShell 
-                  sectionKey="overview" 
-                  title="Overview" 
-                  subtitle="Sieme Bee Operations Command Center · Real-time telemetry" 
-                  {...sharedProps} 
-                />
+                {isAdminRole ? (
+                  <Navigate to="/admin/users" replace />
+                ) : (
+                  <SectionShell 
+                    sectionKey="overview" 
+                    title="Overview" 
+                    subtitle="Sieme Bee Operations Command Center · Real-time telemetry" 
+                    {...sharedProps} 
+                  />
+                )}
               </ProtectedRoute>
             }
           />
@@ -325,22 +336,30 @@ function AppContent() {
             }
           />
 
-          {/* 11. SETTINGS / ADMIN */}
+          {/* MANAGEMENT MODULE (KPIs & Executive Oversight — No Credentials) */}
           <Route
-            path="/settings"
+            path="/management"
             element={
               <ProtectedRoute>
                 <OverviewDashboard {...sharedProps} />
               </ProtectedRoute>
             }
           />
+          <Route
+            path="/settings"
+            element={
+              <ProtectedRoute>
+                {isAdminRole ? <AdminPortal {...sharedProps} initialTab="users" /> : <OverviewDashboard {...sharedProps} />}
+              </ProtectedRoute>
+            }
+          />
 
-          {/* ADMIN PORTAL & OVERVIEW ROUTES (Direct Dashboard, No Side Menu Bar) */}
+          {/* ADMIN MODULE (Users, Credentials, Audit & Sessions — No KPI Dashboard) */}
           <Route
             path="/admin"
             element={
               <ProtectedRoute>
-                <OverviewDashboard {...sharedProps} />
+                <AdminPortal {...sharedProps} initialTab="users" />
               </ProtectedRoute>
             }
           />
@@ -348,7 +367,7 @@ function AppContent() {
             path="/admin/overview"
             element={
               <ProtectedRoute>
-                <OverviewDashboard {...sharedProps} />
+                <AdminPortal {...sharedProps} initialTab="users" />
               </ProtectedRoute>
             }
           />
@@ -357,6 +376,22 @@ function AppContent() {
             element={
               <ProtectedRoute>
                 <AdminPortal {...sharedProps} initialTab="users" />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/audit"
+            element={
+              <ProtectedRoute>
+                <AdminPortal {...sharedProps} initialTab="audit" />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/sessions"
+            element={
+              <ProtectedRoute>
+                <AdminPortal {...sharedProps} initialTab="sessions" />
               </ProtectedRoute>
             }
           />

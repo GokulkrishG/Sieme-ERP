@@ -2,7 +2,7 @@
 export const SECTIONS = [
   { id: 'overview', name: 'Overview', path: '/overview', defaultTab: 'overview', icon: 'LayoutGrid' },
   { id: 'engineering', name: 'Engineering', path: '/engineering', defaultTab: 'items', icon: 'Cpu' },
-  { id: 'procurement', name: 'Purchase', path: '/procurement', defaultTab: 'partners', icon: 'ShoppingCart' },
+  { id: 'procurement', name: 'Purchase', path: '/procurement', defaultTab: 'orders', icon: 'ShoppingCart' },
   { id: 'quality', name: 'IQC', path: '/quality', defaultTab: 'inspections', icon: 'ShieldCheck' },
   { id: 'inventory', name: 'Stores', path: '/inventory', defaultTab: 'putaway', icon: 'PackageCheck' },
   { id: 'traceability', name: 'Assembly', path: '/traceability', defaultTab: 'overview', icon: 'Boxes' },
@@ -21,10 +21,9 @@ export const SECTION_TABS = {
     { id: 'bom', label: 'BOM' }
   ],
 
-  // 2. Purchase > Partners, Purchase requisitions, Purchase orders
+  // 2. Purchase > Partners, Purchase orders (Direct PO only)
   procurement: [
     { id: 'partners', label: 'Partners' },
-    { id: 'requisitions', label: 'Purchase requisitions' },
     { id: 'orders', label: 'Purchase orders' }
   ],
 
@@ -60,6 +59,7 @@ export const SECTION_TABS = {
     { id: 'slips', label: 'Material requisition slips (MRS)' },
     { id: 'reports', label: 'Production reports' },
     { id: 'mrp_dashboard', label: 'MRP Overview' },
+    { id: 'mrp_items', label: 'Item MRP Setup' },
     { id: 'mrp_run', label: 'MRP Run & Config' },
     { id: 'mrp_pump', label: 'Pump & Demand View' },
     { id: 'mrp_md04', label: 'Stock & Requirements' },

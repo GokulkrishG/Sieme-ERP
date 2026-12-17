@@ -116,6 +116,10 @@ export const initialErpState = {
   salesDispatches: [], // Customer Delivery Challans
 
   // Central Immutable Ledger & Audit
+  batchBuckets: [], // Prompt 25: 9-bucket batch balances
+  bucketLedger: [], // Prompt 25: Double-entry bucket transfer ledger
+  serialGenealogies: [], // Prompt 25: Forward/backward serial genealogy
+  leakTestRecords: [], // Prompt 25: Stage 2 hydraulic leak test records
   transactions: [], // Every inventory & custody movement
   notifications: [], // Departmental alerts & approvals
   auditLogs: [], // System audit trail

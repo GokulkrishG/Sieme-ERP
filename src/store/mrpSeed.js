@@ -132,14 +132,14 @@ export const INITIAL_MRP_MANUAL_PLANNED = [
 ];
 
 export const PUMP_PRODUCTION_STAGES = [
-  { stageNo: 1, name: 'Machine shop', desc: 'Machining, drilling, milling and fitting.', route: 'In-house', owner: 'Machine shop', leadTimeDays: 2, setupTimeHrs: 1.5, runTimeMinPerUnit: 45 },
-  { stageNo: 2, name: 'Hydraulic leak test', desc: 'Hydraulic leak test.', route: 'In-house', owner: 'Test', leadTimeDays: 2, setupTimeHrs: 0.5, runTimeMinPerUnit: 20 },
-  { stageNo: 3, name: 'Winding shop', desc: 'Stator & rotor winding.', route: 'In-house', owner: 'Winding', leadTimeDays: 2, setupTimeHrs: 1.0, runTimeMinPerUnit: 60 },
-  { stageNo: 4, name: 'Job work', desc: 'DC out to contractor and back.', route: 'Job work', owner: 'Job work', leadTimeDays: 2, setupTimeHrs: 0.5, runTimeMinPerUnit: 30 },
-  { stageNo: 5, name: 'Assembly (ASM-FG, ASM-GF)', desc: 'Finished-goods and sub-assembly build.', route: 'In-house', owner: 'Assembly', leadTimeDays: 2, setupTimeHrs: 1.0, runTimeMinPerUnit: 50 },
-  { stageNo: 6, name: 'Testing: hydraulic and performance', desc: 'Hydraulic and performance test.', route: 'In-house', owner: 'Test', leadTimeDays: 2, setupTimeHrs: 0.5, runTimeMinPerUnit: 35 },
-  { stageNo: 7, name: 'Painting', desc: 'Surface priming and industrial painting.', route: 'In-house', owner: 'Paint shop', leadTimeDays: 2, setupTimeHrs: 0.5, runTimeMinPerUnit: 25 },
-  { stageNo: 8, name: 'Packing and dispatch', desc: 'Packing and dispatch, then FG stock.', route: 'In-house', owner: 'Dispatch', leadTimeDays: 2, setupTimeHrs: 0.25, runTimeMinPerUnit: 15 }
+  { stageNo: 1, code: 'A', name: 'In-house: Machine Shop (A)', desc: 'M/C, Drilling, Milling, Fettling.', route: 'In-house', owner: 'Machine Shop', leadTimeDays: 2, setupTimeHrs: 1.5, runTimeMinPerUnit: 45 },
+  { stageNo: 2, code: 'B', name: 'Test (B): Hydraulic Leak Test', desc: 'Hydraulic leak & pressure test.', route: 'In-house', owner: 'Test Bay', leadTimeDays: 2, setupTimeHrs: 0.5, runTimeMinPerUnit: 20 },
+  { stageNo: 3, code: 'C', name: 'Winding Shop (C)', desc: 'Stator & rotor winding.', route: 'In-house', owner: 'Winding Shop', leadTimeDays: 2, setupTimeHrs: 1.0, runTimeMinPerUnit: 60 },
+  { stageNo: 4, code: 'D', name: 'Job Work (D)', desc: 'DC out to subcontractor and return reconciliation.', route: 'Job work', owner: 'Job Work', leadTimeDays: 2, setupTimeHrs: 0.5, runTimeMinPerUnit: 30 },
+  { stageNo: 5, code: 'E1', name: 'Assembly (E): ASM-FG & ASM-GF', desc: 'Sub-assembly (ASM-GF) and finished goods assembly (ASM-FG).', route: 'In-house', owner: 'Assembly', leadTimeDays: 2, setupTimeHrs: 1.0, runTimeMinPerUnit: 50 },
+  { stageNo: 6, code: 'E2', name: 'Testing (E): Hydraulic & Performance', desc: 'Hydraulic Q-H curve and performance testing.', route: 'In-house', owner: 'Testing Lab', leadTimeDays: 2, setupTimeHrs: 0.5, runTimeMinPerUnit: 35 },
+  { stageNo: 7, code: 'F1', name: 'Painting (F)', desc: 'Surface priming and industrial painting.', route: 'In-house', owner: 'Paint Shop', leadTimeDays: 2, setupTimeHrs: 0.5, runTimeMinPerUnit: 25 },
+  { stageNo: 8, code: 'F2', name: 'Packing, Dispatch & FG Stock (F)', desc: 'Packing, dispatch and transfer to Finished Goods (FG) stock.', route: 'In-house', owner: 'FG Stock', leadTimeDays: 2, setupTimeHrs: 0.25, runTimeMinPerUnit: 15 }
 ];
 
 /**
@@ -250,8 +250,12 @@ export const hydrateItemMrpFields = (item = {}) => {
     consumptionForwardDays: Number(item.consumptionForwardDays ?? 30),
 
     // MRP 4: BOM, Traceability & Execution
-    batchControl: item.batchControl !== undefined ? Boolean(item.batchControl) : (String(item.lotBatchRequired || 'Yes').toLowerCase() === 'yes' || item.trackingLevel === 'Batch' || item.trackingLevel === 'Serial'),
-    serialControl: item.serialControl !== undefined ? Boolean(item.serialControl) : (item.trackingLevel === 'Serial' || Boolean(item.isTraceable)),
+    batchControl: item.isTraceable === false
+      ? false
+      : (item.batchControl !== undefined ? Boolean(item.batchControl) : (String(item.lotBatchRequired || 'Yes').toLowerCase() === 'yes' || item.trackingLevel === 'Batch' || item.trackingLevel === 'Serial')),
+    serialControl: item.isTraceable === false
+      ? false
+      : (item.serialControl !== undefined ? Boolean(item.serialControl) : (item.trackingLevel === 'Serial' || Boolean(item.isTraceable))),
     isPhantomAssembly: Boolean(item.isPhantomAssembly),
     allocationMode: item.allocationMode || 'FREE_STOCK' // FREE_STOCK | DEMAND_SPECIFIC
   };

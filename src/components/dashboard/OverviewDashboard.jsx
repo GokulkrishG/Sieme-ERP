@@ -336,7 +336,7 @@ export const OverviewDashboard = ({
         <div className="flex items-center gap-2 flex-shrink-0">
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/90 backdrop-blur-xs border border-gray-200 text-[11px] font-semibold text-gray-700 shadow-2xs">
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-            <span>Administrator</span>
+            <span>Management</span>
             <span className="text-gray-300">·</span>
             <span>Live Operations</span>
           </div>

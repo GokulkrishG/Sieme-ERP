@@ -188,12 +188,28 @@ export const SPEC_SAMPLE_USERS = [
     password: "Sieme@123",
     phone: "+91 98450 00101",
     department: "Administration",
-    role: "SUPER_ADMIN",
+    role: "ADMIN",
     reportingManager: "Board of Directors",
     startDate: "2026-01-01",
     status: "Active",
     twoFactorEnabled: true,
     lastSignIn: "21 Nov 2026, 12:20:10",
+    invitationStatus: "Accepted"
+  },
+  {
+    id: "EMP-MGT-001",
+    code: "EMP-MGT-001",
+    name: "Executive Management",
+    email: "management@sieme.com",
+    password: "Sieme@123",
+    phone: "+91 98450 00100",
+    department: "Management",
+    role: "CEO",
+    reportingManager: "Board of Directors",
+    startDate: "2026-01-01",
+    status: "Active",
+    twoFactorEnabled: true,
+    lastSignIn: "21 Nov 2026, 12:25:00",
     invitationStatus: "Accepted"
   }
 ];

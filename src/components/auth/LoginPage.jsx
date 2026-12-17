@@ -147,6 +147,7 @@ export const SiemeBeeMascot = ({ className = "w-10 h-10", alt = "Sieme Bee Masco
 export const LoginPage = () => {
   const navigate = useNavigate();
   const login = useErpStore((s) => s.login);
+  const employees = useErpStore((s) => s.employees || []);
 
   // Form State
   const [codeOrEmail, setCodeOrEmail] = useState('');
@@ -486,6 +487,56 @@ export const LoginPage = () => {
           </div>
 
         </div>
+
+        {/* Demo Credentials Card — Properly aligned below Sign-In Card */}
+        {employees.length > 0 && (
+          <div className="max-w-[440px] w-full mt-5 bg-white/95 backdrop-blur-md rounded-[24px] border border-gray-200/80 p-5 shadow-[0_12px_36px_rgba(0,0,0,0.05)]">
+            <div className="flex items-center justify-between gap-2 mb-3">
+              <div>
+                <h3 className="text-xs font-extrabold text-[#1F1F1F] uppercase tracking-wider">
+                  Demo Credentials
+                </h3>
+                <p className="text-[11px] text-gray-500 font-medium">
+                  Click any account to auto-fill login
+                </p>
+              </div>
+              <span className="px-2.5 py-1 rounded-full bg-orange-50 text-[#EA580C] border border-orange-200 text-[10px] font-bold whitespace-nowrap">
+                {employees.length} Roles
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-[240px] overflow-y-auto pr-1">
+              {employees.map((emp) => (
+                <button
+                  key={emp.id || emp.email}
+                  type="button"
+                  onClick={() => {
+                    setCodeOrEmail(emp.email || emp.empCode || '');
+                    setPassword(emp.password || 'Sieme@123');
+                    setUserFieldError('');
+                    setFormError('');
+                  }}
+                  className="text-left p-2.5 rounded-xl border border-gray-200 bg-gray-50/70 hover:bg-orange-50/70 hover:border-orange-300 transition-all cursor-pointer group"
+                >
+                  <div className="flex items-center justify-between gap-1.5 mb-1">
+                    <span className="text-[10px] font-extrabold uppercase tracking-wide text-[#EA580C] truncate">
+                      {emp.role === 'CEO' ? 'MANAGEMENT' : (emp.role || '').replace(/_/g, ' ')}
+                    </span>
+                  </div>
+                  <div className="text-xs font-bold text-gray-900 truncate group-hover:text-black">
+                    {emp.name}
+                  </div>
+                  <div className="text-[10px] font-mono text-gray-600 truncate mt-0.5">
+                    {emp.email}
+                  </div>
+                  <div className="text-[10px] font-mono text-gray-400 truncate">
+                    Pass: {emp.password || 'Sieme@123'}
+                  </div>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
 
       </div>
 

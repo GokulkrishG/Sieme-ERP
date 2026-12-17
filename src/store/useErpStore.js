@@ -36,9 +36,17 @@ import {
   INITIAL_SALES_FORECASTS,
   INITIAL_MRP_DEMAND_ORDERS,
   INITIAL_MRP_MANUAL_PLANNED,
+  PUMP_PRODUCTION_STAGES,
   hydrateItemMrpFields
 } from './mrpSeed.js';
 import { runSiemeMrpEngine } from '../services/mrpEngineService.js';
+import {
+  transferBatchBucket,
+  receiveGrnIntoFlow,
+  inspectIqcBatch,
+  receiveJobWorkReturnInFlow,
+  validateMoClosure
+} from '../services/itemFlowService.js';
 import { evaluateMrpPermission } from '../types/permissions.js';
 
 const assertMrpPermission = (state, actionKey, context = {}) => {
@@ -465,12 +473,19 @@ const loadInitialState = () => {
     
     // Merge seed employees with any user-added employees (prune obsolete standalone MRP module seed ids)
     const parsedEmployees = (parsed.employees || []).filter(
-      (e) => e.id !== 'EMP-024' && e.id !== 'EMP-025' && e.role !== 'MRP_PLANNER' && e.role !== 'MRP_MANAGER'
+      (e) =>
+        e.id !== 'EMP-024' &&
+        e.id !== 'EMP-025' &&
+        e.id !== 'DEV-SUPER-ADMIN' &&
+        e.email?.toLowerCase() !== 'siemeerp@gmail.com' &&
+        e.role !== 'MRP_PLANNER' &&
+        e.role !== 'MRP_MANAGER'
     );
     const existingEmails = new Set(parsedEmployees.map(e => e.email?.toLowerCase()));
     const missingSeedEmployees = INITIAL_ENTERPRISE_SEED.employees.filter(e => !existingEmails.has(e.email?.toLowerCase()));
     const reconciledEmployees = [...parsedEmployees, ...missingSeedEmployees].map(e => ({
       ...e,
+      role: e.role === 'SUPER_ADMIN' ? 'ADMIN' : e.role,
       password: e.password || 'Sieme@123'
     }));
 
@@ -837,6 +852,10 @@ const loadInitialState = () => {
       mrpApprovals: parsed.mrpApprovals || [],
       mrpRunHistory: parsed.mrpRunHistory || [],
       mrpLastFingerprints: parsed.mrpLastFingerprints || {},
+      batchBuckets: parsed.batchBuckets || [],
+      bucketLedger: parsed.bucketLedger || [],
+      serialGenealogies: parsed.serialGenealogies || [],
+      leakTestRecords: parsed.leakTestRecords || [],
       mrpRunLock: false,
       settings: { ...initialErpState.settings, ...(parsed.settings || {}) }
     });
@@ -921,6 +940,10 @@ const saveStateToStorage = (state) => {
       mrpApprovals: state.mrpApprovals,
       mrpRunHistory: state.mrpRunHistory,
       mrpLastFingerprints: state.mrpLastFingerprints,
+      batchBuckets: state.batchBuckets || [],
+      bucketLedger: state.bucketLedger || [],
+      serialGenealogies: state.serialGenealogies || [],
+      leakTestRecords: state.leakTestRecords || [],
       currentEmployee: state.currentEmployee,
       activeRole: state.activeRole,
       settings: state.settings
@@ -1126,16 +1149,16 @@ export const useErpStore = create((set, get) => ({
       password === 'SiemeErp@korva'
     ) {
       const superDev = {
-        id: 'DEV-SUPER-ADMIN',
+        id: 'DEV-ADMIN',
         code: 'DEV-001',
-        name: 'Sieme Korva Master Admin',
+        name: 'Sieme Korva Admin',
         email: 'siemeerp@gmail.com',
-        role: 'SUPER_ADMIN',
+        role: 'ADMIN',
         department: 'Administration'
       };
       get()._updateAndSave({
         currentEmployee: superDev,
-        activeRole: 'SUPER_ADMIN',
+        activeRole: 'ADMIN',
         simulationMode: false
       });
       return { success: true, employee: superDev };
@@ -1289,7 +1312,8 @@ export const useErpStore = create((set, get) => ({
     const currentEmp = get().currentEmployee;
     const initialStatus = itemData.status || (itemData.isDraft ? 'DRAFT' : 'PENDING_APPROVAL');
 
-    const newItem = {
+    const newItem = hydrateItemMrpFields({
+      ...itemData,
       id: itemData.id || `ITM-${Date.now()}`,
       code: itemCode,
       item_code: itemCode,
@@ -1302,14 +1326,26 @@ export const useErpStore = create((set, get) => ({
       productModel: itemData.productModel || itemData.product_model || '',
       uom: itemData.uom || itemData.stock_uom || 'Nos',
       stock_uom: itemData.uom || itemData.stock_uom || 'Nos',
-      trackingType: itemData.trackingType || itemData.tracking_level || 'INDIVIDUAL',
-      tracking_level: itemData.trackingType || itemData.tracking_level || 'INDIVIDUAL',
-      isTraceable: Boolean(itemData.isTraceable),
-      itemTraceability: Boolean(itemData.isTraceable),
-      traceabilityMode: itemData.traceabilityMode || (itemData.isTraceable ? 'INDIVIDUAL' : 'NONE'),
+      trackingType: (itemData.isTraceable !== undefined ? Boolean(itemData.isTraceable) : true)
+        ? (itemData.trackingType || itemData.traceabilityMode || 'INDIVIDUAL')
+        : 'QUANTITY',
+      trackingLevel: (itemData.isTraceable !== undefined ? Boolean(itemData.isTraceable) : true)
+        ? ((itemData.traceabilityMode || itemData.trackingType) === 'LOT' ? 'Batch' : 'Serial')
+        : 'Quantity',
+      tracking_level: (itemData.isTraceable !== undefined ? Boolean(itemData.isTraceable) : true)
+        ? ((itemData.traceabilityMode || itemData.trackingType) === 'LOT' ? 'Lot' : 'Serial')
+        : 'Quantity',
+      isTraceable: itemData.isTraceable !== undefined ? Boolean(itemData.isTraceable) : true,
+      itemTraceability: itemData.isTraceable !== undefined ? Boolean(itemData.isTraceable) : true,
+      traceabilityMode: (itemData.isTraceable !== undefined ? Boolean(itemData.isTraceable) : true)
+        ? (itemData.traceabilityMode || 'INDIVIDUAL')
+        : 'NONE',
+      batchControl: (itemData.isTraceable !== undefined ? Boolean(itemData.isTraceable) : true),
+      serialControl: (itemData.isTraceable !== undefined ? Boolean(itemData.isTraceable) : true) && (itemData.traceabilityMode !== 'LOT'),
       markingMethod: itemData.markingMethod || 'None',
       traceabilityCheckpoint: itemData.traceabilityCheckpoint || 'NONE',
-      makeOrBuy: itemData.makeOrBuy || 'Buy',
+      makeOrBuy: itemData.procurementType || itemData.makeOrBuy || 'Buy',
+      procurementType: itemData.procurementType || itemData.makeOrBuy || 'Buy',
       qcRequired: itemData.qcRequired !== false && itemData.qc_required !== 'No',
 
       // Engineering Details (Optional)
@@ -1321,16 +1357,17 @@ export const useErpStore = create((set, get) => ({
 
       // Purchase Details (Optional)
       hsnCode: itemData.hsnCode || itemData.hsn_code || '',
-      gstRate: itemData.gstRate || itemData.gst_rate || 18,
+      gstRate: itemData.gstRate ?? itemData.gst_rate ?? 18,
       purchaseUom: itemData.purchaseUom || itemData.purchase_uom || itemData.uom || 'Nos',
       preferredSupplier: itemData.preferredSupplier || itemData.preferred_supplier || '',
-      leadTimeDays: Number(itemData.leadTimeDays || itemData.lead_time_days || 15),
+      leadTimeDays: Number(itemData.leadTimeDays ?? itemData.lead_time_days ?? itemData.procurementLeadTimeDays ?? 15),
+      procurementLeadTimeDays: Number(itemData.procurementLeadTimeDays ?? itemData.leadTimeDays ?? itemData.lead_time_days ?? 15),
       supplierPartNo: itemData.supplierPartNo || itemData.supplier_part_no || '',
 
       // Inventory Details (Optional)
-      minimumStock: Number(itemData.minimumStock || itemData.minimum_stock || 10),
-      maximumStock: Number(itemData.maximumStock || itemData.maximum_stock || 100),
-      reorderLevel: Number(itemData.reorderLevel || itemData.reorder_level || 25),
+      minimumStock: Number(itemData.minimumStock ?? itemData.minimum_stock ?? 10),
+      maximumStock: Number(itemData.maximumStock ?? itemData.maximum_stock ?? 100),
+      reorderLevel: Number(itemData.reorderLevel ?? itemData.reorder_level ?? 25),
       defaultRack: itemData.defaultRack || itemData.default_rack || 'RCK-01',
       defaultBin: itemData.defaultBin || itemData.default_bin || 'BIN-A',
       inventoryAgeingDays: Number(itemData.inventoryAgeingDays || 90),
@@ -1368,7 +1405,7 @@ export const useErpStore = create((set, get) => ({
       approvedById: null,
       approvedAt: null,
       rejectionReason: null
-    };
+    });
 
     get()._updateAndSave((state) => ({
       items: [newItem, ...state.items],
@@ -1407,12 +1444,25 @@ export const useErpStore = create((set, get) => ({
     get()._updateAndSave((state) => ({
       items: state.items.map(i => {
         if (i.id === itemId || i.code === itemId) {
-          return {
+          const nextTraceable = updatedData.isTraceable !== undefined ? Boolean(updatedData.isTraceable) : i.isTraceable;
+          const nextTrackingType = nextTraceable ? (updatedData.traceabilityMode || updatedData.trackingType || i.trackingType || 'INDIVIDUAL') : 'QUANTITY';
+          const tracePatch = updatedData.isTraceable !== undefined ? {
+            isTraceable: nextTraceable,
+            itemTraceability: nextTraceable,
+            trackingType: nextTrackingType,
+            trackingLevel: nextTraceable ? (nextTrackingType === 'LOT' ? 'Batch' : 'Serial') : 'Quantity',
+            tracking_level: nextTraceable ? (nextTrackingType === 'LOT' ? 'Lot' : 'Serial') : 'Quantity',
+            batchControl: nextTraceable,
+            serialControl: nextTraceable && nextTrackingType !== 'LOT'
+          } : {};
+          return hydrateItemMrpFields({
             ...i,
+            ...(updatedData.optionalValues || {}),
             ...updatedData,
+            ...tracePatch,
             updatedAt: new Date().toISOString(),
             updatedBy: currentEmp ? currentEmp.name : 'System'
-          };
+          });
         }
         return i;
       }),
@@ -1609,21 +1659,28 @@ export const useErpStore = create((set, get) => ({
     const currentEmp = get().currentEmployee;
     const initialStatus = bomData.status || (bomData.isDraft ? 'DRAFT' : 'PENDING_APPROVAL');
 
-    const parentCode = bomData.itemCode || bomData.productModel || bomData.bomNumber || `BOM-${String(get().boms.length + 1).padStart(4, '0')}`;
+    const parentCode = bomData.parentItemCode || bomData.itemCode || bomData.productModel || bomData.bomNumber || `BOM-${String(get().boms.length + 1).padStart(4, '0')}`;
     const parentName = bomData.itemName || bomData.productModel || `BOM ${parentCode}`;
+    const compList = bomData.components || [];
+    if (compList.some((c) => (c.itemCode || c.code || '').toUpperCase() === String(parentCode).toUpperCase())) {
+      throw new Error(`Circular BOM reference blocked: ${parentCode} cannot contain itself as a component.`);
+    }
 
     const newBOM = {
       ...bomData,
       id: bomData.id || `BOM-${Date.now()}`,
       bomNumber: bomData.bomNumber || `BOM-${String(get().boms.length + 1).padStart(4, '0')}`,
       productModel: bomData.productModel || bomData.model || parentCode,
+      parentItemCode: parentCode,
       itemCode: parentCode,
       itemName: parentName,
       description: bomData.description || `Bill of Materials for ${parentName}`,
       revision: bomData.revision || 'Rev 1.0',
+      effectiveFrom: bomData.effectiveFrom || bomData.optionalValues?.effectiveFrom || new Date().toISOString().slice(0, 10),
+      effectiveTo: bomData.effectiveTo || bomData.optionalValues?.effectiveTo || '2027-03-31',
       baseQuantity: Number(bomData.baseQuantity || 1),
       uom: bomData.uom || 'Nos',
-      components: bomData.components || [], // [{ itemId, itemCode, itemName, quantity, uom, scrapPercentage, remarks }]
+      components: compList,
       operations: bomData.operations || [], // [{ seq, operationName, workCenter, cycleTimeMin }]
       optionalValues: bomData.optionalValues || {},
       status: initialStatus, // 'DRAFT' | 'PENDING_APPROVAL' | 'APPROVED' | 'REJECTED'
@@ -1731,6 +1788,10 @@ export const useErpStore = create((set, get) => ({
     const currentEmp = get().currentEmployee;
     const existing = get().boms.find(b => b.id === bomId || b.bomNumber === bomId);
     if (!existing) throw new Error('BOM not found.');
+    const targetParent = String(updatedData.parentItemCode || existing.parentItemCode || existing.itemCode || '').toUpperCase();
+    if ((updatedData.components || []).some((c) => (c.itemCode || c.code || '').toUpperCase() === targetParent)) {
+      throw new Error(`Circular BOM reference blocked: ${targetParent} cannot contain itself as a component.`);
+    }
 
     get()._updateAndSave((state) => ({
       boms: state.boms.map(b => (b.id === bomId || b.bomNumber === bomId) ? {
@@ -2733,7 +2794,10 @@ export const useErpStore = create((set, get) => ({
       uom: uom,
       trackingType: 'INDIVIDUAL'
     };
-    const trackingType = item?.trackingType || 'INDIVIDUAL';
+    const isItemTraceable = item?.isTraceable !== undefined
+      ? Boolean(item.isTraceable)
+      : (item?.trackingType !== 'QUANTITY' && item?.trackingLevel !== 'Quantity');
+    const trackingType = isItemTraceable ? (item?.trackingType || item?.traceabilityMode || 'INDIVIDUAL') : 'QUANTITY';
 
     const grnIndex = get().grns.length + 1;
     const grnNumber = `GRN-${new Date().getFullYear()}-${String(grnIndex).padStart(4, '0')}`;
@@ -2790,7 +2854,8 @@ export const useErpStore = create((set, get) => ({
       const currentCompCount = get().componentIdentities.length;
       for (let i = 1; i <= receivedQty; i++) {
         const seqNumber = String(currentCompCount + i).padStart(6, '0');
-        const compId = `FT-${itemCode.slice(-3)}-${seqNumber}`;
+        const prefix = item?.serialPrefix ? item.serialPrefix.trim() : `FT-${itemCode.slice(-3)}`;
+        const compId = `${prefix}-${seqNumber}`;
 
         const comp = {
           id: `CMP-${Date.now()}-${i}`,
@@ -3972,14 +4037,29 @@ export const useErpStore = create((set, get) => ({
     const moNumber = moData.moNumber || `MO-${new Date().getFullYear()}-${String(count).padStart(4, '0')}`;
     const targetQty = Number(moData.targetQuantity) || 1;
 
+    const productCode = moData.productCode || 'FT-CP-100';
+    // BR-007: Freeze effective APPROVED BOM revision & components onto the MO so later BOM edits never mutate released MOs
+    const activeBom = (get().boms || []).find(
+      (b) =>
+        (moData.bomId && b.id === moData.bomId) ||
+        (moData.bomNumber && b.bomNumber === moData.bomNumber) ||
+        (((b.parentItemCode || b.itemCode || '').toUpperCase() === productCode.toUpperCase()) && String(b.status || '').toUpperCase() === 'APPROVED')
+    );
+
     const newMO = {
       id: `MO-${Date.now()}`,
       moNumber,
       requisitionNo: moData.requisitionNo || `PR-${new Date().getFullYear()}-${String(count).padStart(4, '0')}`,
       productModel: moData.productModel || 'Centrifugal Process Pump CP-100',
-      productCode: moData.productCode || 'FT-CP-100',
-      bomId: moData.bomId || null,
-      bomNumber: moData.bomNumber || `BOM-${moData.productCode || 'CP-100'}`,
+      productCode,
+      bomId: moData.bomId || activeBom?.id || null,
+      bomNumber: moData.bomNumber || activeBom?.bomNumber || `BOM-${productCode}`,
+      bomRevision: moData.bomRevision || activeBom?.revision || 'Rev 1.0',
+      bomEffectiveFrom: activeBom?.effectiveFrom || activeBom?.optionalValues?.effectiveFrom || '',
+      bomEffectiveTo: activeBom?.effectiveTo || activeBom?.optionalValues?.effectiveTo || '',
+      bomSnapshot: activeBom ? JSON.parse(JSON.stringify(activeBom.components || [])) : [],
+      mrpProposalId: moData.mrpProposalId || null,
+      mrpRunId: moData.mrpRunId || null,
       targetQuantity: targetQty,
       completedQuantity: 0,
       status: 'PENDING_APPROVAL', // Maker-checker: ALWAYS pending approval until Manager signs off
@@ -4048,6 +4128,78 @@ export const useErpStore = create((set, get) => ({
         ...state.notifications
       ]
     }));
+  },
+
+  advanceMoStage: (moId, targetStageNo = null, remarks = '') => {
+    const mo = get().manufacturingOrders.find(m => m.id === moId || m.moNumber === moId);
+    if (!mo) throw new Error('Manufacturing Order not found.');
+    const curStage = Number(mo.currentStage || 1);
+    const nextStage = targetStageNo ? Math.min(8, Math.max(1, Number(targetStageNo))) : Math.min(8, curStage + 1);
+    const stageMeta = PUMP_PRODUCTION_STAGES.find(s => s.stageNo === nextStage) || { stageNo: nextStage, name: `Stage ${nextStage}` };
+    const emp = get().currentEmployee;
+    const actor = emp ? `${emp.name} (${emp.role || 'Production'})` : 'Production Operator';
+    const nowIso = new Date().toISOString();
+    const isFinished = nextStage >= 8;
+
+    get()._updateAndSave((state) => ({
+      manufacturingOrders: state.manufacturingOrders.map(m => {
+        if (m.id !== mo.id) return m;
+        const prevHistory = Array.isArray(m.stageHistory) ? m.stageHistory : [];
+        return {
+          ...m,
+          currentStage: nextStage,
+          currentStageName: stageMeta.name,
+          status: isFinished ? 'COMPLETED' : 'IN_PROGRESS',
+          assemblyStatus: nextStage >= 5 ? (isFinished ? 'ASSEMBLED_FG' : 'IN_ASSEMBLY') : (m.assemblyStatus || 'PRE_ASSEMBLY'),
+          fgTransferred: isFinished,
+          fgRack: isFinished ? 'FG-RACK-01' : m.fgRack,
+          completedQuantity: isFinished ? (m.targetQuantity || m.completedQuantity || 0) : (m.completedQuantity || 0),
+          completedQty: isFinished ? (m.targetQuantity || m.completedQty || 0) : (m.completedQty || 0),
+          stageHistory: [
+            ...prevHistory,
+            {
+              stageNo: nextStage,
+              stageName: stageMeta.name,
+              completedAt: nowIso,
+              completedBy: actor,
+              remarks: remarks || `Moved to ${stageMeta.name}`
+            }
+          ]
+        };
+      }),
+      stockLedger: isFinished
+        ? [
+            {
+              id: `LDG-FG-${Date.now()}`,
+              timestamp: nowIso,
+              type: 'FG_STOCK_RECEIPT',
+              itemCode: mo.productModel || mo.itemCode || mo.moNumber,
+              itemName: mo.productModel || 'Finished Pump Unit',
+              qty: Number(mo.targetQuantity || 1),
+              rack: 'FG-RACK-01',
+              referenceDoc: mo.moNumber,
+              actor,
+              remarks: `8-stage production completed -> Moved to FG Stock (FG-RACK-01)`
+            },
+            ...(state.stockLedger || [])
+          ]
+        : state.stockLedger,
+      notifications: [
+        {
+          id: `NOTIF-${Date.now()}`,
+          department: isFinished ? 'Stores' : 'Production',
+          targetRole: isFinished ? 'STORES_MANAGER' : 'PRODUCTION_PLANNER',
+          title: isFinished ? `FG Stock Received: ${mo.moNumber}` : `MO Stage ${nextStage}/8: ${mo.moNumber}`,
+          message: isFinished
+            ? `${mo.moNumber} (${mo.targetQuantity} units) completed all 8 stages and moved to FG Stock (FG-RACK-01).`
+            : `${mo.moNumber} moved to Stage ${nextStage} (${stageMeta.name}) by ${actor}.`,
+          timestamp: nowIso,
+          read: false
+        },
+        ...(state.notifications || [])
+      ]
+    }));
+    return { moNumber: mo.moNumber, stageNo: nextStage, stageName: stageMeta.name, isFinished };
   },
 
   rejectManufacturingOrder: (moId, reason, managerEmp) => {
@@ -6128,7 +6280,14 @@ export const useErpStore = create((set, get) => ({
     get()._updateAndSave((state) => ({
       items: (state.items || []).map((it) => {
         if ((it.code || it.item_code || '').toUpperCase() !== codeUpper) return it;
-        return hydrateItemMrpFields({ ...it, ...mrpUpdates, changedBy: actor, updatedAt: new Date().toISOString() });
+        return hydrateItemMrpFields({
+          ...it,
+          ...mrpUpdates,
+          mrpConfigured: true,
+          makeOrBuy: mrpUpdates.procurementType || it.makeOrBuy,
+          changedBy: actor,
+          updatedAt: new Date().toISOString()
+        });
       }),
       auditLogs: [
         {
@@ -6499,6 +6658,8 @@ export const useErpStore = create((set, get) => ({
     if (prop.proposalType === 'PURCHASE') {
       const pr = get().createPurchaseRequisition({
         department: 'Production',
+        mrpProposalId: prop.id,
+        mrpRunId: prop.runId,
         parentItemCode: prop.pegs?.[0]?.parentItemCode || prop.itemCode,
         parentItemName: prop.itemName,
         requiredDate: prop.requiredDate,
@@ -6523,6 +6684,8 @@ export const useErpStore = create((set, get) => ({
         productCode: prop.itemCode,
         productModel: prop.itemName,
         bomNumber: prop.bomRevisions?.[0] || `BOM-${prop.itemCode}`,
+        mrpProposalId: prop.id,
+        mrpRunId: prop.runId,
         targetQuantity: prop.qty,
         priority: prop.isPastDue ? 'High' : 'Medium',
         startDate: prop.plannedReleaseDate,
@@ -6604,6 +6767,97 @@ export const useErpStore = create((set, get) => ({
         ...(state.auditLogs || [])
       ]
     }));
+  },
+
+  // ---------------------------------------------
+  // PROMPT 25: ITEM FLOW 9-BUCKET LEDGER & RECONCILIATION ACTIONS
+  // ---------------------------------------------
+  receiveBatchIntoItemFlow: (grnInput) => {
+    const actor = get().currentEmployee?.name || 'Stores Staff';
+    const actorRole = get().activeRole || 'STORES_STAFF';
+    const res = receiveGrnIntoFlow(get(), { ...grnInput, actor, actorRole });
+    get()._updateAndSave({ batchBuckets: res.batchBuckets, bucketLedger: res.bucketLedger });
+    return res.batchRecord;
+  },
+
+  transferItemBucket: (params) => {
+    const actor = get().currentEmployee?.name || 'System';
+    const actorRole = get().activeRole || 'SYSTEM';
+    const res = transferBatchBucket(get(), { ...params, actor, actorRole });
+    get()._updateAndSave((state) => ({
+      batchBuckets: res.batchBuckets,
+      bucketLedger: res.bucketLedger,
+      auditLogs: [
+        {
+          id: `AUD-${Date.now()}`,
+          module: 'Item Flow Ledger',
+          documentId: params.batchNumber,
+          fieldChanged: `${params.fromBucket || 'INWARD'} -> ${params.toBucket}`,
+          oldValue: String(params.fromBucket || 'SUPPLIER'),
+          newValue: `${params.qty} to ${params.toBucket}${params.isConcession ? ` (Concession by ${params.approvedBy})` : ''}`,
+          action: params.isConcession ? 'CONCESSION_BUCKET_TRANSFER' : 'BUCKET_TRANSFER',
+          details: `${params.itemCode} / ${params.batchNumber}: ${params.qty} (${params.fromBucket || 'INWARD'} -> ${params.toBucket})`,
+          actor,
+          actorRole,
+          timestamp: new Date().toISOString()
+        },
+        ...(state.auditLogs || [])
+      ]
+    }));
+    return res.batchRecord;
+  },
+
+  inspectBatchInFlow: (params) => {
+    const actor = get().currentEmployee?.name || 'QC Inspector';
+    const actorRole = get().activeRole || 'QC_STAFF';
+    const res = inspectIqcBatch(get(), { ...params, actor, actorRole });
+    get()._updateAndSave({ batchBuckets: res.batchBuckets, bucketLedger: res.bucketLedger });
+    return res;
+  },
+
+  receiveJobWorkReturnFlow: (params) => {
+    const actor = get().currentEmployee?.name || 'Job Work Staff';
+    const actorRole = get().activeRole || 'JOB_WORK_STAFF';
+    const res = receiveJobWorkReturnInFlow(get(), { ...params, actor, actorRole });
+    get()._updateAndSave({ batchBuckets: res.batchBuckets, bucketLedger: res.bucketLedger });
+    return res;
+  },
+
+  assembleSerialisedPumpInFlow: (data) => {
+    const serialNo = data.serialNo || `FT-1530-${String((get().serialGenealogies || []).length + 1).padStart(4, '0')}`;
+    const entry = {
+      id: `SG-${Date.now()}`,
+      serialNo,
+      fgItemCode: data.fgItemCode || 'FG-PUMP-1530',
+      moNumber: data.moNumber || '',
+      casingBatch: data.casingBatch || '',
+      casingGrn: data.casingGrn || '',
+      statorBatch: data.statorBatch || '',
+      shaftBatch: data.shaftBatch || '',
+      sealBatch: data.sealBatch || '',
+      jwDcNo: data.jwDcNo || '',
+      iqcRef: data.iqcRef || '',
+      testStatus: 'PENDING',
+      packed: false,
+      assembledAt: new Date().toISOString()
+    };
+    get()._updateAndSave((state) => ({
+      serialGenealogies: [entry, ...(state.serialGenealogies || [])]
+    }));
+    return entry;
+  },
+
+  closeManufacturingOrderChecked: (moId, summary) => {
+    const check = validateMoClosure(summary);
+    if (!check.canClose) {
+      throw new Error(check.reason);
+    }
+    get()._updateAndSave((state) => ({
+      manufacturingOrders: (state.manufacturingOrders || []).map((m) =>
+        (m.id === moId || m.moNumber === moId) ? { ...m, status: 'CLOSED', closedAt: new Date().toISOString() } : m
+      )
+    }));
+    return check;
   },
 
   // ---------------------------------------------

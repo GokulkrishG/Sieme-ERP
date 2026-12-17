@@ -52,6 +52,7 @@ import { generateReportDataset, MODULE_REPORT_CONFIGS } from '../../services/rep
 import { parseDateRangeString } from '../../utils/dateUtils';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import SearchableSelect from '../common/SearchableSelect';
+import { ITEM_FLOW_BUCKETS, reconcileBatchFlow } from '../../services/itemFlowService';
 
 // =========================================================================
 // COLUMN VISIBILITY DROPDOWN COMPONENT (Filter Columns / Show All / Reset)
@@ -3126,6 +3127,66 @@ export const StoresPortal = ({
                 </div>
               </div>
             )}
+
+            {/* 9-Bucket Batch Conservation & Double-Entry Reconciliation (Prompt 25) */}
+            {(useErpStore.getState().batchBuckets || []).length > 0 && (
+              <div className="pt-4 border-t border-gray-100 space-y-3">
+                <div className="flex items-center justify-between">
+                  <h4 className="text-xs font-black uppercase tracking-wider text-gray-800">
+                    9-Bucket Batch Conservation &amp; Double-Entry Reconciliation
+                  </h4>
+                  <span className="px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-800 text-[10px] font-bold">
+                    {ITEM_FLOW_BUCKETS.length} Buckets · Zero-Variance Enforced
+                  </span>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-xs text-left border-collapse">
+                    <thead>
+                      <tr className="border-b border-gray-200 text-gray-500 uppercase text-[10px]">
+                        <th className="py-2 px-2">Batch / Item</th>
+                        <th className="py-2 px-2 text-right">Received</th>
+                        <th className="py-2 px-2 text-right">IQC Hold</th>
+                        <th className="py-2 px-2 text-right">OKST</th>
+                        <th className="py-2 px-2 text-right">RJST</th>
+                        <th className="py-2 px-2 text-right">Rework</th>
+                        <th className="py-2 px-2 text-right">WIP</th>
+                        <th className="py-2 px-2 text-right">Subcon</th>
+                        <th className="py-2 px-2 text-right">Scrap</th>
+                        <th className="py-2 px-2 text-right">FG / Held</th>
+                        <th className="py-2 px-2">Reconciled</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-100">
+                      {(useErpStore.getState().batchBuckets || []).map((b) => {
+                        const rec = reconcileBatchFlow(b);
+                        return (
+                          <tr key={`${b.itemCode}-${b.batchNumber}`} className="hover:bg-gray-50/70">
+                            <td className="py-2 px-2 font-mono font-bold text-gray-900">
+                              {b.batchNumber}
+                              <span className="block text-[10px] text-gray-500 font-normal">{b.itemCode}</span>
+                            </td>
+                            <td className="py-2 px-2 text-right font-mono font-bold">{b.receivedQty}</td>
+                            <td className="py-2 px-2 text-right font-mono">{b.buckets.IQC_HOLD}</td>
+                            <td className="py-2 px-2 text-right font-mono font-bold text-emerald-700">{b.buckets.OKST}</td>
+                            <td className="py-2 px-2 text-right font-mono text-rose-700">{b.buckets.RJST}</td>
+                            <td className="py-2 px-2 text-right font-mono text-amber-700">{b.buckets.REWORK_HOLD}</td>
+                            <td className="py-2 px-2 text-right font-mono text-indigo-700">{b.buckets.WIP}</td>
+                            <td className="py-2 px-2 text-right font-mono text-teal-700">{b.buckets.AT_SUBCONTRACTOR}</td>
+                            <td className="py-2 px-2 text-right font-mono text-gray-600">{b.buckets.SCRAP}</td>
+                            <td className="py-2 px-2 text-right font-mono">{b.buckets.FG_STOCK} / {b.buckets.HELD_SERIAL}</td>
+                            <td className="py-2 px-2">
+                              <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${rec.reconciled ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'}`}>
+                                {rec.reconciled ? '100% Match' : `Var: ${rec.variance}`}
+                              </span>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
           </div>
         )}
 
@@ -3376,6 +3437,66 @@ export const StoresPortal = ({
                   >
                     <ChevronRight className="w-4 h-4" />
                   </button>
+                </div>
+              </div>
+            )}
+
+            {/* 9-Bucket Batch Conservation & Double-Entry Reconciliation (Prompt 25) */}
+            {(useErpStore.getState().batchBuckets || []).length > 0 && (
+              <div className="pt-4 border-t border-gray-100 space-y-3">
+                <div className="flex items-center justify-between">
+                  <h4 className="text-xs font-black uppercase tracking-wider text-gray-800">
+                    9-Bucket Batch Conservation &amp; Double-Entry Reconciliation
+                  </h4>
+                  <span className="px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-800 text-[10px] font-bold">
+                    {ITEM_FLOW_BUCKETS.length} Buckets · Zero-Variance Enforced
+                  </span>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-xs text-left border-collapse">
+                    <thead>
+                      <tr className="border-b border-gray-200 text-gray-500 uppercase text-[10px]">
+                        <th className="py-2 px-2">Batch / Item</th>
+                        <th className="py-2 px-2 text-right">Received</th>
+                        <th className="py-2 px-2 text-right">IQC Hold</th>
+                        <th className="py-2 px-2 text-right">OKST</th>
+                        <th className="py-2 px-2 text-right">RJST</th>
+                        <th className="py-2 px-2 text-right">Rework</th>
+                        <th className="py-2 px-2 text-right">WIP</th>
+                        <th className="py-2 px-2 text-right">Subcon</th>
+                        <th className="py-2 px-2 text-right">Scrap</th>
+                        <th className="py-2 px-2 text-right">FG / Held</th>
+                        <th className="py-2 px-2">Reconciled</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-100">
+                      {(useErpStore.getState().batchBuckets || []).map((b) => {
+                        const rec = reconcileBatchFlow(b);
+                        return (
+                          <tr key={`${b.itemCode}-${b.batchNumber}`} className="hover:bg-gray-50/70">
+                            <td className="py-2 px-2 font-mono font-bold text-gray-900">
+                              {b.batchNumber}
+                              <span className="block text-[10px] text-gray-500 font-normal">{b.itemCode}</span>
+                            </td>
+                            <td className="py-2 px-2 text-right font-mono font-bold">{b.receivedQty}</td>
+                            <td className="py-2 px-2 text-right font-mono">{b.buckets.IQC_HOLD}</td>
+                            <td className="py-2 px-2 text-right font-mono font-bold text-emerald-700">{b.buckets.OKST}</td>
+                            <td className="py-2 px-2 text-right font-mono text-rose-700">{b.buckets.RJST}</td>
+                            <td className="py-2 px-2 text-right font-mono text-amber-700">{b.buckets.REWORK_HOLD}</td>
+                            <td className="py-2 px-2 text-right font-mono text-indigo-700">{b.buckets.WIP}</td>
+                            <td className="py-2 px-2 text-right font-mono text-teal-700">{b.buckets.AT_SUBCONTRACTOR}</td>
+                            <td className="py-2 px-2 text-right font-mono text-gray-600">{b.buckets.SCRAP}</td>
+                            <td className="py-2 px-2 text-right font-mono">{b.buckets.FG_STOCK} / {b.buckets.HELD_SERIAL}</td>
+                            <td className="py-2 px-2">
+                              <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${rec.reconciled ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'}`}>
+                                {rec.reconciled ? '100% Match' : `Var: ${rec.variance}`}
+                              </span>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
                 </div>
               </div>
             )}
