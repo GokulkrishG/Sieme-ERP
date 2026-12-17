@@ -22,6 +22,7 @@ import {
   Clock,
   Search,
   X,
+  Sliders,
   Printer,
   ChevronRight,
   ChevronDown,
@@ -62,6 +63,7 @@ import {
 import { exportTableToExcel } from '../../services/excelExportService';
 import { computeInventorySnapshot, selectEffectiveBom } from '../../services/mrpEngineService';
 import { PUMP_PRODUCTION_STAGES } from '../../store/mrpSeed';
+import ItemMrpSetupPanel from './ItemMrpSetupPanel';
 
 // -------------------------------------------------------------
 // COLUMN VISIBILITY DROPDOWN
@@ -469,10 +471,17 @@ export const ProductionPortal = ({
   const effectiveRole = (activeRole || currentEmployee?.role || 'PRODUCTION_STAFF').replace(/_CREATOR/g, '_STAFF');
   const isManager = effectiveRole === 'PRODUCTION_MANAGER' || effectiveRole === 'PLANT_MANAGER' || effectiveRole === 'ADMIN' || effectiveRole === 'SUPER_ADMIN' || effectiveRole === 'CEO' || effectiveRole?.includes('MANAGER') || effectiveRole?.includes('LEAD');
   const isStaff = !isManager;
+  const isPlannerOrManager =
+    isManager ||
+    effectiveRole === 'PRODUCTION_PLANNER' ||
+    effectiveRole === 'MRP_PLANNER' ||
+    effectiveRole === 'MRP_MANAGER' ||
+    effectiveRole?.includes('PLANNER');
 
   // Store actions
   const createManufacturingOrder = useErpStore((s) => s.createManufacturingOrder);
   const approveManufacturingOrder = useErpStore((s) => s.approveManufacturingOrder);
+  const advanceMoStage = useErpStore((s) => s.advanceMoStage);
   const rejectManufacturingOrder = useErpStore((s) => s.rejectManufacturingOrder);
   const resubmitManufacturingOrder = useErpStore((s) => s.resubmitManufacturingOrder);
   const updateManufacturingOrder = useErpStore((s) => s.updateManufacturingOrder);
@@ -983,7 +992,9 @@ export const ProductionPortal = ({
       rows = [];
       manufacturingOrders.forEach(mo => {
         const targetQty = Math.max(1, Number(mo.targetQuantity) || 1);
-        const { bom } = selectEffectiveBom(mo.productCode, mo.startDate, bomsList, mo.bomNumber || mo.bomId);
+        const { bom } = (mo.bomSnapshot && mo.bomSnapshot.length > 0)
+          ? { bom: { components: mo.bomSnapshot, baseQuantity: 1 } }
+          : selectEffectiveBom(mo.productCode, mo.startDate, bomsList, mo.bomNumber || mo.bomId);
         const bomComps = (bom?.components && bom.components.length > 0)
           ? bom.components
           : (mo.items && mo.items.length > 0 ? mo.items : []);
@@ -1089,6 +1100,7 @@ export const ProductionPortal = ({
     { id: 'wip', label: 'Machining & WIP Moves', icon: Cog },
     { id: 'assembly', label: 'Pump Assembly Build', icon: Wrench },
     { id: 'tests', label: 'Performance Testing', icon: Gauge },
+    ...(isPlannerOrManager ? [{ id: 'mrp_items', label: 'Item MRP Setup', icon: Sliders }] : []),
     { id: 'reports', label: 'Production Reports', icon: FileSpreadsheet }
   ];
 
@@ -1475,7 +1487,7 @@ export const ProductionPortal = ({
                     8-Stage Pump Manufacturing Routing (FG Lead Time: {PUMP_PRODUCTION_STAGES.reduce((s, x) => s + x.leadTimeDays, 0)} Days)
                   </h4>
                   <p className="text-xs text-gray-500 mt-0.5">
-                    Standard sequential stages from machining through job work, assembly, testing, painting, and FG dispatch.
+                    Standard sequential stages from machining through job work, assembly, testing, painting, and FG dispatch. Open <strong>Production orders (MO)</strong> to update any MO/item's current stage.
                   </p>
                 </div>
                 <button
@@ -1492,10 +1504,12 @@ export const ProductionPortal = ({
                   <thead>
                     <tr className="border-b border-gray-200 text-gray-500 uppercase text-[11px]">
                       <th className="py-2 px-3">#</th>
+                      <th className="py-2 px-3">Code</th>
                       <th className="py-2 px-3">Stage</th>
                       <th className="py-2 px-3">Process Description</th>
                       <th className="py-2 px-3">Route</th>
                       <th className="py-2 px-3">Owner</th>
+                      <th className="py-2 px-3 text-right">Active MOs</th>
                       <th className="py-2 px-3 text-right">Setup (Hrs)</th>
                       <th className="py-2 px-3 text-right">Run (Min/Unit)</th>
                       <th className="py-2 px-3 text-right">Lead Time</th>
@@ -1511,6 +1525,7 @@ export const ProductionPortal = ({
                         return (
                           <tr key={st.stageNo} className="hover:bg-gray-50/70">
                             <td className="py-2 px-3 font-mono font-bold text-purple-800">{st.stageNo}</td>
+                            <td className="py-2 px-3 font-mono font-bold text-indigo-700">{st.code || st.stageNo}</td>
                             <td className="py-2 px-3 font-bold text-gray-900">{st.name}</td>
                             <td className="py-2 px-3 text-gray-600">{st.desc}</td>
                             <td className="py-2 px-3">
@@ -1521,6 +1536,9 @@ export const ProductionPortal = ({
                               </span>
                             </td>
                             <td className="py-2 px-3 text-gray-700">{st.owner}</td>
+                            <td className="py-2 px-3 text-right font-mono font-bold text-indigo-700">
+                              {manufacturingOrders.filter(m => m.status !== 'COMPLETED' && m.status !== 'REJECTED' && Number(m.currentStage || 1) === st.stageNo).length}
+                            </td>
                             <td className="py-2 px-3 text-right font-mono text-gray-600">{st.setupTimeHrs}h</td>
                             <td className="py-2 px-3 text-right font-mono text-gray-600">{st.runTimeMinPerUnit}m</td>
                             <td className="py-2 px-3 text-right font-mono font-bold">{st.leadTimeDays} days</td>
@@ -2060,10 +2078,36 @@ export const ProductionPortal = ({
                                   ) : isCompleted ? (
                                     <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-purple-50 text-purple-800 border border-purple-200 shadow-2xs">
                                       <Check className="w-3.5 h-3.5 text-purple-600" />
-                                      <span>Completed</span>
+                                      <span>Completed (FG Stock)</span>
                                     </span>
                                   ) : (
                                     <StatusBadge status={mo.status} />
+                                  )}
+                                  {(isApproved || isInProgress) && !isCompleted && (
+                                    <div className="mt-1.5">
+                                      <select
+                                        value={Number(mo.currentStage || 1)}
+                                        onChange={(e) => {
+                                          const target = Number(e.target.value);
+                                          const res = advanceMoStage(mo.id || mo.moNumber, target);
+                                          setFeedback({
+                                            type: 'success',
+                                            text: res.isFinished
+                                              ? `${res.moNumber} completed Stage 8 (${res.stageName}) and moved to FG Stock (FG-RACK-01).`
+                                              : `${res.moNumber} updated to Stage ${res.stageNo}/8: ${res.stageName}`
+                                          });
+                                        }}
+                                        onClick={(e) => e.stopPropagation()}
+                                        className="px-2 py-1 rounded-lg border border-indigo-200 bg-indigo-50/70 text-[10px] font-bold text-indigo-900 cursor-pointer max-w-[165px]"
+                                        title="Select current production stage for this MO"
+                                      >
+                                        {PUMP_PRODUCTION_STAGES.map((st) => (
+                                          <option key={st.stageNo} value={st.stageNo}>
+                                            {st.stageNo}. {st.owner} ({st.code})
+                                          </option>
+                                        ))}
+                                      </select>
+                                    </div>
                                   )}
                                 </td>
                               )}
@@ -2082,6 +2126,25 @@ export const ProductionPortal = ({
                               {moVisibleColumns.includes('actions') && (
                                 <td className="py-3.5 px-4 text-right">
                                   <div className="flex items-center justify-end gap-1.5">
+                                    {(isApproved || isInProgress) && !isCompleted && (
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          const res = advanceMoStage(mo.id || mo.moNumber);
+                                          setFeedback({
+                                            type: 'success',
+                                            text: res.isFinished
+                                              ? `${res.moNumber} completed Stage 8 (${res.stageName}) and moved to FG Stock (FG-RACK-01).`
+                                              : `${res.moNumber} moved to Stage ${res.stageNo}/8: ${res.stageName}`
+                                          });
+                                        }}
+                                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold shadow-2xs cursor-pointer whitespace-nowrap"
+                                        title="Advance to next production stage"
+                                      >
+                                        <span>Stage {Number(mo.currentStage || 1)}/8 →</span>
+                                      </button>
+                                    )}
+
                                     {/* Manager Actions */}
                                     {isManager && (
                                       <>
@@ -2176,7 +2239,74 @@ export const ProductionPortal = ({
                             {isExpanded && (
                               <tr className="bg-gray-50/80 border-b border-gray-100">
                                 <td colSpan={14} className="p-4 sm:p-5">
-                                  <div className="bg-white rounded-2xl border border-gray-200 p-4 space-y-3 shadow-xs">
+                                  <div className="bg-white rounded-2xl border border-gray-200 p-4 space-y-4 shadow-xs">
+                                    {/* 8-Stage Interactive Routing Progress */}
+                                    <div className="space-y-2 pb-3 border-b border-gray-100">
+                                      <div className="flex flex-wrap items-center justify-between gap-2">
+                                        <span className="font-bold text-gray-900 text-xs">
+                                          8-Stage Production Progress ({mo.fgTransferred ? 'Completed · Moved to FG Stock' : `Current: Stage ${Number(mo.currentStage || 1)}/8`})
+                                        </span>
+                                        {(isApproved || isInProgress) && !isCompleted && (
+                                          <button
+                                            type="button"
+                                            onClick={() => {
+                                              const res = advanceMoStage(mo.id || mo.moNumber);
+                                              setFeedback({
+                                                type: 'success',
+                                                text: res.isFinished
+                                                  ? `${res.moNumber} completed all 8 stages and moved to FG Stock (FG-RACK-01).`
+                                                  : `${res.moNumber} moved to Stage ${res.stageNo}/8: ${res.stageName}`
+                                              });
+                                            }}
+                                            className="px-3 py-1 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold cursor-pointer"
+                                          >
+                                            Advance Stage →
+                                          </button>
+                                        )}
+                                      </div>
+                                      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2">
+                                        {PUMP_PRODUCTION_STAGES.map((st) => {
+                                          const cur = Number(mo.currentStage || 1);
+                                          const done = isCompleted || cur > st.stageNo;
+                                          const active = !isCompleted && cur === st.stageNo;
+                                          const canMove = (isApproved || isInProgress) && !isCompleted;
+                                          return (
+                                            <button
+                                              key={st.stageNo}
+                                              type="button"
+                                              disabled={!canMove}
+                                              onClick={() => {
+                                                if (!canMove) return;
+                                                const res = advanceMoStage(mo.id || mo.moNumber, st.stageNo);
+                                                setFeedback({
+                                                  type: 'success',
+                                                  text: res.isFinished
+                                                    ? `${res.moNumber} completed Stage 8 (${res.stageName}) and moved to FG Stock (FG-RACK-01).`
+                                                    : `${res.moNumber} updated to Stage ${res.stageNo}/8: ${res.stageName}`
+                                                });
+                                              }}
+                                              className={`p-2 rounded-xl border text-[10px] space-y-0.5 text-left transition-all ${
+                                                canMove ? 'cursor-pointer hover:border-indigo-400' : 'cursor-default'
+                                              } ${
+                                                done
+                                                  ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                                                  : active
+                                                  ? 'bg-indigo-50 border-indigo-300 text-indigo-950 ring-1 ring-indigo-300'
+                                                  : 'bg-gray-50 border-gray-200 text-gray-500'
+                                              }`}
+                                              title={canMove ? `Click to move ${mo.moNumber} to Stage ${st.stageNo}: ${st.name}` : st.name}
+                                            >
+                                              <div className="font-extrabold flex items-center justify-between">
+                                                <span>{st.stageNo}. {st.code}</span>
+                                                <span>{done ? '✓' : active ? '●' : ''}</span>
+                                              </div>
+                                              <div className="font-semibold leading-tight truncate">{st.owner}</div>
+                                            </button>
+                                          );
+                                        })}
+                                      </div>
+                                    </div>
+
                                     <div className="flex items-center justify-between border-b border-gray-100 pb-2">
                                       <span className="font-bold text-gray-800 text-xs">
                                         Component Bill of Materials (BOM) Breakdown for {mo.moNumber}
@@ -2432,6 +2562,13 @@ export const ProductionPortal = ({
               </div>
             )}
           </div>
+        )}
+
+        {activeTab === 'mrp_items' && isPlannerOrManager && (
+          <ItemMrpSetupPanel
+            canEdit={isPlannerOrManager}
+            onNotify={(text) => setFeedback({ type: 'success', text })}
+          />
         )}
 
         {/* ======================================================== */}

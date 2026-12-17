@@ -493,6 +493,7 @@ export const SectionShell = ({
   // Production team vs cross-department MRP viewer
   const isProductionTeam = activeRole === 'SUPER_ADMIN' || activeRole === 'ADMIN' || activeRole === 'CEO' || activeRole?.startsWith('PRODUCTION_');
   const isProductionManager = activeRole === 'SUPER_ADMIN' || activeRole === 'ADMIN' || activeRole === 'CEO' || activeRole === 'PRODUCTION_MANAGER' || activeRole === 'PLANT_MANAGER' || activeRole === 'PRODUCTION_HEAD';
+  const isProductionPlannerOrManager = isProductionManager || activeRole === 'PRODUCTION_PLANNER' || activeRole === 'MRP_PLANNER' || activeRole === 'MRP_MANAGER' || activeRole?.includes('PLANNER');
   // Sales & Dispatch Manager access
   const isSalesManager = activeRole === 'SUPER_ADMIN' || activeRole === 'ADMIN' || activeRole === 'CEO' || activeRole === 'SALES_MANAGER' || activeRole === 'DISPATCH_MANAGER';
 
@@ -527,9 +528,12 @@ export const SectionShell = ({
       if (!isProductionManager) {
         tabs = tabs.filter(t => t.id !== 'approvals');
       }
+      if (!isProductionPlannerOrManager) {
+        tabs = tabs.filter(t => !t.id.startsWith('mrp_'));
+      }
     }
     return tabs;
-  }, [rawTabs, sectionKey, isProductionManager]);
+  }, [rawTabs, sectionKey, isProductionManager, isProductionPlannerOrManager]);
 
   const handleTabChange = (tabId, filterId) => {
     const nextParams = { tab: tabId };
@@ -1002,7 +1006,7 @@ export const SectionShell = ({
         ];
       case 'procurement':
         return [
-          { label: 'PURCHASE REQUISITIONS', value: store.purchaseRequisitions?.length || 8, badge: 'Active PRs', icon: ShoppingCart, color: 'purple' },
+          { label: 'PENDING PO APPROVALS', value: (store.purchaseOrders || []).filter(p => p.status === 'PENDING_APPROVAL').length, badge: 'Awaiting Sign-off', icon: ShoppingCart, color: 'purple' },
           { label: 'PURCHASE ORDERS', value: store.purchaseOrders?.length || 14, badge: 'Committed POs', icon: Package, color: 'blue' },
           { label: 'APPROVED PARTNERS', value: store.vendors?.length || 4, badge: 'Active Vendors', icon: Building, color: 'emerald' },
           { label: 'GOODS RECEIPTS', value: store.grnList?.length || 12, badge: 'Inward GRN', icon: Truck, color: 'amber' }
@@ -1149,14 +1153,13 @@ export const SectionShell = ({
       case 'procurement':
         return {
           title: 'Purchase',
-          subtitle: 'Requisitions, orders, receipts and supplier performance',
+          subtitle: 'Direct purchase orders, receipts and supplier performance',
           buttons: [
-            { label: 'New PR', onClick: () => handleTabChange('requisitions') },
             { label: 'New PO', onClick: () => handleTabChange('orders') }
           ],
           quickActions: [
-            { label: 'New PR', desc: 'Material requisition', icon: Plus, onClick: () => handleTabChange('requisitions') },
-            { label: 'New PO', desc: 'Purchase contract', icon: ShoppingCart, onClick: () => handleTabChange('orders') },
+            { label: 'New PO', desc: 'Direct purchase order', icon: ShoppingCart, onClick: () => handleTabChange('orders') },
+            { label: 'Partners', desc: 'Approved suppliers', icon: Building, onClick: () => handleTabChange('partners') },
             { label: 'Record GRN', desc: 'Inward stores receipt', icon: Package, onClick: () => navigate('/inventory') },
             { label: 'View Reports', desc: 'Vendor performance', icon: FileSpreadsheet, onClick: () => setReportModalOpen(true) }
           ]
@@ -2642,7 +2645,8 @@ export const SectionShell = ({
             </div>
           ) : sectionKey === 'production' ? (
             <div className="space-y-3">
-              {/* 0. MRP & PLANNING SECTION (SIEME BEE - Dedicated Section inside Production) */}
+              {/* 0. MRP & PLANNING SECTION (SIEME BEE - Production Planner & Manager only) */}
+              {isProductionPlannerOrManager && (
               <div className="space-y-1">
                 {isSidebarOpen ? (
                   <button
@@ -2678,6 +2682,7 @@ export const SectionShell = ({
                   <div className="space-y-0.5 pl-2 border-l-2 border-indigo-200/70 ml-3">
                     {[
                       { id: 'mrp_dashboard', label: 'MRP Overview' },
+                      { id: 'mrp_items', label: 'Item MRP Setup' },
                       { id: 'mrp_run', label: 'MRP Run & Config' },
                       { id: 'mrp_pump', label: 'Pump & Demand View' },
                       { id: 'mrp_md04', label: 'Stock & Requirements' },
@@ -2706,6 +2711,7 @@ export const SectionShell = ({
                   </div>
                 )}
               </div>
+              )}
 
               {/* 1. APPROVAL QUEUE (Production Manager Exclusive) */}
               {isProductionTeam && isProductionManager && (
@@ -5119,7 +5125,7 @@ export const SectionShell = ({
 
             {/* PRODUCTION SECTION (Includes dedicated SIEME BEE MRP & Planning sub-tabs) */}
             {sectionKey === 'production' && (
-              isMrpSubTab ? (
+              isMrpSubTab && isProductionPlannerOrManager ? (
                 <MrpPortal
                   {...sharedProps}
                   externalTab={activeTab.replace('mrp_', '')}
@@ -5127,7 +5133,7 @@ export const SectionShell = ({
                 />
               ) : (
                 activeTab !== 'dashboard' && activeTab !== 'overview' && (
-                  <ProductionPortal {...sharedProps} externalTab={activeTab} externalFilter={activeFilter} />
+                  <ProductionPortal {...sharedProps} externalTab={isMrpSubTab ? 'orders' : activeTab} externalFilter={activeFilter} />
                 )
               )
             )}

@@ -1,12 +1,12 @@
 import React, { useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { 
-  Shield, 
-  Users, 
-  ShoppingCart, 
-  Boxes, 
-  ShieldCheck, 
-  Factory, 
+import {
+  Shield,
+  Users,
+  ShoppingCart,
+  Boxes,
+  ShieldCheck,
+  Factory,
   UserPlus,
   Key,
   Mail,
@@ -42,23 +42,22 @@ import { ROLES } from '../../types/roles';
 import { FinseraBreadcrumb } from '../layout/FinseraBreadcrumb';
 import { StatusBadge } from '../common/StatusBadge';
 import { EmptyState } from '../common/EmptyState';
-import { OverviewDashboard } from '../dashboard/OverviewDashboard';
 import { exportTableToExcel } from '../../services/excelExportService';
 import { FileSpreadsheet } from 'lucide-react';
 
-export const AdminPortal = ({ 
-  onOpenScanner, 
-  onOpenRoleModal, 
-  onOpenBackupModal, 
+export const AdminPortal = ({
+  onOpenScanner,
+  onOpenRoleModal,
+  onOpenBackupModal,
   onOpenTestGuide,
-  initialTab = 'overview',
+  initialTab = 'users',
   externalTab,
   isEmbedded = false
 }) => {
   const currentEmployee = useErpStore((s) => s.currentEmployee);
   const activeRole = useErpStore((s) => s.activeRole);
   const navigate = useNavigate();
-  
+
   // Aggregate real-time ERP data
   const items = useErpStore((s) => s.items || []);
   const boms = useErpStore((s) => s.boms || []);
@@ -208,7 +207,7 @@ export const AdminPortal = ({
   // Session tracking history records (derived from store & audit logs)
   const sessionHistoryRecords = useMemo(() => {
     const todayStr = '23 Nov 2026';
-    
+
     // Live active session for currently logged-in user
     const liveSession = {
       id: 'SES-26-LIVE',
@@ -575,7 +574,7 @@ export const AdminPortal = ({
       )}
 
       <div className={isEmbedded ? "space-y-6" : "max-w-[1720px] mx-auto px-4 sm:px-8 space-y-6"}>
-        
+
         {/* Top Header Card */}
         <div className="bg-white rounded-[28px] border border-[#EBEBEB] p-6 shadow-finsera flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
           <div className="flex items-center gap-4">
@@ -584,9 +583,9 @@ export const AdminPortal = ({
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h1 className="text-xl font-bold text-[#1F1F1F]">Sieme Bee Administration & Governance</h1>
+                <h1 className="text-xl font-bold text-[#1F1F1F]">Sieme Bee Admin — Users &amp; Credentials</h1>
                 <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-semibold text-[10px] border border-emerald-200">
-                  Executive Dashboard Active
+                  Admin Console
                 </span>
               </div>
               <p className="text-xs text-[#888888] mt-0.5">
@@ -599,43 +598,30 @@ export const AdminPortal = ({
           <div className="flex items-center gap-2.5 flex-wrap">
             <div className="flex items-center gap-2 bg-[#F4F4F4] p-1.5 rounded-full border border-[#EBEBEB]">
               <button
-                onClick={() => setActiveTab('overview')}
-                className={`px-4 py-2 rounded-full text-xs font-bold transition-all cursor-pointer ${
-                  activeTab === 'overview'
-                    ? 'bg-[#272727] text-white shadow-sm'
-                    : 'text-[#555] hover:text-[#1F1F1F]'
-                }`}
-              >
-                Executive Dashboard
-              </button>
-              <button
                 onClick={() => setActiveTab('users')}
-                className={`px-4 py-2 rounded-full text-xs font-bold transition-all cursor-pointer ${
-                  activeTab === 'users'
+                className={`px-4 py-2 rounded-full text-xs font-bold transition-all cursor-pointer ${activeTab === 'users'
                     ? 'bg-[#272727] text-white shadow-sm'
                     : 'text-[#555] hover:text-[#1F1F1F]'
-                }`}
+                  }`}
               >
                 Users & Credentials ({employees.length})
               </button>
               <button
                 onClick={() => setActiveTab('audit')}
-                className={`px-4 py-2 rounded-full text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
-                  activeTab === 'audit'
+                className={`px-4 py-2 rounded-full text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${activeTab === 'audit'
                     ? 'bg-[#272727] text-white shadow-sm'
                     : 'text-[#555] hover:text-[#1F1F1F]'
-                }`}
+                  }`}
               >
                 <ShieldCheck className="w-3.5 h-3.5" />
                 <span>Audit Trail ({auditLogs.length})</span>
               </button>
               <button
                 onClick={() => setActiveTab('sessions')}
-                className={`px-4 py-2 rounded-full text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
-                  activeTab === 'sessions'
+                className={`px-4 py-2 rounded-full text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${activeTab === 'sessions'
                     ? 'bg-[#272727] text-white shadow-sm'
                     : 'text-[#555] hover:text-[#1F1F1F]'
-                }`}
+                  }`}
               >
                 <Clock className="w-3.5 h-3.5" />
                 <span>Login &amp; Logout Tracking</span>
@@ -660,11 +646,10 @@ export const AdminPortal = ({
         {/* FEEDBACK ALERT */}
         {feedback && (
           <div
-            className={`p-4 rounded-2xl flex items-center justify-between gap-3 text-xs font-semibold ${
-              feedback.type === 'success'
+            className={`p-4 rounded-2xl flex items-center justify-between gap-3 text-xs font-semibold ${feedback.type === 'success'
                 ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
                 : 'bg-red-50 text-red-800 border border-red-200'
-            }`}
+              }`}
           >
             <div className="flex items-center gap-2">
               {feedback.type === 'success' ? (
@@ -680,23 +665,10 @@ export const AdminPortal = ({
           </div>
         )}
 
-        {/* ================= TAB 1: EXECUTIVE DASHBOARD WITH CHARTS ================= */}
-        {activeTab === 'overview' && (
-          <div className="space-y-6">
-            <OverviewDashboard 
-              onOpenScanner={onOpenScanner} 
-              onOpenRoleModal={onOpenRoleModal} 
-              onOpenBackupModal={onOpenBackupModal} 
-              onOpenTestGuide={onOpenTestGuide}
-              isEmbedded={true}
-            />
-          </div>
-        )}
-
-        {/* ================= TAB 2: USERS & CREDENTIALS ================= */}
+        {/* ================= TAB 1: USERS & CREDENTIALS ================= */}
         {activeTab === 'users' && (
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            
+
             {/* Create User Form (Left Col) */}
             <div className="bg-white rounded-[28px] border border-[#EBEBEB] p-6 shadow-finsera">
               <div className="flex items-center gap-2 mb-4">
@@ -806,7 +778,7 @@ export const AdminPortal = ({
                     Active user accounts across engineering, procurement, stores, quality, and manufacturing
                   </p>
                 </div>
-                
+
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
@@ -899,11 +871,10 @@ export const AdminPortal = ({
                                 <button
                                   type="button"
                                   onClick={() => handleCopyCredentials(emp)}
-                                  className={`text-xs px-2 py-0.5 rounded transition-all cursor-pointer flex items-center gap-1 ${
-                                    isCopied 
-                                      ? 'bg-emerald-100 text-emerald-800 font-bold' 
+                                  className={`text-xs px-2 py-0.5 rounded transition-all cursor-pointer flex items-center gap-1 ${isCopied
+                                      ? 'bg-emerald-100 text-emerald-800 font-bold'
                                       : 'hover:bg-gray-200 text-gray-600'
-                                  }`}
+                                    }`}
                                   title="Copy Login Credentials"
                                 >
                                   {isCopied ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
@@ -963,7 +934,7 @@ export const AdminPortal = ({
         {/* ================= TAB 3: AUDIT TRAIL ================= */}
         {activeTab === 'audit' && (
           <div className="space-y-6">
-            
+
             {/* Header + Export Controls */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-gray-100">
               <div>
@@ -1060,7 +1031,7 @@ export const AdminPortal = ({
 
             {/* Audit Log Table Container */}
             <div className="bg-white rounded-[28px] border border-[#EBEBEB] p-6 shadow-finsera space-y-4">
-              
+
               {/* Search & Category Filter Controls */}
               <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3 border-b border-gray-100">
                 <div className="relative flex-1 max-w-md">
@@ -1097,16 +1068,14 @@ export const AdminPortal = ({
                       key={cat.id}
                       type="button"
                       onClick={() => setAuditCategory(cat.id)}
-                      className={`px-3 py-1.5 rounded-xl text-[11px] font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
-                        auditCategory === cat.id
+                      className={`px-3 py-1.5 rounded-xl text-[11px] font-bold transition-all cursor-pointer flex items-center gap-1.5 ${auditCategory === cat.id
                           ? 'bg-[#272727] text-white shadow-xs'
                           : 'bg-[#F4F4F4] text-[#555] hover:bg-[#EBEBEB]'
-                      }`}
+                        }`}
                     >
                       <span>{cat.label}</span>
-                      <span className={`px-1.5 py-0.2 rounded-full text-[9px] font-mono ${
-                        auditCategory === cat.id ? 'bg-white/20 text-white' : 'bg-gray-200 text-gray-700'
-                      }`}>
+                      <span className={`px-1.5 py-0.2 rounded-full text-[9px] font-mono ${auditCategory === cat.id ? 'bg-white/20 text-white' : 'bg-gray-200 text-gray-700'
+                        }`}>
                         {cat.count}
                       </span>
                     </button>
@@ -1145,14 +1114,14 @@ export const AdminPortal = ({
                         const badgeClass = isApprove
                           ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                           : isReject
-                          ? 'bg-rose-50 text-rose-700 border-rose-200'
-                          : isCreate
-                          ? 'bg-purple-50 text-purple-700 border-purple-200'
-                          : isDelete
-                          ? 'bg-amber-50 text-amber-700 border-amber-200'
-                          : isUpdate
-                          ? 'bg-blue-50 text-blue-700 border-blue-200'
-                          : 'bg-gray-100 text-gray-700 border-gray-200';
+                            ? 'bg-rose-50 text-rose-700 border-rose-200'
+                            : isCreate
+                              ? 'bg-purple-50 text-purple-700 border-purple-200'
+                              : isDelete
+                                ? 'bg-amber-50 text-amber-700 border-amber-200'
+                                : isUpdate
+                                  ? 'bg-blue-50 text-blue-700 border-blue-200'
+                                  : 'bg-gray-100 text-gray-700 border-gray-200';
 
                         let formattedTime = log.timestamp;
                         try {
@@ -1337,11 +1306,10 @@ export const AdminPortal = ({
                       key={tabBtn.id}
                       type="button"
                       onClick={() => setSessionStatusFilter(tabBtn.id)}
-                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
-                        sessionStatusFilter === tabBtn.id
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${sessionStatusFilter === tabBtn.id
                           ? 'bg-[#272727] text-white shadow-2xs'
                           : 'text-gray-600 hover:text-black'
-                      }`}
+                        }`}
                     >
                       {tabBtn.label}
                     </button>
@@ -1390,9 +1358,8 @@ export const AdminPortal = ({
                         <tr key={ses.id} className="hover:bg-gray-50/80 transition-colors">
                           <td className="py-3 px-4">
                             <div className="flex items-center gap-2.5">
-                              <div className={`w-7 h-7 rounded-full flex items-center justify-center font-bold text-[10px] shrink-0 ${
-                                isActive ? 'bg-[#E85A2D] text-white shadow-2xs' : 'bg-gray-100 text-gray-700'
-                              }`}>
+                              <div className={`w-7 h-7 rounded-full flex items-center justify-center font-bold text-[10px] shrink-0 ${isActive ? 'bg-[#E85A2D] text-white shadow-2xs' : 'bg-gray-100 text-gray-700'
+                                }`}>
                                 {initials}
                               </div>
                               <div className="min-w-0">
@@ -1438,11 +1405,10 @@ export const AdminPortal = ({
                           </td>
 
                           <td className="py-3 px-4 text-center">
-                            <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold ${
-                              isActive 
-                                ? 'bg-emerald-100 text-emerald-800 border border-emerald-200' 
+                            <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold ${isActive
+                                ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
                                 : 'bg-gray-100 text-gray-600'
-                            }`}>
+                              }`}>
                               {isActive ? 'ONLINE' : 'SIGNED OUT'}
                             </span>
                           </td>

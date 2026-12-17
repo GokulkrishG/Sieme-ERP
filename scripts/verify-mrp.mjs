@@ -1,5 +1,5 @@
 import { runMrpAcceptanceSuite, MRP_REPORT_DEFINITIONS, generateMrpReportData } from '../src/services/mrpReportService.js';
-import { runSiemeMrpEngine } from '../src/services/mrpEngineService.js';
+import { runSiemeMrpEngine, selectEffectiveBom } from '../src/services/mrpEngineService.js';
 import { DEPARTMENT_KEYS, ROUTE_PERMISSIONS, MRP_PERMISSION_MATRIX, evaluateMrpPermission } from '../src/types/permissions.js';
 import { SECTIONS, SECTION_TABS } from '../src/config/sections.js';
 import { WORKSPACES } from '../src/types/roles.js';
@@ -134,6 +134,41 @@ checkAssert('Tenant / Plant / Warehouse scope restrictions enforced for non-Admi
   evaluateMrpPermission('PRODUCTION_PLANNER', 'EXECUTE_MRP', baseCfg, { employee: { warehouseAccess: 'WH-CBE-01' } }).allowed === false &&
   evaluateMrpPermission('PRODUCTION_PLANNER', 'EXECUTE_MRP', baseCfg, { employee: { tenantId: 'OTHER-TENANT' } }).allowed === false &&
   evaluateMrpPermission('ADMIN', 'EXECUTE_MRP', baseCfg, { employee: { plantAccess: 'Coimbatore Plant' } }).allowed === true
+);
+
+const expiredBomCheck = selectEffectiveBom('TEST-PUMP', '2026-11-01', [
+  { id: 'BOM-OLD', parentItemCode: 'TEST-PUMP', status: 'APPROVED', effectiveFrom: '2025-01-01', effectiveTo: '2025-12-31', components: [{ itemCode: 'X', quantity: 1 }] }
+]);
+checkAssert('BR-005: Expired approved BOM is rejected for out-of-range requirement date', expiredBomCheck.bom === null);
+
+const dampOut = runSiemeMrpEngine({
+  ...liveLikeState,
+  items: [{ code: 'DAMP-ITEM', name: 'Damp Test', uom: 'NOS', planningMethod: 'MRP', procurementType: 'Buy', preferredSupplier: 'VEN002', procurementLeadTimeDays: 5, dampenerQty: 20, safetyStock: 0, currentStock: 0 }],
+  mrpDemandOrders: [{ id: 'D-1', demandNo: 'SPR-D1', sourceType: 'SPARES', itemCode: 'DAMP-ITEM', qty: 5, requiredDate: '2026-11-15', status: 'CONFIRMED' }],
+  salesForecasts: [],
+  salesOrders: [],
+  manufacturingOrders: []
+});
+checkAssert('Item-level dampenerQty suppresses sub-threshold proposal (5 < 20)', dampOut.proposals.length === 0);
+
+const engMrpOut = runSiemeMrpEngine({
+  ...liveLikeState,
+  items: [{
+    code: 'ENG-MRP-NEW', name: 'Eng Created Valve', uom: 'NOS',
+    makeOrBuy: 'Buy', procurementType: 'Buy', planningMethod: 'MRP',
+    preferredSupplier: 'VEN009', leadTimeDays: 22, procurementLeadTimeDays: 22,
+    moq: 25, safetyStock: 0, receivingInspectionDays: 2, internalHandlingDays: 1, supplierTransitDays: 2
+  }],
+  mrpDemandOrders: [{ id: 'D-ENG', demandNo: 'SPR-ENG', sourceType: 'SPARES', itemCode: 'ENG-MRP-NEW', qty: 10, requiredDate: '2026-11-20', status: 'CONFIRMED' }],
+  salesForecasts: [],
+  salesOrders: [],
+  manufacturingOrders: []
+});
+checkAssert('Engineering Item MRP fields (MOQ=25, Vendor=VEN009, LT=27d) propagate to MRP Proposal',
+  engMrpOut.proposals.length === 1 &&
+  engMrpOut.proposals[0].qty === 25 &&
+  engMrpOut.proposals[0].vendorCode === 'VEN009' &&
+  engMrpOut.proposals[0].totalLeadDays === 27
 );
 
 if (failed > 0) {

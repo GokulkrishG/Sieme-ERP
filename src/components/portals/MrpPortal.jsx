@@ -33,6 +33,8 @@ import {
   Info
 } from 'lucide-react';
 import { useErpStore } from '../../store/useErpStore';
+import PaginationBar, { paginateList } from '../common/PaginationBar';
+import ItemMrpSetupPanel from './ItemMrpSetupPanel';
 import {
   MRP_PERMISSION_MATRIX,
   evaluateMrpPermission,
@@ -188,6 +190,10 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
   const [exDeptFilter, setExDeptFilter] = useState('ALL');
   const [exSearch, setExSearch] = useState('');
   const [auditSearch, setAuditSearch] = useState('');
+  const [tablePages, setTablePages] = useState({});
+  const [expandedFlowStage, setExpandedFlowStage] = useState(null);
+  const getTablePage = (key) => tablePages[key] || 1;
+  const setTablePage = (key, page) => setTablePages((prev) => ({ ...prev, [key]: page }));
 
   const computeToDate = (fromStr, months) => {
     const base = fromStr ? new Date(`${fromStr}T00:00:00`) : new Date('2026-10-01T00:00:00');
@@ -314,6 +320,24 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
         </div>
       )}
 
+      {activeTab === 'items' && (
+        <ItemMrpSetupPanel
+          canEdit={
+            !isAdminReadOnly &&
+            (canRunMrp ||
+              canEditGlobalConfig ||
+              evaluateMrpPermission(activeRole, 'CHANGE_PARAMS', mrpConfig, { employee: currentEmployee, scope: 'ITEM' }).allowed ||
+              activeRole === 'PRODUCTION_PLANNER' ||
+              activeRole === 'MRP_PLANNER' ||
+              activeRole === 'PRODUCTION_MANAGER' ||
+              activeRole === 'PLANT_MANAGER' ||
+              activeRole === 'ADMIN' ||
+              activeRole === 'SUPER_ADMIN')
+          }
+          onNotify={(m) => showToast(m)}
+        />
+      )}
+
       {/* ==================================================================== */}
       {/* TAB 1: MRP OVERVIEW & 9-STEP VERTICAL FLOW                           */}
       {/* ==================================================================== */}
@@ -396,39 +420,239 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
 
             <div className="space-y-2.5">
               {[
-                { n: 1, title: 'Engineering (Items & Approved BOMs)', desc: 'Item planning parameters, Make/Buy/Subcontract classification & multi-level BOMs', metric: `${items.length} items · ${(store.boms || []).length} BOMs`, onClick: () => navigate('/engineering') },
-                { n: 2, title: 'Purchase (Open POs & Suppliers)', desc: 'Approved suppliers, MOQ, lead times and open PO scheduled receipts', metric: `${dashMetrics.openPos} open POs`, onClick: () => navigate('/procurement') },
-                { n: 3, title: 'Quality (GRN & IQC Inspection)', desc: 'Separates OKST usable stock from QC Hold and RJST Red Bin', metric: `${formatNum(dashMetrics.totalQcHold)} on QC hold`, onClick: () => navigate('/quality') },
-                { n: 4, title: 'Stores (Usable Stock & Batches)', desc: 'Accepted OKST stock segregated by supplier batch & internal GRN batch', metric: `${formatNum(dashMetrics.totalUsable)} usable units`, onClick: () => goTab('batches') },
-                { n: 5, title: 'SIEME BEE MRP Run', desc: 'Collect demand, consume forecast, explode BOMs, net requirements & backward schedule', metric: latestRun ? `Last: ${latestRun.runId}` : 'Ready to run', onClick: () => goTab('run') },
-                { n: 6, title: 'Proposals, Pegging & Approvals', desc: 'Role-gated Buy (Purchase Mgr), Make (Prod Mgr) & Subcontract (JW Mgr) sign-off', metric: `${dashMetrics.openProposals} open proposals`, onClick: () => goTab('proposals') },
-                { n: 7, title: 'Production (MOs & Shop Floor)', desc: 'Converted manufacturing orders, BOM readiness & material requisitions', metric: `${(store.manufacturingOrders || []).length} MOs`, onClick: () => navigate('/production') },
-                { n: 8, title: 'Job Work (Subcontracting & Returns)', desc: 'Separate subcontractor custody tracking & return reconciliation', metric: `${formatNum(dashMetrics.totalJwCustody)} at job worker`, onClick: () => navigate('/job-work') },
-                { n: 9, title: 'Sales & Customer Orders', desc: 'Confirmed sales orders consuming monthly forecasts with priority ranking', metric: `${dashMetrics.confirmedSos} confirmed SOs`, onClick: () => navigate('/sales') }
-              ].map((step) => (
-                <button
-                  key={step.n}
-                  type="button"
-                  onClick={step.onClick}
-                  className="w-full flex items-center justify-between gap-4 p-3.5 rounded-2xl border border-gray-200/80 hover:border-purple-300 hover:bg-purple-50/30 transition-all text-left cursor-pointer group"
-                >
-                  <div className="flex items-center gap-3.5 min-w-0">
-                    <span className="w-8 h-8 rounded-full bg-purple-700 text-white text-xs font-extrabold flex items-center justify-center shrink-0">
-                      {step.n}
-                    </span>
-                    <div className="min-w-0">
-                      <div className="text-sm font-bold text-gray-900 group-hover:text-purple-900 truncate">{step.title}</div>
-                      <div className="text-xs text-gray-500 truncate">{step.desc}</div>
-                    </div>
+                {
+                  n: 1,
+                  title: 'Engineering (Items & Approved BOMs)',
+                  desc: 'Approved engineering items & multi-level BOM structures (MRP parameters managed in Production)',
+                  metric: `${items.length} items · ${(store.boms || []).length} BOMs`,
+                  actionLabel: 'Configure Item MRP Setup',
+                  onAction: () => goTab('items'),
+                  rows: items.map((it) => ({
+                    col1: it.code,
+                    col2: it.name,
+                    col3: it.procurementType || 'Buy',
+                    col4: it.status || 'APPROVED',
+                  })),
+                  headers: ['Item Code', 'Item Name', 'Route', 'Status'],
+                },
+                {
+                  n: 2,
+                  title: 'Purchase (Open POs & Suppliers)',
+                  desc: 'Approved suppliers, MOQ, lead times and open PO scheduled receipts',
+                  metric: `${dashMetrics.openPos} open POs`,
+                  actionLabel: 'View Stock & Receipts (MD04)',
+                  onAction: () => goTab('md04'),
+                  rows: (store.purchaseOrders || [])
+                    .filter((p) => !['RECEIVED', 'CANCELLED', 'REJECTED'].includes((p.status || '').toUpperCase()))
+                    .map((p) => ({
+                      col1: p.poNumber || p.id,
+                      col2: p.vendorName || p.vendorCode || '—',
+                      col3: `${p.itemCode || ''} (${formatNum(p.outstandingQuantity ?? p.quantity ?? 0)})`,
+                      col4: p.status || 'OPEN',
+                    })),
+                  headers: ['PO Number', 'Supplier', 'Item & Qty', 'Status'],
+                },
+                {
+                  n: 3,
+                  title: 'Quality (GRN & IQC Inspection)',
+                  desc: 'Separates OKST usable stock from QC Hold and RJST Red Bin',
+                  metric: `${formatNum(dashMetrics.totalQcHold)} on QC hold`,
+                  actionLabel: 'View Batch Segregation',
+                  onAction: () => goTab('batches'),
+                  rows: (liveCalcOutput.inventory?.batchAllocations || [])
+                    .filter((b) => b.status === 'QUALITY_HOLD' || b.status === 'REJECTED')
+                    .map((b) => ({
+                      col1: b.itemCode,
+                      col2: b.grnBatchNo || b.supplierBatchNo || '—',
+                      col3: formatNum(b.qty),
+                      col4: b.status,
+                    })),
+                  headers: ['Item Code', 'GRN Batch', 'Qty', 'Status'],
+                },
+                {
+                  n: 4,
+                  title: 'Stores (Usable Stock & Batches)',
+                  desc: 'Accepted OKST stock segregated by supplier batch & internal GRN batch',
+                  metric: `${formatNum(dashMetrics.totalUsable)} usable units`,
+                  actionLabel: 'Open Batch Availability',
+                  onAction: () => goTab('batches'),
+                  rows: (liveCalcOutput.inventory?.batchAllocations || [])
+                    .filter((b) => b.status === 'AVAILABLE')
+                    .map((b) => ({
+                      col1: b.itemCode,
+                      col2: b.grnBatchNo || b.supplierBatchNo || '—',
+                      col3: `${formatNum(b.qty)} (${b.location || 'Stores'})`,
+                      col4: 'AVAILABLE (OKST)',
+                    })),
+                  headers: ['Item Code', 'Batch', 'Qty & Location', 'Status'],
+                },
+                {
+                  n: 5,
+                  title: 'SIEME BEE MRP Run',
+                  desc: 'Collect demand, consume forecast, explode BOMs, net requirements & backward schedule',
+                  metric: latestRun ? `Last: ${latestRun.runId}` : 'Ready to run',
+                  actionLabel: 'Open MRP Run & Config',
+                  onAction: () => goTab('run'),
+                  rows: (store.mrpRunHistory || []).map((r) => ({
+                    col1: r.runId,
+                    col2: r.runMode,
+                    col3: `${r.summaryMetrics?.itemsWithShortage || 0} short / ${r.summaryMetrics?.totalProposals || 0} proposals`,
+                    col4: r.fromDate || '—',
+                  })),
+                  headers: ['Run ID', 'Mode', 'Summary', 'Date'],
+                },
+                {
+                  n: 6,
+                  title: 'Proposals, Pegging & Approvals',
+                  desc: 'Role-gated Buy (Purchase Mgr), Make (Prod Mgr) & Subcontract (JW Mgr) sign-off',
+                  metric: `${dashMetrics.openProposals} open proposals`,
+                  actionLabel: 'Open Proposals & Pegging',
+                  onAction: () => goTab('proposals'),
+                  rows: activeProposals
+                    .filter((p) => !p.converted)
+                    .map((p) => ({
+                      col1: p.id,
+                      col2: `${p.itemCode} — ${p.itemName || ''}`,
+                      col3: `${formatNum(p.qty)} ${p.uom || ''}`,
+                      col4: p.proposalType,
+                    })),
+                  headers: ['Proposal ID', 'Item', 'Qty', 'Type'],
+                },
+                {
+                  n: 7,
+                  title: 'Production (MOs & Shop Floor)',
+                  desc: 'Converted manufacturing orders, BOM readiness & material requisitions',
+                  metric: `${(store.manufacturingOrders || []).length} MOs`,
+                  actionLabel: 'Open Production Orders',
+                  onAction: () => navigate('/production?tab=orders'),
+                  rows: (store.manufacturingOrders || []).map((m) => ({
+                    col1: m.moNumber || m.id,
+                    col2: m.productModel || m.itemCode || '—',
+                    col3: `${formatNum(m.targetQuantity || 0)} units`,
+                    col4: m.status || 'OPEN',
+                  })),
+                  headers: ['MO Number', 'Model / Item', 'Target Qty', 'Status'],
+                },
+                {
+                  n: 8,
+                  title: 'Job Work (Subcontracting & Returns)',
+                  desc: 'Separate subcontractor custody tracking & return reconciliation',
+                  metric: `${formatNum(dashMetrics.totalJwCustody)} at job worker`,
+                  actionLabel: 'View Job Work Custody',
+                  onAction: () => goTab('batches'),
+                  rows: (liveCalcOutput.inventory?.jobWorkSupplies || []).map((j) => ({
+                    col1: j.jwOrderNo,
+                    col2: j.subcontractor,
+                    col3: `${j.itemCode} (Rem: ${j.remaining})`,
+                    col4: j.reconciled ? 'Reconciled' : 'Pending',
+                  })),
+                  headers: ['JW Order', 'Subcontractor', 'Item & Remaining', 'Status'],
+                },
+                {
+                  n: 9,
+                  title: 'Sales & Customer Orders',
+                  desc: 'Confirmed sales orders consuming monthly forecasts with priority ranking',
+                  metric: `${dashMetrics.confirmedSos} confirmed SOs`,
+                  actionLabel: 'Open Pump & Demand View',
+                  onAction: () => goTab('pump'),
+                  rows: (store.salesOrders || []).map((s) => ({
+                    col1: s.soNumber || s.id,
+                    col2: s.customerName || '—',
+                    col3: `${s.itemCode || s.productModel || ''} (${formatNum(s.quantity || s.qty || 0)})`,
+                    col4: s.status || 'CONFIRMED',
+                  })),
+                  headers: ['SO Number', 'Customer', 'Item & Qty', 'Status'],
+                },
+              ].map((step) => {
+                const isOpen = expandedFlowStage === step.n;
+                const stagePageKey = `flowStage_${step.n}`;
+                const pagedStage = paginateList(step.rows || [], getTablePage(stagePageKey), 10);
+                return (
+                  <div key={step.n} className="rounded-2xl border border-gray-200/80 overflow-hidden transition-all">
+                    <button
+                      type="button"
+                      onClick={() => setExpandedFlowStage(isOpen ? null : step.n)}
+                      className={`w-full flex items-center justify-between gap-4 p-3.5 text-left cursor-pointer group transition-colors ${
+                        isOpen ? 'bg-purple-50/60' : 'hover:bg-purple-50/30'
+                      }`}
+                    >
+                      <div className="flex items-center gap-3.5 min-w-0">
+                        <span className="w-8 h-8 rounded-full bg-purple-700 text-white text-xs font-extrabold flex items-center justify-center shrink-0">
+                          {step.n}
+                        </span>
+                        <div className="min-w-0">
+                          <div className="text-sm font-bold text-gray-900 group-hover:text-purple-900 truncate">{step.title}</div>
+                          <div className="text-xs text-gray-500 truncate">{step.desc}</div>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-3 shrink-0">
+                        <span className="hidden sm:inline-block px-3 py-1 rounded-full bg-gray-100 text-gray-800 text-xs font-bold">
+                          {step.metric}
+                        </span>
+                        <ChevronRight className={`w-4 h-4 text-purple-600 transition-transform ${isOpen ? 'rotate-90' : 'group-hover:translate-x-0.5'}`} />
+                      </div>
+                    </button>
+
+                    {isOpen && (
+                      <div className="border-t border-gray-200 bg-gray-50/60 p-3.5 space-y-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-xs font-bold text-gray-700">
+                            {step.title} — {step.rows.length} record{step.rows.length === 1 ? '' : 's'}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={step.onAction}
+                            className="px-3 py-1.5 rounded-full bg-purple-700 hover:bg-purple-800 text-white text-[11px] font-bold cursor-pointer"
+                          >
+                            {step.actionLabel} →
+                          </button>
+                        </div>
+
+                        <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
+                          <div className="overflow-x-auto">
+                            <table className="w-full text-xs text-left border-collapse">
+                              <thead>
+                                <tr className="bg-gray-50 border-b border-gray-200 text-gray-500 uppercase text-[10px]">
+                                  {step.headers.map((h) => (
+                                    <th key={h} className="py-2 px-3">{h}</th>
+                                  ))}
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-gray-100">
+                                {pagedStage.items.length === 0 ? (
+                                  <tr>
+                                    <td colSpan={4} className="py-4 text-center text-gray-400">
+                                      No records in this stage.
+                                    </td>
+                                  </tr>
+                                ) : (
+                                  pagedStage.items.map((r, i) => (
+                                    <tr key={i} className="hover:bg-gray-50/70">
+                                      <td className="py-2 px-3 font-mono font-bold text-purple-800">{r.col1}</td>
+                                      <td className="py-2 px-3 text-gray-800">{r.col2}</td>
+                                      <td className="py-2 px-3 font-mono text-gray-700">{r.col3}</td>
+                                      <td className="py-2 px-3">
+                                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-gray-100 text-gray-800">
+                                          {r.col4}
+                                        </span>
+                                      </td>
+                                    </tr>
+                                  ))
+                                )}
+                              </tbody>
+                            </table>
+                          </div>
+                          <PaginationBar
+                            totalItems={step.rows.length}
+                            currentPage={pagedStage.currentPage}
+                            onPageChange={(p) => setTablePage(stagePageKey, p)}
+                          />
+                        </div>
+                      </div>
+                    )}
                   </div>
-                  <div className="flex items-center gap-3 shrink-0">
-                    <span className="hidden sm:inline-block px-3 py-1 rounded-full bg-gray-100 text-gray-800 text-xs font-bold">
-                      {step.metric}
-                    </span>
-                    <ChevronRight className="w-4 h-4 text-purple-600 group-hover:translate-x-0.5 transition-transform" />
-                  </div>
-                </button>
-              ))}
+                );
+              })}
             </div>
           </div>
         </div>
@@ -731,7 +955,7 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
                       </td>
                     </tr>
                   ) : (
-                    (store.mrpRunHistory || []).map((r) => (
+                    paginateList(store.mrpRunHistory || [], getTablePage('runHistory'), 10).items.map((r) => (
                       <tr key={r.runId} className="hover:bg-gray-50/70">
                         <td data-label="Run ID" className="py-2.5 px-3 font-mono font-bold text-purple-800">{r.runId}</td>
                         <td data-label="Mode" className="py-2.5 px-3">
@@ -750,6 +974,11 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
                   )}
                 </tbody>
               </table>
+              <PaginationBar
+                totalItems={(store.mrpProposals || []).filter((p) => p.converted).length}
+                currentPage={getTablePage('convertedProposals')}
+                onPageChange={(p) => setTablePage('convertedProposals', p)}
+              />
             </div>
           </div>
         </div>
@@ -881,7 +1110,7 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
                         </tr>
                       );
                     }
-                    return filteredDetails.map((d) => {
+                    return paginateList(filteredDetails, getTablePage('bomExplosion'), 10).items.map((d) => {
                       const bkt = d.periodBuckets[selectedPeriodIdx] || {};
                       return (
                         <tr
@@ -907,6 +1136,18 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
                   })()}
                 </tbody>
               </table>
+              <PaginationBar
+                totalItems={liveCalcOutput.runDetails.filter((d) => {
+                  const childCodes = new Set(
+                    liveCalcOutput.bomExplosionRows
+                      .filter((b) => b.parentItemCode === selectedPump || b.demandRef)
+                      .map((b) => b.componentCode)
+                  );
+                  return d.itemCode === selectedPump || childCodes.has(d.itemCode);
+                }).length}
+                currentPage={getTablePage('bomExplosion')}
+                onPageChange={(p) => setTablePage('bomExplosion', p)}
+              />
             </div>
 
             {/* Inline Monthly Pump Forecast Plan (HTML viewFG parity) */}
@@ -1243,7 +1484,7 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
                             </td>
                           </tr>
                         ) : (
-                          det.periodBuckets.map((b) => {
+                          paginateList(det.periodBuckets, getTablePage('md04Buckets'), 10).items.map((b) => {
                             const msgs = itemMsgs.filter((m) => m.period === b.periodLabel);
                             return (
                               <tr key={b.period} className="hover:bg-gray-50/70">
@@ -1379,7 +1620,7 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-gray-100">
-                        {(store.mrpManualPlanned || []).map((pl) => (
+                        {paginateList(store.mrpManualPlanned || [], getTablePage('manualPlanned'), 10).items.map((pl) => (
                           <tr key={pl.id}>
                             <td data-label="Order ID" className="py-2 px-3 font-mono font-bold">{pl.id}</td>
                             <td data-label="Item" className="py-2 px-3">{pl.itemCode}</td>
@@ -1529,15 +1770,16 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100">
-                  {activeProposals
-                    .filter((p) => !p.converted)
-                    .filter((p) => proposalFilter === 'ALL' || p.proposalType === proposalFilter)
-                    .filter((p) => {
-                      const q = proposalSearch.trim().toLowerCase();
-                      if (!q) return true;
-                      return (p.itemCode || '').toLowerCase().includes(q) || (p.itemName || '').toLowerCase().includes(q) || (p.id || '').toLowerCase().includes(q) || (p.vendorName || p.vendorCode || '').toLowerCase().includes(q);
-                    })
-                    .map((p) => {
+                  {(() => {
+                    const filteredProposals = activeProposals
+                      .filter((p) => !p.converted)
+                      .filter((p) => proposalFilter === 'ALL' || p.proposalType === proposalFilter)
+                      .filter((p) => {
+                        const q = proposalSearch.trim().toLowerCase();
+                        if (!q) return true;
+                        return (p.itemCode || '').toLowerCase().includes(q) || (p.itemName || '').toLowerCase().includes(q) || (p.id || '').toLowerCase().includes(q) || (p.vendorName || p.vendorCode || '').toLowerCase().includes(q);
+                      });
+                    return paginateList(filteredProposals, getTablePage('proposals'), 10).items.map((p) => {
                       const canApproveThis = canApproveProposalType(p.proposalType);
                       const isPersisted = (store.mrpProposals || []).some((sp) => sp.id === p.id);
                       const requiredMgrLabel =
@@ -1654,9 +1896,19 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
                           )}
                         </React.Fragment>
                       );
-                    })}
+                    });
+                  })()}
                 </tbody>
               </table>
+              <PaginationBar
+                totalItems={activeProposals.filter((p) => !p.converted).filter((p) => proposalFilter === 'ALL' || p.proposalType === proposalFilter).filter((p) => {
+                  const q = proposalSearch.trim().toLowerCase();
+                  if (!q) return true;
+                  return (p.itemCode || '').toLowerCase().includes(q) || (p.itemName || '').toLowerCase().includes(q) || (p.id || '').toLowerCase().includes(q) || (p.vendorName || p.vendorCode || '').toLowerCase().includes(q);
+                }).length}
+                currentPage={getTablePage('proposals')}
+                onPageChange={(p) => setTablePage('proposals', p)}
+              />
             </div>
           </div>
 
@@ -1720,7 +1972,7 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
                       <td colSpan={6} className="py-5 text-center text-gray-400">No proposals converted to PR / MO / JW MO yet.</td>
                     </tr>
                   ) : (
-                    (store.mrpProposals || []).filter((p) => p.converted).map((p) => (
+                    paginateList((store.mrpProposals || []).filter((p) => p.converted), getTablePage('convertedProposals'), 10).items.map((p) => (
                       <tr key={p.id}>
                         <td className="py-2 px-3 font-mono font-bold text-emerald-800">{p.convertedDocNo}</td>
                         <td className="py-2 px-3 font-mono">{p.id}</td>
@@ -1733,6 +1985,11 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
                   )}
                 </tbody>
               </table>
+              <PaginationBar
+                totalItems={(store.mrpProposals || []).filter((p) => p.converted).length}
+                currentPage={getTablePage('convertedProposals')}
+                onPageChange={(p) => setTablePage('convertedProposals', p)}
+              />
             </div>
           </div>
         </div>
@@ -1772,9 +2029,7 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
-                {activeMessages
-                  .filter((m) => msgFilter === 'ALL' || m.type === msgFilter)
-                  .map((m) => (
+                {paginateList(activeMessages.filter((m) => msgFilter === 'ALL' || m.type === msgFilter), getTablePage('messages'), 10).items.map((m) => (
                     <tr key={m.id} className="hover:bg-gray-50/70">
                       <td className="py-2.5 px-3">
                         <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
@@ -1793,6 +2048,11 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
                   ))}
               </tbody>
             </table>
+            <PaginationBar
+              totalItems={activeMessages.filter((m) => msgFilter === 'ALL' || m.type === msgFilter).length}
+              currentPage={getTablePage('messages')}
+              onPageChange={(p) => setTablePage('messages', p)}
+            />
           </div>
         </div>
       )}
@@ -1905,15 +2165,18 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100">
-                  {activeExceptions
-                    .filter((e) => exFilter === 'ALL' || e.severity === exFilter)
-                    .filter((e) => exDeptFilter === 'ALL' || e.responsibleDepartment === exDeptFilter)
-                    .filter((e) => {
-                      const q = exSearch.trim().toLowerCase();
-                      if (!q) return true;
-                      return (e.code || '').toLowerCase().includes(q) || (e.itemCode || '').toLowerCase().includes(q) || (e.detail || '').toLowerCase().includes(q) || (e.relatedDemand || '').toLowerCase().includes(q);
-                    })
-                    .map((ex) => (
+                  {paginateList(
+                    activeExceptions
+                      .filter((e) => exFilter === 'ALL' || e.severity === exFilter)
+                      .filter((e) => exDeptFilter === 'ALL' || e.responsibleDepartment === exDeptFilter)
+                      .filter((e) => {
+                        const q = exSearch.trim().toLowerCase();
+                        if (!q) return true;
+                        return (e.code || '').toLowerCase().includes(q) || (e.itemCode || '').toLowerCase().includes(q) || (e.detail || '').toLowerCase().includes(q) || (e.relatedDemand || '').toLowerCase().includes(q);
+                      }),
+                    getTablePage('exceptions'),
+                    10
+                  ).items.map((ex) => (
                       <tr key={ex.id} className="hover:bg-gray-50/70">
                         <td data-label="Code / ID" className="py-2.5 px-3">
                           <span className="font-mono font-bold text-gray-900">{ex.code}</span>
@@ -1959,6 +2222,15 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
                     ))}
                 </tbody>
               </table>
+              <PaginationBar
+                totalItems={activeExceptions.filter((e) => exFilter === 'ALL' || e.severity === exFilter).filter((e) => exDeptFilter === 'ALL' || e.responsibleDepartment === exDeptFilter).filter((e) => {
+                  const q = exSearch.trim().toLowerCase();
+                  if (!q) return true;
+                  return (e.code || '').toLowerCase().includes(q) || (e.itemCode || '').toLowerCase().includes(q) || (e.detail || '').toLowerCase().includes(q) || (e.relatedDemand || '').toLowerCase().includes(q);
+                }).length}
+                currentPage={getTablePage('exceptions')}
+                onPageChange={(p) => setTablePage('exceptions', p)}
+              />
             </div>
           </div>
         </div>
@@ -2028,7 +2300,7 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100">
-                  {liveCalcOutput.inventory.batchAllocations.slice(0, 100).map((b, idx) => (
+                  {paginateList(liveCalcOutput.inventory.batchAllocations, getTablePage('batches'), 10).items.map((b, idx) => (
                     <tr key={idx} className="hover:bg-gray-50/70">
                       <td data-label="Item Code" className="py-2 px-3 font-mono font-bold">{b.itemCode}</td>
                       <td data-label="Supplier Batch" className="py-2 px-3 font-mono">{b.supplierBatchNo}</td>
@@ -2059,6 +2331,11 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
                   ))}
                 </tbody>
               </table>
+              <PaginationBar
+                totalItems={liveCalcOutput.inventory.batchAllocations.length}
+                currentPage={getTablePage('batches')}
+                onPageChange={(p) => setTablePage('batches', p)}
+              />
             </div>
           </div>
 
@@ -2117,7 +2394,7 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100">
-                  {liveCalcOutput.inventory.jobWorkSupplies.map((j, idx) => (
+                  {paginateList(liveCalcOutput.inventory.jobWorkSupplies, getTablePage('jwSupplies'), 10).items.map((j, idx) => (
                     <tr key={idx}>
                       <td className="py-2 px-3 font-mono font-bold">{j.jwOrderNo}</td>
                       <td className="py-2 px-3 font-mono">{j.itemCode}</td>
@@ -2136,6 +2413,11 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
                   ))}
                 </tbody>
               </table>
+              <PaginationBar
+                totalItems={liveCalcOutput.inventory.jobWorkSupplies.length}
+                currentPage={getTablePage('jwSupplies')}
+                onPageChange={(p) => setTablePage('jwSupplies', p)}
+              />
             </div>
           </div>
         </div>
@@ -2264,7 +2546,7 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
                         </td>
                       </tr>
                     ) : (
-                      rep.rows.slice(0, 100).map((row, idx) => (
+                      paginateList(rep.rows, getTablePage(`report_${selectedReportId}`), 10).items.map((row, idx) => (
                         <tr key={idx} className="hover:bg-gray-50/70">
                           {rep.columns.map((c) => (
                             <td key={c.key} className="py-2 px-3">{String(row[c.key] ?? '—')}</td>
@@ -2274,6 +2556,11 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
                     )}
                   </tbody>
                 </table>
+                <PaginationBar
+                  totalItems={rep.rows.length}
+                  currentPage={getTablePage(`report_${selectedReportId}`)}
+                  onPageChange={(p) => setTablePage(`report_${selectedReportId}`, p)}
+                />
               </div>
             );
           })()}
@@ -2360,7 +2647,7 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-gray-100">
-                      {results.map((r) => (
+                      {paginateList(results, getTablePage('checks'), 10).items.map((r) => (
                         <tr key={r.id}>
                           <td className="py-2 px-3 font-mono font-bold">{r.id}</td>
                           <td className="py-2 px-3 font-semibold text-gray-900">{r.scenario}</td>
@@ -2375,6 +2662,11 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
                       ))}
                     </tbody>
                   </table>
+                  <PaginationBar
+                    totalItems={results.length}
+                    currentPage={getTablePage('checks')}
+                    onPageChange={(p) => setTablePage('checks', p)}
+                  />
                 </div>
               </>
             );
@@ -2572,7 +2864,7 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100">
-                  {MRP_PERMISSION_MATRIX.map((row) => (
+                  {paginateList(MRP_PERMISSION_MATRIX, getTablePage('roleMatrix'), 10).items.map((row) => (
                     <tr key={row.key} className="hover:bg-gray-50/70">
                       <td className="py-2 px-3 font-bold text-gray-900">{row.label}</td>
                       {[row.planner, row.purchase, row.production, row.management, row.admin].map((cell, i) => (
@@ -2591,6 +2883,11 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
                   ))}
                 </tbody>
               </table>
+              <PaginationBar
+                totalItems={MRP_PERMISSION_MATRIX.length}
+                currentPage={getTablePage('roleMatrix')}
+                onPageChange={(p) => setTablePage('roleMatrix', p)}
+              />
             </div>
 
             {/* Configurable / Optional Toggles (Admin Only) */}
@@ -2660,15 +2957,17 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-100">
-                    {(store.auditLogs || [])
-                      .filter((l) => auditPerm.level === 'Yes' || String(l.action || '').includes('MRP') || String(l.action || '').includes('FORECAST'))
-                      .filter((l) => {
-                        const q = auditSearch.trim().toLowerCase();
-                        if (!q) return true;
-                        return `${l.documentId || ''} ${l.details || ''} ${l.actor || ''} ${l.action || ''}`.toLowerCase().includes(q);
-                      })
-                      .slice(0, 40)
-                      .map((l) => (
+                    {paginateList(
+                      (store.auditLogs || [])
+                        .filter((l) => auditPerm.level === 'Yes' || String(l.action || '').includes('MRP') || String(l.action || '').includes('FORECAST'))
+                        .filter((l) => {
+                          const q = auditSearch.trim().toLowerCase();
+                          if (!q) return true;
+                          return `${l.documentId || ''} ${l.details || ''} ${l.actor || ''} ${l.action || ''}`.toLowerCase().includes(q);
+                        }),
+                      getTablePage('auditLog'),
+                      10
+                    ).items.map((l) => (
                         <tr key={l.id} className="hover:bg-gray-50/70">
                           <td data-label="Time" className="py-2 px-2 font-mono text-[11px] text-gray-500 whitespace-nowrap">
                             {l.timestamp?.slice(0, 19).replace('T', ' ')}
@@ -2692,6 +2991,17 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
                       ))}
                   </tbody>
                 </table>
+                <PaginationBar
+                  totalItems={(store.auditLogs || [])
+                    .filter((l) => auditPerm.level === 'Yes' || String(l.action || '').includes('MRP') || String(l.action || '').includes('FORECAST'))
+                    .filter((l) => {
+                      const q = auditSearch.trim().toLowerCase();
+                      if (!q) return true;
+                      return `${l.documentId || ''} ${l.details || ''} ${l.actor || ''} ${l.action || ''}`.toLowerCase().includes(q);
+                    }).length}
+                  currentPage={getTablePage('auditLog')}
+                  onPageChange={(p) => setTablePage('auditLog', p)}
+                />
               </div>
             </div>
           )}
@@ -2730,7 +3040,7 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
               const liveVal = validateItemMaster(editingMrpItem, store.boms, store.vendors);
               const totalLt =
                 editingMrpItem.procurementType === 'Make'
-                  ? Number(editingMrpItem.manufacturingLeadTimeDays || 0) + Number(editingMrpItem.schedulingMarginDays || 0) + Number(editingMrpItem.internalHandlingDays || 0)
+                  ? Number(editingMrpItem.manufacturingLeadTimeDays || 0) + Number(editingMrpItem.floatBeforeProdDays || 0) + Number(editingMrpItem.floatAfterProdDays || 0) + Number(editingMrpItem.schedulingMarginDays || 0) + Number(editingMrpItem.internalHandlingDays || 0)
                   : editingMrpItem.procurementType === 'Subcontract' || editingMrpItem.specialProcurement === 'Subcontract'
                   ? Number(editingMrpItem.jobWorkLeadTimeDays || 0) + Number(editingMrpItem.receivingInspectionDays || 0) + Number(editingMrpItem.schedulingMarginDays || 0) + Number(editingMrpItem.internalHandlingDays || 0)
                   : Number(editingMrpItem.procurementLeadTimeDays || 0) + Number(editingMrpItem.supplierTransitDays || 0) + Number(editingMrpItem.receivingInspectionDays || 0) + Number(editingMrpItem.internalHandlingDays || 0);

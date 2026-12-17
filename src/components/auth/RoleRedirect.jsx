@@ -2,10 +2,10 @@ import { ROLES } from '../../types/roles';
 
 // Maps each role to their designated starting portal endpoint
 export const ROLE_DEFAULT_ROUTES = {
-  SUPER_ADMIN: '/overview',
-  ADMIN: '/overview',
-  CEO: '/overview',
-  MANAGEMENT_VIEWER: '/overview',
+  SUPER_ADMIN: '/admin/users',
+  ADMIN: '/admin/users',
+  CEO: '/management',
+  MANAGEMENT_VIEWER: '/management',
 
   // 1. Engineering
   ENGINEERING_STAFF: '/engineering',

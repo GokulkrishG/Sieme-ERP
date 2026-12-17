@@ -178,10 +178,21 @@ export const FinseraHeader = ({
     // Exclude Procurement from standard top navigation bar (accessible via procurement role)
     const baseItems = allNavItems.filter(item => item.id !== 'procurement');
 
-    if (activeRole === 'SUPER_ADMIN' || activeRole === 'ADMIN' || activeRole === 'CEO') {
-      // 10 sections matching the user's KPI dashboard (Settings removed)
+    const isAdminOnly = activeRole === 'SUPER_ADMIN' || activeRole === 'ADMIN';
+    const isManagement = activeRole === 'CEO' || activeRole === 'MANAGEMENT_VIEWER' || activeRole === 'MANAGEMENT';
+
+    if (isAdminOnly) {
       return [
-        { id: 'overview', name: 'Overview', icon: LayoutGrid, path: '/overview' },
+        { id: 'admin-users', name: 'Users & Credentials', icon: Users, path: '/admin/users' },
+        { id: 'admin-audit', name: 'Audit Trail', icon: ShieldCheck, path: '/admin/audit' },
+        { id: 'admin-sessions', name: 'Login & Logout', icon: Bell, path: '/admin/sessions' }
+      ];
+    }
+
+    if (isManagement) {
+      // Management Module: all KPI sections (No Credentials / User Creation)
+      return [
+        { id: 'overview', name: 'Management KPI', icon: LayoutGrid, path: '/management' },
         { id: 'inventory', name: 'Inventory', icon: Package, path: '/inventory' },
         { id: 'production', name: 'Production', icon: Factory, path: '/production' },
         { id: 'job-work', name: 'Job Work', icon: Layers, path: '/job-work' },
@@ -573,8 +584,8 @@ export const FinseraHeader = ({
             <HelpCircle className="w-4 h-4 stroke-[1.8]" />
           </button>
 
-          {/* + New Button -> ONLY for Administrator to register employees */}
-          {(activeRole === 'SUPER_ADMIN' || activeRole === 'ADMIN' || activeRole === 'CEO') && (
+          {/* + New Button -> ONLY for Admin (SUPER_ADMIN / ADMIN) to register employees (NOT Management) */}
+          {(activeRole === 'SUPER_ADMIN' || activeRole === 'ADMIN') && (
             <button
               onClick={onOpenRegisterEmployee}
               title="Register New Employee"
@@ -589,15 +600,15 @@ export const FinseraHeader = ({
           <div ref={profileContainerRef} className="relative">
             <div
               onClick={() => {
-                const isAdmin = activeRole === 'SUPER_ADMIN' || activeRole === 'ADMIN' || activeRole === 'CEO';
-                if (isAdmin) {
+                const isAdminOnly = activeRole === 'SUPER_ADMIN' || activeRole === 'ADMIN';
+                if (isAdminOnly) {
                   onOpenRoleModal('simulate');
                 } else {
                   setShowProfileDropdown(!showProfileDropdown);
                 }
               }}
               title={
-                (activeRole === 'SUPER_ADMIN' || activeRole === 'ADMIN' || activeRole === 'CEO')
+                (activeRole === 'SUPER_ADMIN' || activeRole === 'ADMIN')
                   ? `Active: ${displayName} (${displayRole}) • Click to open User & Credential Governance`
                   : `Active: ${displayName} (${displayRole}) • Click to view profile details`
               }
@@ -619,8 +630,8 @@ export const FinseraHeader = ({
               </div>
             </div>
 
-            {/* Non-Admin Profile Details Popover (Restricted from Governance Modal) */}
-            {!(activeRole === 'SUPER_ADMIN' || activeRole === 'ADMIN' || activeRole === 'CEO') && showProfileDropdown && (
+            {/* Non-Admin Profile Details Popover (Management & Other Modules) */}
+            {!(activeRole === 'SUPER_ADMIN' || activeRole === 'ADMIN') && showProfileDropdown && (
               <div className="absolute right-0 mt-2 w-72 bg-white rounded-2xl shadow-xl border border-gray-100 p-4 z-50 animate-modal-pop text-left space-y-3">
                 <div className="flex items-center gap-3 pb-3 border-b border-gray-100">
                   <div className="w-10 h-10 rounded-full bg-[#E85A2D] text-white font-bold text-sm flex items-center justify-center flex-shrink-0 shadow-inner">

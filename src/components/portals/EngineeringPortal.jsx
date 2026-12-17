@@ -45,6 +45,7 @@ import {
   BarChart3
 } from 'lucide-react';
 import SearchableSelect from '../common/SearchableSelect';
+import MrpSectionsFields, { MRP_ITEM_DEFAULTS, validateMrpSectionFields } from '../common/MrpSectionsFields';
 import { DateRangePicker } from '../common/DateRangePicker';
 import { ColumnVisibilityDropdown } from '../common/ColumnVisibilityDropdown';
 import { exportTableToExcel } from '../../services/excelExportService';
@@ -167,52 +168,6 @@ const OPTIONAL_FIELDS_CONFIG = {
       { id: 'incomingQcRequired', label: 'Incoming QC Required', type: 'select', options: ['Yes', 'No'] },
       { id: 'inProcessQcRequired', label: 'In-process QC Required', type: 'select', options: ['No', 'Yes'] },
       { id: 'finalQcRequired', label: 'Final QC Required', type: 'select', options: ['Yes', 'No'] }
-    ]
-  },
-  mrpPlanning: {
-    title: 'SIEME BEE MRP Parameters',
-    subtitle: 'Planning method, lot sizing, safety stock, fence & demand strategy',
-    color: 'indigo',
-    icon: Layers,
-    fields: [
-      { id: 'planningMethod', label: 'Planning Method', type: 'select', options: ['MRP', 'Reorder', 'Manual', 'Excluded'] },
-      { id: 'procurementType', label: 'Procurement Type', type: 'select', options: ['Buy', 'Make', 'Subcontract', 'Both'] },
-      { id: 'specialProcurement', label: 'Special Procurement', type: 'select', options: ['', 'Subcontract', 'Consignment', 'Other'] },
-      { id: 'mrpController', label: 'MRP Controller', type: 'text', placeholder: 'e.g. Planner 1' },
-      { id: 'lotSizingMethod', label: 'Lot Sizing Method', type: 'select', options: ['Lot-for-Lot', 'MOQ', 'Fixed', 'Multiple', 'Period', 'Monthly', 'Weekly', 'Daily'] },
-      { id: 'fixedLotSize', label: 'Fixed Lot Size', type: 'number', placeholder: '0' },
-      { id: 'periodMonths', label: 'Period Lot (Months Combined)', type: 'number', placeholder: '2' },
-      { id: 'safetyStock', label: 'Safety Stock', type: 'number', placeholder: '5' },
-      { id: 'manufacturingLeadTimeDays', label: 'In-House Production Time (Days)', type: 'number', placeholder: '5' },
-      { id: 'jobWorkLeadTimeDays', label: 'Job Work Lead Time (Days)', type: 'number', placeholder: '10' },
-      { id: 'schedulingMarginDays', label: 'Scheduling Margin (Days)', type: 'number', placeholder: '0' },
-      { id: 'openingPeriodDays', label: 'Opening Period (Days)', type: 'number', placeholder: '2' },
-      { id: 'floatBeforeProdDays', label: 'Float Before Production (Days)', type: 'number', placeholder: '1' },
-      { id: 'floatAfterProdDays', label: 'Float After Production (Days)', type: 'number', placeholder: '1' },
-      { id: 'internalHandlingDays', label: 'Internal Handling (Days)', type: 'number', placeholder: '1' },
-      { id: 'planningTimeFenceDays', label: 'Planning Freeze Fence (Days)', type: 'number', placeholder: '10' },
-      { id: 'reschedulingHorizonDays', label: 'Rescheduling Horizon (Days)', type: 'number', placeholder: '5' },
-      { id: 'safetyTimeDays', label: 'Safety Time / Coverage (Days)', type: 'number', placeholder: '0' },
-      { id: 'dampenerQty', label: 'Dampener Quantity', type: 'number', placeholder: '0' },
-      { id: 'dampenerDays', label: 'Dampener Days', type: 'number', placeholder: '0' },
-      { id: 'forecastModel', label: 'Forecast Model', type: 'select', options: ['ENTERED_FORECAST', 'AVG_LAST_N_MONTHS'] },
-      { id: 'forecastAvgMonths', label: 'Forecast Avg (Last N Months)', type: 'number', placeholder: '3' },
-      { id: 'planningCalendar', label: 'Planning Calendar ID', type: 'text', placeholder: 'PLANT-BLR-MON-SAT' },
-      { id: 'issueStorageLocation', label: 'Issue Storage Location / Bin', type: 'text', placeholder: 'e.g. WH-BLR-01 / RCK-A-01' },
-      { id: 'yieldPct', label: 'Yield (%)', type: 'number', placeholder: '100' },
-      { id: 'scrapPct', label: 'Scrap (%)', type: 'number', placeholder: '0' },
-      { id: 'productionStage', label: 'Production Stage (0-8)', type: 'select', options: ['0', '1', '2', '3', '4', '5', '6', '7', '8'] },
-      { id: 'productionUnit', label: 'Production Unit', type: 'text', placeholder: 'NOS' },
-      { id: 'productionBatchSize', label: 'Production Batch Size', type: 'number', placeholder: '10' },
-      { id: 'routingRef', label: 'Routing Reference', type: 'text', placeholder: 'e.g. RTG-PUMP-8STG' },
-      { id: 'strategyGroup', label: 'Demand Strategy', type: 'select', options: ['MTS_CONSUMPTION', 'GROSS_FORECAST', 'MTO'] },
-      { id: 'consumptionMode', label: 'Forecast Consumption Mode', type: 'select', options: ['BACKWARD_FORWARD', 'BACKWARD', 'FORWARD', 'PERIOD'] },
-      { id: 'batchControl', label: 'Batch Control', type: 'select', options: ['true', 'false'] },
-      { id: 'serialControl', label: 'Serial Control', type: 'select', options: ['false', 'true'] },
-      { id: 'isPhantomAssembly', label: 'Phantom Assembly', type: 'select', options: ['false', 'true'] },
-      { id: 'allocationMode', label: 'Allocation Mode', type: 'select', options: ['FREE_STOCK', 'DEMAND_SPECIFIC'] },
-      { id: 'subcontractProcess', label: 'Subcontract Process', type: 'text', placeholder: 'e.g. CNC Precision Machining' },
-      { id: 'preferredSubcontractor', label: 'Preferred Subcontractor', type: 'text', placeholder: 'e.g. SUB001' }
     ]
   },
   costing: {
@@ -538,6 +493,9 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
 
   // Modals state
   const [isItemModalOpen, setIsItemModalOpen] = useState(false);
+  const [itemModalStep, setItemModalStep] = useState('basic'); // 'basic' | 'mrp1' | 'mrp2' | 'mrp3' | 'mrp4'
+  const [itemMrpErrors, setItemMrpErrors] = useState({});
+  const [itemModalError, setItemModalError] = useState('');
   const [isAddFieldsModalOpen, setIsAddFieldsModalOpen] = useState(false);
   const [isBomModalOpen, setIsBomModalOpen] = useState(false);
   const [viewDetailItem, setViewDetailItem] = useState(null);
@@ -562,18 +520,19 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
 
   // Item Form State
   const initialItemState = {
+    ...MRP_ITEM_DEFAULTS,
     code: '',
     name: '',
     description: '',
     type: 'Component',
     category: 'Mechanical',
     uom: 'Nos',
-    isTraceable: false, // Item Traceability: false by default (click to enable)
+    isTraceable: true, // Item Traceability: Yes by default
     traceabilityMode: 'INDIVIDUAL',
     serialPrefix: '',
     markingMethod: 'Laser DPM & DataMatrix QR',
     traceabilityCheckpoint: 'ALL_STAGES',
-    trackingType: 'QUANTITY',
+    trackingType: 'INDIVIDUAL',
     makeOrBuy: 'Buy',
     qcRequired: true,
     productFamily: 'Centrifugal Process Pump',
@@ -600,17 +559,21 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
   // BOM Form State & Persistent BOM Optional Fields
   const initialBomState = {
     bomNumber: `BOM-${String(boms.length + 1).padStart(4, '0')}`,
+    parentItemCode: 'FT-1530-ASM',
     productModel: '1530',
     description: 'Transformer Oil Pump Full Assembly BOM',
     baseQuantity: 1,
     uom: 'Nos',
     revision: 'Rev 1.0',
+    effectiveFrom: todayIso,
+    effectiveTo: '2027-03-31',
     components: [
-      { itemId: 'ITM002', itemCode: 'FT-1530-CAS', itemName: 'Pump Casing', quantity: 1, uom: 'Nos', scrapPercentage: 0, remarks: 'Cast Iron' },
-      { itemId: 'ITM003', itemCode: 'FT-1530-IMP', itemName: 'Pump Impeller', quantity: 1, uom: 'Nos', scrapPercentage: 0, remarks: 'Bronze' }
+      { itemId: 'ITM002', itemCode: 'FT-1530-CAS', itemName: 'Pump Casing', quantity: 1, uom: 'Nos', scrapPercentage: 0, processLossPct: 0, alternativeIndicator: 'Primary', operationSequence: 10, issueLocation: 'WH-BLR-01 / RCK-A-01', remarks: 'Cast Iron' },
+      { itemId: 'ITM003', itemCode: 'FT-1530-IMP', itemName: 'Pump Impeller', quantity: 1, uom: 'Nos', scrapPercentage: 0, processLossPct: 0, alternativeIndicator: 'Primary', operationSequence: 20, issueLocation: 'WH-BLR-01 / RCK-B-02', remarks: 'Bronze' }
     ],
     optionalValues: {
-      effectiveFrom: todayIso
+      effectiveFrom: todayIso,
+      effectiveTo: '2027-03-31'
     }
   };
   const [bomForm, setBomForm] = useState(initialBomState);
@@ -628,13 +591,9 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
   const [isAddBomFieldsModalOpen, setIsAddBomFieldsModalOpen] = useState(false);
   const [bomFieldSearchQuery, setBomFieldSearchQuery] = useState('');
 
-  // Filter items eligible for BOM: Exclude Semi Finished Goods (no need to show semi finished goods in BOM)
+  // Multi-level BOM component eligibility (BR-006: includes SFG, sub-assemblies, bought-out & raw materials)
   const bomEligibleItems = useMemo(() => {
-    return (items || []).filter(i => {
-      const cat = String(i.category || i.item_category || '').toLowerCase();
-      const typ = String(i.type || i.item_type || '').toLowerCase();
-      return !cat.includes('semi') && !typ.includes('semi');
-    });
+    return (items || []).filter(i => String(i.status || 'APPROVED').toUpperCase() !== 'OBSOLETE');
   }, [items]);
 
 
@@ -742,6 +701,9 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
       setSelectedOptionalFieldIds(remembered);
       setItemDraftSavedTime(null);
     }
+    setItemModalStep('basic');
+    setItemMrpErrors({});
+    setItemModalError('');
     setIsItemModalOpen(true);
   };
 
@@ -887,9 +849,25 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
 
   // Save Item (as Draft or Submit for Approval)
   const handleSaveItem = (isDraft) => {
+    setItemModalError('');
     if (!itemForm.name?.trim()) {
+      setItemModalStep('basic');
+      setItemModalError('Item Name is mandatory. Please enter an Item Name in Basic Info.');
       setFeedback({ type: 'error', message: 'Item Name is mandatory.' });
       return;
+    }
+    if (!isDraft) {
+      const mrpErrs = validateMrpSectionFields(itemForm);
+      if (Object.keys(mrpErrs).length > 0) {
+        setItemMrpErrors(mrpErrs);
+        const firstKey = Object.keys(mrpErrs)[0];
+        if (['mrpController', 'fixedLotSize', 'periodMonths', 'safetyStock', 'safetyTimeDays', 'dampenerQty', 'dampenerDays'].includes(firstKey)) setItemModalStep('mrp1');
+        else if (['manufacturingLeadTimeDays', 'jobWorkLeadTimeDays', 'schedulingMarginDays', 'openingPeriodDays', 'floatBeforeProdDays', 'floatAfterProdDays', 'internalHandlingDays', 'planningTimeFenceDays', 'reschedulingHorizonDays', 'planningCalendar'].includes(firstKey)) setItemModalStep('mrp2');
+        else if (['forecastAvgMonths', 'productionBatchSize', 'yieldPct', 'scrapPct', 'preferredSubcontractor'].includes(firstKey)) setItemModalStep('mrp3');
+        else setItemModalStep('mrp4');
+        setItemModalError('Please fix the highlighted MRP parameter errors before submitting.');
+        return;
+      }
     }
 
     // Statutory HSN Code validation: 4, 6, or 8 digits
@@ -936,12 +914,52 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
         markingMethod: isTraceable ? (itemForm.markingMethod || 'Laser DPM & DataMatrix QR') : 'None',
         traceabilityCheckpoint: isTraceable ? (itemForm.traceabilityCheckpoint || 'ALL_STAGES') : 'NONE',
         trackingType: trackingTypeVal,
+        trackingLevel: isTraceable ? (trackingTypeVal === 'LOT' ? 'Batch' : 'Serial') : 'Quantity',
         tracking_level: isTraceable ? (trackingTypeVal === 'LOT' ? 'Lot' : 'Serial') : 'Quantity',
-        makeOrBuy: itemForm.makeOrBuy,
+        makeOrBuy: itemForm.procurementType || itemForm.makeOrBuy || 'Buy',
+        procurementType: itemForm.procurementType || itemForm.makeOrBuy || 'Buy',
+        planningMethod: itemForm.planningMethod || 'MRP',
+        specialProcurement: itemForm.specialProcurement || '',
+        mrpController: itemForm.mrpController || 'Planner 1',
+        lotSizingMethod: itemForm.lotSizingMethod || 'Lot-for-Lot',
+        fixedLotSize: Number(itemForm.fixedLotSize || 0),
+        periodMonths: Number(itemForm.periodMonths || 2),
+        safetyStock: Number(itemForm.safetyStock || 0),
+        safetyTimeDays: Number(itemForm.safetyTimeDays || 0),
+        dampenerQty: Number(itemForm.dampenerQty || 0),
+        dampenerDays: Number(itemForm.dampenerDays || 0),
+        manufacturingLeadTimeDays: Number(itemForm.manufacturingLeadTimeDays ?? 5),
+        jobWorkLeadTimeDays: Number(itemForm.jobWorkLeadTimeDays ?? 10),
+        schedulingMarginDays: Number(itemForm.schedulingMarginDays || 0),
+        openingPeriodDays: Number(itemForm.openingPeriodDays ?? 2),
+        floatBeforeProdDays: Number(itemForm.floatBeforeProdDays ?? 1),
+        floatAfterProdDays: Number(itemForm.floatAfterProdDays ?? 1),
+        internalHandlingDays: Number(itemForm.internalHandlingDays ?? 1),
+        planningTimeFenceDays: Number(itemForm.planningTimeFenceDays ?? 10),
+        reschedulingHorizonDays: Number(itemForm.reschedulingHorizonDays ?? 5),
+        planningCalendar: itemForm.planningCalendar || 'PLANT-BLR-MON-SAT',
+        strategyGroup: itemForm.strategyGroup || 'MTS_CONSUMPTION',
+        consumptionMode: itemForm.consumptionMode || 'BACKWARD_FORWARD',
+        forecastModel: itemForm.forecastModel || 'ENTERED_FORECAST',
+        forecastAvgMonths: Number(itemForm.forecastAvgMonths || 3),
+        productionStage: itemForm.productionStage || '0',
+        productionUnit: itemForm.productionUnit || 'NOS',
+        productionBatchSize: Number(itemForm.productionBatchSize || 10),
+        routingRef: itemForm.routingRef || '',
+        yieldPct: Number(itemForm.yieldPct ?? 100),
+        scrapPct: Number(itemForm.scrapPct || 0),
+        subcontractProcess: itemForm.subcontractProcess || '',
+        preferredSubcontractor: itemForm.preferredSubcontractor || '',
+        issueStorageLocation: itemForm.issueStorageLocation || 'WH-BLR-01',
+        allocationMode: itemForm.allocationMode || 'FREE_STOCK',
+        isPhantomAssembly: Boolean(itemForm.isPhantomAssembly),
+        mrpConfigured: true,
         qcRequired: itemForm.qcRequired,
         productFamily: itemForm.productFamily,
         productModel: itemForm.productModel,
+        standardCost: Number(itemForm.standardCost ?? itemForm.optionalValues?.standardCost ?? 0),
         status: isDraft ? 'DRAFT' : 'PENDING_APPROVAL',
+        optionalValues: { ...(itemForm.optionalValues || {}) },
         ...itemForm.optionalValues
       };
 
@@ -981,8 +999,8 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
       return;
     }
 
-    const effFrom = bomForm.optionalValues?.effectiveFrom || todayIso;
-    const effTo = bomForm.optionalValues?.effectiveTo;
+    const effFrom = bomForm.effectiveFrom || bomForm.optionalValues?.effectiveFrom || todayIso;
+    const effTo = bomForm.effectiveTo || bomForm.optionalValues?.effectiveTo || '2027-03-31';
     if (effTo && effFrom && effTo < effFrom) {
       setFeedback({
         type: 'error',
@@ -1025,11 +1043,14 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
 
       const payload = {
         bomNumber: bomForm.bomNumber,
+        parentItemCode: bomForm.parentItemCode || bomForm.productModel,
         productModel: bomForm.productModel,
         description: bomForm.description,
         baseQuantity: bomForm.baseQuantity,
         uom: bomForm.uom,
         revision: bomForm.revision,
+        effectiveFrom: effFrom,
+        effectiveTo: effTo,
         components: bomForm.components,
         status: isDraft ? 'DRAFT' : 'PENDING_APPROVAL',
         optionalValues: mergedOptional,
@@ -1068,6 +1089,15 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
         ? item.isTraceable 
         : (item.itemTraceability || item.trackingType === 'INDIVIDUAL' || item.trackingType === 'LOT' || item.trackingLevel === 'Serial' || item.tracking_level === 'Serial')
     );
+    const prefilledOptional = {};
+    Object.values(OPTIONAL_FIELDS_CONFIG).forEach((cat) => {
+      cat.fields.forEach((f) => {
+        if (item[f.id] !== undefined && item[f.id] !== '') {
+          prefilledOptional[f.id] = item[f.id];
+        }
+      });
+    });
+
     setEditingItem(item);
     setEditItemForm({
       code: item.code || item.item_code || '',
@@ -1087,7 +1117,7 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
       productFamily: item.productFamily || item.product_family || 'Centrifugal Process Pump',
       productModel: item.productModel || item.product_model || 'FAPP',
       standardCost: item.standardCost || item.purchase_price || 0,
-      optionalValues: { ...(item.optionalValues || {}) }
+      optionalValues: { ...prefilledOptional, ...(item.optionalValues || {}) }
     });
     setIsEditItemModalOpen(true);
   };
@@ -1118,15 +1148,18 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
         markingMethod: isTraceable ? (editItemForm.markingMethod || 'Laser DPM & DataMatrix QR') : 'None',
         traceabilityCheckpoint: isTraceable ? (editItemForm.traceabilityCheckpoint || 'ALL_STAGES') : 'NONE',
         trackingType: trackingTypeVal,
+        trackingLevel: isTraceable ? (trackingTypeVal === 'LOT' ? 'Batch' : 'Serial') : 'Quantity',
         tracking_level: isTraceable ? (trackingTypeVal === 'LOT' ? 'Lot' : 'Serial') : 'Quantity',
-        makeOrBuy: editItemForm.makeOrBuy,
+        ...(editItemForm.optionalValues || {}),
+        makeOrBuy: editItemForm.optionalValues?.procurementType || editItemForm.makeOrBuy,
+        procurementType: editItemForm.optionalValues?.procurementType || editItemForm.makeOrBuy,
         qcRequired: editItemForm.qcRequired,
         productFamily: editItemForm.productFamily,
         product_family: editItemForm.productFamily,
         productModel: editItemForm.productModel,
         product_model: editItemForm.productModel,
-        standardCost: Number(editItemForm.standardCost || 0),
-        purchase_price: Number(editItemForm.standardCost || 0),
+        standardCost: Number(editItemForm.standardCost ?? editItemForm.optionalValues?.standardCost ?? 0),
+        purchase_price: Number(editItemForm.standardCost ?? editItemForm.optionalValues?.standardCost ?? 0),
         optionalValues: editItemForm.optionalValues
       });
       setIsEditItemModalOpen(false);
@@ -1152,18 +1185,25 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
     setEditingBom(bom);
     setEditBomForm({
       bomNumber: bom.bomNumber || bom.bom_no || bom.id || '',
+      parentItemCode: bom.parentItemCode || bom.itemCode || bom.productModel || '',
       productModel: bom.productModel || bom.model_number || '',
       description: bom.description || bom.bom_description || '',
       revision: bom.revision || bom.version || 'Rev 1.0',
+      effectiveFrom: bom.effectiveFrom || bom.optionalValues?.effectiveFrom || todayIso,
+      effectiveTo: bom.effectiveTo || bom.optionalValues?.effectiveTo || '2027-03-31',
       baseQuantity: bom.baseQuantity || bom.base_qty || 1,
       uom: bom.uom || bom.unit || bom.base_uom || 'Nos',
-      components: (bom.components || []).map(c => ({
+      components: (bom.components || []).map((c, cIdx) => ({
         itemId: c.itemId || c.component_item_id || '',
         itemCode: c.itemCode || c.component_item_code || '',
         itemName: c.itemName || c.name || c.component_item_name || '',
         quantity: c.quantity || c.qty_per || 1,
         uom: c.uom || c.unit || 'Nos',
         scrapPercentage: c.scrapPercentage || c.scrapPct || c.scrap_percentage || 0,
+        processLossPct: c.processLossPct || 0,
+        alternativeIndicator: c.alternativeIndicator || (c.alternateItem ? 'Alternative' : 'Primary'),
+        operationSequence: c.operationSequence || c.sequence || (cIdx + 1) * 10,
+        issueLocation: c.issueLocation || 'WH-BLR-01 / RCK-A-01',
         remarks: c.remarks || ''
       }))
     });
@@ -1179,11 +1219,18 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
       setFeedback({ type: 'error', message: 'Add at least one component to the BOM.' });
       return;
     }
+    if (editBomForm.effectiveTo && editBomForm.effectiveFrom && editBomForm.effectiveTo < editBomForm.effectiveFrom) {
+      setFeedback({ type: 'error', message: 'Effective To date cannot be earlier than Effective From date.' });
+      return;
+    }
     try {
       updateBOM(editingBom.id, {
+        parentItemCode: editBomForm.parentItemCode || editBomForm.productModel,
         productModel: editBomForm.productModel,
         description: editBomForm.description,
         revision: editBomForm.revision,
+        effectiveFrom: editBomForm.effectiveFrom,
+        effectiveTo: editBomForm.effectiveTo,
         baseQuantity: Number(editBomForm.baseQuantity || 1),
         uom: editBomForm.uom,
         components: editBomForm.components
@@ -2913,7 +2960,7 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
                                 </span>
                               </div>
                               {/* Traceability Flag: Traceable only if enabled */}
-                              {(item.isTraceable || item.itemTraceability || item.trackingLevel === 'Serial' || item.trackingType === 'INDIVIDUAL' || item.trackingType === 'LOT') ? (
+                              {(item.isTraceable !== undefined ? Boolean(item.isTraceable) : (item.itemTraceability || item.trackingLevel === 'Serial' || item.trackingType === 'INDIVIDUAL' || item.trackingType === 'LOT')) ? (
                                 <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 font-bold text-[10px] border border-emerald-200">
                                   <QrCode className="w-2.5 h-2.5 text-emerald-600" />
                                   <span>Traceable</span>
@@ -3479,7 +3526,7 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
           <div onClick={(e) => e.stopPropagation()} className="bg-white rounded-t-3xl sm:rounded-3xl w-full max-w-full sm:max-w-2xl lg:max-w-3xl shadow-2xl border border-gray-100 overflow-hidden flex flex-col my-auto max-h-[92vh] sm:max-h-[88vh] animate-modal-pop">
             
             {/* Modal Header */}
-            <div className="px-6 py-5 border-b border-gray-100 flex items-center justify-between bg-white sticky top-0 z-10">
+            <div className="px-4 sm:px-6 py-4 border-b border-gray-100 flex items-center justify-between bg-white shrink-0">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-2xl bg-purple-50 text-purple-700 flex items-center justify-center border border-purple-100">
                   <Boxes className="w-5 h-5" />
@@ -3509,8 +3556,74 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
               </button>
             </div>
 
+            {/* 5-Step Wizard Tabs: Basic Info -> MRP 1 -> MRP 2 -> MRP 3 -> MRP 4 */}
+            <div className="px-4 sm:px-6 py-2.5 border-b border-gray-100 bg-gray-50/70 flex items-center gap-1.5 overflow-x-auto shrink-0">
+              {[
+                { id: 'basic', label: '1. Basic Info' },
+                { id: 'mrp1', label: '2. MRP 1 · Planning' },
+                { id: 'mrp2', label: '3. MRP 2 · Lead Times' },
+                { id: 'mrp3', label: '4. MRP 3 · Production' },
+                { id: 'mrp4', label: '5. MRP 4 · Stock & Control' },
+              ].map((st) => (
+                <button
+                  key={st.id}
+                  type="button"
+                  onClick={() => {
+                    setItemModalError('');
+                    setItemModalStep(st.id);
+                  }}
+                  className={`px-3 py-1.5 rounded-xl text-[11px] font-bold whitespace-nowrap cursor-pointer transition-colors shrink-0 ${
+                    itemModalStep === st.id
+                      ? 'bg-purple-700 text-white shadow-2xs'
+                      : 'bg-white text-gray-600 border border-gray-200 hover:bg-gray-100'
+                  }`}
+                >
+                  {st.label}
+                </button>
+              ))}
+            </div>
+
             {/* Modal Body */}
-            <div className="p-6 space-y-6 max-h-[75vh] overflow-y-auto">
+            <div className="p-4 sm:p-6 space-y-5 flex-1 min-h-0 overflow-y-auto">
+              {itemModalError && (
+                <div className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold">
+                  <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+                  <span>{itemModalError}</span>
+                </div>
+              )}
+              {itemModalStep !== 'basic' ? (
+                <div className="p-4 sm:p-5 rounded-2xl bg-indigo-50/30 border border-indigo-100 space-y-4">
+                  <div className="flex items-center justify-between border-b border-indigo-100 pb-2">
+                    <span className="text-xs font-extrabold text-indigo-950 uppercase tracking-wider">
+                      {itemModalStep === 'mrp1' && 'MRP 1 · Planning Method, Procurement & Lot Sizing'}
+                      {itemModalStep === 'mrp2' && 'MRP 2 · Lead Times, Scheduling & Planning Fence'}
+                      {itemModalStep === 'mrp3' && 'MRP 3 · Production Stage, Routing & Demand Strategy'}
+                      {itemModalStep === 'mrp4' && 'MRP 4 · Stock Location, Batch & Serial Control'}
+                    </span>
+                    <span className="text-[11px] font-mono font-bold text-indigo-700">{itemForm.code}</span>
+                  </div>
+                  <MrpSectionsFields
+                    section={itemModalStep}
+                    form={itemForm}
+                    fieldErrors={itemMrpErrors}
+                    onChange={(k, v) => {
+                      if (itemMrpErrors[k]) {
+                        setItemMrpErrors((prev) => {
+                          const copy = { ...prev };
+                          delete copy[k];
+                          return copy;
+                        });
+                      }
+                      setItemForm((prev) => ({
+                        ...prev,
+                        [k]: v,
+                        ...(k === 'procurementType' ? { makeOrBuy: v } : {}),
+                      }));
+                    }}
+                  />
+                </div>
+              ) : (
+                <>
               
               {/* SECTION: Basic Information */}
               <div className="p-5 rounded-2xl bg-purple-50/40 border border-purple-100/70 space-y-4">
@@ -3664,53 +3777,46 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
                   </div>
                 </div>
 
-                {/* ITEM TRACEABILITY SECTION (Click to trace; otherwise not needed) */}
+                {/* ITEM TRACEABILITY SECTION (Yes/No dropdown; Yes by default) */}
                 <div className={`p-4 rounded-2xl border transition-all duration-200 ${itemForm.isTraceable ? 'bg-amber-50/60 border-amber-200 ring-1 ring-amber-300/40' : 'bg-gray-50/80 border-gray-200/80'}`}>
-                  <div className="flex items-center justify-between gap-3">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div className="flex items-center gap-3">
-                      <div className={`w-9 h-9 rounded-xl flex items-center justify-center font-bold transition-colors ${itemForm.isTraceable ? 'bg-amber-500 text-white shadow-xs' : 'bg-gray-200 text-gray-500'}`}>
+                      <div className={`w-9 h-9 rounded-xl flex items-center justify-center font-bold transition-colors shrink-0 ${itemForm.isTraceable ? 'bg-amber-500 text-white shadow-xs' : 'bg-gray-200 text-gray-500'}`}>
                         <QrCode className="w-4 h-4" />
                       </div>
                       <div>
                         <div className="flex items-center gap-2">
-                          <label 
-                            className="text-xs font-bold text-gray-900 cursor-pointer select-none"
-                            onClick={() => setItemForm(prev => ({ 
-                              ...prev, 
-                              isTraceable: !prev.isTraceable,
-                              trackingType: !prev.isTraceable ? (prev.traceabilityMode || 'INDIVIDUAL') : 'QUANTITY'
-                            }))}
-                          >
+                          <label className="text-xs font-bold text-gray-900">
                             Item Traceability
                           </label>
                           <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${itemForm.isTraceable ? 'bg-amber-100 text-amber-900 border border-amber-300' : 'bg-gray-200 text-gray-600'}`}>
-                            {itemForm.isTraceable ? 'Traceability Active' : 'Disabled (Standard Inventory)'}
+                            {itemForm.isTraceable ? 'Yes — Tracked' : 'No — Not Tracked'}
                           </span>
                         </div>
                         <p className="text-[11px] text-gray-500 mt-0.5">
-                          {itemForm.isTraceable 
-                            ? 'Traceability enabled: Serial & Lot genealogy will be tracked in Sieme Traceability Engine.' 
-                            : 'Click Item Traceability to track this item. Otherwise, only standard quantity tracking is applied.'}
+                          {itemForm.isTraceable
+                            ? 'Traceability enabled: Serial & Lot genealogy will be tracked in Sieme Traceability Engine.'
+                            : 'Not needed: Only standard quantity inventory tracking will be applied.'}
                         </p>
                       </div>
                     </div>
 
-                    {/* Toggle Button */}
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={Boolean(itemForm.isTraceable)}
-                      onClick={() => setItemForm(prev => ({ 
-                        ...prev, 
-                        isTraceable: !prev.isTraceable,
-                        trackingType: !prev.isTraceable ? (prev.traceabilityMode || 'INDIVIDUAL') : 'QUANTITY'
-                      }))}
-                      className={`relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${itemForm.isTraceable ? 'bg-amber-500' : 'bg-gray-300'}`}
+                    <select
+                      aria-label="Item Traceability"
+                      value={itemForm.isTraceable ? 'YES' : 'NO'}
+                      onChange={(e) => {
+                        const enabled = e.target.value === 'YES';
+                        setItemForm(prev => ({
+                          ...prev,
+                          isTraceable: enabled,
+                          trackingType: enabled ? (prev.traceabilityMode || 'INDIVIDUAL') : 'QUANTITY'
+                        }));
+                      }}
+                      className="w-full sm:w-44 px-3 py-2 bg-white rounded-xl text-xs font-bold border border-amber-200 focus:outline-none focus:ring-2 focus:ring-amber-500 cursor-pointer"
                     >
-                      <span
-                        className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-md ring-0 transition duration-200 ease-in-out ${itemForm.isTraceable ? 'translate-x-5' : 'translate-x-0'}`}
-                      />
-                    </button>
+                      <option value="YES">Yes (Track Item)</option>
+                      <option value="NO">No (Standard Qty)</option>
+                    </select>
                   </div>
 
                   {/* EXTRA TRACEABILITY FIELDS — Shown ONLY if item traceability is clicked/enabled */}
@@ -3927,35 +4033,85 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
                   </div>
                 )}
               </div>
+                </>
+              )}
 
             </div>
 
-            {/* Modal Footer */}
-            <div className="px-6 py-4 border-t border-gray-100 flex items-center justify-end gap-3 bg-gray-50/50">
-              <button
-                type="button"
-                onClick={() => setIsItemModalOpen(false)}
-                className="px-4 py-2 rounded-xl text-xs font-semibold text-gray-600 hover:bg-gray-100 transition-colors"
-              >
-                Cancel
-              </button>
+            {/* Modal Footer: Next/Back across Basic -> MRP1..4, Save/Submit only on MRP 4 */}
+            {(() => {
+              const stepOrder = ['basic', 'mrp1', 'mrp2', 'mrp3', 'mrp4'];
+              const idx = stepOrder.indexOf(itemModalStep);
+              const isFirst = idx <= 0;
+              const isLast = idx >= stepOrder.length - 1;
+              return (
+                <div className="px-4 sm:px-6 py-3.5 border-t border-gray-100 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-2.5 bg-gray-50/80 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setIsItemModalOpen(false)}
+                    className="w-full sm:w-auto px-4 py-2 rounded-xl text-xs font-semibold text-gray-600 bg-white border border-gray-200 hover:bg-gray-100 transition-colors cursor-pointer"
+                  >
+                    Cancel
+                  </button>
 
-              <button
-                type="button"
-                onClick={() => handleSaveItem(true)}
-                className="px-4 py-2 rounded-xl text-xs font-bold text-purple-700 bg-white border border-purple-300 hover:bg-purple-50 transition-colors shadow-sm"
-              >
-                Save Draft
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleSaveItem(false)}
-                className="px-5 py-2 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 transition-all shadow-md shadow-purple-500/20 active:scale-95"
-              >
-                Submit for Approval
-              </button>
-            </div>
+                  <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center gap-2">
+                    {!isFirst && (
+                      <button
+                        key="item-prev-btn"
+                        type="button"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          setItemModalError('');
+                          setItemModalStep(stepOrder[idx - 1]);
+                        }}
+                        className="w-full sm:w-auto px-4 py-2 rounded-xl text-xs font-bold text-gray-700 bg-white border border-gray-300 hover:bg-gray-100 transition-colors cursor-pointer"
+                      >
+                        ← Previous
+                      </button>
+                    )}
+                    {!isLast ? (
+                      <button
+                        key="item-next-btn"
+                        type="button"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          if (itemModalStep === 'basic' && !itemForm.name?.trim()) {
+                            setItemModalError('Please enter Item Name before proceeding to MRP sections.');
+                            return;
+                          }
+                          setItemModalError('');
+                          setItemModalStep(stepOrder[idx + 1]);
+                        }}
+                        className="w-full sm:w-auto px-5 py-2 rounded-xl text-xs font-bold text-white bg-purple-700 hover:bg-purple-800 transition-all shadow-sm cursor-pointer"
+                      >
+                        Next Section →
+                      </button>
+                    ) : (
+                      <>
+                        <button
+                          key="item-draft-btn"
+                          type="button"
+                          onClick={() => handleSaveItem(true)}
+                          className="w-full sm:w-auto px-4 py-2 rounded-xl text-xs font-bold text-purple-700 bg-white border border-purple-300 hover:bg-purple-50 transition-colors shadow-sm cursor-pointer"
+                        >
+                          Save Draft
+                        </button>
+                        <button
+                          key="item-submit-btn"
+                          type="button"
+                          onClick={() => handleSaveItem(false)}
+                          className="w-full sm:w-auto px-5 py-2 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 transition-all shadow-md shadow-purple-500/20 active:scale-95 cursor-pointer"
+                        >
+                          Submit for Approval
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </div>
+              );
+            })()}
 
           </div>
         </div>
@@ -4160,6 +4316,41 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
                   </div>
                 </div>
 
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div>
+                    <label className="block text-[11px] font-bold text-gray-700 mb-1">Parent Item Code *</label>
+                    <select
+                      value={bomForm.parentItemCode || ''}
+                      onChange={(e) => setBomForm({ ...bomForm, parentItemCode: e.target.value })}
+                      className="w-full px-3 py-2 bg-white rounded-xl text-xs border border-gray-200 font-mono font-semibold"
+                    >
+                      {(items || []).map(i => (
+                        <option key={i.code || i.item_code} value={i.code || i.item_code}>
+                          {i.code || i.item_code} — {i.name || i.item_name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-gray-700 mb-1">Effective From *</label>
+                    <input
+                      type="date"
+                      value={bomForm.effectiveFrom || todayIso}
+                      onChange={(e) => setBomForm({ ...bomForm, effectiveFrom: e.target.value })}
+                      className="w-full px-3 py-2 bg-white rounded-xl text-xs border border-gray-200"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-gray-700 mb-1">Effective To</label>
+                    <input
+                      type="date"
+                      value={bomForm.effectiveTo || '2027-03-31'}
+                      onChange={(e) => setBomForm({ ...bomForm, effectiveTo: e.target.value })}
+                      className="w-full px-3 py-2 bg-white rounded-xl text-xs border border-gray-200"
+                    />
+                  </div>
+                </div>
+
                 <div>
                   <label className="block text-[11px] font-bold text-gray-700 mb-1">BOM Description</label>
                   <input
@@ -4190,6 +4381,10 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
                             quantity: 1,
                             uom: firstItem.uom || 'Nos',
                             scrapPercentage: 0,
+                            processLossPct: 0,
+                            alternativeIndicator: 'Primary',
+                            operationSequence: (bomForm.components.length + 1) * 10,
+                            issueLocation: firstItem.issueStorageLocation || 'WH-BLR-01 / RCK-A-01',
                             remarks: ''
                           }
                         ]
@@ -4285,6 +4480,66 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
+                      </div>
+
+                      <div className="col-span-6 sm:col-span-3">
+                        <label className="text-[10px] text-gray-400 font-bold block">Process Loss %</label>
+                        <input
+                          type="number"
+                          min="0"
+                          max="100"
+                          step="0.1"
+                          value={comp.processLossPct ?? 0}
+                          onChange={(e) => {
+                            const updated = [...bomForm.components];
+                            updated[idx].processLossPct = Math.min(100, Math.max(0, parseFloat(e.target.value) || 0));
+                            setBomForm({ ...bomForm, components: updated });
+                          }}
+                          className="w-full px-2 py-1 bg-white rounded text-xs border border-gray-200"
+                        />
+                      </div>
+                      <div className="col-span-6 sm:col-span-3">
+                        <label className="text-[10px] text-gray-400 font-bold block">Alternative Indicator</label>
+                        <select
+                          value={comp.alternativeIndicator || 'Primary'}
+                          onChange={(e) => {
+                            const updated = [...bomForm.components];
+                            updated[idx].alternativeIndicator = e.target.value;
+                            setBomForm({ ...bomForm, components: updated });
+                          }}
+                          className="w-full px-2 py-1 bg-white rounded text-xs border border-gray-200 font-semibold"
+                        >
+                          <option value="Primary">Primary</option>
+                          <option value="Alternative">Alternative</option>
+                        </select>
+                      </div>
+                      <div className="col-span-6 sm:col-span-3">
+                        <label className="text-[10px] text-gray-400 font-bold block">Op. Sequence</label>
+                        <input
+                          type="number"
+                          min="1"
+                          value={comp.operationSequence ?? (idx + 1) * 10}
+                          onChange={(e) => {
+                            const updated = [...bomForm.components];
+                            updated[idx].operationSequence = Number(e.target.value || 10);
+                            setBomForm({ ...bomForm, components: updated });
+                          }}
+                          className="w-full px-2 py-1 bg-white rounded text-xs border border-gray-200"
+                        />
+                      </div>
+                      <div className="col-span-6 sm:col-span-3">
+                        <label className="text-[10px] text-gray-400 font-bold block">Issue Location</label>
+                        <input
+                          type="text"
+                          value={comp.issueLocation || ''}
+                          placeholder="WH-BLR-01 / RCK-A-01"
+                          onChange={(e) => {
+                            const updated = [...bomForm.components];
+                            updated[idx].issueLocation = e.target.value;
+                            setBomForm({ ...bomForm, components: updated });
+                          }}
+                          className="w-full px-2 py-1 bg-white rounded text-xs border border-gray-200"
+                        />
                       </div>
                     </div>
                   ))}
@@ -4497,7 +4752,7 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
           >
             
             {/* Modal Header */}
-            <div className="px-6 py-5 border-b border-gray-100 flex items-center justify-between bg-white sticky top-0 z-10">
+            <div className="px-4 sm:px-6 py-4 border-b border-gray-100 flex items-center justify-between bg-white shrink-0">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-2xl bg-purple-50 text-purple-700 flex items-center justify-center border border-purple-100">
                   <Plus className="w-5 h-5" />
@@ -4671,7 +4926,7 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
           <div onClick={(e) => e.stopPropagation()} className="bg-white rounded-t-3xl sm:rounded-3xl w-full max-w-full sm:max-w-2xl lg:max-w-3xl shadow-2xl border border-gray-100 overflow-hidden flex flex-col my-auto max-h-[92vh] sm:max-h-[88vh] animate-modal-pop">
             
             {/* Modal Header */}
-            <div className="px-6 py-5 border-b border-gray-100 flex items-center justify-between bg-white sticky top-0 z-10">
+            <div className="px-4 sm:px-6 py-4 border-b border-gray-100 flex items-center justify-between bg-white shrink-0">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-2xl bg-purple-50 text-purple-700 flex items-center justify-center border border-purple-100">
                   <Boxes className="w-5 h-5" />
@@ -4802,32 +5057,37 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
               </div>
 
               {/* ITEM TRACEABILITY DETAILS CARD */}
+              {(() => {
+                const detailTraceable = viewDetailItem.isTraceable !== undefined
+                  ? Boolean(viewDetailItem.isTraceable)
+                  : Boolean(viewDetailItem.itemTraceability || viewDetailItem.trackingLevel === 'Serial' || viewDetailItem.trackingType === 'INDIVIDUAL' || viewDetailItem.trackingType === 'LOT');
+                return (
               <div className={`p-5 rounded-2xl border ${
-                (viewDetailItem.isTraceable || viewDetailItem.itemTraceability || viewDetailItem.trackingLevel === 'Serial' || viewDetailItem.trackingType === 'INDIVIDUAL' || viewDetailItem.trackingType === 'LOT')
+                detailTraceable
                   ? 'bg-amber-50/50 border-amber-200'
                   : 'bg-gray-50 border-gray-200'
               } space-y-3`}>
                 <div className="flex items-center justify-between pb-1 border-b border-gray-200/60">
                   <div className="flex items-center gap-2">
                     <QrCode className={`w-4 h-4 ${
-                      (viewDetailItem.isTraceable || viewDetailItem.itemTraceability || viewDetailItem.trackingLevel === 'Serial' || viewDetailItem.trackingType === 'INDIVIDUAL' || viewDetailItem.trackingType === 'LOT')
+                      detailTraceable
                         ? 'text-amber-600'
                         : 'text-gray-400'
                     }`} />
                     <span className="text-xs font-bold text-gray-900">Item Traceability Governance</span>
                   </div>
                   <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
-                    (viewDetailItem.isTraceable || viewDetailItem.itemTraceability || viewDetailItem.trackingLevel === 'Serial' || viewDetailItem.trackingType === 'INDIVIDUAL' || viewDetailItem.trackingType === 'LOT')
+                    detailTraceable
                       ? 'bg-amber-100 text-amber-900 border border-amber-300'
                       : 'bg-gray-200 text-gray-600'
                   }`}>
-                    {(viewDetailItem.isTraceable || viewDetailItem.itemTraceability || viewDetailItem.trackingLevel === 'Serial' || viewDetailItem.trackingType === 'INDIVIDUAL' || viewDetailItem.trackingType === 'LOT')
-                      ? 'Traceability Active'
-                      : 'Disabled (Standard Inventory)'}
+                    {detailTraceable
+                      ? 'Yes — Traceability Active'
+                      : 'No — Standard Inventory'}
                   </span>
                 </div>
 
-                {(viewDetailItem.isTraceable || viewDetailItem.itemTraceability || viewDetailItem.trackingLevel === 'Serial' || viewDetailItem.trackingType === 'INDIVIDUAL' || viewDetailItem.trackingType === 'LOT') ? (
+                {detailTraceable ? (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 text-xs">
                     <div>
                       <span className="text-[10px] text-gray-500 font-bold block">Tracking Mode</span>
@@ -4865,6 +5125,7 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
                   </p>
                 )}
               </div>
+              ); })()}
 
               {/* SECTION 2: Configured Additional Information (Optional Form Fields) */}
               <div className="p-5 rounded-2xl bg-white border border-gray-200/80 space-y-4">
@@ -5426,51 +5687,44 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
 
               {/* ITEM TRACEABILITY SECTION IN EDIT MODAL */}
               <div className={`p-4 rounded-2xl border transition-all duration-200 ${editItemForm.isTraceable ? 'bg-amber-50/60 border-amber-200 ring-1 ring-amber-300/40' : 'bg-gray-50/80 border-gray-200/80'}`}>
-                <div className="flex items-center justify-between gap-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div className="flex items-center gap-3">
-                    <div className={`w-9 h-9 rounded-xl flex items-center justify-center font-bold transition-colors ${editItemForm.isTraceable ? 'bg-amber-500 text-white shadow-xs' : 'bg-gray-200 text-gray-500'}`}>
+                    <div className={`w-9 h-9 rounded-xl flex items-center justify-center font-bold transition-colors shrink-0 ${editItemForm.isTraceable ? 'bg-amber-500 text-white shadow-xs' : 'bg-gray-200 text-gray-500'}`}>
                       <QrCode className="w-4 h-4" />
                     </div>
                     <div>
                       <div className="flex items-center gap-2">
-                        <label 
-                          className="text-xs font-bold text-gray-900 cursor-pointer select-none"
-                          onClick={() => setEditItemForm(prev => ({ 
-                            ...prev, 
-                            isTraceable: !prev.isTraceable,
-                            trackingType: !prev.isTraceable ? (prev.traceabilityMode || 'INDIVIDUAL') : 'QUANTITY'
-                          }))}
-                        >
+                        <label className="text-xs font-bold text-gray-900">
                           Item Traceability
                         </label>
                         <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${editItemForm.isTraceable ? 'bg-amber-100 text-amber-900 border border-amber-300' : 'bg-gray-200 text-gray-600'}`}>
-                          {editItemForm.isTraceable ? 'Traceability Active' : 'Disabled (Standard Inventory)'}
+                          {editItemForm.isTraceable ? 'Yes — Tracked' : 'No — Not Tracked'}
                         </span>
                       </div>
                       <p className="text-[11px] text-gray-500 mt-0.5">
-                        {editItemForm.isTraceable 
-                          ? 'Traceability active: Serial & Lot genealogy tracked in Sieme Traceability Engine.' 
-                          : 'Click Item Traceability to track this item. Otherwise, standard quantity tracking is applied.'}
+                        {editItemForm.isTraceable
+                          ? 'Traceability active: Serial & Lot genealogy tracked in Sieme Traceability Engine.'
+                          : 'Not needed: Only standard quantity inventory tracking will be applied.'}
                       </p>
                     </div>
                   </div>
 
-                  {/* Toggle Button */}
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={Boolean(editItemForm.isTraceable)}
-                    onClick={() => setEditItemForm(prev => ({ 
-                      ...prev, 
-                      isTraceable: !prev.isTraceable,
-                      trackingType: !prev.isTraceable ? (prev.traceabilityMode || 'INDIVIDUAL') : 'QUANTITY'
-                    }))}
-                    className={`relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${editItemForm.isTraceable ? 'bg-amber-500' : 'bg-gray-300'}`}
+                  <select
+                    aria-label="Edit Item Traceability"
+                    value={editItemForm.isTraceable ? 'YES' : 'NO'}
+                    onChange={(e) => {
+                      const enabled = e.target.value === 'YES';
+                      setEditItemForm(prev => ({
+                        ...prev,
+                        isTraceable: enabled,
+                        trackingType: enabled ? (prev.traceabilityMode || 'INDIVIDUAL') : 'QUANTITY'
+                      }));
+                    }}
+                    className="w-full sm:w-44 px-3 py-2 bg-white rounded-xl text-xs font-bold border border-amber-200 focus:outline-none focus:ring-2 focus:ring-amber-500 cursor-pointer"
                   >
-                    <span
-                      className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-md ring-0 transition duration-200 ease-in-out ${editItemForm.isTraceable ? 'translate-x-5' : 'translate-x-0'}`}
-                    />
-                  </button>
+                    <option value="YES">Yes (Track Item)</option>
+                    <option value="NO">No (Standard Qty)</option>
+                  </select>
                 </div>
 
                 {/* Extra fields if traceable */}
@@ -5693,6 +5947,36 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
                 />
               </div>
 
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div>
+                  <label className="block text-[11px] font-bold text-gray-700 mb-1">Parent Item Code *</label>
+                  <input
+                    type="text"
+                    value={editBomForm.parentItemCode || ''}
+                    onChange={(e) => setEditBomForm({ ...editBomForm, parentItemCode: e.target.value })}
+                    className="w-full px-3.5 py-2 bg-white rounded-xl text-xs border border-gray-200 font-mono font-semibold"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-gray-700 mb-1">Effective From</label>
+                  <input
+                    type="date"
+                    value={editBomForm.effectiveFrom || ''}
+                    onChange={(e) => setEditBomForm({ ...editBomForm, effectiveFrom: e.target.value })}
+                    className="w-full px-3.5 py-2 bg-white rounded-xl text-xs border border-gray-200"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-gray-700 mb-1">Effective To</label>
+                  <input
+                    type="date"
+                    value={editBomForm.effectiveTo || ''}
+                    onChange={(e) => setEditBomForm({ ...editBomForm, effectiveTo: e.target.value })}
+                    className="w-full px-3.5 py-2 bg-white rounded-xl text-xs border border-gray-200"
+                  />
+                </div>
+              </div>
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-[11px] font-bold text-gray-700 mb-1">Base Quantity</label>
@@ -5724,7 +6008,7 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
                         ...editBomForm,
                         components: [
                           ...editBomForm.components,
-                          { itemId: '', itemCode: 'FT-NEW-COMP', itemName: 'New Component', quantity: 1, uom: 'Nos', scrapPercentage: 0, remarks: '' }
+                          { itemId: '', itemCode: 'FT-NEW-COMP', itemName: 'New Component', quantity: 1, uom: 'Nos', scrapPercentage: 0, processLossPct: 0, alternativeIndicator: 'Primary', operationSequence: ((editBomForm.components?.length || 0) + 1) * 10, issueLocation: 'WH-BLR-01 / RCK-A-01', remarks: '' }
                         ]
                       });
                     }}
@@ -5791,6 +6075,81 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
+                      </div>
+                      <div className="col-span-6 sm:col-span-2">
+                        <label className="block text-[10px] text-gray-500 font-bold">Scrap %</label>
+                        <input
+                          type="number"
+                          min="0"
+                          max="100"
+                          step="0.1"
+                          value={c.scrapPercentage ?? 0}
+                          onChange={(e) => {
+                            const updated = [...editBomForm.components];
+                            updated[idx].scrapPercentage = Math.min(100, Math.max(0, Number(e.target.value || 0)));
+                            setEditBomForm({ ...editBomForm, components: updated });
+                          }}
+                          className="w-full px-2 py-1 bg-white rounded-lg text-xs border border-gray-200"
+                        />
+                      </div>
+                      <div className="col-span-6 sm:col-span-2">
+                        <label className="block text-[10px] text-gray-500 font-bold">Loss %</label>
+                        <input
+                          type="number"
+                          min="0"
+                          max="100"
+                          step="0.1"
+                          value={c.processLossPct ?? 0}
+                          onChange={(e) => {
+                            const updated = [...editBomForm.components];
+                            updated[idx].processLossPct = Math.min(100, Math.max(0, Number(e.target.value || 0)));
+                            setEditBomForm({ ...editBomForm, components: updated });
+                          }}
+                          className="w-full px-2 py-1 bg-white rounded-lg text-xs border border-gray-200"
+                        />
+                      </div>
+                      <div className="col-span-6 sm:col-span-3">
+                        <label className="block text-[10px] text-gray-500 font-bold">Alternative Indicator</label>
+                        <select
+                          value={c.alternativeIndicator || 'Primary'}
+                          onChange={(e) => {
+                            const updated = [...editBomForm.components];
+                            updated[idx].alternativeIndicator = e.target.value;
+                            setEditBomForm({ ...editBomForm, components: updated });
+                          }}
+                          className="w-full px-2 py-1 bg-white rounded-lg text-xs border border-gray-200 font-semibold"
+                        >
+                          <option value="Primary">Primary</option>
+                          <option value="Alternative">Alternative</option>
+                        </select>
+                      </div>
+                      <div className="col-span-6 sm:col-span-2">
+                        <label className="block text-[10px] text-gray-500 font-bold">Op. Seq</label>
+                        <input
+                          type="number"
+                          min="1"
+                          value={c.operationSequence ?? (idx + 1) * 10}
+                          onChange={(e) => {
+                            const updated = [...editBomForm.components];
+                            updated[idx].operationSequence = Number(e.target.value || 10);
+                            setEditBomForm({ ...editBomForm, components: updated });
+                          }}
+                          className="w-full px-2 py-1 bg-white rounded-lg text-xs border border-gray-200"
+                        />
+                      </div>
+                      <div className="col-span-12 sm:col-span-3">
+                        <label className="block text-[10px] text-gray-500 font-bold">Issue Location</label>
+                        <input
+                          type="text"
+                          value={c.issueLocation || ''}
+                          placeholder="WH-BLR-01 / RCK-A-01"
+                          onChange={(e) => {
+                            const updated = [...editBomForm.components];
+                            updated[idx].issueLocation = e.target.value;
+                            setEditBomForm({ ...editBomForm, components: updated });
+                          }}
+                          className="w-full px-2 py-1 bg-white rounded-lg text-xs border border-gray-200"
+                        />
                       </div>
                     </div>
                   ))}

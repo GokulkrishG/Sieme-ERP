@@ -7,24 +7,24 @@
 export const INITIAL_ENTERPRISE_SEED = {
   "employees": [
     {
-      "id": "DEV-SUPER-ADMIN",
-      "code": "DEV-001",
-      "name": "Sieme Korva Master Admin",
-      "email": "siemeerp@gmail.com",
-      "password": "SiemeErp@korva",
-      "role": "SUPER_ADMIN",
-      "department": "Administration",
-      "status": "ACTIVE",
-      "createdAt": "2026-01-01T00:00:00.000Z"
-    },
-    {
       "id": "EMP-001",
-      "code": "CEO-01",
+      "code": "ADM-01",
       "name": "Flowtech Admin",
       "email": "admin@sieme.com",
       "password": "Sieme@123",
       "role": "ADMIN",
-      "department": "Executive Governance",
+      "department": "Administration",
+      "status": "ACTIVE",
+      "createdAt": "2026-01-15T09:00:00.000Z"
+    },
+    {
+      "id": "EMP-MGT-001",
+      "code": "MGT-01",
+      "name": "Executive Management",
+      "email": "management@sieme.com",
+      "password": "Sieme@123",
+      "role": "CEO",
+      "department": "Management",
       "status": "ACTIVE",
       "createdAt": "2026-01-15T09:00:00.000Z"
     },
