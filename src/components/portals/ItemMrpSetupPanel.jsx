@@ -96,8 +96,11 @@ function validateMrpForm(form) {
   if (!isExcluded && !String(form.mrpController || '').trim()) {
     errors.mrpController = 'MRP Controller is required.';
   }
-  if ((form.lotSizingMethod === 'Fixed' || form.lotSizingMethod === 'Multiple') && Number(form.fixedLotSize) <= 0) {
-    errors.fixedLotSize = `Must be > 0 for ${form.lotSizingMethod} lot sizing.`;
+  if (form.lotSizingMethod === 'Fixed' && Number(form.fixedLotSize) <= 0) {
+    errors.fixedLotSize = 'Fixed lot size must be > 0.';
+  }
+  if (form.lotSizingMethod === 'Multiple' && Number(form.orderMultiple || 0) <= 0) {
+    errors.orderMultiple = 'Order multiple must be > 0 for Multiple lot sizing.';
   }
   if (form.lotSizingMethod === 'Period' && (Number(form.periodMonths) < 1 || Number(form.periodMonths) > 24)) {
     errors.periodMonths = 'Period lot must be between 1 and 24 months.';
@@ -107,13 +110,13 @@ function validateMrpForm(form) {
   if (Number(form.dampenerQty) < 0) errors.dampenerQty = 'Cannot be negative.';
   if (Number(form.dampenerDays) < 0) errors.dampenerDays = 'Cannot be negative.';
 
-  if ((form.procurementType === 'Make' || form.procurementType === 'Both') && Number(form.manufacturingLeadTimeDays) < 1) {
+  if (!isExcluded && (form.procurementType === 'Make' || form.procurementType === 'Both') && Number(form.manufacturingLeadTimeDays) < 1) {
     errors.manufacturingLeadTimeDays = 'In-house production time must be at least 1 day.';
   } else if (Number(form.manufacturingLeadTimeDays) < 0) {
     errors.manufacturingLeadTimeDays = 'Cannot be negative.';
   }
 
-  if (form.procurementType === 'Subcontract' && Number(form.jobWorkLeadTimeDays) < 1) {
+  if (!isExcluded && form.procurementType === 'Subcontract' && Number(form.jobWorkLeadTimeDays) < 1) {
     errors.jobWorkLeadTimeDays = 'Job work lead time must be at least 1 day.';
   } else if (Number(form.jobWorkLeadTimeDays) < 0) {
     errors.jobWorkLeadTimeDays = 'Cannot be negative.';
@@ -127,19 +130,19 @@ function validateMrpForm(form) {
     errors.planningCalendar = 'Planning Calendar ID is required.';
   }
 
-  if (form.forecastModel === 'AVG_LAST_N_MONTHS' && (Number(form.forecastAvgMonths) < 1 || Number(form.forecastAvgMonths) > 24)) {
+  if (!isExcluded && form.forecastModel === 'AVG_LAST_N_MONTHS' && (Number(form.forecastAvgMonths) < 1 || Number(form.forecastAvgMonths) > 24)) {
     errors.forecastAvgMonths = 'Must be between 1 and 24 months.';
   }
-  if (Number(form.productionBatchSize) < 1) {
+  if (!isExcluded && Number(form.productionBatchSize) < 1) {
     errors.productionBatchSize = 'Batch size must be at least 1.';
   }
-  if (Number(form.yieldPct) <= 0 || Number(form.yieldPct) > 100) {
+  if (!isExcluded && (Number(form.yieldPct) <= 0 || Number(form.yieldPct) > 100)) {
     errors.yieldPct = 'Yield must be between 1% and 100%.';
   }
-  if (Number(form.scrapPct) < 0 || Number(form.scrapPct) >= 100) {
+  if (!isExcluded && (Number(form.scrapPct) < 0 || Number(form.scrapPct) >= 100)) {
     errors.scrapPct = 'Scrap must be between 0% and 99%.';
   }
-  if (form.procurementType === 'Subcontract' && !String(form.preferredSubcontractor || '').trim()) {
+  if (!isExcluded && form.procurementType === 'Subcontract' && !String(form.preferredSubcontractor || '').trim()) {
     errors.preferredSubcontractor = 'Preferred subcontractor is required for Subcontract route.';
   }
 
@@ -239,7 +242,13 @@ export default function ItemMrpSetupPanel({ canEdit = false, onNotify }) {
       return;
     }
     try {
-      updateItemMrpParams(selectedItem.code, form);
+      const normalized = { ...form };
+      Object.keys(normalized).forEach((k) => {
+        if (normalized[k] === '' && k !== 'mrpController' && k !== 'planningCalendar' && k !== 'preferredSubcontractor' && k !== 'issueStorageLocation' && k !== 'changeReason') {
+          normalized[k] = 0;
+        }
+      });
+      updateItemMrpParams(selectedItem.code, normalized);
       const msg = `Saved MRP parameters for ${selectedItem.code}`;
       setSavedMsg(msg);
       setFieldErrors({});

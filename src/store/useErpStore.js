@@ -471,7 +471,12 @@ const loadInitialState = () => {
     }
     const parsed = JSON.parse(raw);
     
-    // Merge seed employees with any user-added employees (prune obsolete standalone MRP module seed ids)
+    // Track explicitly deleted employees, items & BOMs so deletions survive page reload
+    const deletedEmpIds = new Set((parsed.deletedEmployees || []).map(e => String(e.id || e.email || '').toLowerCase()));
+    const deletedItemCodes = new Set((parsed.deletedItems || []).map(i => String(i.code || i.item_code || '').toUpperCase()));
+    const deletedBomCodes = new Set((parsed.deletedBoms || []).map(b => String(b.bomNumber || b.bomCode || b.bom_no || b.id || '').toUpperCase()));
+
+    // Merge seed employees with any user-added employees (prune obsolete standalone MRP module seed ids & deleted users)
     const parsedEmployees = (parsed.employees || []).filter(
       (e) =>
         e.id !== 'EMP-024' &&
@@ -482,17 +487,24 @@ const loadInitialState = () => {
         e.role !== 'MRP_MANAGER'
     );
     const existingEmails = new Set(parsedEmployees.map(e => e.email?.toLowerCase()));
-    const missingSeedEmployees = INITIAL_ENTERPRISE_SEED.employees.filter(e => !existingEmails.has(e.email?.toLowerCase()));
+    const missingSeedEmployees = INITIAL_ENTERPRISE_SEED.employees.filter(e =>
+      !existingEmails.has(e.email?.toLowerCase()) &&
+      !deletedEmpIds.has(String(e.id || '').toLowerCase()) &&
+      !deletedEmpIds.has(String(e.email || '').toLowerCase())
+    );
     const reconciledEmployees = [...parsedEmployees, ...missingSeedEmployees].map(e => ({
       ...e,
       role: e.role === 'SUPER_ADMIN' ? 'ADMIN' : e.role,
       password: e.password || 'Sieme@123'
     }));
 
-    // Reconcile items: keep all user-added items plus all seed items
+    // Reconcile items: keep all user-added items plus non-deleted seed items
     const parsedItems = parsed.items || [];
     const existingItemCodes = new Set(parsedItems.map(i => (i.code || i.item_code)?.toUpperCase()));
-    const missingSeedItems = INITIAL_ENTERPRISE_SEED.items.filter(i => !existingItemCodes.has((i.code || i.item_code)?.toUpperCase()));
+    const missingSeedItems = INITIAL_ENTERPRISE_SEED.items.filter(i => {
+      const code = (i.code || i.item_code)?.toUpperCase();
+      return !existingItemCodes.has(code) && !deletedItemCodes.has(code);
+    });
     let reconciledItems = [...parsedItems, ...missingSeedItems].map(hydrateItemMrpFields);
 
     // Ensure demonstrative Items have PENDING_APPROVAL, REJECTED, and DRAFT statuses for testing engineering workflows
@@ -539,10 +551,13 @@ const loadInitialState = () => {
       });
     }
 
-    // Reconcile boms: keep all user-added boms plus all 70 seed boms
+    // Reconcile boms: keep all user-added boms plus non-deleted seed boms
     const parsedBoms = parsed.boms || [];
     const existingBomCodes = new Set(parsedBoms.map(b => (b.bomNumber || b.bomCode || b.bom_no || b.id)?.toUpperCase()));
-    const missingSeedBoms = INITIAL_ENTERPRISE_SEED.boms.filter(b => !existingBomCodes.has((b.bomNumber || b.bomCode || b.bom_no || b.id)?.toUpperCase()));
+    const missingSeedBoms = INITIAL_ENTERPRISE_SEED.boms.filter(b => {
+      const code = (b.bomNumber || b.bomCode || b.bom_no || b.id)?.toUpperCase();
+      return !existingBomCodes.has(code) && !deletedBomCodes.has(code);
+    });
     let reconciledBoms = [...parsedBoms, ...missingSeedBoms];
 
     // Ensure demonstrative BOMs have PENDING_APPROVAL, REJECTED, and DRAFT statuses for testing engineering workflows
@@ -785,10 +800,14 @@ const loadInitialState = () => {
       ...INITIAL_ENTERPRISE_SEED,
       ...parsed,
       employees: reconciledEmployees,
+      deletedEmployees: Array.isArray(parsed.deletedEmployees) ? parsed.deletedEmployees : [],
       items: reconciledItems,
       boms: reconciledBoms,
-      deletedItems: (parsed.deletedItems && parsed.deletedItems.length > 0) ? parsed.deletedItems : DEFAULT_DELETED_ITEMS,
-      deletedBoms: (parsed.deletedBoms && parsed.deletedBoms.length > 0) ? parsed.deletedBoms : DEFAULT_DELETED_BOMS,
+      deletedItems: Array.isArray(parsed.deletedItems) ? parsed.deletedItems : DEFAULT_DELETED_ITEMS,
+      deletedBoms: Array.isArray(parsed.deletedBoms) ? parsed.deletedBoms : DEFAULT_DELETED_BOMS,
+      deletedManufacturingOrders: Array.isArray(parsed.deletedManufacturingOrders) ? parsed.deletedManufacturingOrders : [],
+      wipOperations: Array.isArray(parsed.wipOperations) ? parsed.wipOperations : (initialErpState.wipOperations || []),
+      testRecords: Array.isArray(parsed.testRecords) ? parsed.testRecords : (initialErpState.testRecords || []),
       vendors: reconciledVendors,
       purchaseRequisitions: reconciledPRs,
       deletedPurchaseRequisitions: (parsed.deletedPurchaseRequisitions && parsed.deletedPurchaseRequisitions.length > 0) ? parsed.deletedPurchaseRequisitions : DEFAULT_DELETED_PRS,
@@ -870,8 +889,11 @@ const saveStateToStorage = (state) => {
   try {
     const dataToSave = {
       employees: state.employees,
+      deletedEmployees: state.deletedEmployees || [],
       items: state.items,
+      deletedItems: state.deletedItems || [],
       boms: state.boms,
+      deletedBoms: state.deletedBoms || [],
       vendors: state.vendors,
       vendorItemMappings: state.vendorItemMappings,
       supplierQuotations: state.supplierQuotations,
@@ -893,6 +915,9 @@ const saveStateToStorage = (state) => {
       scrapRecords: state.scrapRecords,
       productionPlans: state.productionPlans,
       manufacturingOrders: state.manufacturingOrders,
+      deletedManufacturingOrders: state.deletedManufacturingOrders || [],
+      wipOperations: state.wipOperations || [],
+      testRecords: state.testRecords || [],
       materialIssueOrders: state.materialIssueOrders,
       materialRequisitions: state.materialRequisitions,
       componentLoadings: state.componentLoadings,
@@ -954,6 +979,416 @@ const saveStateToStorage = (state) => {
   }
 };
 
+// =========================================================================
+// CROSS-MODULE UPDATE PROPAGATION HELPERS (Master -> Operational Slices)
+// =========================================================================
+const OPEN_DOC_STATUSES = new Set(['DRAFT', 'PENDING', 'PENDING_APPROVAL', 'APPROVED', 'REJECTED', 'OPEN', 'PREPARED', 'CONFIRMED', 'AWAITING_STORE_APPROVAL', 'PENDING_STORE_APPROVAL', 'QC_PENDING', 'SENT_TO_SUPPLIER']);
+
+const propagateItemToDownstream = (state, updatedItem, prevItem = null) => {
+  const codeUpper = String(updatedItem?.code || updatedItem?.item_code || '').trim().toUpperCase();
+  const idUpper = String(updatedItem?.id || '').trim().toUpperCase();
+  const prevCodeUpper = String(prevItem?.code || prevItem?.item_code || '').trim().toUpperCase();
+  const matchesItem = (c, i) => {
+    const cu = String(c || '').trim().toUpperCase();
+    const iu = String(i || '').trim().toUpperCase();
+    return (codeUpper && cu === codeUpper) || (prevCodeUpper && cu === prevCodeUpper) || (idUpper && iu === idUpper);
+  };
+  const nextCode = updatedItem.code || updatedItem.item_code || prevItem?.code;
+  const nextName = updatedItem.name || updatedItem.item_name || prevItem?.name;
+  const nextUom = updatedItem.uom || updatedItem.stock_uom || prevItem?.uom || 'Nos';
+  const nextCost = updatedItem.standardCost !== undefined ? Number(updatedItem.standardCost) : (updatedItem.purchase_price !== undefined ? Number(updatedItem.purchase_price) : null);
+  const nextLoc = updatedItem.issueStorageLocation || updatedItem.rackLocation || updatedItem.assignedRack;
+  const nextModel = updatedItem.productModel || updatedItem.product_model;
+
+  const boms = (state.boms || []).map((b) => {
+    const isParent = matchesItem(b.parentItemCode || b.itemCode, b.itemId);
+    let compChanged = false;
+    const nextComponents = (b.components || []).map((c) => {
+      if (!matchesItem(c.itemCode || c.code || c.component_item_code, c.itemId || c.component_item_id)) return c;
+      compChanged = true;
+      return {
+        ...c,
+        itemCode: nextCode || c.itemCode,
+        itemName: nextName || c.itemName,
+        uom: nextUom || c.uom,
+        issueLocation: nextLoc || c.issueLocation
+      };
+    });
+    if (!isParent && !compChanged) return b;
+    return {
+      ...b,
+      ...(isParent ? {
+        parentItemCode: nextCode || b.parentItemCode,
+        itemCode: nextCode || b.itemCode,
+        itemName: nextName || b.itemName,
+        uom: nextUom || b.uom,
+        ...(nextModel ? { productModel: nextModel } : {})
+      } : {}),
+      components: nextComponents
+    };
+  });
+
+  const vendorItemMappings = (state.vendorItemMappings || []).map((m) =>
+    matchesItem(m.itemCode, m.itemId) ? { ...m, itemCode: nextCode, itemName: nextName, uom: nextUom } : m
+  );
+
+  const purchaseRequisitions = (state.purchaseRequisitions || []).map((pr) => {
+    const isHeaderParent = matchesItem(pr.parentItemCode, pr.parentItemId);
+    const isEditablePr = OPEN_DOC_STATUSES.has(String(pr.status || '').toUpperCase()) && String(pr.status || '').toUpperCase() !== 'APPROVED';
+    let linesTouched = false;
+    const nextLines = (pr.lines || []).map((l) => {
+      if (!matchesItem(l.itemCode || l.code, l.itemId)) return l;
+      linesTouched = true;
+      const unitEst = (isEditablePr && nextCost !== null && Number.isFinite(nextCost) && nextCost > 0) ? nextCost : Number(l.unitCostEstimate || 0);
+      const qty = Number(l.requestedQty || l.qty || 1);
+      return {
+        ...l,
+        itemCode: nextCode,
+        itemName: nextName,
+        uom: nextUom,
+        unitCostEstimate: unitEst,
+        estimatedLineValue: qty * unitEst
+      };
+    });
+    if (!isHeaderParent && !linesTouched) return pr;
+    return {
+      ...pr,
+      ...(isHeaderParent ? { parentItemCode: nextCode, parentItemName: nextName } : {}),
+      lines: nextLines,
+      ...(linesTouched && isEditablePr ? {
+        totalEstimatedValue: nextLines.reduce((sum, l) => sum + Number(l.estimatedLineValue || 0), 0)
+      } : {})
+    };
+  });
+
+  const purchaseOrders = (state.purchaseOrders || []).map((po) => {
+    const isHeaderMatch = matchesItem(po.itemCode || po.primaryCode, po.itemId);
+    let linesTouched = false;
+    const syncLines = (arr) => (arr || []).map((l) => {
+      if (!matchesItem(l.itemCode || l.code, l.itemId)) return l;
+      linesTouched = true;
+      return { ...l, itemCode: nextCode, itemName: nextName, uom: nextUom };
+    });
+    const nextLines = syncLines(po.lines);
+    const nextItems = syncLines(po.items);
+    if (!isHeaderMatch && !linesTouched) return po;
+    return {
+      ...po,
+      ...(isHeaderMatch ? { itemCode: nextCode, itemName: nextName, primaryCode: nextCode, primaryItem: nextName, uom: nextUom } : {}),
+      ...(po.lines ? { lines: nextLines } : {}),
+      ...(po.items ? { items: nextItems } : {})
+    };
+  });
+
+  const grns = (state.grns || []).map((g) => {
+    if (!matchesItem(g.itemCode, g.itemId)) return g;
+    return {
+      ...g,
+      itemCode: nextCode,
+      itemName: nextName,
+      uom: nextUom,
+      ...(updatedItem.qcRequired !== undefined ? { qcRequired: updatedItem.qcRequired } : {}),
+      ...(updatedItem.isTraceable !== undefined ? { isTraceable: Boolean(updatedItem.isTraceable) } : {})
+    };
+  });
+
+  const componentIdentities = (state.componentIdentities || []).map((c) =>
+    matchesItem(c.itemCode, c.itemId) ? { ...c, itemCode: nextCode, itemName: nextName, uom: nextUom } : c
+  );
+
+  const okstReleases = (state.okstReleases || []).map((o) =>
+    matchesItem(o.itemCode || o.item_code, o.itemId || o.item_id)
+      ? { ...o, itemCode: nextCode, item_code: nextCode, itemName: nextName, item_name: nextName, uom: nextUom }
+      : o
+  );
+
+  const rjstRecords = (state.rjstRecords || []).map((r) =>
+    matchesItem(r.itemCode || r.item_code, r.itemId || r.item_id)
+      ? { ...r, itemCode: nextCode, item_code: nextCode, itemName: nextName, item_name: nextName, uom: nextUom }
+      : r
+  );
+
+  const stockAdjustments = (state.stockAdjustments || []).map((sa) =>
+    matchesItem(sa.itemCode || sa.item_code, sa.itemId)
+      ? { ...sa, itemCode: nextCode, item_code: nextCode, itemName: nextName, item_name: nextName }
+      : sa
+  );
+
+  const batchBuckets = (state.batchBuckets || []).map((bb) =>
+    matchesItem(bb.itemCode, bb.itemId) ? { ...bb, itemCode: nextCode, itemName: nextName, uom: nextUom } : bb
+  );
+
+  // Respect BR-007: only update descriptive names/drafts; never mutate frozen released MO bomSnapshots
+  const manufacturingOrders = (state.manufacturingOrders || []).map((mo) => {
+    const isParent = matchesItem(mo.productCode, null);
+    const nextMoItems = (mo.items || []).map((it) =>
+      matchesItem(it.itemCode, it.itemId) ? { ...it, itemCode: nextCode, itemName: nextName, uom: nextUom } : it
+    );
+    const itemsChanged = (mo.items || []).some((it) => matchesItem(it.itemCode, it.itemId));
+    if (!isParent && !itemsChanged) return mo;
+    const isUnreleased = ['DRAFT', 'PENDING_APPROVAL'].includes(String(mo.status || '').toUpperCase());
+    return {
+      ...mo,
+      ...(isParent && isUnreleased && nextName ? { productModel: nextName } : {}),
+      ...(mo.items ? { items: nextMoItems } : {})
+    };
+  });
+
+  const materialRequisitions = (state.materialRequisitions || []).map((s) =>
+    matchesItem(s.itemCode, s.itemId)
+      ? { ...s, itemCode: nextCode, itemName: nextName, uom: nextUom }
+      : (matchesItem(s.productCode, null) ? { ...s, productModel: nextName || s.productModel } : s)
+  );
+
+  const jwManufacturingOrders = (state.jwManufacturingOrders || []).map((m) => {
+    const isOut = matchesItem(m.outputItemCode, null);
+    const nextInputs = (m.inputComponents || []).map((ic) =>
+      matchesItem(ic.itemCode, null) ? { ...ic, itemCode: nextCode, itemName: nextName } : ic
+    );
+    return {
+      ...m,
+      ...(isOut ? { outputItemCode: nextCode, outputItemName: nextName } : {}),
+      ...(m.inputComponents ? { inputComponents: nextInputs } : {})
+    };
+  });
+
+  const jwMaterialSlips = (state.jwMaterialSlips || []).map((s) => ({
+    ...s,
+    pickedItems: (s.pickedItems || []).map((p) =>
+      matchesItem(p.itemCode, p.itemId) ? { ...p, itemCode: nextCode, itemName: nextName, uom: nextUom } : p
+    )
+  }));
+
+  const jobWorkPOs = (state.jobWorkPOs || []).map((p) =>
+    matchesItem(p.itemCode, p.itemId) ? { ...p, itemCode: nextCode, itemName: nextName, uom: nextUom } : p
+  );
+
+  const jobWorkReturns = (state.jobWorkReturns || []).map((r) =>
+    matchesItem(r.outputItemCode, null) ? { ...r, outputItemCode: nextCode, outputItemName: nextName, uom: nextUom } : r
+  );
+
+  const syncAssemblies = (arr) => (arr || []).map((a) => {
+    const isFinished = matchesItem(a.finished_item_code, a.finished_item_id);
+    const isComp = matchesItem(a.component_item_code, null);
+    if (!isFinished && !isComp) return a;
+    return {
+      ...a,
+      ...(isFinished ? { finished_item_code: nextCode, uom: nextUom } : {}),
+      ...(isComp ? { component_item_code: nextCode, component_item_name: nextName } : {})
+    };
+  });
+
+  const salesOrders = (state.salesOrders || []).map((so) =>
+    matchesItem(so.item_code || so.productCode, null) && !['Completed', 'Cancelled'].includes(so.status)
+      ? { ...so, item_code: nextCode, ...(nextModel ? { productModel: nextName || nextModel } : {}) }
+      : so
+  );
+
+  return {
+    boms,
+    vendorItemMappings,
+    purchaseRequisitions,
+    purchaseOrders,
+    grns,
+    componentIdentities,
+    okstReleases,
+    rjstRecords,
+    stockAdjustments,
+    batchBuckets,
+    manufacturingOrders,
+    materialRequisitions,
+    jwManufacturingOrders,
+    jwMaterialSlips,
+    jobWorkPOs,
+    jobWorkReturns,
+    pumpAssemblies: syncAssemblies(state.pumpAssemblies),
+    assemblies: syncAssemblies(state.assemblies),
+    salesOrders
+  };
+};
+
+const propagateBomToDownstream = (state, updatedBom) => {
+  const bomNum = String(updatedBom?.bomNumber || '').toUpperCase();
+  const bomId = String(updatedBom?.id || '').toUpperCase();
+  const matchesBom = (refId, refNo) => {
+    const rId = String(refId || '').toUpperCase();
+    const rNo = String(refNo || '').toUpperCase();
+    return (bomNum && (rId === bomNum || rNo === bomNum)) || (bomId && (rId === bomId || rNo === bomId));
+  };
+
+  // Sync draft / pending-approval PRs tied to this BOM
+  const purchaseRequisitions = (state.purchaseRequisitions || []).map((pr) => {
+    const prStatus = String(pr.status || '').toUpperCase();
+    if (!matchesBom(pr.bomId, pr.bomNumber) || !['DRAFT', 'PENDING_APPROVAL'].includes(prStatus)) {
+      return pr;
+    }
+    const batchQty = Number(pr.lines?.[0]?.productionQty || updatedBom.baseQuantity || 1);
+    const itemsList = state.items || [];
+    const nextLines = (updatedBom.components || []).map((c, idx) => {
+      const liveItem = itemsList.find((it) => String(it.code || it.item_code || '').toUpperCase() === String(c.itemCode || '').toUpperCase());
+      const unitEst = Number(liveItem?.standardCost || c.unitCost || 500);
+      const qtyPer = Number(c.quantity || 1);
+      const reqQty = qtyPer * batchQty;
+      return {
+        lineId: `${pr.id || pr.requisitionNo}-L${String(idx + 1).padStart(2, '0')}`,
+        requisitionId: pr.id,
+        bomId: updatedBom.bomNumber,
+        bomLineId: c.itemId || `BOM-LINE-${idx + 1}`,
+        parentItemId: updatedBom.parentItemCode || updatedBom.itemCode || '',
+        itemId: liveItem?.id || c.itemId || c.itemCode,
+        itemCode: c.itemCode,
+        itemName: liveItem?.name || c.itemName || c.itemCode,
+        productionQty: batchQty,
+        qtyPerBom: qtyPer,
+        requestedQty: reqQty,
+        uom: c.uom || liveItem?.uom || 'Nos',
+        requiredDate: pr.requiredDate,
+        unitCostEstimate: unitEst,
+        estimatedLineValue: reqQty * unitEst,
+        lineStatus: prStatus === 'DRAFT' ? 'DRAFT' : 'PENDING_APPROVAL'
+      };
+    });
+    return {
+      ...pr,
+      parentItemCode: updatedBom.parentItemCode || pr.parentItemCode,
+      bomId: updatedBom.bomNumber,
+      lines: nextLines,
+      itemCount: nextLines.length,
+      totalQuantity: nextLines.reduce((s, l) => s + Number(l.requestedQty || 0), 0),
+      totalEstimatedValue: nextLines.reduce((s, l) => s + Number(l.estimatedLineValue || 0), 0)
+    };
+  });
+
+  // BR-007: Sync only unreleased (DRAFT/PENDING_APPROVAL) MOs; never alter frozen released MO snapshots
+  const manufacturingOrders = (state.manufacturingOrders || []).map((mo) => {
+    const moStatus = String(mo.status || '').toUpperCase();
+    if (!matchesBom(mo.bomId, mo.bomNumber) || !['DRAFT', 'PENDING_APPROVAL'].includes(moStatus)) {
+      return mo;
+    }
+    return {
+      ...mo,
+      bomNumber: updatedBom.bomNumber,
+      bomRevision: updatedBom.revision || mo.bomRevision,
+      bomEffectiveFrom: updatedBom.effectiveFrom || mo.bomEffectiveFrom,
+      bomEffectiveTo: updatedBom.effectiveTo || mo.bomEffectiveTo,
+      bomSnapshot: JSON.parse(JSON.stringify(updatedBom.components || [])),
+      items: (updatedBom.components || []).map((c) => {
+        const qtyPer = Number(c.qtyPerUnit ?? c.quantity ?? 1);
+        return {
+          itemCode: c.itemCode,
+          itemName: c.itemName || c.itemCode,
+          qtyPerBom: qtyPer,
+          requestedQty: qtyPer * (Number(mo.targetQuantity) || 1),
+          uom: c.uom || 'NOS'
+        };
+      })
+    };
+  });
+
+  return { purchaseRequisitions, manufacturingOrders };
+};
+
+const propagateVendorToDownstream = (state, updatedVendor, prevVendor = null) => {
+  const vIdU = String(updatedVendor?.id || '').toUpperCase();
+  const vCodeU = String(updatedVendor?.code || updatedVendor?.partner_code || '').toUpperCase();
+  const oldNameU = String(prevVendor?.name || prevVendor?.partner_name || '').toUpperCase();
+  const nextName = updatedVendor?.name || updatedVendor?.partner_name || prevVendor?.name || '';
+  const nextCode = updatedVendor?.code || updatedVendor?.partner_code || prevVendor?.code || '';
+  const matchesVendor = (id, code, name) => {
+    const idU = String(id || '').toUpperCase();
+    const cU = String(code || '').toUpperCase();
+    const nU = String(name || '').toUpperCase();
+    return (vIdU && idU === vIdU) || (vCodeU && (cU === vCodeU || idU === vCodeU)) || (oldNameU && nU === oldNameU);
+  };
+
+  const items = (state.items || []).map((it) => {
+    const prefU = String(it.preferredSupplier || '').toUpperCase();
+    if (!prefU || (prefU !== oldNameU && prefU !== vCodeU && prefU !== vIdU)) return it;
+    return { ...it, preferredSupplier: nextName || it.preferredSupplier };
+  });
+
+  const vendorItemMappings = (state.vendorItemMappings || []).map((m) =>
+    matchesVendor(m.vendorId, m.vendorCode, m.vendorName) ? { ...m, vendorCode: nextCode || m.vendorCode, vendorName: nextName } : m
+  );
+
+  const purchaseOrders = (state.purchaseOrders || []).map((po) =>
+    matchesVendor(po.vendorId, po.vendorCode || po.supplierId, po.vendorName || po.supplierName)
+      ? {
+          ...po,
+          vendorName: nextName,
+          supplierName: nextName,
+          ...(nextCode ? { vendorCode: nextCode } : {}),
+          ...(updatedVendor?.paymentTerms ? { paymentTerms: updatedVendor.paymentTerms } : {})
+        }
+      : po
+  );
+
+  const grns = (state.grns || []).map((g) =>
+    ['PENDING_STORE_APPROVAL', 'QC_PENDING'].includes(String(g.status || '').toUpperCase()) &&
+    matchesVendor(g.vendorId, g.vendorCode, g.vendorName)
+      ? { ...g, vendorName: nextName, ...(nextCode ? { vendorCode: nextCode } : {}) }
+      : g
+  );
+
+  const jwManufacturingOrders = (state.jwManufacturingOrders || []).map((m) =>
+    matchesVendor(m.vendorId, null, m.vendorName) ? { ...m, vendorName: nextName } : m
+  );
+  const jobWorkPOs = (state.jobWorkPOs || []).map((p) =>
+    matchesVendor(p.vendorId, null, p.vendorName) ? { ...p, vendorName: nextName } : p
+  );
+  const jobWorkDispatches = (state.jobWorkDispatches || []).map((d) =>
+    matchesVendor(d.vendorId, null, d.vendorName) ? { ...d, vendorName: nextName } : d
+  );
+  const jobWorkReturns = (state.jobWorkReturns || []).map((r) =>
+    matchesVendor(r.vendorId, null, r.vendorName) ? { ...r, vendorName: nextName } : r
+  );
+
+  return { items, vendorItemMappings, purchaseOrders, grns, jwManufacturingOrders, jobWorkPOs, jobWorkDispatches, jobWorkReturns };
+};
+
+const propagateCustomerToDownstream = (state, updatedCustomer, prevCustomer = null) => {
+  const cCodeU = String(updatedCustomer?.customer_code || prevCustomer?.customer_code || '').toUpperCase();
+  const cIdU = String(updatedCustomer?.id || prevCustomer?.id || '').toUpperCase();
+  const nextName = updatedCustomer?.customer_name || updatedCustomer?.name || prevCustomer?.customer_name || '';
+  const matchesCust = (code, id) => {
+    const cu = String(code || '').toUpperCase();
+    const iu = String(id || '').toUpperCase();
+    return (cCodeU && (cu === cCodeU || iu === cCodeU)) || (cIdU && (iu === cIdU || cu === cIdU));
+  };
+
+  const salesOrders = (state.salesOrders || []).map((so) =>
+    matchesCust(so.customer_code, so.customer_id) && !['Completed', 'Cancelled'].includes(so.status)
+      ? {
+          ...so,
+          customerName: nextName || so.customerName,
+          customer_name: nextName || so.customer_name,
+          ...(updatedCustomer?.billing_address ? { billing_address: updatedCustomer.billing_address } : {}),
+          ...(updatedCustomer?.shipping_address ? { shipping_address: updatedCustomer.shipping_address } : {}),
+          ...(updatedCustomer?.payment_terms ? { payment_terms: updatedCustomer.payment_terms } : {})
+        }
+      : so
+  );
+
+  const salesDispatches = (state.salesDispatches || []).map((dc) =>
+    matchesCust(dc.customer_code, dc.customer_id) && dc.status === 'Prepared'
+      ? {
+          ...dc,
+          customerName: nextName || dc.customerName,
+          customer_name: nextName || dc.customer_name,
+          ...(updatedCustomer?.shipping_address ? { ship_to_address: updatedCustomer.shipping_address } : {})
+        }
+      : dc
+  );
+
+  const salesInvoices = (state.salesInvoices || []).map((inv) =>
+    matchesCust(inv.customer_code, inv.customer_id) && inv.payment_status === 'Open'
+      ? { ...inv, customer_name: nextName || inv.customer_name }
+      : inv
+  );
+
+  return { salesOrders, salesDispatches, salesInvoices };
+};
+
 export const useErpStore = create((set, get) => ({
   ...loadInitialState(),
 
@@ -971,16 +1406,28 @@ export const useErpStore = create((set, get) => ({
     const refreshed = loadInitialState();
     set((state) => ({
       employees: refreshed.employees || state.employees,
+      deletedEmployees: refreshed.deletedEmployees || state.deletedEmployees || [],
       items: refreshed.items || state.items,
       boms: refreshed.boms || state.boms,
       deletedItems: refreshed.deletedItems || state.deletedItems || [],
       deletedBoms: refreshed.deletedBoms || state.deletedBoms || [],
+      vendors: refreshed.vendors || state.vendors || [],
+      vendorItemMappings: refreshed.vendorItemMappings || state.vendorItemMappings || [],
+      customers: refreshed.customers || state.customers || [],
+      deletedCustomers: refreshed.deletedCustomers || state.deletedCustomers || [],
       purchaseRequisitions: refreshed.purchaseRequisitions || state.purchaseRequisitions || [],
       deletedPurchaseRequisitions: refreshed.deletedPurchaseRequisitions || state.deletedPurchaseRequisitions || [],
       purchaseOrders: refreshed.purchaseOrders || state.purchaseOrders,
       deletedPurchaseOrders: refreshed.deletedPurchaseOrders || state.deletedPurchaseOrders || [],
       grns: refreshed.grns || state.grns,
       deletedGrns: refreshed.deletedGrns || state.deletedGrns || [],
+      componentIdentities: refreshed.componentIdentities || state.componentIdentities || [],
+      racks: refreshed.racks || state.racks || [],
+      okstReleases: refreshed.okstReleases || state.okstReleases || [],
+      rjstRecords: refreshed.rjstRecords || state.rjstRecords || [],
+      qcInspections: refreshed.qcInspections || state.qcInspections || [],
+      stockAdjustments: refreshed.stockAdjustments || state.stockAdjustments || [],
+      stockLedger: refreshed.stockLedger || state.stockLedger || [],
       jwManufacturingOrders: refreshed.jwManufacturingOrders || state.jwManufacturingOrders,
       jwMaterialSlips: refreshed.jwMaterialSlips || state.jwMaterialSlips,
       jobWorkPOs: refreshed.jobWorkPOs || state.jobWorkPOs,
@@ -992,7 +1439,22 @@ export const useErpStore = create((set, get) => ({
       jwt_output_lines: refreshed.jwt_output_lines || state.jwt_output_lines,
       genealogy_links: refreshed.genealogy_links || state.genealogy_links,
       manufacturingOrders: refreshed.manufacturingOrders || state.manufacturingOrders,
+      deletedManufacturingOrders: refreshed.deletedManufacturingOrders || state.deletedManufacturingOrders || [],
       materialRequisitions: refreshed.materialRequisitions || state.materialRequisitions,
+      wipOperations: refreshed.wipOperations || state.wipOperations || [],
+      assemblies: refreshed.assemblies || state.assemblies || [],
+      pumpAssemblies: refreshed.pumpAssemblies || state.pumpAssemblies || [],
+      pumpTests: refreshed.pumpTests || state.pumpTests || [],
+      fastenerCounts: refreshed.fastenerCounts || state.fastenerCounts || [],
+      salesOrders: refreshed.salesOrders || state.salesOrders || [],
+      deletedSalesOrders: refreshed.deletedSalesOrders || state.deletedSalesOrders || [],
+      salesDispatches: refreshed.salesDispatches || state.salesDispatches || [],
+      deletedDispatches: refreshed.deletedDispatches || state.deletedDispatches || [],
+      salesInvoices: refreshed.salesInvoices || state.salesInvoices || [],
+      warrantyClaims: refreshed.warrantyClaims || state.warrantyClaims || [],
+      batchBuckets: refreshed.batchBuckets || state.batchBuckets || [],
+      bucketLedger: refreshed.bucketLedger || state.bucketLedger || [],
+      serialGenealogies: refreshed.serialGenealogies || state.serialGenealogies || [],
       mrpConfig: refreshed.mrpConfig || state.mrpConfig,
       salesForecasts: refreshed.salesForecasts || state.salesForecasts,
       mrpDemandOrders: refreshed.mrpDemandOrders || state.mrpDemandOrders,
@@ -1076,6 +1538,7 @@ export const useErpStore = create((set, get) => ({
 
     get()._updateAndSave((state) => ({
       employees: state.employees.filter((e) => e.id !== employeeId && e.code !== employeeId),
+      deletedEmployees: [emp, ...(state.deletedEmployees || []).filter((e) => e.id !== emp.id && e.email !== emp.email)],
       auditLogs: [
         {
           id: `AUD-${Date.now()}`,
@@ -1156,11 +1619,24 @@ export const useErpStore = create((set, get) => ({
         role: 'ADMIN',
         department: 'Administration'
       };
-      get()._updateAndSave({
+      get()._updateAndSave((state) => ({
         currentEmployee: superDev,
         activeRole: 'ADMIN',
-        simulationMode: false
-      });
+        simulationMode: false,
+        auditLogs: [
+          {
+            id: `AUD-LOGIN-${Date.now()}`,
+            module: 'Auth',
+            documentId: superDev.id,
+            action: 'USER_LOGIN',
+            details: `${superDev.name} (ADMIN) signed in.`,
+            actor: superDev.name,
+            actorRole: 'ADMIN',
+            timestamp: new Date().toISOString()
+          },
+          ...(state.auditLogs || [])
+        ]
+      }));
       return { success: true, employee: superDev };
     }
 
@@ -1177,11 +1653,24 @@ export const useErpStore = create((set, get) => ({
         role: 'ADMIN',
         department: 'Administration'
       };
-      get()._updateAndSave({
+      get()._updateAndSave((state) => ({
         currentEmployee: adminEmp,
         activeRole: 'ADMIN',
-        simulationMode: false
-      });
+        simulationMode: false,
+        auditLogs: [
+          {
+            id: `AUD-LOGIN-${Date.now()}`,
+            module: 'Auth',
+            documentId: adminEmp.id,
+            action: 'USER_LOGIN',
+            details: `${adminEmp.name} (ADMIN) signed in.`,
+            actor: adminEmp.name,
+            actorRole: 'ADMIN',
+            timestamp: new Date().toISOString()
+          },
+          ...(state.auditLogs || [])
+        ]
+      }));
       return { success: true, employee: adminEmp };
     }
 
@@ -1263,27 +1752,55 @@ export const useErpStore = create((set, get) => ({
     }
 
     if (employee) {
-      // Ensure session object has password intact
+      // Ensure session object has password intact & log live USER_LOGIN session event
       const activeEmployee = {
         ...employee,
         password: employee.password || 'Sieme@123'
       };
-      get()._updateAndSave({
+      get()._updateAndSave((state) => ({
         currentEmployee: activeEmployee,
         activeRole: employee.role,
-        simulationMode: false
-      });
+        simulationMode: false,
+        auditLogs: [
+          {
+            id: `AUD-LOGIN-${Date.now()}`,
+            module: 'Auth',
+            documentId: activeEmployee.id || activeEmployee.code,
+            action: 'USER_LOGIN',
+            details: `${activeEmployee.name} (${activeEmployee.role}) signed in.`,
+            actor: activeEmployee.name,
+            actorRole: activeEmployee.role,
+            timestamp: new Date().toISOString()
+          },
+          ...(state.auditLogs || [])
+        ]
+      }));
       return { success: true, employee: activeEmployee };
     }
     return { success: false, error: 'Invalid Employee ID/Email or Password.' };
   },
 
   logout: () => {
-    get()._updateAndSave({
+    const prevEmp = get().currentEmployee;
+    const prevRole = get().activeRole;
+    get()._updateAndSave((state) => ({
       currentEmployee: null,
       activeRole: null,
-      simulationMode: false
-    });
+      simulationMode: false,
+      auditLogs: prevEmp ? [
+        {
+          id: `AUD-LOGOUT-${Date.now()}`,
+          module: 'Auth',
+          documentId: prevEmp.id || prevEmp.code || 'SESSION',
+          action: 'USER_LOGOUT',
+          details: `${prevEmp.name} (${prevRole || prevEmp.role || 'USER'}) signed out.`,
+          actor: prevEmp.name,
+          actorRole: prevRole || prevEmp.role || 'USER',
+          timestamp: new Date().toISOString()
+        },
+        ...(state.auditLogs || [])
+      ] : state.auditLogs
+    }));
   },
 
   simulateRole: (roleId, simulatedUser = null) => {
@@ -1441,8 +1958,9 @@ export const useErpStore = create((set, get) => ({
     const existing = get().items.find(i => i.id === itemId || i.code === itemId);
     if (!existing) throw new Error('Item not found.');
 
-    get()._updateAndSave((state) => ({
-      items: state.items.map(i => {
+    get()._updateAndSave((state) => {
+      let savedItem = null;
+      const nextItems = state.items.map(i => {
         if (i.id === itemId || i.code === itemId) {
           const nextTraceable = updatedData.isTraceable !== undefined ? Boolean(updatedData.isTraceable) : i.isTraceable;
           const nextTrackingType = nextTraceable ? (updatedData.traceabilityMode || updatedData.trackingType || i.trackingType || 'INDIVIDUAL') : 'QUANTITY';
@@ -1455,7 +1973,7 @@ export const useErpStore = create((set, get) => ({
             batchControl: nextTraceable,
             serialControl: nextTraceable && nextTrackingType !== 'LOT'
           } : {};
-          return hydrateItemMrpFields({
+          savedItem = hydrateItemMrpFields({
             ...i,
             ...(updatedData.optionalValues || {}),
             ...updatedData,
@@ -1463,20 +1981,28 @@ export const useErpStore = create((set, get) => ({
             updatedAt: new Date().toISOString(),
             updatedBy: currentEmp ? currentEmp.name : 'System'
           });
+          return savedItem;
         }
         return i;
-      }),
-      auditLogs: [
-        {
-          id: `AUD-${Date.now()}`,
-          action: 'UPDATE_ITEM',
-          details: `Updated item ${existing.code}`,
-          actor: currentEmp?.name || 'System',
-          timestamp: new Date().toISOString()
-        },
-        ...state.auditLogs
-      ]
-    }));
+      });
+      const synced = savedItem ? propagateItemToDownstream(state, savedItem, existing) : {};
+      return {
+        items: nextItems,
+        ...synced,
+        auditLogs: [
+          {
+            id: `AUD-${Date.now()}`,
+            module: 'Engineering > Item Master',
+            documentId: savedItem?.code || existing.code,
+            action: 'UPDATE_ITEM',
+            details: `Updated item ${existing.code} (${savedItem?.name || existing.name}) & propagated across dependent modules`,
+            actor: currentEmp?.name || 'System',
+            timestamp: new Date().toISOString()
+          },
+          ...state.auditLogs
+        ]
+      };
+    });
   },
 
   submitItemForApproval: (itemId) => {
@@ -1793,24 +2319,38 @@ export const useErpStore = create((set, get) => ({
       throw new Error(`Circular BOM reference blocked: ${targetParent} cannot contain itself as a component.`);
     }
 
-    get()._updateAndSave((state) => ({
-      boms: state.boms.map(b => (b.id === bomId || b.bomNumber === bomId) ? {
-        ...b,
-        ...updatedData,
-        updatedAt: new Date().toISOString(),
-        updatedBy: currentEmp ? currentEmp.name : 'System'
-      } : b),
-      auditLogs: [
-        {
-          id: `AUD-${Date.now()}`,
-          action: 'UPDATE_BOM',
-          details: `Updated BOM ${existing.bomNumber}`,
-          actor: currentEmp?.name || 'System',
-          timestamp: new Date().toISOString()
-        },
-        ...state.auditLogs
-      ]
-    }));
+    get()._updateAndSave((state) => {
+      let savedBom = existing;
+      const nextBoms = state.boms.map(b => {
+        if (b.id === bomId || b.bomNumber === bomId) {
+          savedBom = {
+            ...b,
+            ...updatedData,
+            updatedAt: new Date().toISOString(),
+            updatedBy: currentEmp ? currentEmp.name : 'System'
+          };
+          return savedBom;
+        }
+        return b;
+      });
+      const synced = propagateBomToDownstream(state, savedBom);
+      return {
+        boms: nextBoms,
+        ...synced,
+        auditLogs: [
+          {
+            id: `AUD-${Date.now()}`,
+            module: 'Engineering > BOM',
+            documentId: savedBom.bomNumber || existing.bomNumber,
+            action: 'UPDATE_BOM',
+            details: `Updated BOM ${existing.bomNumber} and synced draft PRs/unreleased MOs`,
+            actor: currentEmp?.name || 'System',
+            timestamp: new Date().toISOString()
+          },
+          ...state.auditLogs
+        ]
+      };
+    });
   },
 
   submitBOMForApproval: (bomId) => {
@@ -2065,14 +2605,18 @@ export const useErpStore = create((set, get) => ({
   updateVendor: (vendorIdOrCode, vendorData) => {
     const currentEmp = get().currentEmployee;
     const cleanId = String(vendorIdOrCode || '').toUpperCase();
-    get()._updateAndSave((state) => ({
-      vendors: (state.vendors || []).map(v => {
+    const prevVendor = (get().vendors || []).find(v =>
+      String(v.id || '').toUpperCase() === cleanId || String(v.code || v.partner_code || '').toUpperCase() === cleanId
+    );
+    get()._updateAndSave((state) => {
+      let savedVendor = null;
+      const nextVendors = (state.vendors || []).map(v => {
         const vId = String(v.id || '').toUpperCase();
         const vCode = String(v.code || v.partner_code || '').toUpperCase();
         if (vId === cleanId || vCode === cleanId) {
           const updatedName = vendorData.name || vendorData.partner_name || v.name || v.partner_name;
           const updatedStatus = vendorData.status || (vendorData.partner_status?.toUpperCase() === 'ACTIVE' ? 'APPROVED' : vendorData.partner_status) || v.status;
-          return {
+          savedVendor = {
             ...v,
             ...vendorData,
             name: updatedName,
@@ -2086,10 +2630,28 @@ export const useErpStore = create((set, get) => ({
             updatedBy: currentEmp ? currentEmp.name : 'Purchase Manager',
             updatedAt: new Date().toISOString()
           };
+          return savedVendor;
         }
         return v;
-      })
-    }));
+      });
+      const synced = savedVendor ? propagateVendorToDownstream(state, savedVendor, prevVendor) : {};
+      return {
+        vendors: nextVendors,
+        ...synced,
+        auditLogs: [
+          {
+            id: `AUD-${Date.now()}`,
+            module: 'Purchase > Partners',
+            documentId: savedVendor?.code || cleanId,
+            action: 'UPDATE_VENDOR',
+            details: `Updated vendor ${savedVendor?.name || cleanId} & synced active POs/mappings/items`,
+            actor: currentEmp ? currentEmp.name : 'Purchase Manager',
+            timestamp: new Date().toISOString()
+          },
+          ...(state.auditLogs || [])
+        ]
+      };
+    });
     return true;
   },
 
@@ -2454,27 +3016,35 @@ export const useErpStore = create((set, get) => ({
 
   createPurchaseOrder: (poData) => {
     const currentEmp = get().currentEmployee;
-    const poNumber = `PO-${new Date().getFullYear()}-${String(get().purchaseOrders.length + 1).padStart(4, '0')}`;
-    const qty = Number(poData.quantity) || 1;
-    const rate = Number(poData.rate) || 0;
+    const poNumber = poData.poNumber || `PO-${new Date().getFullYear()}-${String(get().purchaseOrders.length + 1).padStart(4, '0')}`;
+    const incomingLines = Array.isArray(poData.lines) ? poData.lines : (Array.isArray(poData.items) ? poData.items : []);
+    const qty = Number(poData.quantity) || incomingLines.reduce((s, l) => s + Number(l.orderedQty || l.quantity || 0), 0) || 1;
+    const rate = Number(poData.rate) || Number(incomingLines[0]?.unitPrice || incomingLines[0]?.rate || 0);
+    const totalAmount = incomingLines.length > 1
+      ? incomingLines.reduce((s, l) => s + (Number(l.orderedQty || l.quantity || 0) * Number(l.unitPrice || l.rate || rate)), 0)
+      : (qty * rate);
 
     const newPO = {
       id: `PO-${Date.now()}`,
       poNumber,
       poType: poData.poType || 'RAW_MATERIAL', // RAW_MATERIAL | JOB_WORK
+      prId: poData.prId || poData.linkedPrId || null,
+      prNumber: poData.prNumber || poData.requisitionNo || null,
       vendorId: poData.vendorId,
       vendorCode: poData.vendorCode,
       vendorName: poData.vendorName,
-      itemId: poData.itemId,
-      itemCode: poData.itemCode,
-      itemName: poData.itemName,
+      itemId: poData.itemId || incomingLines[0]?.itemId,
+      itemCode: poData.itemCode || incomingLines[0]?.itemCode,
+      itemName: poData.itemName || incomingLines[0]?.itemName,
       description: poData.description || '',
+      lines: incomingLines,
+      items: incomingLines,
       quantity: qty,
       receivedQuantity: 0,
       outstandingQuantity: qty,
-      uom: poData.uom || 'PCS',
+      uom: poData.uom || incomingLines[0]?.uom || 'PCS',
       rate,
-      totalAmount: qty * rate,
+      totalAmount,
       expectedDeliveryDate: poData.expectedDeliveryDate || '',
       purchaseConditions: poData.purchaseConditions || 'Standard Inspection & Quality Acceptance Terms apply.',
       supportingDocRef: poData.supportingDocRef || '',
@@ -3620,6 +4190,16 @@ export const useErpStore = create((set, get) => ({
 
     get()._updateAndSave((state) => ({
       stockAdjustments: [newSA, ...(state.stockAdjustments || [])],
+      items: (state.items || []).map((it) => {
+        const itCode = String(it.code || it.item_code || '').toUpperCase();
+        if (itCode !== String(itemCode || '').toUpperCase()) return it;
+        return hydrateItemMrpFields({
+          ...it,
+          currentStock: Math.max(0, physQty),
+          okstQty: Math.max(0, physQty),
+          ...(rackLocation ? { rackLocation, assignedRack: rackLocation } : {})
+        });
+      }),
       transactions: [newTx, ...state.transactions],
       stockLedger: [newLedgerEntry, ...(state.stockLedger || [])]
     }));
@@ -3641,6 +4221,8 @@ export const useErpStore = create((set, get) => ({
     const isOkst = result === 'OKST' || result === 'APPROVED';
     const newQualityStatus = isOkst ? 'OKST' : 'RJST';
     const assignedRack = targetLocation || (isOkst ? (comp.currentRack || 'RCK-A-01') : 'RED-BIN-01');
+    const assignedShelf = inspectionData.shelf || comp.shelf || (isOkst ? 'S-1' : 'R-1');
+    const assignedBin = inspectionData.bin || comp.bin || (isOkst ? 'B-1' : 'RB-1');
     const targetZone = isOkst ? 'STORES' : 'REDBIN';
     const newLifecycle = isOkst ? 'STORED' : 'BLOCKED';
 
@@ -4371,6 +4953,81 @@ export const useErpStore = create((set, get) => ({
     }));
   },
 
+  issueMaterialRequisitionSlip: ({ slipId, rackScanned, issuedSerials = [] }) => {
+    const slip = (get().materialRequisitions || []).find(s => s.id === slipId || s.slipNumber === slipId);
+    if (!slip) throw new Error('Material Requisition Slip not found.');
+    const currentEmp = get().currentEmployee;
+    const timestamp = new Date().toISOString();
+    const actor = currentEmp ? currentEmp.name : 'Stores Issuer';
+    const qty = Number(slip.requestedQuantity || 1);
+
+    get()._updateAndSave((state) => ({
+      materialRequisitions: (state.materialRequisitions || []).map((s) =>
+        (s.id === slip.id || s.slipNumber === slip.slipNumber)
+          ? {
+              ...s,
+              status: 'ISSUED',
+              issuedQuantity: qty,
+              issuedBy: actor,
+              issuedAt: timestamp,
+              issuedSerials
+            }
+          : s
+      ),
+      componentIdentities: issuedSerials.length > 0
+        ? (state.componentIdentities || []).map((c) =>
+            issuedSerials.includes(c.componentId)
+              ? { ...c, custodyLocation: 'PRODUCTION', lifecycleStatus: 'WIP', currentRack: 'PRODUCTION_FLOOR' }
+              : c
+          )
+        : state.componentIdentities,
+      items: (state.items || []).map((it) =>
+        String(it.code || it.item_code || '').toUpperCase() === String(slip.itemCode || '').toUpperCase()
+          ? hydrateItemMrpFields({ ...it, currentStock: Math.max(0, Number(it.currentStock ?? it.okstQty ?? 0) - qty) })
+          : it
+      ),
+      transactions: [
+        {
+          id: `TX-${Date.now()}`,
+          transactionId: `TX-MRS-${Date.now()}`,
+          materialId: slip.itemCode,
+          batchId: issuedSerials[0] || slip.slipNumber,
+          quantity: qty,
+          uom: slip.uom || 'NOS',
+          sourceLocation: rackScanned || slip.sourceRack || 'RCK-A-01',
+          destinationLocation: `PRODUCTION (${slip.moNumber || 'FLOOR'})`,
+          type: 'MATERIAL_ISSUE',
+          qualityState: 'OKST',
+          lifecycleState: 'WIP',
+          employee: actor,
+          timestamp,
+          linkedDocument: slip.slipNumber,
+          remarks: `Issued ${qty} ${slip.uom || 'NOS'} of ${slip.itemCode} against ${slip.slipNumber}`
+        },
+        ...(state.transactions || [])
+      ],
+      stockLedger: [
+        {
+          ledger_id: `SL-${Date.now()}`,
+          id: `SL-${Date.now()}`,
+          date: timestamp,
+          item_code: slip.itemCode,
+          item_name: slip.itemName,
+          transaction_type: 'MATERIAL_ISSUE',
+          reference_doc: slip.slipNumber,
+          from_location: rackScanned || slip.sourceRack || 'RCK-A-01',
+          to_location: `PRODUCTION_WIP (${slip.moNumber || 'FLOOR'})`,
+          qty_in: 0,
+          qty_out: qty,
+          balance_qty: Math.max(0, ((state.stockLedger?.[0]?.balance_qty || qty) - qty)),
+          recorded_by: actor
+        },
+        ...(state.stockLedger || [])
+      ]
+    }));
+    return { slipNumber: slip.slipNumber, status: 'ISSUED' };
+  },
+
   issueMaterialToProduction: (issueData) => {
     const { moId, componentId, rackScanned } = issueData;
     const mo = get().manufacturingOrders.find(m => m.id === moId);
@@ -4577,6 +5234,11 @@ export const useErpStore = create((set, get) => ({
         (a.pumpSerialNumber === testData.pumpSerial || a.assemblyCode === testData.pumpSerial)
           ? { ...a, testStatus: isPass ? 'PASSED' : 'FAILED', testReportNumber }
           : a
+      ),
+      finishedGoods: (state.finishedGoods || []).map(f =>
+        (f.serialNumber === testData.pumpSerial || f.pumpSerialNumber === testData.pumpSerial)
+          ? { ...f, qualityStatus: isPass ? 'OKST' : 'RJST', testReportNumber }
+          : f
       )
     }));
 
@@ -4859,16 +5521,16 @@ export const useErpStore = create((set, get) => ({
     const timestamp = new Date().toISOString();
     const returnNumber = `JWR-26-${String((get().jobWorkReturns?.length || 0) + 1).padStart(4, '0')}`;
 
-    // Handle returnedPieces or returnedComponents
+    // Handle returnedPieces or returnedComponents cleanly (never turn 0 into 8/1)
     const pieces = returnData.returnedPieces || returnData.returnedComponents || [];
-    const acceptedCount = returnData.acceptedQuantity !== undefined 
-      ? returnData.acceptedQuantity 
-      : pieces.filter(p => p.result === 'OKST').length || 8;
-    const rejectedCount = returnData.rejectedQuantity !== undefined 
-      ? returnData.rejectedQuantity 
-      : pieces.filter(p => p.result === 'RJST').length || 1;
-    const reworkCount = returnData.reworkQuantity || 0;
-    const sentQty = dispatch.totalPieces || dispatch.quantity || 10;
+    const acceptedCount = returnData.acceptedQuantity !== undefined
+      ? Number(returnData.acceptedQuantity)
+      : pieces.filter(p => p.result === 'OKST').length;
+    const rejectedCount = returnData.rejectedQuantity !== undefined
+      ? Number(returnData.rejectedQuantity)
+      : pieces.filter(p => p.result === 'RJST').length;
+    const reworkCount = Number(returnData.reworkQuantity || 0);
+    const sentQty = dispatch.totalPieces || dispatch.quantity || (acceptedCount + rejectedCount + reworkCount) || 10;
     const pendingCount = Math.max(0, sentQty - (acceptedCount + rejectedCount + reworkCount));
 
     const newJWReturn = {
@@ -4900,7 +5562,10 @@ export const useErpStore = create((set, get) => ({
 
     get()._updateAndSave((state) => ({
       jobWorkReturns: [newJWReturn, ...(state.jobWorkReturns || [])],
-      jobWorkPOs: (state.jobWorkPOs || []).map(j => (j.id === dispatch.jwPoId || j.poNumber === dispatch.jwPoNumber) ? {
+      jobWorkPOs: (state.jobWorkPOs || []).map(j => (
+        (dispatch.jwPoId && j.id === dispatch.jwPoId) ||
+        (dispatch.jwPoNumber && j.poNumber === dispatch.jwPoNumber)
+      ) ? {
         ...j,
         returnedQuantity: (j.returnedQuantity || 0) + (acceptedCount + rejectedCount),
         acceptedQuantity: (j.acceptedQuantity || 0) + acceptedCount,
@@ -5731,22 +6396,35 @@ export const useErpStore = create((set, get) => ({
 
   updateCustomer: (customerCode, custData) => {
     const currentEmp = get().currentEmployee;
-    const updater = (list) => (list || []).map(c => {
-      if ((c.customer_code && c.customer_code.toUpperCase() === String(customerCode).toUpperCase()) ||
-          (c.id && c.id.toUpperCase() === String(customerCode).toUpperCase())) {
-        return {
-          ...c,
-          ...custData,
-          modified_by: currentEmp ? currentEmp.name : 'Sales Manager',
-          modified_at: new Date().toISOString()
-        };
-      }
-      return c;
-    });
+    const prevCustomer = (get().customers || []).find(c =>
+      (c.customer_code && c.customer_code.toUpperCase() === String(customerCode).toUpperCase()) ||
+      (c.id && c.id.toUpperCase() === String(customerCode).toUpperCase())
+    );
 
-    get()._updateAndSave((state) => ({
-      customers: updater(state.customers)
-    }));
+    get()._updateAndSave((state) => {
+      let savedCustomer = null;
+      const nextCustomers = (state.customers || []).map(c => {
+        if ((c.customer_code && c.customer_code.toUpperCase() === String(customerCode).toUpperCase()) ||
+            (c.id && c.id.toUpperCase() === String(customerCode).toUpperCase())) {
+          const resolvedName = custData.name || custData.customer_name || c.name || c.customer_name;
+          savedCustomer = {
+            ...c,
+            ...custData,
+            name: resolvedName,
+            customer_name: resolvedName,
+            modified_by: currentEmp ? currentEmp.name : 'Sales Manager',
+            modified_at: new Date().toISOString()
+          };
+          return savedCustomer;
+        }
+        return c;
+      });
+      const synced = savedCustomer ? propagateCustomerToDownstream(state, savedCustomer, prevCustomer) : {};
+      return {
+        customers: nextCustomers,
+        ...synced
+      };
+    });
     return true;
   },
 
@@ -5919,9 +6597,29 @@ export const useErpStore = create((set, get) => ({
       if ((s.so_no && s.so_no.toUpperCase() === String(soNo).toUpperCase()) ||
           (s.soNumber && s.soNumber.toUpperCase() === String(soNo).toUpperCase()) ||
           (s.id && s.id.toUpperCase() === String(soNo).toUpperCase())) {
+        const nextQty = Number(soData.orderedQuantity ?? soData.qty ?? s.orderedQuantity ?? s.qty ?? 1);
+        const nextRate = Number(soData.pricePerUnit ?? soData.rate ?? s.pricePerUnit ?? s.rate ?? 18000);
+        const recalcSub = (soData.orderedQuantity !== undefined || soData.qty !== undefined || soData.pricePerUnit !== undefined || soData.rate !== undefined)
+          ? nextQty * nextRate
+          : Number(soData.subtotal ?? s.subtotal ?? (nextQty * nextRate));
+        const recalcTax = (soData.tax_amount !== undefined)
+          ? Number(soData.tax_amount)
+          : Math.round(recalcSub * 0.18 * 100) / 100;
+        const recalcGrand = (soData.grand_total !== undefined && soData.orderedQuantity === undefined && soData.pricePerUnit === undefined)
+          ? Number(soData.grand_total)
+          : (recalcSub + recalcTax);
+
         return {
           ...s,
           ...soData,
+          qty: nextQty,
+          orderedQuantity: nextQty,
+          rate: nextRate,
+          pricePerUnit: nextRate,
+          subtotal: recalcSub,
+          tax_amount: recalcTax,
+          grand_total: recalcGrand,
+          total_amount: recalcGrand,
           modified_by: currentEmp ? currentEmp.name : 'Sales Manager',
           modified_at: new Date().toISOString()
         };
@@ -6015,32 +6713,46 @@ export const useErpStore = create((set, get) => ({
     const currentEmp = get().currentEmployee;
     const count = (get().salesDispatches?.length || 0) + 1;
     const dcNumber = dispatchData.dispatch_no || dispatchData.dcNumber || `DC-${new Date().getFullYear()}-SMP-${String(count).padStart(4, '0')}`;
+    const targetSoNo = String(dispatchData.so_no || dispatchData.sales_order_id || '').toUpperCase();
+    const matchedSO = (get().salesOrders || []).find(
+      (s) =>
+        (s.so_no && s.so_no.toUpperCase() === targetSoNo) ||
+        (s.soNumber && s.soNumber.toUpperCase() === targetSoNo) ||
+        (s.id && s.id.toUpperCase() === targetSoNo)
+    );
+    const matchedCustomer = (get().customers || []).find(
+      (c) =>
+        (matchedSO?.customer_code && String(c.customer_code || '').toUpperCase() === String(matchedSO.customer_code).toUpperCase()) ||
+        (dispatchData.customer_code && String(c.customer_code || '').toUpperCase() === String(dispatchData.customer_code).toUpperCase())
+    );
+    const resolvedSerial = dispatchData.pump_serial || dispatchData.pumpSerialNumber || `PUMP-${new Date().getFullYear()}-SMP-${String(count).padStart(4, '0')}`;
     const newDispatch = {
       id: `DSP-SMP-${String(count).padStart(4, '0')}`,
       dispatch_no: dcNumber,
       dcNumber,
-      sales_order_id: dispatchData.sales_order_id || dispatchData.so_no || 'SO-SMP-0001',
-      so_no: dispatchData.so_no || dispatchData.sales_order_id || 'SO-2026-SMP-0001',
-      customer_id: dispatchData.customer_id || 'CUST-SMP-001',
-      customer_code: dispatchData.customer_code || 'CU-SMP-0001',
-      customerName: dispatchData.customerName || 'Customer Client',
+      sales_order_id: matchedSO?.id || dispatchData.sales_order_id || dispatchData.so_no || 'SO-SMP-0001',
+      so_no: matchedSO?.so_no || dispatchData.so_no || dispatchData.sales_order_id || 'SO-2026-SMP-0001',
+      customer_id: dispatchData.customer_id || matchedSO?.customer_id || matchedCustomer?.id || 'CUST-SMP-001',
+      customer_code: dispatchData.customer_code || matchedSO?.customer_code || matchedCustomer?.customer_code || 'CU-SMP-0001',
+      customerName: dispatchData.customerName || matchedSO?.customerName || matchedCustomer?.customer_name || 'Customer Client',
       dispatch_date: dispatchData.dispatch_date || new Date().toISOString().slice(0, 10),
       dispatchDate: dispatchData.dispatch_date || new Date().toISOString().slice(0, 10),
-      warehouse_id: dispatchData.warehouse_id || 'WH-TEST-01',
-      ship_to_address: dispatchData.ship_to_address || 'Warehouse Zone',
+      warehouse_id: dispatchData.warehouse_id || 'WH-BLR-01',
+      ship_to_address: dispatchData.ship_to_address || matchedSO?.shipping_address || matchedCustomer?.shipping_address || 'Customer Site Address',
       transporter: dispatchData.transporter || 'Sample Logistics',
       courierOrDriver: dispatchData.transporter || 'Sample Logistics',
       vehicle_no: dispatchData.vehicle_no || 'TN-SMP-1000',
       vehicleNumber: dispatchData.vehicle_no || 'TN-SMP-1000',
       lr_tracking_no: dispatchData.lr_tracking_no || `LR-SMP-${String(count).padStart(5, '0')}`,
       lr_number: dispatchData.lr_tracking_no || `LR-SMP-${String(count).padStart(5, '0')}`,
+      eway_bill_no: dispatchData.eway_bill_no || dispatchData.ewayBillNo || '',
       dispatch_status: dispatchData.status || 'Prepared',
       status: dispatchData.status || 'Prepared',
       total_packages: Number(dispatchData.total_packages) || 1,
       total_qty: Number(dispatchData.total_qty || dispatchData.dispatch_qty) || 1,
-      pump_serial: dispatchData.pump_serial || dispatchData.pumpSerialNumber || `PUMP-2026-SMP-${String(count).padStart(4, '0')}`,
-      pumpSerialNumber: dispatchData.pump_serial || dispatchData.pumpSerialNumber || `PUMP-2026-SMP-${String(count).padStart(4, '0')}`,
-      item_code: dispatchData.item_code || 'FT-1530-ASM',
+      pump_serial: resolvedSerial,
+      pumpSerialNumber: resolvedSerial,
+      item_code: dispatchData.item_code || matchedSO?.item_code || 'FT-1530-ASM',
       packing_type: dispatchData.packing_type || 'Wooden Crate',
       gross_weight_kg: Number(dispatchData.gross_weight_kg) || 12.5,
       net_weight_kg: Number(dispatchData.net_weight_kg) || 11.0,
@@ -6084,12 +6796,18 @@ export const useErpStore = create((set, get) => ({
     const currentEmp = get().currentEmployee;
     const nowStr = new Date().toISOString();
     let affectedSoNo = null;
+    let dispatchQty = 1;
+    let shippedSerial = null;
+    let shippedCustomer = null;
 
     const updater = (list) => (list || []).map(d => {
       if ((d.dispatch_no && d.dispatch_no.toUpperCase() === String(dcNo).toUpperCase()) ||
           (d.dcNumber && d.dcNumber.toUpperCase() === String(dcNo).toUpperCase()) ||
           (d.id && d.id.toUpperCase() === String(dcNo).toUpperCase())) {
         affectedSoNo = d.so_no || d.sales_order_id;
+        dispatchQty = Number(d.total_qty || d.dispatch_qty || 1);
+        shippedSerial = d.pump_serial || d.pumpSerialNumber;
+        shippedCustomer = d.customerName || d.customer_name;
         return {
           ...d,
           status: 'Dispatched',
@@ -6104,9 +6822,20 @@ export const useErpStore = create((set, get) => ({
 
     get()._updateAndSave((state) => ({
       salesDispatches: updater(state.salesDispatches),
+      finishedGoods: shippedSerial ? (state.finishedGoods || []).map((fg) =>
+        (fg.serialNumber === shippedSerial || fg.pumpSerialNumber === shippedSerial)
+          ? { ...fg, lifecycleStatus: 'DISPATCHED', custodyLocation: 'CUSTOMER', dispatchedAt: nowStr, customerName: shippedCustomer || fg.customerName }
+          : fg
+      ) : state.finishedGoods,
       salesOrders: affectedSoNo ? (state.salesOrders || []).map(s => {
         if (s.so_no === affectedSoNo || s.soNumber === affectedSoNo || s.id === affectedSoNo) {
-          return { ...s, status: 'Partially Dispatched' };
+          const nextDispQty = (Number(s.dispatchedQuantity) || 0) + dispatchQty;
+          const orderedQty = Number(s.orderedQuantity || s.qty || 1);
+          return {
+            ...s,
+            dispatchedQuantity: nextDispQty,
+            status: nextDispQty >= orderedQty ? 'Completed' : 'Partially Dispatched'
+          };
         }
         return s;
       }) : state.salesOrders
@@ -6147,23 +6876,52 @@ export const useErpStore = create((set, get) => ({
 
   createSalesInvoice: (invData) => {
     const count = (get().salesInvoices?.length || 0) + 1;
-    const invNo = invData.invoice_no || `INV-2026-SMP-${String(count).padStart(4, '0')}`;
+    const invNo = invData.invoice_no || `INV-${new Date().getFullYear()}-SMP-${String(count).padStart(4, '0')}`;
+    const dcKey = String(invData.dispatch_no || '').toUpperCase();
+    const matchedDc = (get().salesDispatches || []).find(
+      (d) =>
+        (d.dispatch_no && d.dispatch_no.toUpperCase() === dcKey) ||
+        (d.dcNumber && d.dcNumber.toUpperCase() === dcKey) ||
+        (d.id && d.id.toUpperCase() === dcKey)
+    );
+    const soKey = String(invData.so_no || matchedDc?.so_no || matchedDc?.sales_order_id || '').toUpperCase();
+    const matchedSo = (get().salesOrders || []).find(
+      (s) =>
+        (s.so_no && s.so_no.toUpperCase() === soKey) ||
+        (s.soNumber && s.soNumber.toUpperCase() === soKey) ||
+        (s.id && s.id.toUpperCase() === soKey)
+    );
+    const resolvedTaxable = invData.taxable_value !== undefined && invData.taxable_value !== ''
+      ? Number(invData.taxable_value)
+      : Number(matchedSo?.subtotal || matchedSo?.grand_total || 300000);
+    const resolvedTax = invData.tax !== undefined && invData.tax !== ''
+      ? Number(invData.tax)
+      : Math.round(resolvedTaxable * 0.18 * 100) / 100;
+    const resolvedTotal = invData.total_amount !== undefined && invData.total_amount !== ''
+      ? Number(invData.total_amount)
+      : (resolvedTaxable + resolvedTax);
+
     const newInv = {
       id: `INV-${Date.now()}`,
       invoice_no: invNo,
       invoice_date: invData.invoice_date || new Date().toISOString().slice(0, 10),
-      dispatch_no: invData.dispatch_no || 'DC-2026-SMP-0001',
-      so_no: invData.so_no || 'SO-2026-SMP-0001',
-      customer_name: invData.customer_name || 'Customer Client',
-      customer_code: invData.customer_code || 'CU-SMP-0001',
-      taxable_value: Number(invData.taxable_value) || 300000,
-      tax: Number(invData.tax) || 54000,
-      total_amount: Number(invData.total_amount) || 354000,
+      dispatch_no: invData.dispatch_no || matchedDc?.dispatch_no || 'DC-2026-SMP-0001',
+      so_no: invData.so_no || matchedDc?.so_no || matchedSo?.so_no || 'SO-2026-SMP-0001',
+      customer_name: invData.customer_name || matchedDc?.customerName || matchedSo?.customerName || 'Customer Client',
+      customer_code: invData.customer_code || matchedDc?.customer_code || matchedSo?.customer_code || 'CU-SMP-0001',
+      taxable_value: resolvedTaxable,
+      tax: resolvedTax,
+      total_amount: resolvedTotal,
       due_date: invData.due_date || new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10),
       payment_status: invData.payment_status || 'Open'
     };
     get()._updateAndSave((state) => ({
-      salesInvoices: [newInv, ...(state.salesInvoices || [])]
+      salesInvoices: [newInv, ...(state.salesInvoices || [])],
+      salesDispatches: matchedDc ? (state.salesDispatches || []).map((d) =>
+        (d.id === matchedDc.id || d.dispatch_no === matchedDc.dispatch_no)
+          ? { ...d, invoice_no: invNo, invoiced_at: new Date().toISOString() }
+          : d
+      ) : state.salesDispatches
     }));
     return newInv;
   },
@@ -6277,10 +7035,11 @@ export const useErpStore = create((set, get) => ({
     const actor = get().currentEmployee?.name || 'Production Planner';
     const actorRole = get().activeRole || 'SYSTEM';
     const reasonTxt = mrpUpdates.changeReason ? ` · Reason: ${mrpUpdates.changeReason}` : '';
-    get()._updateAndSave((state) => ({
-      items: (state.items || []).map((it) => {
+    get()._updateAndSave((state) => {
+      let savedItem = null;
+      const nextItems = (state.items || []).map((it) => {
         if ((it.code || it.item_code || '').toUpperCase() !== codeUpper) return it;
-        return hydrateItemMrpFields({
+        savedItem = hydrateItemMrpFields({
           ...it,
           ...mrpUpdates,
           mrpConfigured: true,
@@ -6288,24 +7047,30 @@ export const useErpStore = create((set, get) => ({
           changedBy: actor,
           updatedAt: new Date().toISOString()
         });
-      }),
-      auditLogs: [
-        {
-          id: `AUD-${Date.now()}`,
-          module: 'Production > MRP',
-          documentId: codeUpper,
-          fieldChanged: 'MRP 1-4 Parameters',
-          oldValue: `Method:${prevItem.planningMethod || '-'}, Safety:${prevItem.safetyStock ?? '-'}, MOQ:${prevItem.moq ?? '-'}`,
-          newValue: `Method:${mrpUpdates.planningMethod || prevItem.planningMethod || '-'}, Safety:${mrpUpdates.safetyStock ?? '-'}, MOQ:${mrpUpdates.moq ?? '-'}${reasonTxt}`,
-          action: 'UPDATE_ITEM_MRP',
-          details: `Updated MRP parameters for ${codeUpper}${reasonTxt}`,
-          actor,
-          actorRole,
-          timestamp: new Date().toISOString()
-        },
-        ...(state.auditLogs || [])
-      ]
-    }));
+        return savedItem;
+      });
+      const synced = savedItem ? propagateItemToDownstream(state, savedItem, prevItem) : {};
+      return {
+        items: nextItems,
+        ...synced,
+        auditLogs: [
+          {
+            id: `AUD-${Date.now()}`,
+            module: 'Production > MRP',
+            documentId: codeUpper,
+            fieldChanged: 'MRP 1-4 Parameters',
+            oldValue: `Method:${prevItem.planningMethod || '-'}, Safety:${prevItem.safetyStock ?? '-'}, MOQ:${prevItem.moq ?? '-'}`,
+            newValue: `Method:${mrpUpdates.planningMethod || prevItem.planningMethod || '-'}, Safety:${mrpUpdates.safetyStock ?? '-'}, MOQ:${mrpUpdates.moq ?? '-'}${reasonTxt}`,
+            action: 'UPDATE_ITEM_MRP',
+            details: `Updated MRP parameters for ${codeUpper}${reasonTxt}`,
+            actor,
+            actorRole,
+            timestamp: new Date().toISOString()
+          },
+          ...(state.auditLogs || [])
+        ]
+      };
+    });
   },
 
   saveSalesForecast: (fcData) => {
@@ -6696,11 +7461,16 @@ export const useErpStore = create((set, get) => ({
     } else {
       const count = (get().jwManufacturingOrders || []).length + 1;
       const jwNo = `JW-MRP-${new Date().getFullYear()}-${String(count).padStart(4, '0')}`;
+      const matchedVendor = (get().vendors || []).find(
+        (v) =>
+          (prop.vendorCode && (String(v.code || v.partner_code || '').toUpperCase() === String(prop.vendorCode).toUpperCase() || String(v.id || '').toUpperCase() === String(prop.vendorCode).toUpperCase())) ||
+          (prop.vendorName && String(v.name || v.partner_name || '').toUpperCase() === String(prop.vendorName).toUpperCase())
+      );
       const newJw = {
         id: jwNo,
         moNumber: jwNo,
-        vendorId: prop.vendorCode || 'SUB001',
-        vendorName: prop.vendorCode || 'Subcontractor',
+        vendorId: matchedVendor?.id || prop.vendorCode || 'SUB001',
+        vendorName: matchedVendor?.name || matchedVendor?.partner_name || prop.vendorName || prop.vendorCode || 'Subcontractor',
         outputItemCode: prop.itemCode,
         outputItemName: prop.itemName,
         plannedQuantity: prop.qty,

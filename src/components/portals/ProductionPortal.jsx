@@ -516,8 +516,8 @@ export const ProductionPortal = ({
         title: m.productModel || 'Manufacturing Order',
         subtitle: `Target: ${m.targetQuantity || 0} Units`,
         requestedBy: m.createdBy || 'Production Staff',
-        remarks: m.rejectionRemarks || m.remarks || 'Returned by manager for production schedule/material review',
-        date: m.rejectionDate || m.updatedAt || m.startDate || 'Recent',
+        remarks: m.rejectionReason || m.rejectionRemarks || m.remarks || 'Returned by manager for production schedule/material review',
+        date: m.rejectedAt || m.rejectionDate || m.updatedAt || m.startDate || 'Recent',
         targetTab: 'orders'
       }));
 
@@ -530,8 +530,8 @@ export const ProductionPortal = ({
         title: m.itemName || m.itemCode || 'Material Requisition Slip',
         subtitle: `Req Qty: ${m.requestedQuantity || 0}`,
         requestedBy: m.createdBy || 'Production Staff',
-        remarks: m.rejectionRemarks || m.remarks || 'Returned by manager for shortage/rack review',
-        date: m.rejectionDate || m.updatedAt || 'Recent',
+        remarks: m.rejectionReason || m.rejectionRemarks || m.remarks || 'Returned by manager for shortage/rack review',
+        date: m.rejectedAt || m.rejectionDate || m.updatedAt || 'Recent',
         targetTab: 'slips'
       }));
 
@@ -814,8 +814,11 @@ export const ProductionPortal = ({
     try {
       const serials = issueMrsForm.scannedSerialsText.split(',').map(s => s.trim()).filter(Boolean);
       const res = issueMaterialRequisitionSlip({
+        slipId: selectedMrsForIssue.id || selectedMrsForIssue.slipNumber,
         mrsId: selectedMrsForIssue.slipNumber || selectedMrsForIssue.id,
+        issuedSerials: serials,
         scannedSerials: serials,
+        rackScanned: issueMrsForm.rackLocation,
         rackLocation: issueMrsForm.rackLocation
       });
       setFeedback({
@@ -2534,6 +2537,10 @@ export const ProductionPortal = ({
                                     type="button"
                                     onClick={() => {
                                       setSelectedMrsForIssue(slip);
+                                      setIssueMrsForm({
+                                        rackLocation: slip.sourceRack || 'RCK-A-01',
+                                        scannedSerialsText: `${slip.itemCode || 'FT-CMP'}-0001`
+                                      });
                                       setIsIssueMrsModalOpen(true);
                                     }}
                                     className="px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold transition-all shadow-2xs active:scale-95 cursor-pointer"
@@ -2557,6 +2564,161 @@ export const ProductionPortal = ({
                         </tr>
                       );
                     })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        )}
+
+        {activeTab === 'wip' && (
+          <div className="bg-white rounded-[28px] border border-[#EBEBEB] p-6 shadow-finsera space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-gray-100">
+              <div>
+                <h3 className="text-base sm:text-lg font-bold text-gray-900">Machining &amp; Shop Floor WIP Moves</h3>
+                <p className="text-xs text-gray-500">Operation-to-operation workstation transfers and scrap tracking ({wipOperations.length} logs).</p>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIsLogMoveModalOpen(true)}
+                  className="px-4 py-2 bg-[#272727] text-white rounded-full text-xs font-bold hover:bg-black cursor-pointer"
+                >
+                  + Log WIP Move
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsScrapModalOpen(true)}
+                  className="px-4 py-2 bg-rose-50 text-rose-700 border border-rose-200 rounded-full text-xs font-bold hover:bg-rose-100 cursor-pointer"
+                >
+                  Log Machining Scrap
+                </button>
+              </div>
+            </div>
+            {wipOperations.length === 0 ? (
+              <div className="p-8 text-center text-xs text-gray-500 bg-gray-50 rounded-2xl border border-dashed border-gray-200">
+                No WIP workstation moves logged yet. Click &ldquo;+ Log WIP Move&rdquo; to record an operation transfer.
+              </div>
+            ) : (
+              <div className="overflow-x-auto rounded-2xl border border-gray-100">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-gray-50 text-gray-500 uppercase text-[10px]">
+                    <tr>
+                      <th className="py-3 px-4">Move / Serial</th>
+                      <th className="py-3 px-4">Item Code</th>
+                      <th className="py-3 px-4">From -&gt; To</th>
+                      <th className="py-3 px-4">Workstation</th>
+                      <th className="py-3 px-4">Operator</th>
+                      <th className="py-3 px-4">Timestamp</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-100">
+                    {wipOperations.slice(0, 25).map((op, idx) => (
+                      <tr key={op.id || op.moveId || idx} className="hover:bg-gray-50/70">
+                        <td className="py-3 px-4 font-mono font-bold text-gray-900">{op.pieceSerial || op.componentId || op.moveId || `WIP-${idx + 1}`}</td>
+                        <td className="py-3 px-4 font-mono text-gray-700">{op.itemCode || '—'}</td>
+                        <td className="py-3 px-4">{op.fromOp || op.fromStage || 'Stores'} -&gt; {op.toOp || op.toStage || op.operation || 'Machining'}</td>
+                        <td className="py-3 px-4">{op.machineId || op.workstation || 'CNC-01'}</td>
+                        <td className="py-3 px-4">{op.operator || 'Shop Floor Operator'}</td>
+                        <td className="py-3 px-4 text-gray-500 font-mono">{op.timestamp || op.createdAt || '—'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        )}
+
+        {activeTab === 'assembly' && (
+          <div className="bg-white rounded-[28px] border border-[#EBEBEB] p-6 shadow-finsera space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-gray-100">
+              <div>
+                <h3 className="text-base sm:text-lg font-bold text-gray-900">Pump Assembly Build Register</h3>
+                <p className="text-xs text-gray-500">Serialized pump assemblies linked to Manufacturing Orders and child component batches ({assemblies.length} builds).</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveTab('orders')}
+                className="px-4 py-2 bg-[#272727] text-white rounded-full text-xs font-bold hover:bg-black cursor-pointer"
+              >
+                View Manufacturing Orders
+              </button>
+            </div>
+            {assemblies.length === 0 ? (
+              <div className="p-8 text-center text-xs text-gray-500 bg-gray-50 rounded-2xl border border-dashed border-gray-200">
+                No pump assemblies recorded in this session.
+              </div>
+            ) : (
+              <div className="overflow-x-auto rounded-2xl border border-gray-100">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-gray-50 text-gray-500 uppercase text-[10px]">
+                    <tr>
+                      <th className="py-3 px-4">Assembly / Serial</th>
+                      <th className="py-3 px-4">MO Number</th>
+                      <th className="py-3 px-4">Model</th>
+                      <th className="py-3 px-4">Status</th>
+                      <th className="py-3 px-4">Date</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-100">
+                    {assemblies.slice(0, 25).map((a, idx) => (
+                      <tr key={a.id || a.pumpSerial || idx} className="hover:bg-gray-50/70">
+                        <td className="py-3 px-4 font-mono font-bold text-gray-900">{a.pumpSerial || a.assemblyNumber || a.id}</td>
+                        <td className="py-3 px-4 font-mono text-gray-700">{a.moNumber || '—'}</td>
+                        <td className="py-3 px-4">{a.productModel || a.itemName || 'Pump Assembly'}</td>
+                        <td className="py-3 px-4 font-semibold">{a.status || 'Assembled'}</td>
+                        <td className="py-3 px-4 text-gray-500 font-mono">{a.assembledAt || a.createdAt || '—'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        )}
+
+        {activeTab === 'tests' && (
+          <div className="bg-white rounded-[28px] border border-[#EBEBEB] p-6 shadow-finsera space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-gray-100">
+              <div>
+                <h3 className="text-base sm:text-lg font-bold text-gray-900">Pump Hydraulic &amp; Performance Testing</h3>
+                <p className="text-xs text-gray-500">Stage 6 hydraulic, head, flow, current &amp; noise certification records ({pumpTests.length} tests).</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsTestModalOpen(true)}
+                className="px-4 py-2 bg-[#272727] text-white rounded-full text-xs font-bold hover:bg-black cursor-pointer"
+              >
+                + Record Pump Test
+              </button>
+            </div>
+            {pumpTests.length === 0 ? (
+              <div className="p-8 text-center text-xs text-gray-500 bg-gray-50 rounded-2xl border border-dashed border-gray-200">
+                No pump performance test records logged yet. Click &ldquo;+ Record Pump Test&rdquo; to certify a serialized pump.
+              </div>
+            ) : (
+              <div className="overflow-x-auto rounded-2xl border border-gray-100">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-gray-50 text-gray-500 uppercase text-[10px]">
+                    <tr>
+                      <th className="py-3 px-4">Pump Serial</th>
+                      <th className="py-3 px-4">Result</th>
+                      <th className="py-3 px-4">Flow / Head</th>
+                      <th className="py-3 px-4">Inspector</th>
+                      <th className="py-3 px-4">Date</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-100">
+                    {pumpTests.slice(0, 25).map((t, idx) => (
+                      <tr key={t.id || t.pumpSerial || idx} className="hover:bg-gray-50/70">
+                        <td className="py-3 px-4 font-mono font-bold text-gray-900">{t.pumpSerial || t.serialNumber || '—'}</td>
+                        <td className="py-3 px-4 font-bold">{t.result || t.status || 'PASS'}</td>
+                        <td className="py-3 px-4 font-mono">{t.flowRate || t.flow || '—'} / {t.head || '—'}</td>
+                        <td className="py-3 px-4">{t.testedBy || 'QA Test Rig'}</td>
+                        <td className="py-3 px-4 text-gray-500 font-mono">{t.testedAt || t.createdAt || '—'}</td>
+                      </tr>
+                    ))}
                   </tbody>
                 </table>
               </div>
@@ -2999,7 +3161,13 @@ export const ProductionPortal = ({
                 </button>
                 <button
                   type="button"
-                  onClick={handleRejectMo}
+                  onClick={() => {
+                    if (!moRejectionReasonInput.trim()) {
+                      setFeedback({ type: 'error', text: 'Please enter a rejection reason before confirming.' });
+                      return;
+                    }
+                    handleRejectMo();
+                  }}
                   className="px-5 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-full font-bold cursor-pointer shadow-sm"
                 >
                   Confirm Rejection
@@ -3062,14 +3230,27 @@ export const ProductionPortal = ({
         const targetQty = Number(viewMoModalData.targetQuantity) || 5;
         const completedQty = Number(viewMoModalData.completedQuantity) || 0;
         const progressPct = Math.min(100, Math.round((completedQty / targetQty) * 100));
-        const standardComponents = [
-          { code: 'FT-1530-CAS', name: 'Pump Casing Cast Iron FG 260', qtyPerPump: 1, rack: 'RCK-A-01' },
-          { code: 'FT-1530-IMP', name: 'Closed Impeller Bronze LTB-2', qtyPerPump: 1, rack: 'RCK-B-02' },
-          { code: 'FT-1530-SHA', name: 'Pump Drive Shaft EN-8 High Tensile', qtyPerPump: 1, rack: 'RCK-C-01' },
-          { code: 'FT-1530-MSL', name: 'Mechanical Carbon-Ceramic Face Seal', qtyPerPump: 1, rack: 'RCK-D-03' },
-          { code: 'BRG-6308-2RS', name: 'Deep Groove Ball Bearing 6308-2RS', qtyPerPump: 2, rack: 'RCK-E-01' },
-          { code: 'GSK-1530-TFL', name: 'Teflon Flange Gasket Set', qtyPerPump: 2, rack: 'RCK-E-04' }
-        ];
+        const liveComponents = (viewMoModalData.bomSnapshot && viewMoModalData.bomSnapshot.length > 0)
+          ? viewMoModalData.bomSnapshot.map(c => ({
+              code: c.itemCode || c.componentCode,
+              name: c.itemName || c.componentName || c.itemCode,
+              qtyPerPump: Number(c.qtyPerUnit || c.qtyPerBom || c.quantity || 1),
+              rack: c.issueLocation || c.rackLocation || 'RCK-A-01'
+            }))
+          : (viewMoModalData.items && viewMoModalData.items.length > 0)
+            ? viewMoModalData.items.map(c => ({
+                code: c.itemCode || c.code,
+                name: c.itemName || c.name || c.itemCode,
+                qtyPerPump: Number(c.qtyPerBom || c.quantity || 1),
+                rack: c.rackLocation || 'RCK-A-01'
+              }))
+            : [
+                { code: 'FT-1530-CAS', name: 'Pump Casing Cast Iron FG 260', qtyPerPump: 1, rack: 'RCK-A-01' },
+                { code: 'FT-1530-IMP', name: 'Closed Impeller Bronze LTB-2', qtyPerPump: 1, rack: 'RCK-B-02' },
+                { code: 'FT-1530-SHA', name: 'Pump Drive Shaft EN-8 High Tensile', qtyPerPump: 1, rack: 'RCK-C-01' },
+                { code: 'FT-1530-MSL', name: 'Mechanical Carbon-Ceramic Face Seal', qtyPerPump: 1, rack: 'RCK-D-03' }
+              ];
+        const standardComponents = liveComponents;
 
         return (
           <div 

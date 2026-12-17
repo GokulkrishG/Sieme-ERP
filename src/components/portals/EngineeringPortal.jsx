@@ -56,6 +56,127 @@ import { EmptyState } from '../common/EmptyState';
 import { FinseraBreadcrumb } from '../layout/FinseraBreadcrumb';
 import { PumpTraceabilityModal } from '../common/PumpTraceabilityModal';
 
+const DEFAULT_PUMP_MODELS = ['1530', '1575', '1515', 'CP-100', '1143L', '1115T', 'CA105', 'CA102', 'WRA', 'FSCMP-M', 'FSCMP-S', 'FIPP', 'FAPP'];
+const UOM_SUGGESTIONS = ['Nos', 'NOS', 'Sets', 'Pcs', 'Kg', 'Mtr', 'Ltr', 'Box', 'Pair', 'Roll'];
+const ALT_INDICATOR_SUGGESTIONS = ['Primary', 'Alternative', 'Backup'];
+
+const getItemsForModel = (model, itemList = []) => {
+  const modelKey = String(model || '').trim().toUpperCase();
+  const list = Array.isArray(itemList) ? itemList : [];
+  if (!modelKey) return list;
+  return list.filter((item) => {
+    const itemModel = String(item?.productModel || item?.product_model || '').trim().toUpperCase();
+    if (itemModel) return itemModel === modelKey;
+    const itemCode = String(item?.code || item?.item_code || '').trim().toUpperCase();
+    return itemCode === modelKey || itemCode.includes(`-${modelKey}-`) || itemCode.endsWith(`-${modelKey}`);
+  });
+};
+
+// Free-text input with searchable/clickable suggestion dropdown (every field remains 100% free text)
+function FreeTextSelectInput({
+  value,
+  onChange,
+  options = [],
+  placeholder = '',
+  inputClassName = '',
+  emptyText = 'No matching suggestions — type any value freely',
+  disabled = false,
+  ariaLabel
+}) {
+  const [open, setOpen] = useState(false);
+  const containerRef = React.useRef(null);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const handleOutside = (e) => {
+      if (containerRef.current && !containerRef.current.contains(e.target)) {
+        setOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [open]);
+
+  const normalizedOptions = (options || []).map((opt) =>
+    typeof opt === 'object' && opt !== null
+      ? { value: String(opt.value ?? ''), label: String(opt.label ?? opt.value ?? ''), sublabel: opt.sublabel || '' }
+      : { value: String(opt), label: String(opt), sublabel: '' }
+  );
+
+  const q = String(value || '').trim().toLowerCase();
+  const visibleOptions = q
+    ? normalizedOptions.filter(
+        (opt) =>
+          opt.value.toLowerCase().includes(q) ||
+          opt.label.toLowerCase().includes(q) ||
+          opt.sublabel.toLowerCase().includes(q)
+      )
+    : normalizedOptions;
+
+  const listToShow = visibleOptions.length > 0 ? visibleOptions : normalizedOptions;
+
+  return (
+    <div className="relative w-full" ref={containerRef}>
+      <div className="relative flex items-center">
+        <input
+          type="text"
+          aria-label={ariaLabel}
+          disabled={disabled}
+          value={value ?? ''}
+          onFocus={() => setOpen(true)}
+          onChange={(e) => {
+            onChange(e.target.value);
+            setOpen(true);
+          }}
+          placeholder={placeholder}
+          className={`w-full pr-7 px-3 py-2 bg-white rounded-xl text-xs border border-gray-200 focus:outline-none focus:ring-2 focus:ring-purple-500 ${inputClassName}`}
+        />
+        <button
+          type="button"
+          tabIndex={-1}
+          disabled={disabled}
+          onClick={() => setOpen((prev) => !prev)}
+          title="Show suggestions"
+          className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1 text-gray-400 hover:text-purple-700 cursor-pointer"
+        >
+          <ChevronDown className={`w-3.5 h-3.5 transition-transform ${open ? 'rotate-180 text-purple-600' : ''}`} />
+        </button>
+      </div>
+      {open && !disabled && (
+        <div className="absolute z-50 left-0 right-0 mt-1 bg-white border border-gray-200 rounded-xl shadow-xl max-h-52 overflow-y-auto divide-y divide-gray-50 p-1">
+          {listToShow.length === 0 ? (
+            <div className="px-3 py-2 text-[11px] text-gray-400 text-center">{emptyText}</div>
+          ) : (
+            listToShow.map((opt) => {
+              const selected = String(value ?? '') === opt.value;
+              return (
+                <button
+                  key={`${opt.value}-${opt.label}`}
+                  type="button"
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    onChange(opt.value);
+                    setOpen(false);
+                  }}
+                  className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs flex items-center justify-between gap-2 cursor-pointer ${
+                    selected ? 'bg-purple-50 text-purple-900 font-bold' : 'text-gray-700 hover:bg-gray-50'
+                  }`}
+                >
+                  <div className="min-w-0">
+                    <div className="truncate">{opt.label}</div>
+                    {opt.sublabel && <div className="text-[10px] text-gray-400 truncate">{opt.sublabel}</div>}
+                  </div>
+                  {selected && <Check className="w-3 h-3 text-purple-600 shrink-0" />}
+                </button>
+              );
+            })
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 // Table Column Visibility Configurations
 const ITEM_TABLE_COLUMNS = [
   { key: 'code', label: 'Item Code' },
@@ -108,24 +229,24 @@ const OPTIONAL_FIELDS_CONFIG = {
       { id: 'gstRate', label: 'GST Rate (%)', type: 'select', options: ['18', '12', '5', '28', '0'] },
       { id: 'purchaseUom', label: 'Purchase UOM', type: 'text', placeholder: 'Nos / Sets' },
       { id: 'preferredSupplier', label: 'Preferred Supplier', type: 'text', placeholder: 'e.g. Lakshmi CNC Works (VEN001)' },
-      { id: 'leadTimeDays', label: 'Lead Time (Days)', type: 'number', placeholder: '15' },
-      { id: 'supplierTransitDays', label: 'Supplier Transit (Days)', type: 'number', placeholder: '2' },
-      { id: 'receivingInspectionDays', label: 'GR + IQC Processing (Days)', type: 'number', placeholder: '2' },
-      { id: 'moq', label: 'Minimum Order Qty (MOQ)', type: 'number', placeholder: '10' },
-      { id: 'orderMultiple', label: 'Order Multiple / Rounding', type: 'number', placeholder: '5' },
-      { id: 'maxOrderQty', label: 'Max Order Qty (0 = Unlimited)', type: 'number', placeholder: '500' },
-      { id: 'uomConversionFactor', label: 'Purchase UOM Factor', type: 'number', placeholder: '1' },
+      { id: 'leadTimeDays', label: 'Lead Time (Days)', type: 'text', inputMode: 'decimal', placeholder: '15' },
+      { id: 'supplierTransitDays', label: 'Supplier Transit (Days)', type: 'text', inputMode: 'decimal', placeholder: '2' },
+      { id: 'receivingInspectionDays', label: 'GR + IQC Processing (Days)', type: 'text', inputMode: 'decimal', placeholder: '2' },
+      { id: 'moq', label: 'Minimum Order Qty (MOQ)', type: 'text', inputMode: 'decimal', placeholder: '10' },
+      { id: 'orderMultiple', label: 'Order Multiple / Rounding', type: 'text', inputMode: 'decimal', placeholder: '5' },
+      { id: 'maxOrderQty', label: 'Max Order Qty (0 = Unlimited)', type: 'text', inputMode: 'decimal', placeholder: '500' },
+      { id: 'uomConversionFactor', label: 'Purchase UOM Factor', type: 'text', inputMode: 'decimal', placeholder: '1' },
       { id: 'supplierPartNo', label: 'Supplier Part No', type: 'text', placeholder: 'e.g. LC-1530-CAS' },
       { id: 'vendorItemNo', label: 'Vendor Item Number', type: 'text', placeholder: 'Supplier SKU reference' },
-      { id: 'purchasePrice', label: 'Purchase Price (₹)', type: 'number', placeholder: '0' },
-      { id: 'priceUnit', label: 'Price Unit', type: 'number', placeholder: '1' },
+      { id: 'purchasePrice', label: 'Purchase Price (₹)', type: 'text', inputMode: 'decimal', placeholder: '0' },
+      { id: 'priceUnit', label: 'Price Unit', type: 'text', inputMode: 'decimal', placeholder: '1' },
       { id: 'priceValidFrom', label: 'Price Valid From', type: 'date' },
       { id: 'priceValidTo', label: 'Price Valid To', type: 'date' },
       { id: 'purchasingGroup', label: 'Purchasing Group', type: 'text', placeholder: 'e.g. PG-01 (Mechanical)' },
       { id: 'incoterms', label: 'Incoterms', type: 'select', options: ['FOR Plant', 'EXW', 'FOB', 'CIF', 'DDP'] },
       { id: 'paymentTerms', label: 'Payment Terms', type: 'select', options: ['Net 30', 'Net 45', 'Net 60', 'Advance', 'On Delivery'] },
-      { id: 'grnOverTolerancePct', label: 'GRN Over Tolerance (%)', type: 'number', placeholder: '5' },
-      { id: 'grnUnderTolerancePct', label: 'GRN Under Tolerance (%)', type: 'number', placeholder: '5' }
+      { id: 'grnOverTolerancePct', label: 'GRN Over Tolerance (%)', type: 'text', inputMode: 'decimal', placeholder: '5' },
+      { id: 'grnUnderTolerancePct', label: 'GRN Under Tolerance (%)', type: 'text', inputMode: 'decimal', placeholder: '5' }
     ]
   },
   inventory: {
@@ -134,12 +255,12 @@ const OPTIONAL_FIELDS_CONFIG = {
     color: 'green',
     icon: Package,
     fields: [
-      { id: 'minimumStock', label: 'Minimum Stock', type: 'number', placeholder: '10' },
-      { id: 'maximumStock', label: 'Maximum Stock', type: 'number', placeholder: '100' },
-      { id: 'reorderLevel', label: 'Reorder Level', type: 'number', placeholder: '25' },
+      { id: 'minimumStock', label: 'Minimum Stock', type: 'text', inputMode: 'decimal', placeholder: '10' },
+      { id: 'maximumStock', label: 'Maximum Stock', type: 'text', inputMode: 'decimal', placeholder: '100' },
+      { id: 'reorderLevel', label: 'Reorder Level', type: 'text', inputMode: 'decimal', placeholder: '25' },
       { id: 'defaultRack', label: 'Default Rack', type: 'text', placeholder: 'e.g. RCK-01-A' },
       { id: 'defaultBin', label: 'Default Bin / Location', type: 'text', placeholder: 'e.g. BIN-04' },
-      { id: 'inventoryAgeingDays', label: 'Inventory Ageing (Days)', type: 'number', placeholder: '90' },
+      { id: 'inventoryAgeingDays', label: 'Inventory Ageing (Days)', type: 'text', inputMode: 'decimal', placeholder: '90' },
       { id: 'expiryHandling', label: 'Expiry / Issue Policy', type: 'select', options: ['FIFO', 'FEFO', 'NONE'] }
     ]
   },
@@ -176,13 +297,13 @@ const OPTIONAL_FIELDS_CONFIG = {
     color: 'indigo',
     icon: Coins,
     fields: [
-      { id: 'standardCost', label: 'Standard Cost', type: 'number', placeholder: '₹ 14,500' },
+      { id: 'standardCost', label: 'Standard Cost', type: 'text', inputMode: 'decimal', placeholder: '14500' },
       { id: 'valuationMethod', label: 'Valuation Method', type: 'select', options: ['FIFO', 'Weighted Average', 'Standard Cost'] },
       { id: 'valuationClass', label: 'Valuation Class', type: 'text', placeholder: 'e.g. 3000 - Raw Materials' },
       { id: 'priceControl', label: 'Price Control', type: 'select', options: ['Standard Price (S)', 'Moving Average (V)'] },
-      { id: 'shelfLifeDays', label: 'Shelf Life (Days)', type: 'number', placeholder: '365' },
-      { id: 'warrantyMonths', label: 'Warranty (Months)', type: 'number', placeholder: '24' },
-      { id: 'weightKg', label: 'Weight (Kg/Piece)', type: 'number', placeholder: '18.5' },
+      { id: 'shelfLifeDays', label: 'Shelf Life (Days)', type: 'text', inputMode: 'numeric', placeholder: '365' },
+      { id: 'warrantyMonths', label: 'Warranty (Months)', type: 'text', inputMode: 'numeric', placeholder: '24' },
+      { id: 'weightKg', label: 'Weight (Kg/Piece)', type: 'text', inputMode: 'decimal', placeholder: '18.5' },
       { id: 'additionalRemarks', label: 'Additional Remarks', type: 'text', placeholder: 'General notes...' }
     ]
   }
@@ -211,8 +332,8 @@ const OPTIONAL_BOM_FIELDS_CONFIG = {
     color: 'blue',
     icon: Layers,
     fields: [
-      { id: 'scrapPercentage', label: 'Scrap %', type: 'number', placeholder: '2' },
-      { id: 'processLossPct', label: 'Process Loss %', type: 'number', placeholder: '0' },
+      { id: 'scrapPercentage', label: 'Scrap %', type: 'text', inputMode: 'decimal', placeholder: '2' },
+      { id: 'processLossPct', label: 'Process Loss %', type: 'text', inputMode: 'decimal', placeholder: '0' },
       { id: 'lineType', label: 'Line Type', type: 'select', options: ['Assembly Line 1', 'Main Line', 'Sub-Assembly Bay'] },
       { id: 'source', label: 'Source (Purchased / In-house)', type: 'select', options: ['Purchased', 'In-house', 'Subcontract'] },
       { id: 'issueMethod', label: 'Issue Method', type: 'select', options: ['Backflush', 'Manual Issue', 'Pre-issue'] },
@@ -229,10 +350,10 @@ const OPTIONAL_BOM_FIELDS_CONFIG = {
     fields: [
       { id: 'withOperations', label: 'With Operations (Yes/No)', type: 'select', options: ['Yes', 'No'] },
       { id: 'operation', label: 'Operation', type: 'text', placeholder: 'e.g. Impeller Balancing' },
-      { id: 'sequence', label: 'Sequence', type: 'number', placeholder: '10' },
+      { id: 'sequence', label: 'Sequence', type: 'text', inputMode: 'numeric', placeholder: '10' },
       { id: 'runType', label: 'Run Type', type: 'select', options: ['Standard Batch', 'Continuous', 'Rework'] },
       { id: 'subcontractor', label: 'Subcontractor', type: 'text', placeholder: 'e.g. Lakshmi CNC' },
-      { id: 'operationTime', label: 'Operation Time (Min)', type: 'number', placeholder: '45' },
+      { id: 'operationTime', label: 'Operation Time (Min)', type: 'text', inputMode: 'decimal', placeholder: '45' },
       { id: 'qcCheckpoint', label: 'QC Checkpoint', type: 'select', options: ['Mandatory QC', 'Visual Check', 'None'] }
     ]
   },
@@ -243,10 +364,10 @@ const OPTIONAL_BOM_FIELDS_CONFIG = {
     icon: Package,
     fields: [
       { id: 'outputItem', label: 'Output Item', type: 'text', placeholder: 'e.g. Finished Pump Casing Assembly' },
-      { id: 'outputQuantity', label: 'Output Quantity', type: 'number', placeholder: '1' },
+      { id: 'outputQuantity', label: 'Output Quantity', type: 'text', inputMode: 'decimal', placeholder: '1' },
       { id: 'isScrapItem', label: 'Is Scrap Item', type: 'select', options: ['No', 'Yes'] },
-      { id: 'lossTolerance', label: 'Loss Tolerance (%)', type: 'number', placeholder: '1.5' },
-      { id: 'ratePerUnit', label: 'Rate / Cost per Unit (₹)', type: 'number', placeholder: '18500' },
+      { id: 'lossTolerance', label: 'Loss Tolerance (%)', type: 'text', inputMode: 'decimal', placeholder: '1.5' },
+      { id: 'ratePerUnit', label: 'Rate / Cost per Unit (₹)', type: 'text', inputMode: 'decimal', placeholder: '18500' },
       { id: 'hsnCode', label: 'HSN Code (Output)', type: 'text', placeholder: 'e.g. 841370' },
       { id: 'gstRate', label: 'GST Rate (%)', type: 'select', options: ['18', '12', '5', '28', '0'] }
     ]
@@ -468,6 +589,7 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
   // Navigation & Filter state
   const [activeTab, setActiveTab] = useState('items'); // 'items' | 'boms'
   const [statusFilter, setStatusFilter] = useState('ALL'); // 'ALL' | 'DRAFT' | 'PENDING_APPROVAL' | 'APPROVED' | 'REJECTED'
+  const [bomModelFilter, setBomModelFilter] = useState('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [feedback, setFeedback] = useState(null);
   const [isRefreshingTable, setIsRefreshingTable] = useState(false);
@@ -595,6 +717,377 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
   const bomEligibleItems = useMemo(() => {
     return (items || []).filter(i => String(i.status || 'APPROVED').toUpperCase() !== 'OBSOLETE');
   }, [items]);
+
+  // Distinct Product Models dynamically merged from Items, BOMs, and default pump series
+  const bomModelOptions = useMemo(() => {
+    const seen = new Set();
+    const result = [];
+    const addModel = (m) => {
+      const clean = String(m || '').trim();
+      if (!clean) return;
+      const key = clean.toUpperCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        result.push(clean);
+      }
+    };
+    DEFAULT_PUMP_MODELS.forEach(addModel);
+    (items || []).forEach((i) => addModel(i.productModel || i.product_model));
+    (boms || []).forEach((b) => addModel(b.productModel || b.model_number));
+    return result;
+  }, [items, boms]);
+
+  // Model-scoped items for Create BOM & Edit BOM (e.g. selecting 1575 shows only 1575 items)
+  const createBomParentOptions = useMemo(
+    () => getItemsForModel(bomForm.productModel, items),
+    [bomForm.productModel, items]
+  );
+  const createBomComponentOptions = useMemo(() => {
+    const parentKey = String(bomForm.parentItemCode || '').trim().toUpperCase();
+    return getItemsForModel(bomForm.productModel, bomEligibleItems).filter(
+      (i) => String(i.code || i.item_code || '').trim().toUpperCase() !== parentKey
+    );
+  }, [bomForm.productModel, bomForm.parentItemCode, bomEligibleItems]);
+
+  const editBomParentOptions = useMemo(
+    () => getItemsForModel(editBomForm.productModel, items),
+    [editBomForm.productModel, items]
+  );
+  const editBomComponentOptions = useMemo(() => {
+    const parentKey = String(editBomForm.parentItemCode || '').trim().toUpperCase();
+    return getItemsForModel(editBomForm.productModel, bomEligibleItems).filter(
+      (i) => String(i.code || i.item_code || '').trim().toUpperCase() !== parentKey
+    );
+  }, [editBomForm.productModel, editBomForm.parentItemCode, bomEligibleItems]);
+
+  const syncFormForSelectedModel = (prevForm, nextModel) => {
+    const modelKey = String(nextModel || '').trim();
+    const modelAllItems = getItemsForModel(modelKey, items);
+    const modelEligible = getItemsForModel(modelKey, bomEligibleItems);
+
+    if (!modelKey || modelAllItems.length === 0) {
+      return {
+        ...prevForm,
+        productModel: nextModel,
+        optionalValues: prevForm.optionalValues
+          ? {
+              ...prevForm.optionalValues,
+              ...(prevForm.optionalValues.productModel !== undefined ? { productModel: nextModel } : {})
+            }
+          : prevForm.optionalValues
+      };
+    }
+
+    const preferredParent =
+      modelAllItems.find((i) => {
+        const code = String(i.code || i.item_code || '').toUpperCase();
+        const type = String(i.type || i.item_type || '').toLowerCase();
+        return code.endsWith('-ASM') || type.includes('finished') || type.includes('sub-assembly');
+      }) || modelAllItems[0];
+
+    const currentParentBelongs = modelAllItems.some(
+      (i) => String(i.code || i.item_code || '').toUpperCase() === String(prevForm.parentItemCode || '').toUpperCase()
+    );
+    const nextParentCode = currentParentBelongs
+      ? prevForm.parentItemCode
+      : (preferredParent?.code || preferredParent?.item_code || '');
+
+    const eligibleChildren = modelEligible.filter(
+      (i) => String(i.code || i.item_code || '').toUpperCase() !== String(nextParentCode || '').toUpperCase()
+    );
+
+    const existingMatching = (prevForm.components || []).filter((c) =>
+      modelAllItems.some(
+        (i) => String(i.code || i.item_code || '').toUpperCase() === String(c.itemCode || '').toUpperCase()
+      )
+    );
+
+    const nextComponents =
+      existingMatching.length > 0
+        ? existingMatching
+        : eligibleChildren.map((item, idx) => ({
+            itemId: item.id || '',
+            itemCode: item.code || item.item_code || '',
+            itemName: item.name || item.item_name || '',
+            quantity: '1',
+            uom: item.uom || 'Nos',
+            scrapPercentage: '0',
+            processLossPct: '0',
+            alternativeIndicator: 'Primary',
+            operationSequence: String((idx + 1) * 10),
+            issueLocation: item.issueStorageLocation || item.rackLocation || 'WH-BLR-01 / RCK-A-01',
+            remarks: item.category || ''
+          }));
+
+    const nextDescription =
+      !prevForm.description || !currentParentBelongs
+        ? `${preferredParent?.name || `Model ${modelKey}`} (${modelKey}) BOM`
+        : prevForm.description;
+
+    return {
+      ...prevForm,
+      productModel: nextModel,
+      parentItemCode: nextParentCode,
+      description: nextDescription,
+      components: nextComponents,
+      optionalValues: prevForm.optionalValues
+        ? {
+            ...prevForm.optionalValues,
+            ...(prevForm.optionalValues.productModel !== undefined ? { productModel: nextModel } : {})
+          }
+        : prevForm.optionalValues
+    };
+  };
+
+  // Shared free-text BOM date field (supports direct text entry + optional calendar picker)
+  const renderFreeTextDateField = ({ value, onChange, min, max, placeholder = 'YYYY-MM-DD', inputClassName = '' }) => (
+    <div className="relative flex items-center">
+      <input
+        type="text"
+        value={value || ''}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        className={`w-full pr-8 px-3 py-2 bg-white rounded-xl text-xs border border-gray-200 focus:outline-none focus:ring-2 focus:ring-purple-500 ${inputClassName}`}
+      />
+      <div className="absolute right-2 top-1/2 -translate-y-1/2 w-5 h-5 flex items-center justify-center text-gray-400 hover:text-purple-600 pointer-events-none">
+        <Calendar className="w-3.5 h-3.5" />
+      </div>
+      <input
+        type="date"
+        tabIndex={-1}
+        min={min}
+        max={max}
+        value={/^\d{4}-\d{2}-\d{2}$/.test(String(value || '')) ? value : ''}
+        onChange={(e) => onChange(e.target.value)}
+        title="Pick date from calendar"
+        className="absolute right-1 top-1/2 -translate-y-1/2 w-6 h-6 opacity-0 cursor-pointer"
+      />
+    </div>
+  );
+
+  // Shared BOM Component Rows Editor for both Create BOM & Edit BOM (model-scoped + 100% free text)
+  const renderBomComponentsEditor = ({ form, setForm, componentOptions }) => {
+    const modelLabel = String(form.productModel || '').trim();
+    const modelItemSelectOpts = componentOptions.map((i) => ({
+      value: i.code || i.item_code || '',
+      label: `${i.code || i.item_code} — ${i.name || i.item_name}`,
+      sublabel: `${i.uom || 'Nos'} • ${i.makeOrBuy || 'Buy'}`
+    }));
+
+    const handleRowFieldChange = (rowIdx, patch) => {
+      const updated = (form.components || []).map((row, idx) =>
+        idx === rowIdx ? { ...row, ...patch } : row
+      );
+      setForm({ ...form, components: updated });
+    };
+
+    const handlePickModelItem = (rowIdx, rawCode) => {
+      const selected = componentOptions.find(
+        (i) => String(i.code || i.item_code || '').toUpperCase() === String(rawCode || '').trim().toUpperCase()
+      );
+      if (selected) {
+        handleRowFieldChange(rowIdx, {
+          itemId: selected.id || '',
+          itemCode: selected.code || selected.item_code || rawCode,
+          itemName: selected.name || selected.item_name || '',
+          uom: selected.uom || form.components?.[rowIdx]?.uom || 'Nos',
+          issueLocation: selected.issueStorageLocation || selected.rackLocation || form.components?.[rowIdx]?.issueLocation || 'WH-BLR-01 / RCK-A-01'
+        });
+      } else {
+        handleRowFieldChange(rowIdx, { itemCode: rawCode });
+      }
+    };
+
+    const handleAddComponentRow = () => {
+      const usedCodes = new Set((form.components || []).map((c) => String(c.itemCode || '').toUpperCase()));
+      const nextItem = componentOptions.find((i) => !usedCodes.has(String(i.code || i.item_code || '').toUpperCase()))
+        || componentOptions[0]
+        || null;
+
+      setForm({
+        ...form,
+        components: [
+          ...(form.components || []),
+          {
+            itemId: nextItem?.id || '',
+            itemCode: nextItem ? (nextItem.code || nextItem.item_code || '') : '',
+            itemName: nextItem ? (nextItem.name || nextItem.item_name || '') : '',
+            quantity: '1',
+            uom: nextItem?.uom || 'Nos',
+            scrapPercentage: '0',
+            processLossPct: '0',
+            alternativeIndicator: 'Primary',
+            operationSequence: String(((form.components || []).length + 1) * 10),
+            issueLocation: nextItem?.issueStorageLocation || nextItem?.rackLocation || 'WH-BLR-01 / RCK-A-01',
+            remarks: nextItem?.category || ''
+          }
+        ]
+      });
+    };
+
+    return (
+      <div className="p-5 rounded-2xl bg-white border border-gray-200 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-gray-100">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-bold text-gray-900">
+              BOM Components ({form.components?.length || 0})
+            </span>
+            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-50 text-purple-800 border border-purple-200">
+              {modelLabel ? `Model ${modelLabel} Items (${componentOptions.length})` : `All Items (${componentOptions.length})`}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={handleAddComponentRow}
+            className="flex items-center gap-1 px-3 py-1 rounded-xl bg-purple-50 text-purple-700 hover:bg-purple-100 text-xs font-bold cursor-pointer transition-colors"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>Add Component Row</span>
+          </button>
+        </div>
+
+        {modelLabel && componentOptions.length === 0 && (
+          <div className="px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-800">
+            No catalog items mapped to Model <strong>{modelLabel}</strong> yet — enter Item Code, Item Name, Quantity &amp; UOM freely below.
+          </div>
+        )}
+
+        <div className="space-y-3">
+          {(form.components || []).map((comp, idx) => (
+            <div key={idx} className="p-3.5 rounded-xl bg-gray-50 border border-gray-200 grid grid-cols-12 gap-2.5 items-end text-xs">
+              <div className="col-span-12 sm:col-span-4">
+                <label className="text-[10px] text-gray-500 font-bold block mb-1">
+                  Item Code {modelLabel ? `(Model ${modelLabel})` : ''}
+                </label>
+                <FreeTextSelectInput
+                  value={comp.itemCode ?? ''}
+                  onChange={(val) => handlePickModelItem(idx, val)}
+                  options={modelItemSelectOpts}
+                  placeholder={modelLabel ? `Select or type ${modelLabel} code...` : 'Select or type item code...'}
+                  emptyText={modelLabel ? `No items mapped to Model ${modelLabel} — type code freely` : 'Type item code freely'}
+                  inputClassName="py-1.5 px-2.5 rounded-lg font-mono font-bold"
+                />
+              </div>
+
+              <div className="col-span-12 sm:col-span-4">
+                <label className="text-[10px] text-gray-500 font-bold block mb-1">Item Name / Description</label>
+                <input
+                  type="text"
+                  value={comp.itemName ?? ''}
+                  onChange={(e) => handleRowFieldChange(idx, { itemName: e.target.value })}
+                  placeholder="Enter component name"
+                  className="w-full px-2.5 py-1.5 bg-white rounded-lg text-xs border border-gray-200 focus:outline-none focus:ring-2 focus:ring-purple-500"
+                />
+              </div>
+
+              <div className="col-span-5 sm:col-span-2">
+                <label className="text-[10px] text-gray-500 font-bold block mb-1">Qty</label>
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  value={comp.quantity ?? ''}
+                  onChange={(e) => handleRowFieldChange(idx, { quantity: e.target.value })}
+                  placeholder="1"
+                  className="w-full px-2.5 py-1.5 bg-white rounded-lg text-xs font-mono font-bold border border-gray-200 focus:outline-none focus:ring-2 focus:ring-purple-500"
+                />
+              </div>
+
+              <div className="col-span-5 sm:col-span-1">
+                <label className="text-[10px] text-gray-500 font-bold block mb-1">UOM</label>
+                <FreeTextSelectInput
+                  value={comp.uom ?? ''}
+                  onChange={(val) => handleRowFieldChange(idx, { uom: val })}
+                  options={UOM_SUGGESTIONS}
+                  placeholder="Nos"
+                  inputClassName="py-1.5 px-2 rounded-lg"
+                />
+              </div>
+
+              <div className="col-span-2 sm:col-span-1 flex justify-end pb-1">
+                <button
+                  type="button"
+                  onClick={() => setForm({ ...form, components: form.components.filter((_, i) => i !== idx) })}
+                  title="Remove component row"
+                  className="p-1.5 rounded-lg text-gray-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="col-span-6 sm:col-span-2">
+                <label className="text-[10px] text-gray-500 font-bold block mb-1">Scrap %</label>
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  value={comp.scrapPercentage ?? ''}
+                  onChange={(e) => handleRowFieldChange(idx, { scrapPercentage: e.target.value })}
+                  placeholder="0"
+                  className="w-full px-2.5 py-1.5 bg-white rounded-lg text-xs border border-gray-200 focus:outline-none focus:ring-2 focus:ring-purple-500"
+                />
+              </div>
+
+              <div className="col-span-6 sm:col-span-2">
+                <label className="text-[10px] text-gray-500 font-bold block mb-1">Process Loss %</label>
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  value={comp.processLossPct ?? ''}
+                  onChange={(e) => handleRowFieldChange(idx, { processLossPct: e.target.value })}
+                  placeholder="0"
+                  className="w-full px-2.5 py-1.5 bg-white rounded-lg text-xs border border-gray-200 focus:outline-none focus:ring-2 focus:ring-purple-500"
+                />
+              </div>
+
+              <div className="col-span-6 sm:col-span-3">
+                <label className="text-[10px] text-gray-500 font-bold block mb-1">Alternative Indicator</label>
+                <FreeTextSelectInput
+                  value={comp.alternativeIndicator ?? ''}
+                  onChange={(val) => handleRowFieldChange(idx, { alternativeIndicator: val })}
+                  options={ALT_INDICATOR_SUGGESTIONS}
+                  placeholder="Primary"
+                  inputClassName="py-1.5 px-2.5 rounded-lg font-semibold"
+                />
+              </div>
+
+              <div className="col-span-6 sm:col-span-2">
+                <label className="text-[10px] text-gray-500 font-bold block mb-1">Op. Sequence</label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={comp.operationSequence ?? ''}
+                  onChange={(e) => handleRowFieldChange(idx, { operationSequence: e.target.value })}
+                  placeholder={String((idx + 1) * 10)}
+                  className="w-full px-2.5 py-1.5 bg-white rounded-lg text-xs border border-gray-200 focus:outline-none focus:ring-2 focus:ring-purple-500"
+                />
+              </div>
+
+              <div className="col-span-6 sm:col-span-3">
+                <label className="text-[10px] text-gray-500 font-bold block mb-1">Issue Location</label>
+                <input
+                  type="text"
+                  value={comp.issueLocation ?? ''}
+                  placeholder="WH-BLR-01 / RCK-A-01"
+                  onChange={(e) => handleRowFieldChange(idx, { issueLocation: e.target.value })}
+                  className="w-full px-2.5 py-1.5 bg-white rounded-lg text-xs border border-gray-200 focus:outline-none focus:ring-2 focus:ring-purple-500"
+                />
+              </div>
+
+              <div className="col-span-12">
+                <label className="text-[10px] text-gray-500 font-bold block mb-1">Component Remarks</label>
+                <input
+                  type="text"
+                  value={comp.remarks ?? ''}
+                  placeholder="Optional material / tolerance / assembly notes"
+                  onChange={(e) => handleRowFieldChange(idx, { remarks: e.target.value })}
+                  className="w-full px-2.5 py-1.5 bg-white rounded-lg text-xs border border-gray-200 focus:outline-none focus:ring-2 focus:ring-purple-500"
+                />
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  };
 
 
 
@@ -726,7 +1219,7 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
       console.error(e);
     }
 
-    if (draftData?.bomForm?.productModel) {
+    if (draftData?.bomForm?.productModel && bomModelFilter === 'ALL') {
       setBomForm({
         ...draftData.bomForm,
         bomNumber: generatedBomCode
@@ -734,13 +1227,21 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
       setSelectedBomOptionalFieldIds(draftData.selectedBomOptionalFieldIds || rememberedBom);
       setBomDraftSavedTime(draftData.savedAt || 'Just now');
     } else {
-      setBomForm({
-        ...initialBomState,
-        bomNumber: generatedBomCode,
-        optionalValues: {
-          effectiveFrom: todayIso
-        }
-      });
+      const targetModel = bomModelFilter !== 'ALL' ? bomModelFilter : initialBomState.productModel;
+      const baseSeeded = syncFormForSelectedModel(
+        {
+          ...initialBomState,
+          bomNumber: generatedBomCode,
+          baseQuantity: String(initialBomState.baseQuantity || 1),
+          uom: initialBomState.uom || 'Nos',
+          optionalValues: {
+            effectiveFrom: todayIso,
+            effectiveTo: '2027-03-31'
+          }
+        },
+        targetModel
+      );
+      setBomForm(baseSeeded);
       setSelectedBomOptionalFieldIds(rememberedBom);
       setBomDraftSavedTime(null);
     }
@@ -988,26 +1489,90 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
     }
   };
 
-  // Save BOM (Draft or Submit)
-  const handleSaveBom = (isDraft) => {
-    if (!bomForm.productModel) {
-      setFeedback({ type: 'error', message: 'Product Model is required.' });
-      return;
+  // Shared free-text BOM validation & component normalization
+  const normalizeAndValidateBomPayload = (form) => {
+    if (!String(form.bomNumber || '').trim()) {
+      return { error: 'BOM Number is required.' };
     }
-    if (!bomForm.components || bomForm.components.length === 0) {
-      setFeedback({ type: 'error', message: 'Add at least one component to the BOM.' });
-      return;
+    if (!String(form.productModel || '').trim()) {
+      return { error: 'Product Model is required.' };
+    }
+    const baseQtyNum = Number(String(form.baseQuantity ?? '').trim());
+    if (!Number.isFinite(baseQtyNum) || baseQtyNum <= 0) {
+      return { error: 'Base Quantity must be a valid number greater than 0.' };
+    }
+    if (!String(form.uom || '').trim()) {
+      return { error: 'Base Unit (UOM) is required.' };
+    }
+    if (!form.components || form.components.length === 0) {
+      return { error: 'Add at least one component to the BOM.' };
     }
 
-    const effFrom = bomForm.effectiveFrom || bomForm.optionalValues?.effectiveFrom || todayIso;
-    const effTo = bomForm.effectiveTo || bomForm.optionalValues?.effectiveTo || '2027-03-31';
+    const effFrom = String(form.effectiveFrom || form.optionalValues?.effectiveFrom || todayIso).trim();
+    const effTo = String(form.effectiveTo || form.optionalValues?.effectiveTo || '2027-03-31').trim();
     if (effTo && effFrom && effTo < effFrom) {
-      setFeedback({
-        type: 'error',
-        message: `BOM Effective To date (${effTo}) cannot be earlier than Effective From date (${effFrom}).`
+      return { error: `BOM Effective To date (${effTo}) cannot be earlier than Effective From date (${effFrom}).` };
+    }
+
+    const normalizedComponents = [];
+    for (let i = 0; i < form.components.length; i += 1) {
+      const c = form.components[i];
+      const itemCode = String(c.itemCode || '').trim();
+      const itemName = String(c.itemName || '').trim();
+      if (!itemCode && !itemName) {
+        return { error: `Row ${i + 1}: Item Code or Item Name is required.` };
+      }
+      const qtyNum = Number(String(c.quantity ?? '').trim());
+      if (!Number.isFinite(qtyNum) || qtyNum <= 0) {
+        return { error: `Row ${i + 1} (${itemCode || itemName}): Quantity must be greater than 0.` };
+      }
+      const scrapRaw = String(c.scrapPercentage ?? '').trim();
+      const scrapNum = scrapRaw === '' ? 0 : Number(scrapRaw);
+      if (!Number.isFinite(scrapNum) || scrapNum < 0 || scrapNum > 100) {
+        return { error: `Row ${i + 1} (${itemCode || itemName}): Scrap % must be between 0 and 100.` };
+      }
+      const lossRaw = String(c.processLossPct ?? '').trim();
+      const lossNum = lossRaw === '' ? 0 : Number(lossRaw);
+      if (!Number.isFinite(lossNum) || lossNum < 0 || lossNum > 100) {
+        return { error: `Row ${i + 1} (${itemCode || itemName}): Process Loss % must be between 0 and 100.` };
+      }
+      const opSeqRaw = String(c.operationSequence ?? '').trim();
+      const opSeqVal = opSeqRaw === ''
+        ? (i + 1) * 10
+        : (Number.isFinite(Number(opSeqRaw)) ? Number(opSeqRaw) : opSeqRaw);
+
+      normalizedComponents.push({
+        ...c,
+        itemCode,
+        itemName,
+        quantity: qtyNum,
+        uom: String(c.uom || '').trim() || 'Nos',
+        scrapPercentage: scrapNum,
+        processLossPct: lossNum,
+        alternativeIndicator: String(c.alternativeIndicator || '').trim() || 'Primary',
+        operationSequence: opSeqVal,
+        issueLocation: String(c.issueLocation || '').trim(),
+        remarks: String(c.remarks || '').trim()
       });
+    }
+
+    return {
+      effFrom,
+      effTo,
+      baseQuantity: baseQtyNum,
+      uom: String(form.uom).trim(),
+      components: normalizedComponents
+    };
+  };
+
+  // Save BOM (Draft or Submit)
+  const handleSaveBom = (isDraft) => {
+    const validated = normalizeAndValidateBomPayload(bomForm);
+    if (validated.error) {
+      setFeedback({ type: 'error', message: validated.error });
       return;
     }
+    const { effFrom, effTo, baseQuantity, uom, components } = validated;
 
     // Statutory BOM Output HSN Code validation
     const rawBomHsn = bomForm.optionalValues?.hsnCode;
@@ -1024,7 +1589,7 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
 
     // Statutory BOM GST Rate validation
     const rawBomGst = bomForm.optionalValues?.gstRate;
-    if (rawBomGst !== undefined && rawBomGst !== null && rawBomGst !== '') {
+    if (rawBomGst !== undefined && rawBomGst !== null && String(rawBomGst).trim() !== '') {
       const validGst = [0, 5, 12, 18, 28];
       if (!validGst.includes(Number(rawBomGst))) {
         setFeedback({
@@ -1042,16 +1607,16 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
       };
 
       const payload = {
-        bomNumber: bomForm.bomNumber,
-        parentItemCode: bomForm.parentItemCode || bomForm.productModel,
-        productModel: bomForm.productModel,
-        description: bomForm.description,
-        baseQuantity: bomForm.baseQuantity,
-        uom: bomForm.uom,
-        revision: bomForm.revision,
+        bomNumber: String(bomForm.bomNumber).trim(),
+        parentItemCode: String(bomForm.parentItemCode || bomForm.productModel).trim(),
+        productModel: String(bomForm.productModel).trim(),
+        description: String(bomForm.description || '').trim(),
+        baseQuantity,
+        uom,
+        revision: String(bomForm.revision || 'Rev 1.0').trim(),
         effectiveFrom: effFrom,
         effectiveTo: effTo,
-        components: bomForm.components,
+        components,
         status: isDraft ? 'DRAFT' : 'PENDING_APPROVAL',
         optionalValues: mergedOptional,
         ...mergedOptional
@@ -1191,18 +1756,18 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
       revision: bom.revision || bom.version || 'Rev 1.0',
       effectiveFrom: bom.effectiveFrom || bom.optionalValues?.effectiveFrom || todayIso,
       effectiveTo: bom.effectiveTo || bom.optionalValues?.effectiveTo || '2027-03-31',
-      baseQuantity: bom.baseQuantity || bom.base_qty || 1,
+      baseQuantity: String(bom.baseQuantity ?? bom.base_qty ?? 1),
       uom: bom.uom || bom.unit || bom.base_uom || 'Nos',
       components: (bom.components || []).map((c, cIdx) => ({
         itemId: c.itemId || c.component_item_id || '',
         itemCode: c.itemCode || c.component_item_code || '',
         itemName: c.itemName || c.name || c.component_item_name || '',
-        quantity: c.quantity || c.qty_per || 1,
+        quantity: String(c.quantity ?? c.qty_per ?? 1),
         uom: c.uom || c.unit || 'Nos',
-        scrapPercentage: c.scrapPercentage || c.scrapPct || c.scrap_percentage || 0,
-        processLossPct: c.processLossPct || 0,
+        scrapPercentage: String(c.scrapPercentage ?? c.scrapPct ?? c.scrap_percentage ?? 0),
+        processLossPct: String(c.processLossPct ?? 0),
         alternativeIndicator: c.alternativeIndicator || (c.alternateItem ? 'Alternative' : 'Primary'),
-        operationSequence: c.operationSequence || c.sequence || (cIdx + 1) * 10,
+        operationSequence: String(c.operationSequence ?? c.sequence ?? (cIdx + 1) * 10),
         issueLocation: c.issueLocation || 'WH-BLR-01 / RCK-A-01',
         remarks: c.remarks || ''
       }))
@@ -1211,29 +1776,24 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
   };
 
   const handleSaveEditedBom = () => {
-    if (!editBomForm.productModel) {
-      setFeedback({ type: 'error', message: 'Product Model is required.' });
+    const validated = normalizeAndValidateBomPayload(editBomForm);
+    if (validated.error) {
+      setFeedback({ type: 'error', message: validated.error });
       return;
     }
-    if (!editBomForm.components || editBomForm.components.length === 0) {
-      setFeedback({ type: 'error', message: 'Add at least one component to the BOM.' });
-      return;
-    }
-    if (editBomForm.effectiveTo && editBomForm.effectiveFrom && editBomForm.effectiveTo < editBomForm.effectiveFrom) {
-      setFeedback({ type: 'error', message: 'Effective To date cannot be earlier than Effective From date.' });
-      return;
-    }
+    const { effFrom, effTo, baseQuantity, uom, components } = validated;
     try {
       updateBOM(editingBom.id, {
-        parentItemCode: editBomForm.parentItemCode || editBomForm.productModel,
-        productModel: editBomForm.productModel,
-        description: editBomForm.description,
-        revision: editBomForm.revision,
-        effectiveFrom: editBomForm.effectiveFrom,
-        effectiveTo: editBomForm.effectiveTo,
-        baseQuantity: Number(editBomForm.baseQuantity || 1),
-        uom: editBomForm.uom,
-        components: editBomForm.components
+        bomNumber: String(editBomForm.bomNumber || editingBom.bomNumber).trim(),
+        parentItemCode: String(editBomForm.parentItemCode || editBomForm.productModel).trim(),
+        productModel: String(editBomForm.productModel).trim(),
+        description: String(editBomForm.description || '').trim(),
+        revision: String(editBomForm.revision || 'Rev 1.0').trim(),
+        effectiveFrom: effFrom,
+        effectiveTo: effTo,
+        baseQuantity,
+        uom,
+        components
       });
       setIsEditBomModalOpen(false);
       setEditingBom(null);
@@ -1391,12 +1951,16 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
     });
   }, [items, deletedItems, statusFilter, searchQuery]);
 
-  // Filtered BOMs calculation with Deleted Tracking support
+  // Filtered BOMs calculation with Deleted Tracking & Model Filter support
   const filteredBoms = useMemo(() => {
     const list = statusFilter === 'DELETED' ? deletedBoms : boms;
     return list.filter((bom) => {
       if (statusFilter !== 'ALL' && statusFilter !== 'DELETED' && bom.status !== statusFilter) {
         return false;
+      }
+      if (bomModelFilter !== 'ALL') {
+        const bModel = String(bom.productModel || bom.model_number || '').trim().toUpperCase();
+        if (bModel !== String(bomModelFilter).trim().toUpperCase()) return false;
       }
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
@@ -1407,7 +1971,7 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
       }
       return true;
     });
-  }, [boms, deletedBoms, statusFilter, searchQuery]);
+  }, [boms, deletedBoms, statusFilter, bomModelFilter, searchQuery]);
 
   // Top 5 Rejected Engineering Items & BOMs (Returned to Staff) for Manager Audit & Exception Tracking
   const topRejectedEngineeringItems = useMemo(() => {
@@ -2827,8 +3391,25 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
             </p>
           </div>
 
-          {/* Search Box + Refresh Button + Filter Columns */}
+          {/* Search Box + BOM Model Filter + Refresh Button + Filter Columns */}
           <div className="flex items-center gap-2.5 flex-wrap">
+            {activeTab === 'boms' && (
+              <div className="flex items-center gap-1.5">
+                <span className="text-[11px] font-bold text-gray-500">Model:</span>
+                <select
+                  aria-label="Filter BOMs by Product Model"
+                  value={bomModelFilter}
+                  onChange={(e) => setBomModelFilter(e.target.value)}
+                  className="px-3 py-1.5 bg-white rounded-full text-xs font-bold text-purple-900 border border-purple-200 focus:outline-none focus:border-purple-500 cursor-pointer"
+                >
+                  <option value="ALL">All Models</option>
+                  {bomModelOptions.map((m) => (
+                    <option key={m} value={m}>Model {m}</option>
+                  ))}
+                </select>
+              </div>
+            )}
+
             <div className="relative w-full sm:w-64">
               <Search className="w-3.5 h-3.5 absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
               <input
@@ -3726,23 +4307,31 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                   {/* Stock UOM */}
                   <div>
                     <label className="block text-[11px] font-bold text-gray-700 mb-1">
                       Stock UOM <span className="text-red-500">*</span>
                     </label>
-                    <select
+                    <FreeTextSelectInput
                       value={itemForm.uom}
-                      onChange={(e) => setItemForm({ ...itemForm, uom: e.target.value })}
-                      className="w-full px-3 py-2 bg-white rounded-xl text-xs border border-gray-200 focus:outline-none focus:ring-2 focus:ring-purple-500"
-                    >
-                      <option value="Nos">Nos (Numbers)</option>
-                      <option value="Sets">Sets</option>
-                      <option value="Mtr">Mtr (Meters)</option>
-                      <option value="Kg">Kg (Kilograms)</option>
-                      <option value="Ltr">Ltr (Litres)</option>
-                    </select>
+                      onChange={(val) => setItemForm({ ...itemForm, uom: val })}
+                      options={UOM_SUGGESTIONS}
+                      placeholder="e.g. Nos, Sets, Kg"
+                    />
+                  </div>
+
+                  {/* Product Model */}
+                  <div>
+                    <label className="block text-[11px] font-bold text-gray-700 mb-1">
+                      Product Model
+                    </label>
+                    <FreeTextSelectInput
+                      value={itemForm.productModel}
+                      onChange={(val) => setItemForm({ ...itemForm, productModel: val })}
+                      options={bomModelOptions.map((m) => ({ value: m, label: `Model ${m}` }))}
+                      placeholder="e.g. 1575"
+                    />
                   </div>
 
                   {/* Make or Buy */}
@@ -3967,10 +4556,9 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
                           ) : fieldMeta.id === 'leadTimeDays' ? (
                             <div className="space-y-1">
                               <input
-                                type="number"
-                                min="1"
-                                step="1"
-                                value={itemForm.optionalValues[fId] || ''}
+                                type="text"
+                                inputMode="decimal"
+                                value={itemForm.optionalValues[fId] ?? ''}
                                 onChange={(e) => setItemForm({
                                   ...itemForm,
                                   optionalValues: { ...itemForm.optionalValues, [fId]: e.target.value }
@@ -4016,9 +4604,9 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
                             </div>
                           ) : (
                             <input
-                              type={fieldMeta.type}
-                              min={fieldMeta.type === 'number' ? '0' : undefined}
-                              value={itemForm.optionalValues[fId] || ''}
+                              type={fieldMeta.type === 'number' ? 'text' : fieldMeta.type}
+                              inputMode={fieldMeta.inputMode}
+                              value={itemForm.optionalValues[fId] ?? ''}
                               onChange={(e) => setItemForm({
                                 ...itemForm,
                                 optionalValues: { ...itemForm.optionalValues, [fId]: e.target.value }
@@ -4278,30 +4866,32 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
                     <div className="flex items-center justify-between mb-1">
                       <label className="block text-[11px] font-bold text-gray-700">BOM Number *</label>
                       <span className="text-[10px] font-bold text-purple-700 bg-purple-50 px-2 py-0.5 rounded-md border border-purple-100">
-                        Auto-Generated
+                        Editable
                       </span>
                     </div>
                     <input
                       type="text"
-                      readOnly
-                      disabled
-                      value={bomForm.bomNumber}
-                      className="w-full px-3 py-2 bg-gray-100 text-gray-800 rounded-xl text-xs border border-gray-200 font-mono font-bold cursor-not-allowed select-none shadow-inner"
+                      value={bomForm.bomNumber ?? ''}
+                      onChange={(e) => setBomForm({ ...bomForm, bomNumber: e.target.value })}
+                      placeholder="e.g. BOM-0071"
+                      className="w-full px-3 py-2 bg-white text-gray-900 rounded-xl text-xs border border-gray-200 font-mono font-bold focus:outline-none focus:ring-2 focus:ring-purple-500"
                     />
                   </div>
 
                   <div>
                     <label className="block text-[11px] font-bold text-gray-700 mb-1">Product Model *</label>
-                    <SearchableSelect
-                      value={bomForm.productModel}
-                      onChange={(val) => setBomForm({ ...bomForm, productModel: val })}
-                      options={['1530', '1575', '1515', '1143L', '1115T', 'CA105', 'CA102', 'WRA', 'FSCMP-M', 'FSCMP-S', 'FIPP', 'FAPP'].map(m => ({
+                    <FreeTextSelectInput
+                      ariaLabel="Product Model"
+                      value={bomForm.productModel ?? ''}
+                      onChange={(val) => setBomForm((prev) => syncFormForSelectedModel(prev, val))}
+                      options={bomModelOptions.map((m) => ({
                         value: m,
-                        label: `Model ${m}`
+                        label: `Model ${m}`,
+                        sublabel: `${getItemsForModel(m, items).length} items mapped`
                       }))}
-                      placeholder="Select Model..."
-                      searchPlaceholder="Search model..."
-                      buttonClassName="py-2 px-3 bg-white text-xs border-gray-200 rounded-xl"
+                      placeholder="Select or type Model (e.g. 1575)"
+                      emptyText="Custom model — type freely"
+                      inputClassName="font-bold"
                     />
                   </div>
 
@@ -4309,45 +4899,74 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
                     <label className="block text-[11px] font-bold text-gray-700 mb-1">Revision</label>
                     <input
                       type="text"
-                      value={bomForm.revision}
+                      value={bomForm.revision ?? ''}
                       onChange={(e) => setBomForm({ ...bomForm, revision: e.target.value })}
-                      className="w-full px-3 py-2 bg-white rounded-xl text-xs border border-gray-200"
+                      placeholder="e.g. Rev 1.0"
+                      className="w-full px-3 py-2 bg-white rounded-xl text-xs border border-gray-200 focus:outline-none focus:ring-2 focus:ring-purple-500"
                     />
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                  <div>
-                    <label className="block text-[11px] font-bold text-gray-700 mb-1">Parent Item Code *</label>
-                    <select
-                      value={bomForm.parentItemCode || ''}
-                      onChange={(e) => setBomForm({ ...bomForm, parentItemCode: e.target.value })}
-                      className="w-full px-3 py-2 bg-white rounded-xl text-xs border border-gray-200 font-mono font-semibold"
-                    >
-                      {(items || []).map(i => (
-                        <option key={i.code || i.item_code} value={i.code || i.item_code}>
-                          {i.code || i.item_code} — {i.name || i.item_name}
-                        </option>
-                      ))}
-                    </select>
+                <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
+                  <div className="sm:col-span-2">
+                    <label className="block text-[11px] font-bold text-gray-700 mb-1">
+                      Parent Item Code * {bomForm.productModel ? `(Model ${bomForm.productModel})` : ''}
+                    </label>
+                    <FreeTextSelectInput
+                      ariaLabel="Parent Item Code"
+                      value={bomForm.parentItemCode ?? ''}
+                      onChange={(val) => setBomForm({ ...bomForm, parentItemCode: val })}
+                      options={createBomParentOptions.map((i) => ({
+                        value: i.code || i.item_code || '',
+                        label: `${i.code || i.item_code} — ${i.name || i.item_name}`,
+                        sublabel: i.type || i.category || ''
+                      }))}
+                      placeholder={bomForm.productModel ? `Select or type ${bomForm.productModel} parent item...` : 'Select or type parent item code...'}
+                      emptyText={bomForm.productModel ? `No parent items mapped to ${bomForm.productModel} — type freely` : 'Type parent item freely'}
+                      inputClassName="font-mono font-semibold"
+                    />
                   </div>
+
+                  <div>
+                    <label className="block text-[11px] font-bold text-gray-700 mb-1">Base Qty *</label>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      value={bomForm.baseQuantity ?? ''}
+                      onChange={(e) => setBomForm({ ...bomForm, baseQuantity: e.target.value })}
+                      placeholder="1"
+                      className="w-full px-3 py-2 bg-white rounded-xl text-xs font-mono font-bold border border-gray-200 focus:outline-none focus:ring-2 focus:ring-purple-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-bold text-gray-700 mb-1">Base UOM *</label>
+                    <FreeTextSelectInput
+                      ariaLabel="Base UOM"
+                      value={bomForm.uom ?? ''}
+                      onChange={(val) => setBomForm({ ...bomForm, uom: val })}
+                      options={UOM_SUGGESTIONS}
+                      placeholder="Nos"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
                     <label className="block text-[11px] font-bold text-gray-700 mb-1">Effective From *</label>
-                    <input
-                      type="date"
-                      value={bomForm.effectiveFrom || todayIso}
-                      onChange={(e) => setBomForm({ ...bomForm, effectiveFrom: e.target.value })}
-                      className="w-full px-3 py-2 bg-white rounded-xl text-xs border border-gray-200"
-                    />
+                    {renderFreeTextDateField({
+                      value: bomForm.effectiveFrom ?? '',
+                      onChange: (val) => setBomForm({ ...bomForm, effectiveFrom: val }),
+                      placeholder: 'YYYY-MM-DD'
+                    })}
                   </div>
                   <div>
                     <label className="block text-[11px] font-bold text-gray-700 mb-1">Effective To</label>
-                    <input
-                      type="date"
-                      value={bomForm.effectiveTo || '2027-03-31'}
-                      onChange={(e) => setBomForm({ ...bomForm, effectiveTo: e.target.value })}
-                      className="w-full px-3 py-2 bg-white rounded-xl text-xs border border-gray-200"
-                    />
+                    {renderFreeTextDateField({
+                      value: bomForm.effectiveTo ?? '',
+                      onChange: (val) => setBomForm({ ...bomForm, effectiveTo: val }),
+                      placeholder: 'YYYY-MM-DD'
+                    })}
                   </div>
                 </div>
 
@@ -4355,197 +4974,20 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
                   <label className="block text-[11px] font-bold text-gray-700 mb-1">BOM Description</label>
                   <input
                     type="text"
-                    value={bomForm.description}
+                    value={bomForm.description ?? ''}
                     onChange={(e) => setBomForm({ ...bomForm, description: e.target.value })}
-                    className="w-full px-3 py-2 bg-white rounded-xl text-xs border border-gray-200"
+                    placeholder="Enter BOM assembly description"
+                    className="w-full px-3 py-2 bg-white rounded-xl text-xs border border-gray-200 focus:outline-none focus:ring-2 focus:ring-purple-500"
                   />
                 </div>
               </div>
 
-              {/* Components Table inside BOM */}
-              <div className="p-5 rounded-2xl bg-white border border-gray-200 space-y-4">
-                <div className="flex items-center justify-between pb-1 border-b border-gray-100">
-                  <span className="text-xs font-bold text-gray-900">BOM Components</span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const firstItem = bomEligibleItems[0] || items[0] || {};
-                      setBomForm({
-                        ...bomForm,
-                        components: [
-                          ...bomForm.components,
-                          {
-                            itemId: firstItem.id || 'ITM-NEW',
-                            itemCode: firstItem.code || firstItem.item_code || '',
-                            itemName: firstItem.name || firstItem.item_name || '',
-                            quantity: 1,
-                            uom: firstItem.uom || 'Nos',
-                            scrapPercentage: 0,
-                            processLossPct: 0,
-                            alternativeIndicator: 'Primary',
-                            operationSequence: (bomForm.components.length + 1) * 10,
-                            issueLocation: firstItem.issueStorageLocation || 'WH-BLR-01 / RCK-A-01',
-                            remarks: ''
-                          }
-                        ]
-                      });
-                    }}
-                    className="flex items-center gap-1 text-xs font-bold text-purple-700 hover:text-purple-800"
-                  >
-                    <Plus className="w-3.5 h-3.5" /> Add Component Row
-                  </button>
-                </div>
-
-                <div className="space-y-2">
-                  {bomForm.components.map((comp, idx) => (
-                    <div key={idx} className="p-3 rounded-xl bg-gray-50 border border-gray-200 grid grid-cols-12 gap-2 items-center text-xs">
-                      <div className="col-span-5">
-                        <label className="text-[10px] text-gray-400 font-bold block">Part / Item (Raw Material / Component)</label>
-                        <select
-                          value={comp.itemCode}
-                          onChange={(e) => {
-                            const selected = bomEligibleItems.find(i => (i.code || i.item_code) === e.target.value) || items.find(i => (i.code || i.item_code) === e.target.value);
-                            const updated = [...bomForm.components];
-                            updated[idx] = {
-                              ...updated[idx],
-                              itemCode: e.target.value,
-                              itemName: selected ? (selected.name || selected.item_name) : '',
-                              uom: selected ? (selected.uom || 'Nos') : 'Nos'
-                            };
-                            setBomForm({ ...bomForm, components: updated });
-                          }}
-                          className="w-full px-2 py-1 bg-white rounded text-xs border border-gray-200"
-                        >
-                          {bomEligibleItems.map(i => (
-                            <option key={i.code || i.item_code} value={i.code || i.item_code}>
-                              {i.code || i.item_code} - {i.name || i.item_name}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-
-                      <div className="col-span-2">
-                        <label className="text-[10px] text-gray-400 font-bold block">Qty</label>
-                        <input
-                          type="number"
-                          min="0.001"
-                          step="any"
-                          value={comp.quantity}
-                          onChange={(e) => {
-                            const updated = [...bomForm.components];
-                            updated[idx].quantity = Math.max(0.001, parseFloat(e.target.value) || 0.001);
-                            setBomForm({ ...bomForm, components: updated });
-                          }}
-                          className="w-full px-2 py-1 bg-white rounded text-xs border border-gray-200"
-                        />
-                      </div>
-
-                      <div className="col-span-2">
-                        <label className="text-[10px] text-gray-400 font-bold block">UOM</label>
-                        <input
-                          type="text"
-                          readOnly
-                          value={comp.uom}
-                          className="w-full px-2 py-1 bg-gray-100 rounded text-xs text-gray-600 border border-gray-200"
-                        />
-                      </div>
-
-                      <div className="col-span-2">
-                        <label className="text-[10px] text-gray-400 font-bold block">Scrap %</label>
-                        <input
-                          type="number"
-                          min="0"
-                          max="100"
-                          step="0.1"
-                          value={comp.scrapPercentage}
-                          onChange={(e) => {
-                            const updated = [...bomForm.components];
-                            updated[idx].scrapPercentage = Math.min(100, Math.max(0, parseFloat(e.target.value) || 0));
-                            setBomForm({ ...bomForm, components: updated });
-                          }}
-                          className="w-full px-2 py-1 bg-white rounded text-xs border border-gray-200"
-                        />
-                      </div>
-
-                      <div className="col-span-1 text-right pt-4">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setBomForm({
-                              ...bomForm,
-                              components: bomForm.components.filter((_, i) => i !== idx)
-                            });
-                          }}
-                          className="text-gray-400 hover:text-red-600 cursor-pointer"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-
-                      <div className="col-span-6 sm:col-span-3">
-                        <label className="text-[10px] text-gray-400 font-bold block">Process Loss %</label>
-                        <input
-                          type="number"
-                          min="0"
-                          max="100"
-                          step="0.1"
-                          value={comp.processLossPct ?? 0}
-                          onChange={(e) => {
-                            const updated = [...bomForm.components];
-                            updated[idx].processLossPct = Math.min(100, Math.max(0, parseFloat(e.target.value) || 0));
-                            setBomForm({ ...bomForm, components: updated });
-                          }}
-                          className="w-full px-2 py-1 bg-white rounded text-xs border border-gray-200"
-                        />
-                      </div>
-                      <div className="col-span-6 sm:col-span-3">
-                        <label className="text-[10px] text-gray-400 font-bold block">Alternative Indicator</label>
-                        <select
-                          value={comp.alternativeIndicator || 'Primary'}
-                          onChange={(e) => {
-                            const updated = [...bomForm.components];
-                            updated[idx].alternativeIndicator = e.target.value;
-                            setBomForm({ ...bomForm, components: updated });
-                          }}
-                          className="w-full px-2 py-1 bg-white rounded text-xs border border-gray-200 font-semibold"
-                        >
-                          <option value="Primary">Primary</option>
-                          <option value="Alternative">Alternative</option>
-                        </select>
-                      </div>
-                      <div className="col-span-6 sm:col-span-3">
-                        <label className="text-[10px] text-gray-400 font-bold block">Op. Sequence</label>
-                        <input
-                          type="number"
-                          min="1"
-                          value={comp.operationSequence ?? (idx + 1) * 10}
-                          onChange={(e) => {
-                            const updated = [...bomForm.components];
-                            updated[idx].operationSequence = Number(e.target.value || 10);
-                            setBomForm({ ...bomForm, components: updated });
-                          }}
-                          className="w-full px-2 py-1 bg-white rounded text-xs border border-gray-200"
-                        />
-                      </div>
-                      <div className="col-span-6 sm:col-span-3">
-                        <label className="text-[10px] text-gray-400 font-bold block">Issue Location</label>
-                        <input
-                          type="text"
-                          value={comp.issueLocation || ''}
-                          placeholder="WH-BLR-01 / RCK-A-01"
-                          onChange={(e) => {
-                            const updated = [...bomForm.components];
-                            updated[idx].issueLocation = e.target.value;
-                            setBomForm({ ...bomForm, components: updated });
-                          }}
-                          className="w-full px-2 py-1 bg-white rounded text-xs border border-gray-200"
-                        />
-                      </div>
-                    </div>
-                  ))}
-                </div>
-
-              </div>
+              {/* Components Table inside BOM (Model-filtered + Free text) */}
+              {renderBomComponentsEditor({
+                form: bomForm,
+                setForm: setBomForm,
+                componentOptions: createBomComponentOptions
+              })}
 
               {/* SECTION: Additional Information (Dynamic Optional BOM Fields matching Screenshot 4 & 5) */}
               <div className="p-5 rounded-2xl bg-white border border-gray-200/80 space-y-4">
@@ -4601,66 +5043,56 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
                           </div>
 
                           {fieldMeta.type === 'select' ? (
-                            <select
-                              value={bomForm.optionalValues?.[fId] || fieldMeta.options[0]}
-                              onChange={(e) => setBomForm({
+                            <FreeTextSelectInput
+                              value={bomForm.optionalValues?.[fId] ?? ''}
+                              onChange={(val) => setBomForm({
                                 ...bomForm,
-                                optionalValues: { ...(bomForm.optionalValues || {}), [fId]: e.target.value }
+                                optionalValues: { ...(bomForm.optionalValues || {}), [fId]: val }
                               })}
-                              className="w-full px-2.5 py-1.5 bg-white rounded-lg text-xs border border-gray-200 focus:ring-1 focus:ring-purple-500"
-                            >
-                              {fieldMeta.options.map(opt => (
-                                <option key={opt} value={opt}>{opt}</option>
-                              ))}
-                            </select>
+                              options={fieldMeta.options || []}
+                              placeholder={`Type or pick ${fieldMeta.label}`}
+                              inputClassName="px-2.5 py-1.5 rounded-lg"
+                            />
                           ) : fieldMeta.id === 'effectiveFrom' ? (
                             <div className="space-y-1">
-                              <input
-                                type="date"
-                                min={todayIso}
-                                value={bomForm.optionalValues?.effectiveFrom || todayIso}
-                                onChange={(e) => {
-                                  const newFrom = e.target.value;
+                              {renderFreeTextDateField({
+                                value: bomForm.optionalValues?.effectiveFrom ?? todayIso,
+                                min: todayIso,
+                                onChange: (newFrom) => {
                                   const currentTo = bomForm.optionalValues?.effectiveTo;
                                   const updated = { ...(bomForm.optionalValues || {}), effectiveFrom: newFrom };
-                                  if (currentTo && newFrom && currentTo < newFrom) {
+                                  if (currentTo && newFrom && /^\d{4}-\d{2}-\d{2}$/.test(newFrom) && currentTo < newFrom) {
                                     updated.effectiveTo = newFrom;
                                   }
                                   setBomForm({ ...bomForm, optionalValues: updated });
-                                }}
-                                className="w-full px-2.5 py-1.5 bg-white rounded-lg text-xs border border-gray-200 focus:outline-none focus:ring-1 focus:ring-purple-500"
-                              />
-                              <span className="block text-[10px] text-purple-700 font-medium">✓ Past dates disabled (Must be today or future)</span>
+                                },
+                                inputClassName: 'px-2.5 py-1.5 rounded-lg'
+                              })}
+                              <span className="block text-[10px] text-purple-700 font-medium">Free text YYYY-MM-DD or pick date</span>
                             </div>
                           ) : fieldMeta.id === 'effectiveTo' ? (
                             <div className="space-y-1">
-                              <input
-                                type="date"
-                                min={bomForm.optionalValues?.effectiveFrom || todayIso}
-                                value={bomForm.optionalValues?.effectiveTo || ''}
-                                onChange={(e) => setBomForm({
+                              {renderFreeTextDateField({
+                                value: bomForm.optionalValues?.effectiveTo ?? '',
+                                min: bomForm.optionalValues?.effectiveFrom || todayIso,
+                                onChange: (val) => setBomForm({
                                   ...bomForm,
-                                  optionalValues: { ...(bomForm.optionalValues || {}), effectiveTo: e.target.value }
-                                })}
-                                className="w-full px-2.5 py-1.5 bg-white rounded-lg text-xs border border-gray-200 focus:outline-none focus:ring-1 focus:ring-purple-500"
-                              />
-                              <span className="block text-[10px] text-purple-700 font-medium">✓ Must be on or after Effective From</span>
+                                  optionalValues: { ...(bomForm.optionalValues || {}), effectiveTo: val }
+                                }),
+                                inputClassName: 'px-2.5 py-1.5 rounded-lg'
+                              })}
+                              <span className="block text-[10px] text-purple-700 font-medium">Must be on or after Effective From</span>
                             </div>
                           ) : fieldMeta.id === 'scrapPercentage' || fieldMeta.id === 'lossTolerance' ? (
                             <div className="space-y-1">
                               <input
-                                type="number"
-                                min="0"
-                                max="100"
-                                step="0.1"
+                                type="text"
+                                inputMode="decimal"
                                 value={bomForm.optionalValues?.[fId] ?? ''}
-                                onChange={(e) => {
-                                  const val = Math.min(100, Math.max(0, parseFloat(e.target.value) || 0));
-                                  setBomForm({
-                                    ...bomForm,
-                                    optionalValues: { ...(bomForm.optionalValues || {}), [fId]: val }
-                                  });
-                                }}
+                                onChange={(e) => setBomForm({
+                                  ...bomForm,
+                                  optionalValues: { ...(bomForm.optionalValues || {}), [fId]: e.target.value }
+                                })}
                                 placeholder="0 to 100%"
                                 className="w-full px-2.5 py-1.5 bg-white rounded-lg text-xs border border-gray-200 focus:outline-none focus:ring-1 focus:ring-purple-500"
                               />
@@ -4670,15 +5102,11 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
                             <div className="space-y-1">
                               <input
                                 type="text"
-                                maxLength={8}
-                                value={bomForm.optionalValues?.[fId] || ''}
-                                onChange={(e) => {
-                                  const numeric = e.target.value.replace(/\D/g, '').slice(0, 8);
-                                  setBomForm({
-                                    ...bomForm,
-                                    optionalValues: { ...(bomForm.optionalValues || {}), [fId]: numeric }
-                                  });
-                                }}
+                                value={bomForm.optionalValues?.[fId] ?? ''}
+                                onChange={(e) => setBomForm({
+                                  ...bomForm,
+                                  optionalValues: { ...(bomForm.optionalValues || {}), [fId]: e.target.value }
+                                })}
                                 placeholder="e.g. 841370"
                                 className="w-full px-2.5 py-1.5 bg-white rounded-lg text-xs font-mono border border-gray-200 focus:outline-none focus:ring-1 focus:ring-purple-500"
                               />
@@ -4686,9 +5114,9 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
                             </div>
                           ) : (
                             <input
-                              type={fieldMeta.type}
-                              min={fieldMeta.type === 'number' ? (fieldMeta.id === 'leadTimeDays' || fieldMeta.id === 'sequence' || fieldMeta.id === 'operationTime' ? '1' : '0') : undefined}
-                              value={bomForm.optionalValues?.[fId] || ''}
+                              type={fieldMeta.type === 'number' ? 'text' : fieldMeta.type}
+                              inputMode={fieldMeta.inputMode}
+                              value={bomForm.optionalValues?.[fId] ?? ''}
                               onChange={(e) => setBomForm({
                                 ...bomForm,
                                 optionalValues: { ...(bomForm.optionalValues || {}), [fId]: e.target.value }
@@ -5794,17 +6222,12 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div>
                   <label className="block text-[11px] font-bold text-gray-700 mb-1">Stock UOM</label>
-                  <select
-                    value={editItemForm.uom}
-                    onChange={(e) => setEditItemForm({ ...editItemForm, uom: e.target.value })}
-                    className="w-full px-3 py-2 bg-white rounded-xl text-xs border border-gray-200 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  >
-                    <option value="Nos">Nos</option>
-                    <option value="Sets">Sets</option>
-                    <option value="Mtr">Mtr</option>
-                    <option value="Kg">Kg</option>
-                    <option value="Ltr">Ltr</option>
-                  </select>
+                  <FreeTextSelectInput
+                    value={editItemForm.uom ?? ''}
+                    onChange={(val) => setEditItemForm({ ...editItemForm, uom: val })}
+                    options={UOM_SUGGESTIONS}
+                    placeholder="e.g. Nos"
+                  />
                 </div>
 
                 <div>
@@ -5823,8 +6246,9 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
                 <div>
                   <label className="block text-[11px] font-bold text-gray-700 mb-1">Standard Cost (₹)</label>
                   <input
-                    type="number"
-                    value={editItemForm.standardCost}
+                    type="text"
+                    inputMode="decimal"
+                    value={editItemForm.standardCost ?? ''}
                     onChange={(e) => setEditItemForm({ ...editItemForm, standardCost: e.target.value })}
                     className="w-full px-3 py-2 bg-white rounded-xl text-xs border border-gray-200 focus:outline-none focus:ring-2 focus:ring-blue-500 font-mono"
                   />
@@ -5915,14 +6339,30 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
                 </div>
               )}
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div>
-                  <label className="block text-[11px] font-bold text-gray-700 mb-1">Product Model / Assembly</label>
+                  <label className="block text-[11px] font-bold text-gray-700 mb-1">BOM Number *</label>
                   <input
                     type="text"
-                    value={editBomForm.productModel}
-                    onChange={(e) => setEditBomForm({ ...editBomForm, productModel: e.target.value })}
-                    className="w-full px-3.5 py-2 bg-white rounded-xl text-xs border border-gray-200 focus:outline-none focus:ring-2 focus:ring-blue-500 font-bold"
+                    value={editBomForm.bomNumber ?? ''}
+                    onChange={(e) => setEditBomForm({ ...editBomForm, bomNumber: e.target.value })}
+                    className="w-full px-3.5 py-2 bg-white rounded-xl text-xs font-mono font-bold border border-gray-200 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-gray-700 mb-1">Product Model / Assembly</label>
+                  <FreeTextSelectInput
+                    ariaLabel="Edit Product Model"
+                    value={editBomForm.productModel ?? ''}
+                    onChange={(val) => setEditBomForm((prev) => syncFormForSelectedModel(prev, val))}
+                    options={bomModelOptions.map((m) => ({
+                      value: m,
+                      label: `Model ${m}`,
+                      sublabel: `${getItemsForModel(m, items).length} items mapped`
+                    }))}
+                    placeholder="Select or type Model (e.g. 1575)"
+                    inputClassName="font-bold"
                   />
                 </div>
 
@@ -5930,7 +6370,7 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
                   <label className="block text-[11px] font-bold text-gray-700 mb-1">Revision</label>
                   <input
                     type="text"
-                    value={editBomForm.revision}
+                    value={editBomForm.revision ?? ''}
                     onChange={(e) => setEditBomForm({ ...editBomForm, revision: e.target.value })}
                     className="w-full px-3.5 py-2 bg-white rounded-xl text-xs border border-gray-200 focus:outline-none focus:ring-2 focus:ring-blue-500"
                   />
@@ -5941,220 +6381,76 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
                 <label className="block text-[11px] font-bold text-gray-700 mb-1">Description</label>
                 <input
                   type="text"
-                  value={editBomForm.description}
+                  value={editBomForm.description ?? ''}
                   onChange={(e) => setEditBomForm({ ...editBomForm, description: e.target.value })}
                   className="w-full px-3.5 py-2 bg-white rounded-xl text-xs border border-gray-200 focus:outline-none focus:ring-2 focus:ring-blue-500"
                 />
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
+                <div className="sm:col-span-2">
+                  <label className="block text-[11px] font-bold text-gray-700 mb-1">
+                    Parent Item Code * {editBomForm.productModel ? `(Model ${editBomForm.productModel})` : ''}
+                  </label>
+                  <FreeTextSelectInput
+                    ariaLabel="Edit Parent Item Code"
+                    value={editBomForm.parentItemCode ?? ''}
+                    onChange={(val) => setEditBomForm({ ...editBomForm, parentItemCode: val })}
+                    options={editBomParentOptions.map((i) => ({
+                      value: i.code || i.item_code || '',
+                      label: `${i.code || i.item_code} — ${i.name || i.item_name}`,
+                      sublabel: i.type || i.category || ''
+                    }))}
+                    placeholder="Select or type parent item code"
+                    inputClassName="font-mono font-semibold"
+                  />
+                </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-gray-700 mb-1">Parent Item Code *</label>
+                  <label className="block text-[11px] font-bold text-gray-700 mb-1">Base Quantity</label>
                   <input
                     type="text"
-                    value={editBomForm.parentItemCode || ''}
-                    onChange={(e) => setEditBomForm({ ...editBomForm, parentItemCode: e.target.value })}
-                    className="w-full px-3.5 py-2 bg-white rounded-xl text-xs border border-gray-200 font-mono font-semibold"
+                    inputMode="decimal"
+                    value={editBomForm.baseQuantity ?? ''}
+                    onChange={(e) => setEditBomForm({ ...editBomForm, baseQuantity: e.target.value })}
+                    className="w-full px-3.5 py-2 bg-white rounded-xl text-xs font-mono font-bold border border-gray-200 focus:outline-none focus:ring-2 focus:ring-blue-500"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-gray-700 mb-1">Effective From</label>
-                  <input
-                    type="date"
-                    value={editBomForm.effectiveFrom || ''}
-                    onChange={(e) => setEditBomForm({ ...editBomForm, effectiveFrom: e.target.value })}
-                    className="w-full px-3.5 py-2 bg-white rounded-xl text-xs border border-gray-200"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-gray-700 mb-1">Effective To</label>
-                  <input
-                    type="date"
-                    value={editBomForm.effectiveTo || ''}
-                    onChange={(e) => setEditBomForm({ ...editBomForm, effectiveTo: e.target.value })}
-                    className="w-full px-3.5 py-2 bg-white rounded-xl text-xs border border-gray-200"
+                  <label className="block text-[11px] font-bold text-gray-700 mb-1">Unit (UOM)</label>
+                  <FreeTextSelectInput
+                    ariaLabel="Edit Base Unit"
+                    value={editBomForm.uom ?? ''}
+                    onChange={(val) => setEditBomForm({ ...editBomForm, uom: val })}
+                    options={UOM_SUGGESTIONS}
+                    placeholder="Nos"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-[11px] font-bold text-gray-700 mb-1">Base Quantity</label>
-                  <input
-                    type="number"
-                    value={editBomForm.baseQuantity}
-                    onChange={(e) => setEditBomForm({ ...editBomForm, baseQuantity: e.target.value })}
-                    className="w-full px-3.5 py-2 bg-white rounded-xl text-xs border border-gray-200 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  />
+                  <label className="block text-[11px] font-bold text-gray-700 mb-1">Effective From</label>
+                  {renderFreeTextDateField({
+                    value: editBomForm.effectiveFrom ?? '',
+                    onChange: (val) => setEditBomForm({ ...editBomForm, effectiveFrom: val }),
+                    placeholder: 'YYYY-MM-DD'
+                  })}
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-gray-700 mb-1">Unit</label>
-                  <input
-                    type="text"
-                    value={editBomForm.uom}
-                    onChange={(e) => setEditBomForm({ ...editBomForm, uom: e.target.value })}
-                    className="w-full px-3.5 py-2 bg-white rounded-xl text-xs border border-gray-200 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  />
+                  <label className="block text-[11px] font-bold text-gray-700 mb-1">Effective To</label>
+                  {renderFreeTextDateField({
+                    value: editBomForm.effectiveTo ?? '',
+                    onChange: (val) => setEditBomForm({ ...editBomForm, effectiveTo: val }),
+                    placeholder: 'YYYY-MM-DD'
+                  })}
                 </div>
               </div>
 
-              <div className="space-y-3 pt-2">
-                <div className="flex items-center justify-between">
-                  <h4 className="text-xs font-bold text-gray-800">BOM Components ({editBomForm.components?.length || 0})</h4>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setEditBomForm({
-                        ...editBomForm,
-                        components: [
-                          ...editBomForm.components,
-                          { itemId: '', itemCode: 'FT-NEW-COMP', itemName: 'New Component', quantity: 1, uom: 'Nos', scrapPercentage: 0, processLossPct: 0, alternativeIndicator: 'Primary', operationSequence: ((editBomForm.components?.length || 0) + 1) * 10, issueLocation: 'WH-BLR-01 / RCK-A-01', remarks: '' }
-                        ]
-                      });
-                    }}
-                    className="px-3 py-1 rounded-xl bg-purple-50 text-purple-700 hover:bg-purple-100 font-bold text-[11px] flex items-center gap-1 cursor-pointer transition-colors"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>Add Component</span>
-                  </button>
-                </div>
-
-                <div className="space-y-2 max-h-60 overflow-y-auto">
-                  {editBomForm.components?.map((c, idx) => (
-                    <div key={idx} className="p-3 rounded-2xl bg-gray-50 border border-gray-200 grid grid-cols-12 gap-2 items-center text-xs">
-                      <div className="col-span-4">
-                        <label className="block text-[10px] text-gray-500 font-bold">Item Code</label>
-                        <input
-                          type="text"
-                          value={c.itemCode}
-                          onChange={(e) => {
-                            const updated = [...editBomForm.components];
-                            updated[idx].itemCode = e.target.value;
-                            setEditBomForm({ ...editBomForm, components: updated });
-                          }}
-                          className="w-full px-2 py-1 bg-white rounded-lg text-xs font-mono font-bold border border-gray-200"
-                        />
-                      </div>
-                      <div className="col-span-4">
-                        <label className="block text-[10px] text-gray-500 font-bold">Item Name</label>
-                        <input
-                          type="text"
-                          value={c.itemName}
-                          onChange={(e) => {
-                            const updated = [...editBomForm.components];
-                            updated[idx].itemName = e.target.value;
-                            setEditBomForm({ ...editBomForm, components: updated });
-                          }}
-                          className="w-full px-2 py-1 bg-white rounded-lg text-xs border border-gray-200"
-                        />
-                      </div>
-                      <div className="col-span-3 flex items-center gap-1">
-                        <div>
-                          <label className="block text-[10px] text-gray-500 font-bold">Qty</label>
-                          <input
-                            type="number"
-                            value={c.quantity}
-                            onChange={(e) => {
-                              const updated = [...editBomForm.components];
-                              updated[idx].quantity = Number(e.target.value);
-                              setEditBomForm({ ...editBomForm, components: updated });
-                            }}
-                            className="w-16 px-2 py-1 bg-white rounded-lg text-xs border border-gray-200 font-bold"
-                          />
-                        </div>
-                        <span className="text-[11px] text-gray-500 mt-3">{c.uom}</span>
-                      </div>
-                      <div className="col-span-1 text-right mt-3">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const updated = editBomForm.components.filter((_, i) => i !== idx);
-                            setEditBomForm({ ...editBomForm, components: updated });
-                          }}
-                          className="p-1 rounded-lg text-gray-400 hover:text-rose-600 cursor-pointer"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                      <div className="col-span-6 sm:col-span-2">
-                        <label className="block text-[10px] text-gray-500 font-bold">Scrap %</label>
-                        <input
-                          type="number"
-                          min="0"
-                          max="100"
-                          step="0.1"
-                          value={c.scrapPercentage ?? 0}
-                          onChange={(e) => {
-                            const updated = [...editBomForm.components];
-                            updated[idx].scrapPercentage = Math.min(100, Math.max(0, Number(e.target.value || 0)));
-                            setEditBomForm({ ...editBomForm, components: updated });
-                          }}
-                          className="w-full px-2 py-1 bg-white rounded-lg text-xs border border-gray-200"
-                        />
-                      </div>
-                      <div className="col-span-6 sm:col-span-2">
-                        <label className="block text-[10px] text-gray-500 font-bold">Loss %</label>
-                        <input
-                          type="number"
-                          min="0"
-                          max="100"
-                          step="0.1"
-                          value={c.processLossPct ?? 0}
-                          onChange={(e) => {
-                            const updated = [...editBomForm.components];
-                            updated[idx].processLossPct = Math.min(100, Math.max(0, Number(e.target.value || 0)));
-                            setEditBomForm({ ...editBomForm, components: updated });
-                          }}
-                          className="w-full px-2 py-1 bg-white rounded-lg text-xs border border-gray-200"
-                        />
-                      </div>
-                      <div className="col-span-6 sm:col-span-3">
-                        <label className="block text-[10px] text-gray-500 font-bold">Alternative Indicator</label>
-                        <select
-                          value={c.alternativeIndicator || 'Primary'}
-                          onChange={(e) => {
-                            const updated = [...editBomForm.components];
-                            updated[idx].alternativeIndicator = e.target.value;
-                            setEditBomForm({ ...editBomForm, components: updated });
-                          }}
-                          className="w-full px-2 py-1 bg-white rounded-lg text-xs border border-gray-200 font-semibold"
-                        >
-                          <option value="Primary">Primary</option>
-                          <option value="Alternative">Alternative</option>
-                        </select>
-                      </div>
-                      <div className="col-span-6 sm:col-span-2">
-                        <label className="block text-[10px] text-gray-500 font-bold">Op. Seq</label>
-                        <input
-                          type="number"
-                          min="1"
-                          value={c.operationSequence ?? (idx + 1) * 10}
-                          onChange={(e) => {
-                            const updated = [...editBomForm.components];
-                            updated[idx].operationSequence = Number(e.target.value || 10);
-                            setEditBomForm({ ...editBomForm, components: updated });
-                          }}
-                          className="w-full px-2 py-1 bg-white rounded-lg text-xs border border-gray-200"
-                        />
-                      </div>
-                      <div className="col-span-12 sm:col-span-3">
-                        <label className="block text-[10px] text-gray-500 font-bold">Issue Location</label>
-                        <input
-                          type="text"
-                          value={c.issueLocation || ''}
-                          placeholder="WH-BLR-01 / RCK-A-01"
-                          onChange={(e) => {
-                            const updated = [...editBomForm.components];
-                            updated[idx].issueLocation = e.target.value;
-                            setEditBomForm({ ...editBomForm, components: updated });
-                          }}
-                          className="w-full px-2 py-1 bg-white rounded-lg text-xs border border-gray-200"
-                        />
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
+              {renderBomComponentsEditor({
+                form: editBomForm,
+                setForm: setEditBomForm,
+                componentOptions: editBomComponentOptions
+              })}
             </div>
 
             <div className="px-6 py-4 border-t border-gray-100 flex items-center justify-end gap-3 bg-gray-50/50">

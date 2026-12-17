@@ -664,8 +664,8 @@ export const AssemblyPortal = ({
       return pumpAssemblies.map(a => {
         const tests = pumpTests.filter(t => t.pump_assembly_id === a.pump_assembly_id);
         const fasts = fastenerCounts.filter(f => f.pump_assembly_id === a.pump_assembly_id);
-        const hasPassed = tests.some(t => t.test_result === 'Pass');
-        const hasVerified = fasts.length > 0;
+        const hasPassed = tests.some(t => String(t.test_result || t.result || '').toUpperCase() === 'PASS' || String(t.test_result || '').toUpperCase() === 'PASSED');
+        const hasVerified = fasts.some(f => String(f.verification_status || '').toUpperCase() === 'VERIFIED');
         return {
           pump_assembly_id: a.pump_assembly_id,
           finished_item_code: a.finished_item_code,
@@ -693,7 +693,8 @@ export const AssemblyPortal = ({
 
   const handleDownloadReport = () => {
     const filename = `Assembly_Report_${reportSubSection}`;
-    downloadCsv(filename, REPORT_COLUMNS, reportRows);
+    const colsToExport = REPORT_COLUMNS.filter(c => visibleReportKeys.includes(c.key));
+    downloadCsv(filename, colsToExport.length > 0 ? colsToExport : REPORT_COLUMNS, reportRows);
   };
 
   // Helper status badge styles
@@ -1195,6 +1196,19 @@ export const AssemblyPortal = ({
                       {visibleAssemblyKeys.includes('actions') && (
                         <td className="py-3.5 px-3 text-right whitespace-nowrap">
                           <div className="flex items-center justify-end gap-1.5">
+                            {['PLANNED', 'RELEASED'].includes((a.assembly_status || '').toUpperCase()) && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  updateAssemblyStatus(a.pump_assembly_id, 'In Progress');
+                                  setFeedback({ type: 'success', text: `Assembly ${a.pump_assembly_id} started on shop floor.` });
+                                }}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded-full text-[10px] font-bold shadow-2xs transition-all active:scale-95 cursor-pointer"
+                                title="Start Assembly Build"
+                              >
+                                <span>Start</span>
+                              </button>
+                            )}
                             {(a.assembly_status || '').toUpperCase() === 'IN PROGRESS' && (
                               <button
                                 type="button"
@@ -1977,6 +1991,7 @@ export const AssemblyPortal = ({
                   <label className="block text-[11px] font-semibold text-gray-700 mb-1">Pressure (bar)</label>
                   <input
                     type="number"
+                    min="0"
                     step="0.1"
                     required
                     value={testForm.pressure}
@@ -2010,6 +2025,7 @@ export const AssemblyPortal = ({
                   <label className="block text-[11px] font-semibold text-gray-700 mb-1">Motor Current (A)</label>
                   <input
                     type="number"
+                    min="0"
                     step="0.1"
                     required
                     value={testForm.current}
@@ -2021,6 +2037,7 @@ export const AssemblyPortal = ({
                   <label className="block text-[11px] font-semibold text-gray-700 mb-1">Vibration (mm/s)</label>
                   <input
                     type="number"
+                    min="0"
                     step="0.1"
                     required
                     value={testForm.vibration}
@@ -2171,6 +2188,7 @@ export const AssemblyPortal = ({
                     <label className="block text-[11px] font-semibold text-gray-700 mb-1">Sample Weight (g)</label>
                     <input
                       type="number"
+                      min="0"
                       step="0.01"
                       required
                       value={fastenerForm.sample_weight_g}
@@ -2192,6 +2210,7 @@ export const AssemblyPortal = ({
                   <label className="block text-xs font-semibold text-gray-700 mb-1">Scale Container Tare (g)</label>
                   <input
                     type="number"
+                    min="0"
                     step="0.1"
                     required
                     value={fastenerForm.tare_g}
@@ -2203,6 +2222,7 @@ export const AssemblyPortal = ({
                   <label className="block text-xs font-semibold text-gray-700 mb-1">Gross Scale Weight (g)</label>
                   <input
                     type="number"
+                    min="0"
                     step="0.1"
                     required
                     value={fastenerForm.gross_weight_g}

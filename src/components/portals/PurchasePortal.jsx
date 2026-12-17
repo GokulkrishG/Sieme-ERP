@@ -405,7 +405,7 @@ export const PurchasePortal = ({
 }) => {
   const normalizeTab = (tab) => {
     const t = String(tab || '').toLowerCase().trim();
-    if (t === 'pr' || t === 'prs' || t === 'requisitions' || t === 'purchase-requisitions') return 'pos';
+    if (t === 'pr' || t === 'prs' || t === 'requisitions' || t === 'purchase-requisitions') return 'requisitions';
     if (t === 'po' || t === 'pos' || t === 'orders' || t === 'purchase-orders') return 'pos';
     if (t === 'vendors' || t === 'suppliers' || t === 'partners' || t === 'vendor') return 'vendors';
     if (t === 'mapping' || t === 'mappings') return 'mapping';
@@ -423,7 +423,12 @@ export const PurchasePortal = ({
     if (externalTab) {
       const norm = normalizeTab(externalTab);
       setActiveTab(norm);
+      if (norm === 'requisitions') setCreatorNavSection('requisitions');
+      else if (norm === 'pos') setCreatorNavSection('orders');
+      else if (norm === 'vendors' || norm === 'create-vendor') setCreatorNavSection('vendors');
+      else if (norm === 'mapping') setCreatorNavSection('mapping');
       if (String(externalTab).toLowerCase().trim() === 'create-po') {
+        setPoForm(prev => ({ ...prev, linkedPrId: '', linkedPrNumber: '' }));
         setIsCreatePoModalOpen(true);
       }
     }
@@ -1034,7 +1039,8 @@ export const PurchasePortal = ({
       setPrForm({
         ...existingDraft,
         id: existingDraft.id,
-        requisitionNo: existingDraft.requisitionNo
+        requisitionNo: existingDraft.requisitionNo,
+        productionQty: existingDraft.productionQty || existingDraft.lines?.[0]?.productionQty || 5
       });
       if (existingDraft.customizedFieldIds) {
         setSelectedPrOptionalFieldIds(existingDraft.customizedFieldIds);
@@ -1084,7 +1090,11 @@ export const PurchasePortal = ({
           priority: prForm.priority,
           status: asStatus,
           remarks: prForm.remarks,
+          productionQty: Number(prForm.productionQty) || 1,
           lines: currentPrLines,
+          itemCount: currentPrLines.length,
+          totalQuantity: currentPrLines.reduce((s, l) => s + (Number(l.requestedQty) || 0), 0),
+          totalEstimatedValue: currentPrTotalValue,
           costCenter: prForm.costCenter,
           projectCode: prForm.projectCode,
           budgetCap: prForm.budgetCap,
@@ -1177,7 +1187,7 @@ export const PurchasePortal = ({
   const handleConfirmRejectPr = () => {
     if (!rejectPrModalData) return;
     if (!rejectionReasonInput.trim()) {
-      alert('Please specify a rejection reason.');
+      setFeedback({ type: 'error', text: 'Please specify a rejection reason.' });
       return;
     }
     try {
@@ -1331,24 +1341,41 @@ export const PurchasePortal = ({
         return String(s || '').trim() === reportSupplierFilter;
       });
     }
-    if (reportDateRange && reportDateRange !== 'ALL') {
+    if (reportDateRange && reportDateRange !== 'ALL' && reportDateRange !== 'All Time') {
       const now = new Date();
-      list = list.filter(row => {
-        const dStr = row.date || row.orderDate || row.requisitionDate;
-        if (!dStr) return true;
-        const d = new Date(dStr);
-        if (isNaN(d.getTime())) return true;
-        if (reportDateRange === 'THIS_MONTH') {
-          return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth();
+      let startBound = null;
+      let endBound = null;
+      if (reportDateRange === 'THIS_MONTH' || reportDateRange === 'This Month') {
+        startBound = new Date(now.getFullYear(), now.getMonth(), 1);
+        endBound = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999);
+      } else if (reportDateRange === 'LAST_30' || reportDateRange === 'Last 30 Days') {
+        startBound = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+        endBound = now;
+      } else if (reportDateRange === 'LAST_90' || reportDateRange === 'Last 90 Days') {
+        startBound = new Date(now.getTime() - 90 * 24 * 60 * 60 * 1000);
+        endBound = now;
+      } else if (reportDateRange === 'Last 7 Days') {
+        startBound = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+        endBound = now;
+      } else if (String(reportDateRange).includes(' to ')) {
+        const [s, e] = String(reportDateRange).split(' to ').map(x => new Date(x.trim()));
+        if (!isNaN(s.getTime())) startBound = s;
+        if (!isNaN(e.getTime())) {
+          e.setHours(23, 59, 59, 999);
+          endBound = e;
         }
-        if (reportDateRange === 'LAST_30') {
-          return (now - d) <= (30 * 24 * 60 * 60 * 1000);
-        }
-        if (reportDateRange === 'LAST_90') {
-          return (now - d) <= (90 * 24 * 60 * 60 * 1000);
-        }
-        return true;
-      });
+      }
+      if (startBound || endBound) {
+        list = list.filter(row => {
+          const dStr = row.date || row.orderDate || row.requisitionDate;
+          if (!dStr) return true;
+          const d = new Date(dStr);
+          if (isNaN(d.getTime())) return true;
+          if (startBound && d < startBound) return false;
+          if (endBound && d > endBound) return false;
+          return true;
+        });
+      }
     }
     if (reportSearchQuery.trim()) {
       const q = reportSearchQuery.toLowerCase();
@@ -1400,7 +1427,7 @@ export const PurchasePortal = ({
   const handleConfirmRejectPo = () => {
     if (!rejectPoModalData) return;
     if (!poRejectionReasonInput.trim()) {
-      alert('Please specify a rejection reason.');
+      setFeedback({ type: 'error', text: 'Please specify a rejection reason.' });
       return;
     }
     try {
@@ -1645,9 +1672,12 @@ export const PurchasePortal = ({
         ...prev,
         ...initialPoData
       }));
-    } else if (!poForm.linkedPrId) {
+    } else {
       setPoForm(prev => ({
         ...prev,
+        linkedPrId: '',
+        linkedPrNumber: '',
+        supportingDocRef: '',
         expectedDeliveryDate: prev.expectedDeliveryDate || new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10)
       }));
     }
@@ -1732,6 +1762,15 @@ export const PurchasePortal = ({
         supportingDocRef: pr.requisitionNo,
         prId: pr.id || pr.requisitionNo,
         prNumber: pr.requisitionNo,
+        lines: (pr.lines || []).map((l, idx) => ({
+          lineNo: idx + 1,
+          itemId: l.itemId || matchedItem?.id,
+          itemCode: l.itemCode || matchedItem?.code,
+          itemName: l.itemName || matchedItem?.name,
+          quantity: Number(l.requestedQty) || 1,
+          uom: l.uom || matchedItem?.uom || 'Nos',
+          rate: Number(l.unitCostEstimate) || matchedMapping?.standardRate || estRate
+        })),
         status: 'PENDING_APPROVAL'
       });
 
@@ -5207,79 +5246,102 @@ export const PurchasePortal = ({
                   <tbody className="divide-y divide-gray-100 bg-white">
                     {paginatedPartners.map((v) => {
                       const isSub = (v.partner_type || '').toLowerCase() === 'subcontractor' || (v.code || '').startsWith('SUB');
-                      const isApproved = (v.status || '').toUpperCase() === 'APPROVED' || (v.partner_status || '').toLowerCase() === 'active';
+                      const rawStatus = String(v.status || v.partner_status || 'PENDING_APPROVAL').toUpperCase();
+                      const isApproved = rawStatus === 'APPROVED' || rawStatus === 'ACTIVE';
+                      const isRejectedOrBlocked = rawStatus === 'REJECTED' || rawStatus === 'BLOCKED' || rawStatus === 'BLACKLISTED';
+                      const statusLabel = isApproved ? 'Approved' : (rawStatus === 'BLOCKED' ? 'Blocked' : rawStatus === 'REJECTED' ? 'Rejected' : 'Pending Approval');
                       return (
                         <tr key={v.id || v.code} className="hover:bg-gray-50/70 transition-colors">
-                          <td className="py-3.5 px-4 font-mono font-bold text-[#272727] whitespace-nowrap">
-                            <span className="px-2 py-0.5 rounded-md bg-gray-100 border border-gray-200">
-                              {v.code || v.partner_code || v.id}
-                            </span>
-                          </td>
+                          {partnerVisibleColumns.includes('partnerName') && (
+                            <td className="py-3.5 px-4 whitespace-nowrap">
+                              <div className="flex items-center gap-2">
+                                <span className="px-2 py-0.5 rounded-md bg-gray-100 border border-gray-200 font-mono font-bold text-[#272727]">
+                                  {v.code || v.partner_code || v.id}
+                                </span>
+                                <span className="font-bold text-gray-900">{v.name || v.partner_name}</span>
+                              </div>
+                            </td>
+                          )}
 
-                          <td className="py-3.5 px-4 whitespace-nowrap">
-                            <div className="font-bold text-gray-900">{v.name || v.partner_name}</div>
-                            <div className="text-[10px] text-gray-400 font-mono">GST: {v.gstin || '29ABCDE1234F1Z1'}</div>
-                          </td>
+                          {partnerVisibleColumns.includes('category') && (
+                            <td className="py-3.5 px-4 text-gray-700 max-w-xs truncate">
+                              <div className="flex items-center gap-2">
+                                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                  isSub
+                                    ? 'bg-purple-50 text-purple-700 border border-purple-200'
+                                    : 'bg-blue-50 text-blue-700 border border-blue-200'
+                                }`}>
+                                  {isSub ? 'Subcontractor' : 'Supplier'}
+                                </span>
+                                <span className="truncate">{v.category || (isSub ? 'Outside Processing & Machining' : 'Raw Materials & Components')}</span>
+                              </div>
+                            </td>
+                          )}
 
-                          <td className="py-3.5 px-4 whitespace-nowrap">
-                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                              isSub 
-                                ? 'bg-purple-50 text-purple-700 border border-purple-200' 
-                                : 'bg-blue-50 text-blue-700 border border-blue-200'
-                            }`}>
-                              {isSub ? 'Subcontractor' : 'Supplier'}
-                            </span>
-                          </td>
+                          {partnerVisibleColumns.includes('contact') && (
+                            <td className="py-3.5 px-4 whitespace-nowrap text-gray-600">
+                              <div className="font-medium text-gray-800">{v.contactPerson || v.contact_person || 'Purchase Desk'}</div>
+                              <div className="text-[11px] text-gray-400 font-mono">{v.phone || v.contactPhone || '—'}</div>
+                            </td>
+                          )}
 
-                          <td className="py-3.5 px-4 text-gray-700 max-w-xs truncate">
-                            {v.category || (isSub ? 'Outside Processing & Machining' : 'Raw Materials & Components')}
-                          </td>
+                          {partnerVisibleColumns.includes('email') && (
+                            <td className="py-3.5 px-4 whitespace-nowrap text-[11px] text-blue-600 font-mono">
+                              {v.email || '—'}
+                            </td>
+                          )}
 
-                          <td className="py-3.5 px-4 whitespace-nowrap text-gray-600">
-                            <div>{v.contactPerson || v.contact_person || 'Purchase Desk'}</div>
-                            <div className="text-[11px] text-blue-600 font-mono">{v.email || 'purchase@example.com'}</div>
-                          </td>
+                          {partnerVisibleColumns.includes('location') && (
+                            <td className="py-3.5 px-4 whitespace-nowrap text-gray-600">
+                              <div className="font-semibold text-gray-800">{v.city || 'Bengaluru'}</div>
+                              <div className="text-[10px] text-gray-400">{v.state || 'Karnataka'}, {v.country || 'India'}</div>
+                            </td>
+                          )}
 
-                          <td className="py-3.5 px-4 whitespace-nowrap text-gray-600">
-                            <div className="font-semibold text-gray-800">{v.city || 'Bengaluru'}</div>
-                            <div className="text-[10px] text-gray-400">{v.state || 'Karnataka'}, {v.country || 'India'}</div>
-                          </td>
+                          {partnerVisibleColumns.includes('gstin') && (
+                            <td className="py-3.5 px-4 whitespace-nowrap font-mono text-[11px] text-gray-700">
+                              <div>{v.paymentTerms || v.payment_terms || 'Net 30'} • {v.currency || 'INR'}</div>
+                              <div className="text-[10px] text-gray-400">GST: {v.gstin || '—'}</div>
+                            </td>
+                          )}
 
-                          <td className="py-3.5 px-4 whitespace-nowrap font-mono text-[11px] text-gray-700">
-                            {v.paymentTerms || v.payment_terms || 'Net 30'} • {v.currency || 'INR'}
-                          </td>
+                          {partnerVisibleColumns.includes('status') && (
+                            <td className="py-3.5 px-4 whitespace-nowrap">
+                              <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
+                                isApproved
+                                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                  : isRejectedOrBlocked
+                                    ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                    : 'bg-amber-50 text-amber-700 border-amber-200'
+                              }`}>
+                                <span className={`w-1.5 h-1.5 rounded-full ${isApproved ? 'bg-emerald-500' : isRejectedOrBlocked ? 'bg-rose-500' : 'bg-amber-500 animate-pulse'}`} />
+                                <span>{statusLabel}</span>
+                              </span>
+                            </td>
+                          )}
 
-                          <td className="py-3.5 px-4 whitespace-nowrap">
-                            <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
-                              isApproved 
-                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200' 
-                                : 'bg-amber-50 text-amber-700 border-amber-200'
-                            }`}>
-                              <span className={`w-1.5 h-1.5 rounded-full ${isApproved ? 'bg-emerald-500' : 'bg-amber-500 animate-pulse'}`} />
-                              <span>{isApproved ? 'Approved' : 'Pending Approval'}</span>
-                            </span>
-                          </td>
-
-                          <td className="py-3.5 px-4 text-right whitespace-nowrap">
-                            <div className="flex items-center justify-end gap-1.5">
-                              <button
-                                onClick={() => setSelectedPartnerDetails(v)}
-                                title="View Partner Details"
-                                className="p-1.5 rounded-lg bg-gray-50 hover:bg-gray-200 text-gray-700 transition-colors cursor-pointer"
-                              >
-                                <Eye className="w-3.5 h-3.5" />
-                              </button>
-
-                              {v.status === 'PENDING_APPROVAL' && canApprove && (
+                          {partnerVisibleColumns.includes('actions') && (
+                            <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                              <div className="flex items-center justify-end gap-1.5">
                                 <button
-                                  onClick={() => handleApproveVendor(v.id)}
-                                  className="px-2.5 py-1 bg-emerald-600 text-white rounded-lg text-xs font-bold hover:bg-emerald-700 shadow-2xs transition-all cursor-pointer"
+                                  onClick={() => setSelectedPartnerDetails(v)}
+                                  title="View Partner Details"
+                                  className="p-1.5 rounded-lg bg-gray-50 hover:bg-gray-200 text-gray-700 transition-colors cursor-pointer"
                                 >
-                                  Approve
+                                  <Eye className="w-3.5 h-3.5" />
                                 </button>
-                              )}
-                            </div>
-                          </td>
+
+                                {v.status === 'PENDING_APPROVAL' && canApprove && (
+                                  <button
+                                    onClick={() => handleApproveVendor(v.id)}
+                                    className="px-2.5 py-1 bg-emerald-600 text-white rounded-lg text-xs font-bold hover:bg-emerald-700 shadow-2xs transition-all cursor-pointer"
+                                  >
+                                    Approve
+                                  </button>
+                                )}
+                              </div>
+                            </td>
+                          )}
                         </tr>
                       );
                     })}

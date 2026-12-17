@@ -253,7 +253,10 @@ export const FinseraHeader = ({
       return allNavItems.filter(item => item.id === 'sales');
     }
     if (activeRole?.startsWith('ACCOUNTS_') || activeRole?.startsWith('FINANCE_')) {
-      return allNavItems.filter(item => item.id === 'financial');
+      return [
+        ...allNavItems.filter(item => item.id === 'financial'),
+        { id: 'sales-invoices', name: 'Sales Invoices', icon: ShoppingCart, path: '/sales?tab=invoices' }
+      ];
     }
     return baseItems;
   })();
@@ -318,7 +321,10 @@ export const FinseraHeader = ({
         <nav className="flex items-center gap-1.5 overflow-x-auto max-w-[65vw] py-1 no-scrollbar">
           {navItems.map((item) => {
             const Icon = item.icon;
-            const isActive = location.pathname === item.path || (item.path !== '/overview' && location.pathname.startsWith(item.path));
+            const [itemPath, itemQuery] = String(item.path || '').split('?');
+            const isActive = itemQuery
+              ? (location.pathname === itemPath && location.search.includes(itemQuery))
+              : (location.pathname === itemPath || (itemPath !== '/overview' && location.pathname.startsWith(itemPath)));
             return (
               <Link
                 key={item.id}
@@ -798,7 +804,7 @@ export const FinseraHeader = ({
                         type="button"
                         onClick={() => {
                           setSelectedProductDetail(null);
-                          navigate('/procurement?tab=create-pr');
+                          navigate('/procurement?tab=orders');
                         }}
                         className="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-[11px] whitespace-nowrap shadow-xs active:scale-95 transition-all flex-shrink-0"
                       >

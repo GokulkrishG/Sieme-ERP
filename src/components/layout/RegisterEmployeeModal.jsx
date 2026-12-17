@@ -16,6 +16,14 @@ export const RegisterEmployeeModal = ({ isOpen, onClose }) => {
   const employees = useErpStore((s) => s.employees || []);
   const registerEmployee = useErpStore((s) => s.registerEmployee);
 
+  React.useEffect(() => {
+    if (!isOpen) {
+      setMessage(null);
+      setCreatedCredentials(null);
+      setCopied(false);
+    }
+  }, [isOpen]);
+
   if (!isOpen) return null;
 
   const isAdmin = activeRole === 'SUPER_ADMIN' || activeRole === 'ADMIN' || activeRole === 'CEO';
@@ -27,8 +35,9 @@ export const RegisterEmployeeModal = ({ isOpen, onClose }) => {
     : null;
 
   const handleCopy = (cred) => {
-    const text = `SIEME BEE CREDENTIALS\nName: ${cred.name}\nEmployee ID: ${cred.id}\nEmail: ${cred.email}\nPassword: ${cred.password}\nRole: ${cred.roleName}\nDepartment: ${cred.department}\nPortal: http://localhost:3000/login`;
-    navigator.clipboard.writeText(text);
+    const loginUrl = `${typeof window !== 'undefined' ? window.location.origin : ''}/login`;
+    const text = `SIEME BEE CREDENTIALS\nName: ${cred.name}\nEmployee ID: ${cred.id}\nEmail: ${cred.email}\nPassword: ${cred.password}\nRole: ${cred.roleName}\nDepartment: ${cred.department}\nPortal: ${loginUrl}`;
+    navigator.clipboard?.writeText(text);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
@@ -40,8 +49,8 @@ export const RegisterEmployeeModal = ({ isOpen, onClose }) => {
       return;
     }
 
-    if (!regName.trim() || !regEmail.trim()) {
-      setMessage({ type: 'error', text: 'Full Name and Corporate Email are required.' });
+    if (!regName.trim() || !regEmail.trim() || !regPassword.trim()) {
+      setMessage({ type: 'error', text: 'Full Name, Corporate Email, and Password are required.' });
       return;
     }
 
@@ -55,12 +64,13 @@ export const RegisterEmployeeModal = ({ isOpen, onClose }) => {
 
     try {
       const roleInfo = ROLES[regRole];
+      const cleanPass = regPassword.trim();
       const created = registerEmployee({
         name: regName.trim(),
         email: regEmail.trim(),
         role: regRole,
         department: roleInfo.department,
-        password: regPassword
+        password: cleanPass
       });
 
       const credObj = {
@@ -70,7 +80,7 @@ export const RegisterEmployeeModal = ({ isOpen, onClose }) => {
         roleId: regRole,
         roleName: roleInfo.name,
         department: roleInfo.department,
-        password: regPassword,
+        password: cleanPass,
         timestamp: new Date().toLocaleTimeString('en-IN', { hour12: false })
       };
 

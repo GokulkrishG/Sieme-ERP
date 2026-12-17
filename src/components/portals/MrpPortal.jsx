@@ -919,7 +919,7 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
                       <button
                         key={vg.vendor}
                         type="button"
-                        onClick={() => { setProposalFilter('PURCHASE'); setProposalSearch(vg.vendor); }}
+                        onClick={() => { setProposalFilter('PURCHASE'); setProposalSearch(vg.vendor); goTab('proposals'); }}
                         className="px-3 py-1.5 rounded-xl bg-white border border-indigo-200 text-xs text-left hover:border-indigo-400 cursor-pointer"
                       >
                         <span className="font-bold text-gray-900 block">{vg.vendor}</span>
@@ -975,9 +975,9 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
                 </tbody>
               </table>
               <PaginationBar
-                totalItems={(store.mrpProposals || []).filter((p) => p.converted).length}
-                currentPage={getTablePage('convertedProposals')}
-                onPageChange={(p) => setTablePage('convertedProposals', p)}
+                totalItems={(store.mrpRunHistory || []).length}
+                currentPage={getTablePage('runHistory')}
+                onPageChange={(p) => setTablePage('runHistory', p)}
               />
             </div>
           </div>
@@ -1095,7 +1095,7 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
                     const curPeriod = periods[selectedPeriodIdx] || periods[0];
                     const childCodes = new Set(
                       liveCalcOutput.bomExplosionRows
-                        .filter((b) => b.parentItemCode === selectedPump || b.demandRef)
+                        .filter((b) => b.parentItemCode === selectedPump)
                         .map((b) => b.componentCode)
                     );
                     const filteredDetails = liveCalcOutput.runDetails.filter(
@@ -1140,7 +1140,7 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
                 totalItems={liveCalcOutput.runDetails.filter((d) => {
                   const childCodes = new Set(
                     liveCalcOutput.bomExplosionRows
-                      .filter((b) => b.parentItemCode === selectedPump || b.demandRef)
+                      .filter((b) => b.parentItemCode === selectedPump)
                       .map((b) => b.componentCode)
                   );
                   return d.itemCode === selectedPump || childCodes.has(d.itemCode);
@@ -1447,7 +1447,7 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
                       <button
                         key={vg.vendor}
                         type="button"
-                        onClick={() => { setProposalFilter('PURCHASE'); setProposalSearch(vg.vendor); }}
+                        onClick={() => { setProposalFilter('PURCHASE'); setProposalSearch(vg.vendor); goTab('proposals'); }}
                         className="px-3 py-1.5 rounded-xl bg-white border border-indigo-200 text-xs text-left hover:border-indigo-400 cursor-pointer"
                       >
                         <span className="font-bold text-gray-900 block">{vg.vendor}</span>
@@ -1593,7 +1593,7 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
                       <button
                         key={vg.vendor}
                         type="button"
-                        onClick={() => { setProposalFilter('PURCHASE'); setProposalSearch(vg.vendor); }}
+                        onClick={() => { setProposalFilter('PURCHASE'); setProposalSearch(vg.vendor); goTab('proposals'); }}
                         className="px-3 py-1.5 rounded-xl bg-white border border-indigo-200 text-xs text-left hover:border-indigo-400 cursor-pointer"
                       >
                         <span className="font-bold text-gray-900 block">{vg.vendor}</span>
@@ -1739,7 +1739,7 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
                       <button
                         key={vg.vendor}
                         type="button"
-                        onClick={() => { setProposalFilter('PURCHASE'); setProposalSearch(vg.vendor); }}
+                        onClick={() => { setProposalFilter('PURCHASE'); setProposalSearch(vg.vendor); goTab('proposals'); }}
                         className="px-3 py-1.5 rounded-xl bg-white border border-indigo-200 text-xs text-left hover:border-indigo-400 cursor-pointer"
                       >
                         <span className="font-bold text-gray-900 block">{vg.vendor}</span>
@@ -1940,7 +1940,7 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
                       <button
                         key={vg.vendor}
                         type="button"
-                        onClick={() => { setProposalFilter('PURCHASE'); setProposalSearch(vg.vendor); }}
+                        onClick={() => { setProposalFilter('PURCHASE'); setProposalSearch(vg.vendor); goTab('proposals'); }}
                         className="px-3 py-1.5 rounded-xl bg-white border border-indigo-200 text-xs text-left hover:border-indigo-400 cursor-pointer"
                       >
                         <span className="font-bold text-gray-900 block">{vg.vendor}</span>
@@ -1986,9 +1986,9 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
                 </tbody>
               </table>
               <PaginationBar
-                totalItems={(store.mrpProposals || []).filter((p) => p.converted).length}
-                currentPage={getTablePage('convertedProposals')}
-                onPageChange={(p) => setTablePage('convertedProposals', p)}
+                totalItems={(store.mrpRunHistory || []).length}
+                currentPage={getTablePage('runHistory')}
+                onPageChange={(p) => setTablePage('runHistory', p)}
               />
             </div>
           </div>
@@ -2134,7 +2134,7 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
                       <button
                         key={vg.vendor}
                         type="button"
-                        onClick={() => { setProposalFilter('PURCHASE'); setProposalSearch(vg.vendor); }}
+                        onClick={() => { setProposalFilter('PURCHASE'); setProposalSearch(vg.vendor); goTab('proposals'); }}
                         className="px-3 py-1.5 rounded-xl bg-white border border-indigo-200 text-xs text-left hover:border-indigo-400 cursor-pointer"
                       >
                         <span className="font-bold text-gray-900 block">{vg.vendor}</span>
@@ -2269,7 +2269,7 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
                       <button
                         key={vg.vendor}
                         type="button"
-                        onClick={() => { setProposalFilter('PURCHASE'); setProposalSearch(vg.vendor); }}
+                        onClick={() => { setProposalFilter('PURCHASE'); setProposalSearch(vg.vendor); goTab('proposals'); }}
                         className="px-3 py-1.5 rounded-xl bg-white border border-indigo-200 text-xs text-left hover:border-indigo-400 cursor-pointer"
                       >
                         <span className="font-bold text-gray-900 block">{vg.vendor}</span>
@@ -2364,7 +2364,7 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
                       <button
                         key={vg.vendor}
                         type="button"
-                        onClick={() => { setProposalFilter('PURCHASE'); setProposalSearch(vg.vendor); }}
+                        onClick={() => { setProposalFilter('PURCHASE'); setProposalSearch(vg.vendor); goTab('proposals'); }}
                         className="px-3 py-1.5 rounded-xl bg-white border border-indigo-200 text-xs text-left hover:border-indigo-400 cursor-pointer"
                       >
                         <span className="font-bold text-gray-900 block">{vg.vendor}</span>
@@ -2496,7 +2496,7 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
                 <button
                   type="button"
                   onClick={() => {
-                    exportTableToExcel(rep.rows, rep.columns, def.filename);
+                    exportTableToExcel(def.filename, rep.columns, rep.rows, { title: def.title, department: 'Production > MRP' });
                     showToast(`Exported ${def.title}`);
                   }}
                   className="px-4 py-2 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
@@ -2621,7 +2621,7 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
                       <button
                         key={vg.vendor}
                         type="button"
-                        onClick={() => { setProposalFilter('PURCHASE'); setProposalSearch(vg.vendor); }}
+                        onClick={() => { setProposalFilter('PURCHASE'); setProposalSearch(vg.vendor); goTab('proposals'); }}
                         className="px-3 py-1.5 rounded-xl bg-white border border-indigo-200 text-xs text-left hover:border-indigo-400 cursor-pointer"
                       >
                         <span className="font-bold text-gray-900 block">{vg.vendor}</span>
@@ -2837,7 +2837,7 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
                       <button
                         key={vg.vendor}
                         type="button"
-                        onClick={() => { setProposalFilter('PURCHASE'); setProposalSearch(vg.vendor); }}
+                        onClick={() => { setProposalFilter('PURCHASE'); setProposalSearch(vg.vendor); goTab('proposals'); }}
                         className="px-3 py-1.5 rounded-xl bg-white border border-indigo-200 text-xs text-left hover:border-indigo-400 cursor-pointer"
                       >
                         <span className="font-bold text-gray-900 block">{vg.vendor}</span>
@@ -3443,9 +3443,18 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
               <button
                 type="button"
                 onClick={() => {
-                  store.updateItemMrpParams(editingMrpItem.code, editingMrpItem);
-                  setEditingMrpItem(null);
-                  showToast(`Updated MRP 1–4 parameters for ${editingMrpItem.code}`);
+                  try {
+                    const liveVal = validateItemMrpData(editingMrpItem, store.boms || [], store.vendorItemMappings || []);
+                    if (liveVal?.errors?.length > 0) {
+                      showToast(liveVal.errors[0], 'error');
+                      return;
+                    }
+                    store.updateItemMrpParams(editingMrpItem.code, editingMrpItem);
+                    setEditingMrpItem(null);
+                    showToast(`Updated MRP 1–4 parameters for ${editingMrpItem.code}`);
+                  } catch (err) {
+                    showToast(err?.message || 'Unable to save MRP parameters.', 'error');
+                  }
                 }}
                 className="px-5 py-2 rounded-full bg-purple-700 text-white text-xs font-bold cursor-pointer"
               >

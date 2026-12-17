@@ -442,6 +442,7 @@ export const StoresPortal = ({
   const activeRole = useErpStore((s) => s.activeRole);
   const vendors = useErpStore((s) => s.vendors) || [];
   const items = useErpStore((s) => s.items) || [];
+  const batchBuckets = useErpStore((s) => s.batchBuckets) || [];
   const rejectedGrns = useMemo(() => grns.filter(g => (g.status || '').toUpperCase() === 'REJECTED' || (g.qcStatus || '').toUpperCase() === 'RJST'), [grns]);
   const pendingStoreApprovalGrns = useMemo(() => grns.filter(g => (g.status || '').toUpperCase() === 'PENDING_STORE_APPROVAL' || (g.status || '').toUpperCase() === 'PENDING_APPROVAL' || (g.storeApprovalStatus || '').toUpperCase() === 'PENDING'), [grns]);
 
@@ -718,7 +719,7 @@ export const StoresPortal = ({
       (c.itemCode || '').toLowerCase().includes(q) ||
       (c.itemName || '').toLowerCase().includes(q) ||
       (c.batchNumber || '').toLowerCase().includes(q) ||
-      (c.vendor || '').toLowerCase().includes(q) ||
+      (c.vendorName || c.vendor || '').toLowerCase().includes(q) ||
       (c.custodyLocation || '').toLowerCase().includes(q) ||
       (c.qualityStatus || '').toLowerCase().includes(q)
     );
@@ -1558,12 +1559,18 @@ export const StoresPortal = ({
                               <label className="block text-xs font-semibold text-gray-700 mb-1">
                                 Assembled Item Code &amp; Name *
                               </label>
-                              <input
-                                type="text"
-                                value={`${receiveForm.outputItemCode || 'SA-100'} — ${receiveForm.outputItemName || 'Shaft with Rotor Sub-Assembly'}`}
-                                onChange={(e) => setReceiveForm({ ...receiveForm, outputItemName: e.target.value })}
-                                className="w-full px-3.5 py-2.5 bg-white border border-gray-300 rounded-xl text-xs font-bold text-[#272727] focus:outline-none focus:border-[#272727]"
-                              />
+                              <div className="flex items-center gap-2">
+                                <span className="px-2.5 py-2.5 bg-gray-100 border border-gray-300 rounded-xl text-xs font-mono font-bold text-gray-700 shrink-0">
+                                  {receiveForm.outputItemCode || 'SA-100'}
+                                </span>
+                                <input
+                                  type="text"
+                                  value={receiveForm.outputItemName || ''}
+                                  placeholder="Shaft with Rotor Sub-Assembly"
+                                  onChange={(e) => setReceiveForm({ ...receiveForm, outputItemName: e.target.value })}
+                                  className="w-full px-3.5 py-2.5 bg-white border border-gray-300 rounded-xl text-xs font-bold text-[#272727] focus:outline-none focus:border-[#272727]"
+                                />
+                              </div>
                               <span className="text-[10px] text-gray-400 mt-0.5 block">
                                 Target assembled component receiving into Stores from subcontractor.
                               </span>
@@ -2676,7 +2683,7 @@ export const StoresPortal = ({
                       });
                     }
 
-                    // From piece components if not already captured
+                    // From piece components: aggregate per itemCode
                     rackComponents.forEach(comp => {
                       const code = comp.itemCode;
                       if (!itemsMap.has(code)) {
@@ -2686,6 +2693,9 @@ export const StoresPortal = ({
                           qty: 1,
                           uom: 'NOS'
                         });
+                      } else {
+                        const existing = itemsMap.get(code);
+                        existing.qty = (Number(existing.qty) || 0) + 1;
                       }
                     });
 
@@ -2698,7 +2708,7 @@ export const StoresPortal = ({
                           itemsMap.set(code, {
                             code,
                             name: i.name || i.item_name || code,
-                            qty: Number(i.currentStock || i.okstQty || 12),
+                            qty: Number(i.currentStock ?? i.okstQty ?? 0),
                             uom: i.uom || 'NOS'
                           });
                         }
@@ -3129,7 +3139,7 @@ export const StoresPortal = ({
             )}
 
             {/* 9-Bucket Batch Conservation & Double-Entry Reconciliation (Prompt 25) */}
-            {(useErpStore.getState().batchBuckets || []).length > 0 && (
+            {batchBuckets.length > 0 && (
               <div className="pt-4 border-t border-gray-100 space-y-3">
                 <div className="flex items-center justify-between">
                   <h4 className="text-xs font-black uppercase tracking-wider text-gray-800">
@@ -3157,7 +3167,7 @@ export const StoresPortal = ({
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-gray-100">
-                      {(useErpStore.getState().batchBuckets || []).map((b) => {
+                      {batchBuckets.map((b) => {
                         const rec = reconcileBatchFlow(b);
                         return (
                           <tr key={`${b.itemCode}-${b.batchNumber}`} className="hover:bg-gray-50/70">
@@ -3442,7 +3452,7 @@ export const StoresPortal = ({
             )}
 
             {/* 9-Bucket Batch Conservation & Double-Entry Reconciliation (Prompt 25) */}
-            {(useErpStore.getState().batchBuckets || []).length > 0 && (
+            {batchBuckets.length > 0 && (
               <div className="pt-4 border-t border-gray-100 space-y-3">
                 <div className="flex items-center justify-between">
                   <h4 className="text-xs font-black uppercase tracking-wider text-gray-800">
@@ -3470,7 +3480,7 @@ export const StoresPortal = ({
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-gray-100">
-                      {(useErpStore.getState().batchBuckets || []).map((b) => {
+                      {batchBuckets.map((b) => {
                         const rec = reconcileBatchFlow(b);
                         return (
                           <tr key={`${b.itemCode}-${b.batchNumber}`} className="hover:bg-gray-50/70">
@@ -3766,7 +3776,9 @@ export const StoresPortal = ({
                       setSaForm({
                         ...saForm,
                         itemCode: val,
-                        itemName: selectedItem ? (selectedItem.name || selectedItem.item_name) : saForm.itemName
+                        itemName: selectedItem ? (selectedItem.name || selectedItem.item_name) : saForm.itemName,
+                        rackLocation: selectedItem?.assignedRack || selectedItem?.rackLocation || saForm.rackLocation,
+                        systemQuantity: selectedItem ? Number(selectedItem.currentStock ?? selectedItem.okstQty ?? 0) : saForm.systemQuantity
                       });
                     }}
                     options={items.map((it) => ({
@@ -3804,9 +3816,9 @@ export const StoresPortal = ({
                     type="number"
                     min="0"
                     required
+                    readOnly
                     value={saForm.systemQuantity}
-                    onChange={(e) => setSaForm({ ...saForm, systemQuantity: Number(e.target.value) })}
-                    className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-300 rounded-xl text-xs font-mono font-bold text-gray-900 focus:outline-none focus:border-[#272727]"
+                    className="w-full px-3.5 py-2.5 bg-gray-100 border border-gray-300 rounded-xl text-xs font-mono font-bold text-gray-700 cursor-not-allowed focus:outline-none"
                   />
                 </div>
 
@@ -4173,13 +4185,24 @@ export const StoresPortal = ({
                     <h2 className="text-base sm:text-lg font-bold text-gray-900 font-mono">
                       {selectedGrnDetails.grnNumber || selectedGrnDetails.id}
                     </h2>
-                    <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
-                      (selectedGrnDetails.status || '').toUpperCase() === 'APPROVED' || (selectedGrnDetails.status || '').toUpperCase() === 'INSPECTED'
+                    {(() => {
+                      const st = String(selectedGrnDetails.status || '').toUpperCase();
+                      const qst = String(selectedGrnDetails.qcStatus || '').toUpperCase();
+                      const isOk = st === 'APPROVED' || st === 'INSPECTED' || qst === 'OKST';
+                      const isRej = st === 'REJECTED' || st === 'RJST' || qst === 'RJST';
+                      const isPendingStore = st === 'PENDING_STORE_APPROVAL' || st === 'PENDING_APPROVAL';
+                      const badgeCls = isOk
                         ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                        : 'bg-amber-50 text-amber-700 border-amber-200'
-                    }`}>
-                      {(selectedGrnDetails.status || '').toUpperCase() === 'APPROVED' || (selectedGrnDetails.status || '').toUpperCase() === 'INSPECTED' ? 'OKST Conforming' : 'Awaiting IQC'}
-                    </span>
+                        : isRej
+                          ? 'bg-rose-50 text-rose-700 border-rose-200'
+                          : 'bg-amber-50 text-amber-700 border-amber-200';
+                      const label = isOk ? 'OKST Conforming' : isRej ? 'Rejected / RJST' : isPendingStore ? 'Pending Store Approval' : 'Awaiting IQC';
+                      return (
+                        <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${badgeCls}`}>
+                          {label}
+                        </span>
+                      );
+                    })()}
                   </div>
                   <p className="text-xs text-gray-500">
                     Receipt Date: {selectedGrnDetails.inwardDate ? new Date(selectedGrnDetails.inwardDate).toLocaleDateString('en-IN') : (selectedGrnDetails.receivedAt ? new Date(selectedGrnDetails.receivedAt).toLocaleDateString('en-IN') : '16 Nov 2026')} • Received By: {selectedGrnDetails.receivedBy || 'Stores Inward'}
@@ -4326,7 +4349,7 @@ export const StoresPortal = ({
                 type="button"
                 onClick={() => {
                   if (!rejectionReason.trim()) {
-                    alert('Please enter a rejection reason.');
+                    setFeedback({ type: 'error', text: 'Please enter a rejection reason.' });
                     return;
                   }
                   try {

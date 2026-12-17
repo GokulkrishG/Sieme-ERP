@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { useErpStore } from '../../store/useErpStore';
 import { getRoleDefaultRoute } from './RoleRedirect';
 import {
@@ -146,6 +146,7 @@ export const SiemeBeeMascot = ({ className = "w-10 h-10", alt = "Sieme Bee Masco
 
 export const LoginPage = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const login = useErpStore((s) => s.login);
   const employees = useErpStore((s) => s.employees || []);
 
@@ -211,7 +212,7 @@ export const LoginPage = () => {
       return;
     }
 
-    if (!password) {
+    if (!password || !password.trim()) {
       setFormError('Please enter your account password.');
       setShakeKey((prev) => prev + 1);
       return;
@@ -220,13 +221,15 @@ export const LoginPage = () => {
     setIsSubmitting(true);
     await new Promise((r) => setTimeout(r, 400));
 
-    const result = login(codeOrEmail.trim(), password);
+    const result = login(codeOrEmail.trim(), password.trim());
 
     if (result.success) {
       setIsSuccess(true);
       setTimeout(() => {
-        const dest = getRoleDefaultRoute(result.employee?.role);
-        navigate(dest);
+        const fromLoc = location.state?.from;
+        const fromPath = fromLoc?.pathname ? `${fromLoc.pathname}${fromLoc.search || ''}` : null;
+        const dest = fromPath && fromPath !== '/login' ? fromPath : getRoleDefaultRoute(result.employee?.role);
+        navigate(dest, { replace: true });
       }, 500);
     } else {
       setIsSubmitting(false);
@@ -807,6 +810,9 @@ export const LoginPage = () => {
                 <img
                   src="/sieme-bee-clean.png"
                   alt="SIEME bee logo"
+                  onError={(e) => {
+                    e.currentTarget.style.display = 'none';
+                  }}
                   className="w-28 h-28 sm:w-36 sm:h-36 object-contain pointer-events-none select-none animate-float transition-transform duration-300 drop-shadow-sm"
                 />
 
