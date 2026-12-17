@@ -326,6 +326,7 @@ export const SalesPortal = ({
   const salesInvoices = useErpStore((s) => s.salesInvoices) || [];
   const warrantyClaims = useErpStore((s) => s.warrantyClaims) || [];
   const finishedGoods = useErpStore((s) => s.finishedGoods) || [];
+  const auditLogs = useErpStore((s) => s.auditLogs) || [];
   const activeRole = useErpStore((s) => s.activeRole);
   const currentEmployee = useErpStore((s) => s.currentEmployee);
 
@@ -480,6 +481,7 @@ export const SalesPortal = ({
       if (statusFilter === 'ACTIVE') matchStatus = normStatus === 'ACTIVE';
       else if (statusFilter === 'DRAFT' || statusFilter === 'PENDING_APPROVAL' || statusFilter === 'PENDING') matchStatus = normStatus === 'DRAFT' || normStatus === 'PENDING_APPROVAL' || normStatus === 'PENDING APPROVAL';
       else if (statusFilter === 'BLOCKED') matchStatus = normStatus === 'BLOCKED' || normStatus === 'ON HOLD';
+      else if (statusFilter === 'REJECTED') matchStatus = normStatus === 'REJECTED';
 
       return matchSearch && matchStatus;
     });
@@ -503,6 +505,7 @@ export const SalesPortal = ({
       else if (statusFilter === 'CONFIRMED') matchStatus = normStatus === 'CONFIRMED' || normStatus === 'APPROVED';
       else if (statusFilter === 'PARTIAL') matchStatus = normStatus.includes('PARTIAL');
       else if (statusFilter === 'COMPLETED') matchStatus = normStatus === 'COMPLETED' || normStatus === 'FULFILLED' || normStatus === 'CLOSED';
+      else if (statusFilter === 'REJECTED') matchStatus = normStatus === 'REJECTED';
 
       return matchSearch && matchStatus;
     });
@@ -807,8 +810,8 @@ export const SalesPortal = ({
     e.preventDefault();
     try {
       const cust = customers.find(c => c.customer_code === soForm.customer_code);
-      if (cust && (cust.status === 'Blocked' || cust.status === 'On hold')) {
-        throw new Error(`Customer ${cust.name} is BLOCKED! Reason: ${cust.blocked_reason || 'Commercial lock'}. New orders cannot be booked.`);
+      if (cust && (cust.status === 'Blocked' || cust.status === 'On hold' || cust.status === 'Pending Approval' || cust.status === 'Rejected')) {
+        throw new Error(`Customer ${cust.name} is ${cust.status.toUpperCase()}! Only Active/Approved customers can book Sales Orders.`);
       }
       const so = createSalesOrder({
         ...soForm,
@@ -852,7 +855,10 @@ export const SalesPortal = ({
     e.preventDefault();
     try {
       if (packForm.pumpSerialNumber) {
-        handleScanPumpSerial(packForm.pumpSerialNumber);
+        const isSerialValid = handleScanPumpSerial(packForm.pumpSerialNumber);
+        if (!isSerialValid) {
+          throw new Error(`Pump serial "${packForm.pumpSerialNumber}" is invalid or already dispatched.`);
+        }
       }
       const d = dispatchSales(packForm);
       setFeedback({ type: 'success', text: `Delivery Challan ${d.dcNumber || d.dispatch_no} created & pump packed!` });
@@ -905,6 +911,10 @@ export const SalesPortal = ({
   // Delete Confirmation Handler
   const handleConfirmDelete = () => {
     if (!deleteTarget) return;
+    if (!deleteReason.trim()) {
+      setFeedback({ type: 'error', text: 'Please enter a reason for deletion.' });
+      return;
+    }
     try {
       if (deleteTarget.type === 'customer') {
         deleteCustomer(deleteTarget.id, deleteReason);
@@ -1974,7 +1984,7 @@ export const SalesPortal = ({
                       </td>
                     </tr>
                   ) : (
-                    filteredInvoices.map(inv => (
+                    paginatedInvoices.map(inv => (
                       <tr 
                         key={inv.invoice_no}
                         onClick={() => { setSelectedRecord({ type: 'invoice', data: inv }); setModalType('detail-view'); }}
@@ -2173,6 +2183,56 @@ export const SalesPortal = ({
               pageSize={pageSize} 
               onPageChange={setCurrentPage} 
             />
+          </div>
+        )}
+
+        {/* 7. DELETED RECORDS AUDIT ARCHIVE */}
+        {activeTab === 'deleted' && (
+          <div className="space-y-3 animate-fadeIn">
+            <div className="flex items-center justify-between">
+              <h4 className="text-sm font-bold text-gray-800">Deleted Sales &amp; Dispatch Archive</h4>
+              <span className="text-xs text-gray-500">Audit-logged deletions across Customers, Orders, Dispatches &amp; Invoices</span>
+            </div>
+            <div className="overflow-x-auto max-h-[600px] border border-gray-100 rounded-2xl">
+              <table className="w-full text-left text-xs">
+                <thead className="sticky top-0 bg-gray-50/95 backdrop-blur-xs z-10 border-b border-gray-200 text-gray-500 uppercase tracking-wider text-[10px]">
+                  <tr>
+                    <th className="py-3 px-4 font-bold">Timestamp</th>
+                    <th className="py-3 px-4 font-bold">Action</th>
+                    <th className="py-3 px-4 font-bold">Target / Details</th>
+                    <th className="py-3 px-4 font-bold">Deleted By</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-100">
+                  {(() => {
+                    const deletedLogs = auditLogs.filter(l =>
+                      String(l.action || '').toUpperCase().includes('DELETE') &&
+                      (String(l.module || '').toUpperCase().includes('SALES') ||
+                       String(l.action || '').toUpperCase().includes('CUSTOMER') ||
+                       String(l.action || '').toUpperCase().includes('DISPATCH') ||
+                       String(l.action || '').toUpperCase().includes('INVOICE'))
+                    );
+                    if (deletedLogs.length === 0) {
+                      return (
+                        <tr>
+                          <td colSpan="4" className="py-12 text-center text-gray-400">
+                            No deleted sales records logged.
+                          </td>
+                        </tr>
+                      );
+                    }
+                    return deletedLogs.slice(0, 50).map((log, i) => (
+                      <tr key={log.id || i} className="hover:bg-rose-50/30">
+                        <td className="py-3 px-4 font-mono text-gray-500 whitespace-nowrap">{log.timestamp || '—'}</td>
+                        <td className="py-3 px-4 font-mono font-bold text-rose-700 whitespace-nowrap">{log.action}</td>
+                        <td className="py-3 px-4 text-gray-800">{log.details || log.entityId || '—'}</td>
+                        <td className="py-3 px-4 text-gray-600 whitespace-nowrap">{log.performedBy || 'System'}</td>
+                      </tr>
+                    ));
+                  })()}
+                </tbody>
+              </table>
+            </div>
           </div>
         )}
 
@@ -2563,6 +2623,7 @@ export const SalesPortal = ({
                   <label className="block text-xs font-bold text-gray-700 mb-1">Credit Limit (₹)</label>
                   <input
                     type="number"
+                    min="0"
                     value={editFormData.credit_limit || 0}
                     onChange={(e) => setEditFormData({ ...editFormData, credit_limit: Number(e.target.value) })}
                     className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 bg-gray-50 text-xs font-mono"

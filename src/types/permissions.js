@@ -112,6 +112,26 @@ export const ROUTE_PERMISSIONS = {
     allowedRoles: ['SUPER_ADMIN', 'ADMIN', 'CEO', 'PURCHASE_STAFF', 'PURCHASE_CREATOR', 'PURCHASE_MANAGER', 'MANAGEMENT_VIEWER'],
     label: 'Procurement & Purchase Portal'
   },
+  '/purchase': {
+    allowedRoles: ['SUPER_ADMIN', 'ADMIN', 'CEO', 'PURCHASE_STAFF', 'PURCHASE_CREATOR', 'PURCHASE_MANAGER', 'MANAGEMENT_VIEWER'],
+    label: 'Purchase Portal'
+  },
+  '/purchase/reports/requisitions': {
+    allowedRoles: ['SUPER_ADMIN', 'ADMIN', 'CEO', 'PURCHASE_STAFF', 'PURCHASE_CREATOR', 'PURCHASE_MANAGER', 'MANAGEMENT_VIEWER'],
+    label: 'Purchase Requisition Report'
+  },
+  '/purchase/reports/commitments': {
+    allowedRoles: ['SUPER_ADMIN', 'ADMIN', 'CEO', 'PURCHASE_STAFF', 'PURCHASE_CREATOR', 'PURCHASE_MANAGER', 'MANAGEMENT_VIEWER'],
+    label: 'Purchase Commitments Report'
+  },
+  '/purchase/reports/supplier-spend': {
+    allowedRoles: ['SUPER_ADMIN', 'ADMIN', 'CEO', 'PURCHASE_STAFF', 'PURCHASE_CREATOR', 'PURCHASE_MANAGER', 'MANAGEMENT_VIEWER'],
+    label: 'Supplier Spend Report'
+  },
+  '/purchase/reports/audit': {
+    allowedRoles: ['SUPER_ADMIN', 'ADMIN', 'CEO', 'PURCHASE_STAFF', 'PURCHASE_CREATOR', 'PURCHASE_MANAGER', 'MANAGEMENT_VIEWER'],
+    label: 'Purchase Audit Report'
+  },
   '/inventory': {
     allowedRoles: ['SUPER_ADMIN', 'ADMIN', 'CEO', 'STORES_STAFF', 'STORES_INWARD', 'STORES_MANAGER', 'QC_INSPECTOR', 'QC_MANAGER', 'MANAGEMENT_VIEWER'],
     label: 'Inventory & Stores Portal'
@@ -170,8 +190,12 @@ export const ROUTE_PERMISSIONS = {
     allowedRoles: ['SUPER_ADMIN', 'ADMIN', 'CEO', 'ENGINEERING_MANAGER', 'PURCHASE_MANAGER', 'STORES_MANAGER', 'QC_MANAGER', 'PRODUCTION_MANAGER', 'SALES_MANAGER', 'DISPATCH_MANAGER', 'MANAGEMENT_VIEWER'],
     label: 'Accountability & Maker-Checker Queue'
   },
+  '/management': {
+    allowedRoles: ['SUPER_ADMIN', 'ADMIN', 'CEO', 'MANAGEMENT_VIEWER'],
+    label: 'Executive KPI Dashboard'
+  },
   '/settings': {
-    allowedRoles: ['SUPER_ADMIN'],
+    allowedRoles: ['SUPER_ADMIN', 'ADMIN'],
     label: 'System Administration & Settings'
   },
   '/admin': {
@@ -183,8 +207,16 @@ export const ROUTE_PERMISSIONS = {
     label: 'Executive Admin Overview'
   },
   '/admin/users': {
-    allowedRoles: ['SUPER_ADMIN'],
+    allowedRoles: ['SUPER_ADMIN', 'ADMIN'],
     label: 'User Management & Provisioning'
+  },
+  '/admin/audit': {
+    allowedRoles: ['SUPER_ADMIN', 'ADMIN', 'CEO'],
+    label: 'System Audit Log'
+  },
+  '/admin/sessions': {
+    allowedRoles: ['SUPER_ADMIN', 'ADMIN', 'CEO'],
+    label: 'User Session Audit'
   }
 };
 

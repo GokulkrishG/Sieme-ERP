@@ -963,33 +963,33 @@ export const SectionShell = ({
         if (sectionKey === 'production') return store.manufacturingOrders?.length;
         if (sectionKey === 'sales') return store.salesOrders?.length;
         return store.purchaseOrders?.length;
-      case 'grn': return store.grnList?.length;
-      case 'putaway': return store.rackPutawayTasks?.length;
-      case 'ledger': return store.stockLedger?.length;
-      case 'adjustments': return store.stockAdjustments?.length;
-      case 'inspections': return store.qcInspections?.length;
-      case 'okst': return store.acceptedStockList?.length;
-      case 'rjst': return store.rejectedStockList?.length;
-      case 'fasteners': return store.fastenerCounts?.length;
-      case 'assembly': return store.pumpAssemblies?.length;
-      case 'tests': return store.pumpTests?.length;
-      case 'jw_mo': return store.jwManufacturingOrders?.length || store.jobWorkOrders?.length;
-      case 'jw_slips': return store.jwMaterialSlips?.length || store.jobWorkSlips?.length;
-      case 'pos': return store.jobWorkPOs?.length;
-      case 'dcs': return store.jobWorkDispatches?.length;
-      case 'returns': return store.jobWorkReturns?.length;
-      case 'genealogy': return store.genealogies?.length;
-      case 'customers': return store.customers?.length;
-      case 'dispatches': return store.salesDispatches?.length;
-      case 'invoices': return store.salesInvoices?.length;
-      case 'warranty': return store.warrantyClaims?.length;
-      case 'audit': return store.auditLogs?.length;
-      case 'shortages': return store.alerts?.filter(a => a.type === 'shortage')?.length || 4;
-      case 'overdue_pos': return store.alerts?.filter(a => a.type === 'overdue')?.length || 2;
+      case 'grn': return store.grns?.length || 0;
+      case 'putaway': return (store.okstReleases || []).filter(r => r.status !== 'PUTAWAY_COMPLETE').length;
+      case 'ledger': return store.stockLedger?.length || 0;
+      case 'adjustments': return store.stockAdjustments?.length || 0;
+      case 'inspections': return store.qcInspections?.length || 0;
+      case 'okst': return store.okstReleases?.length || 0;
+      case 'rjst': return store.rjstRecords?.length || 0;
+      case 'fasteners': return store.fastenerCounts?.length || 0;
+      case 'assembly': return store.pumpAssemblies?.length || 0;
+      case 'tests': return store.pumpTests?.length || 0;
+      case 'jw_mo': return store.jwManufacturingOrders?.length || 0;
+      case 'jw_slips': return store.jwMaterialSlips?.length || 0;
+      case 'pos': return store.jobWorkPOs?.length || 0;
+      case 'dcs': return store.jobWorkDispatches?.length || 0;
+      case 'returns': return store.jobWorkReturns?.length || 0;
+      case 'genealogy': return store.genealogies?.length || store.serialGenealogies?.length || 0;
+      case 'customers': return store.customers?.length || 0;
+      case 'dispatches': return store.salesDispatches?.length || 0;
+      case 'invoices': return store.salesInvoices?.length || 0;
+      case 'warranty': return store.warrantyClaims?.length || 0;
+      case 'audit': return store.auditLogs?.length || 0;
+      case 'shortages': return (store.items || []).filter(i => Number(i.currentStock ?? i.okstQty ?? 0) <= Number(i.reorderPoint ?? i.safetyStock ?? 5)).length;
+      case 'overdue_pos': return (store.purchaseOrders || []).filter(p => p.status !== 'FULLY_RECEIVED' && p.status !== 'CANCELLED' && p.status !== 'Closed').length;
       case 'proposals': return (store.mrpProposals || []).filter(p => !p.converted).length;
       case 'exceptions': return (store.mrpExceptions || []).filter(e => e.status !== 'Resolved').length;
       case 'messages': return (store.mrpActionMessages || []).length;
-      case 'blocked_stock': return store.alerts?.filter(a => a.type === 'quarantine')?.length || 1;
+      case 'blocked_stock': return (store.rjstRecords || []).length;
       default: return null;
     }
   };
@@ -1007,9 +1007,9 @@ export const SectionShell = ({
       case 'procurement':
         return [
           { label: 'PENDING PO APPROVALS', value: (store.purchaseOrders || []).filter(p => p.status === 'PENDING_APPROVAL').length, badge: 'Awaiting Sign-off', icon: ShoppingCart, color: 'purple' },
-          { label: 'PURCHASE ORDERS', value: store.purchaseOrders?.length || 14, badge: 'Committed POs', icon: Package, color: 'blue' },
-          { label: 'APPROVED PARTNERS', value: store.vendors?.length || 4, badge: 'Active Vendors', icon: Building, color: 'emerald' },
-          { label: 'GOODS RECEIPTS', value: store.grnList?.length || 12, badge: 'Inward GRN', icon: Truck, color: 'amber' }
+          { label: 'PURCHASE ORDERS', value: store.purchaseOrders?.length || 0, badge: 'Committed POs', icon: Package, color: 'blue' },
+          { label: 'APPROVED PARTNERS', value: store.vendors?.length || 0, badge: 'Active Vendors', icon: Building, color: 'emerald' },
+          { label: 'GOODS RECEIPTS', value: store.grns?.length || 0, badge: 'Inward GRN', icon: Truck, color: 'amber' }
         ];
       case 'inventory':
         return [
@@ -1027,7 +1027,7 @@ export const SectionShell = ({
         ];
       case 'job-work':
         return [
-          { label: 'JW MANUFACTURING', value: store.jobWorkOrders?.length || 6, badge: 'Active Orders', icon: Factory, color: 'purple' },
+          { label: 'JW MANUFACTURING', value: store.jwManufacturingOrders?.length || 0, badge: 'Active Orders', icon: Factory, color: 'purple' },
           { label: 'DELIVERY CHALLANS', value: store.jobWorkDispatches?.length || 10, badge: 'DCs Issued', icon: Truck, color: 'blue' },
           { label: 'INWARD RETURNS', value: store.jobWorkReturns?.length || 8, badge: 'Reconciled', icon: RotateCcw, color: 'emerald' },
           { label: 'JOB WORK POS', value: store.jobWorkPOs?.length || 4, badge: 'Contract Rates', icon: FileSpreadsheet, color: 'purple' }
@@ -1264,10 +1264,10 @@ export const SectionShell = ({
           title: 'Users and Access',
           subtitle: 'Staff accounts, roles and audit',
           buttons: [
-            { label: 'Add User', onClick: () => handleTabChange('approvals') }
+            { label: 'Add User', onClick: () => handleTabChange('users') }
           ],
           quickActions: [
-            { label: 'Add User', desc: 'Provision employee account', icon: Plus, onClick: () => handleTabChange('approvals') },
+            { label: 'Add User', desc: 'Provision employee account', icon: Plus, onClick: () => handleTabChange('users') },
             { label: 'Audit Log', desc: 'Immutable chronological journal', icon: FileText, onClick: () => handleTabChange('audit') },
             { label: 'Simulate Role', desc: 'RBAC verification walkthrough', icon: ShieldCheck, onClick: onOpenRoleModal },
             { label: 'Backup & Restore', desc: 'System snapshots & archives', icon: Database, onClick: onOpenBackupModal }
@@ -1279,10 +1279,10 @@ export const SectionShell = ({
           subtitle: subtitle || 'Departmental operations and registers',
           buttons: [{ label: 'New Record', onClick: () => handleTabChange(rawTabs[0]?.id || 'dashboard') }],
           quickActions: [
-            { label: 'Create Record', desc: 'Primary departmental workflow', icon: Plus, onClick: () => {} },
-            { label: 'View Register', desc: 'Browse operational records', icon: FileText, onClick: () => {} },
+            { label: 'Create Record', desc: 'Primary departmental workflow', icon: Plus, onClick: () => handleTabChange(rawTabs[0]?.id || 'dashboard') },
+            { label: 'View Register', desc: 'Browse operational records', icon: FileText, onClick: () => handleTabChange(rawTabs[0]?.id || 'dashboard') },
             { label: 'Export Data', desc: 'Generate Excel spreadsheet', icon: FileSpreadsheet, onClick: () => setReportModalOpen(true) },
-            { label: 'Audit Trail', desc: 'Governance & log verification', icon: ShieldCheck, onClick: () => {} }
+            { label: 'Audit Trail', desc: 'Governance & log verification', icon: ShieldCheck, onClick: () => navigate('/accountability?tab=audit') }
           ]
         };
     }

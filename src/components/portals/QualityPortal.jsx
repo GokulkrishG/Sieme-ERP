@@ -245,7 +245,7 @@ export const QualityPortal = ({
       code: r.rjst_no || r.rejection_no || r.id,
       itemCode: r.item_code || r.itemCode || 'FT-RJST',
       itemName: r.item_name || r.itemName || 'Quarantined Material',
-      vendorName: r.vendorName || r.partner_id || 'Apex Mechanical Works',
+      vendorName: r.vendorName || r.vendor || r.partner_id || 'Approved Supplier',
       defectReason: r.rejection_reason || r.defect_reason || r.defectReason || 'Dimensional out of tolerance'
     }));
     const fromMaterials = activeRjstMaterials.map(c => ({
@@ -397,10 +397,10 @@ export const QualityPortal = ({
     if (!reportDataset || !reportDataset.columns) return;
     const activeCols = reportDataset.columns.filter(c => reportVisibleKeys.includes(c.key));
     exportTableToExcel(
+      activeReportConfig.filename || 'iqc_report',
       activeCols.length > 0 ? activeCols : reportDataset.columns,
       filteredReportRows,
-      activeReportConfig.filename || 'iqc_report',
-      activeReportConfig.title
+      { title: activeReportConfig.title, department: 'Quality > IQC' }
     );
   };
 
@@ -494,6 +494,11 @@ export const QualityPortal = ({
         const res = qcInspectGRN({
           grnId: grnRef,
           result: 'OKST',
+          measuredValues: {
+            tolerance: inspectModalTolerance,
+            surfaceFinish: inspectModalSurface,
+            hardness: inspectModalHardness
+          },
           rackLocation: 'STAGING-IQC-CLEARED',
           shelf: 'STAGING',
           bin: 'INWARD-BAY',
@@ -586,6 +591,11 @@ export const QualityPortal = ({
         const res = qcInspectGRN({
           grnId: grnRef,
           result: 'RJST',
+          measuredValues: {
+            tolerance: inspectModalTolerance,
+            surfaceFinish: inspectModalSurface,
+            hardness: inspectModalHardness
+          },
           defectReason: inspectModalDefect || 'Dimensional out of tolerance',
           rackLocation: 'RED-BIN-01',
           shelf: 'R-1',
@@ -678,9 +688,11 @@ export const QualityPortal = ({
   const handleVendorReturnSubmit = (e) => {
     e.preventDefault();
     try {
+      if (!returnForm.componentId) throw new Error('Please select a quarantined RJST piece.');
+      if (!returnForm.reason.trim()) throw new Error('Please enter a vendor return reason.');
       const res = createVendorReturn({
         componentId: returnForm.componentId,
-        reason: returnForm.reason
+        reason: returnForm.reason.trim()
       });
       setFeedback({
         type: 'success',
@@ -697,10 +709,13 @@ export const QualityPortal = ({
   const handleScrapSubmit = (e) => {
     e.preventDefault();
     try {
+      if (!scrapForm.componentId) throw new Error('Please select a quarantined RJST piece.');
+      if (!scrapForm.reason.trim()) throw new Error('Please enter a scrap reason.');
+      if (!scrapForm.disposalMethod.trim()) throw new Error('Please enter a disposal method.');
       const res = createScrapRecord({
         componentId: scrapForm.componentId,
-        reason: scrapForm.reason,
-        disposalMethod: scrapForm.disposalMethod
+        reason: scrapForm.reason.trim(),
+        disposalMethod: scrapForm.disposalMethod.trim()
       });
       setFeedback({
         type: 'success',
@@ -760,7 +775,7 @@ export const QualityPortal = ({
                   : 'bg-white text-gray-700 hover:bg-gray-100'
               }`}
             >
-              RJST Quarantine ({rjstRecords.length + rjstMaterials.length})
+              RJST Quarantine ({activeRjstRecords.length + activeRjstMaterials.length})
             </button>
             <button
               onClick={() => setActiveTab('reports')}
@@ -1228,13 +1243,13 @@ export const QualityPortal = ({
                             </td>
                           )}
                           {historyVisibleColumns.includes('tolerance') && (
-                            <td className="py-3.5 px-4 font-mono text-gray-700 whitespace-nowrap">{qc.tolerance || '±0.02 mm'}</td>
+                            <td className="py-3.5 px-4 font-mono text-gray-700 whitespace-nowrap">{qc.tolerance || qc.measuredValues?.tolerance || '±0.02 mm'}</td>
                           )}
                           {historyVisibleColumns.includes('hardness') && (
-                            <td className="py-3.5 px-4 font-mono text-gray-700 whitespace-nowrap">{qc.hardness || '45 HRC'}</td>
+                            <td className="py-3.5 px-4 font-mono text-gray-700 whitespace-nowrap">{qc.hardness || qc.measuredValues?.hardness || '45 HRC'}</td>
                           )}
                           {historyVisibleColumns.includes('surface') && (
-                            <td className="py-3.5 px-4 font-mono text-gray-700 whitespace-nowrap">{qc.surfaceFinish || 'Ra 1.6 μm'}</td>
+                            <td className="py-3.5 px-4 font-mono text-gray-700 whitespace-nowrap">{qc.surfaceFinish || qc.measuredValues?.surfaceFinish || 'Ra 1.6 μm'}</td>
                           )}
                           {historyVisibleColumns.includes('inspector') && (
                             <td className="py-3.5 px-4 text-gray-600 whitespace-nowrap">{qc.inspector || 'IQC Inspector'}</td>

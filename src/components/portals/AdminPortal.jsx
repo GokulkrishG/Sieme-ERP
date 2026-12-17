@@ -35,10 +35,12 @@ import {
   FileText,
   UserCheck,
   Radio,
-  Lock
+  Lock,
+  Edit3
 } from 'lucide-react';
 import { useErpStore } from '../../store/useErpStore';
 import { ROLES } from '../../types/roles';
+import { getRoleDefaultRoute } from '../auth/RoleRedirect';
 import { FinseraBreadcrumb } from '../layout/FinseraBreadcrumb';
 import { StatusBadge } from '../common/StatusBadge';
 import { EmptyState } from '../common/EmptyState';
@@ -67,6 +69,7 @@ export const AdminPortal = ({
   const grns = useErpStore((s) => s.grns || []);
   const qcInspections = useErpStore((s) => s.qcInspections || []);
   const manufacturingOrders = useErpStore((s) => s.manufacturingOrders || []);
+  const salesOrders = useErpStore((s) => s.salesOrders || []);
   const assemblies = useErpStore((s) => s.assemblies || []);
   const employees = useErpStore((s) => s.employees || []);
   const auditLogs = useErpStore((s) => s.auditLogs || []);
@@ -84,6 +87,7 @@ export const AdminPortal = ({
   const [feedback, setFeedback] = useState(null);
   const [showPasswordMap, setShowPasswordMap] = useState({});
   const [copiedEmpId, setCopiedEmpId] = useState(null);
+  const [editingEmp, setEditingEmp] = useState(null);
 
   // Refresh states
   const [isRefreshingUsers, setIsRefreshingUsers] = useState(false);
@@ -435,6 +439,10 @@ export const AdminPortal = ({
   }, [sessionHistoryRecords]);
 
   const handleExportSessionAuditExcel = () => {
+    if (!filteredSessions.length) {
+      setFeedback({ type: 'error', text: 'No session records to export.' });
+      return;
+    }
     const exportData = filteredSessions.map(ses => ({
       'Session ID': ses.id,
       'Employee ID': ses.userId,
@@ -461,6 +469,10 @@ export const AdminPortal = ({
 
   const handleExportAdminExcel = () => {
     if (activeTab === 'users') {
+      if (!filteredEmployees.length) {
+        setFeedback({ type: 'error', text: 'No employee records to export.' });
+        return;
+      }
       const exportData = filteredEmployees.map(emp => ({
         'Employee ID': emp.id || emp.code,
         'Name': emp.name,
@@ -473,6 +485,10 @@ export const AdminPortal = ({
       }));
       exportTableToExcel(exportData, `Users_Roster_${new Date().toISOString().split('T')[0]}`);
     } else if (activeTab === 'audit') {
+      if (!filteredAuditLogs.length) {
+        setFeedback({ type: 'error', text: 'No audit log entries to export.' });
+        return;
+      }
       const exportData = filteredAuditLogs.map(log => ({
         'Log ID': log.id,
         'Timestamp': log.timestamp ? new Date(log.timestamp).toLocaleString('en-IN') : 'N/A',
@@ -579,7 +595,7 @@ export const AdminPortal = ({
         <div className="bg-white rounded-[28px] border border-[#EBEBEB] p-6 shadow-finsera flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
           <div className="flex items-center gap-4">
             <div className="w-14 h-14 rounded-2xl bg-[#272727] text-white flex items-center justify-center flex-shrink-0 font-bold text-lg shadow-sm">
-              SK
+              {(currentEmployee?.name || 'Admin').split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase()}
             </div>
             <div>
               <div className="flex items-center gap-2">
@@ -892,6 +908,7 @@ export const AdminPortal = ({
                                     type: 'success',
                                     text: `Switched session to ${emp.name} (${roleObj.name}). Permissions and portal views updated.`
                                   });
+                                  navigate(getRoleDefaultRoute(emp.role));
                                 }}
                                 className="px-3 py-1 rounded-full bg-[#FAFAFA] hover:bg-[#272727] hover:text-white border border-[#EBEBEB] text-[11px] font-bold text-[#272727] transition-all cursor-pointer shadow-2xs"
                                 title={`Simulate session as ${emp.name}`}
@@ -901,23 +918,44 @@ export const AdminPortal = ({
                             </td>
 
                             <td className="py-3 px-4 text-right whitespace-nowrap">
-                              {!isSuperAdmin ? (
+                              <div className="inline-flex items-center gap-1">
                                 <button
                                   type="button"
-                                  onClick={() => {
-                                    if (window.confirm(`Are you sure you want to delete employee "${emp.name}"?`)) {
-                                      deleteEmployee(emp.id);
-                                      setFeedback({ type: 'success', text: `Employee ${emp.name} removed from roster.` });
-                                    }
-                                  }}
-                                  className="p-1.5 text-gray-400 hover:text-rose-600 transition-colors cursor-pointer rounded-lg hover:bg-rose-50"
-                                  title="Delete Employee"
+                                  onClick={() => setEditingEmp({
+                                    id: emp.id,
+                                    name: emp.name || '',
+                                    email: emp.email || '',
+                                    phone: emp.phone || '',
+                                    role: emp.role || 'ENGINEERING_STAFF',
+                                    password: emp.password || 'Sieme@123'
+                                  })}
+                                  className="p-1.5 text-gray-400 hover:text-indigo-600 transition-colors cursor-pointer rounded-lg hover:bg-indigo-50"
+                                  title="Edit Employee"
                                 >
-                                  <Trash2 className="w-4 h-4" />
+                                  <Edit3 className="w-4 h-4" />
                                 </button>
-                              ) : (
-                                <span className="text-[10px] text-gray-400 font-mono">Protected</span>
-                              )}
+                                {!isSuperAdmin ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      if (window.confirm(`Are you sure you want to delete employee "${emp.name}"?`)) {
+                                        try {
+                                          deleteEmployee(emp.id);
+                                          setFeedback({ type: 'success', text: `Employee ${emp.name} removed from roster.` });
+                                        } catch (err) {
+                                          setFeedback({ type: 'error', text: err.message || 'Unable to delete employee.' });
+                                        }
+                                      }
+                                    }}
+                                    className="p-1.5 text-gray-400 hover:text-rose-600 transition-colors cursor-pointer rounded-lg hover:bg-rose-50"
+                                    title="Delete Employee"
+                                  >
+                                    <Trash2 className="w-4 h-4" />
+                                  </button>
+                                ) : (
+                                  <span className="text-[10px] text-gray-400 font-mono px-1">Protected</span>
+                                )}
+                              </div>
                             </td>
                           </tr>
                         );
@@ -1430,6 +1468,139 @@ export const AdminPortal = ({
             </div>
           </div>
         )}
+        {activeTab === 'approvals' && (
+          <div className="bg-white rounded-[28px] border border-[#EBEBEB] p-6 shadow-finsera space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-gray-100">
+              <div>
+                <h3 className="text-base sm:text-lg font-bold text-[#1F1F1F]">Maker-Checker Approval Queue</h3>
+                <p className="text-xs text-[#666666]">Cross-module governance summary of items, BOMs, PRs, POs, GRNs, MOs, and Sales Orders awaiting manager sign-off.</p>
+              </div>
+              <span className="px-3 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-xs font-bold">
+                {totalPending} Pending Governance Items
+              </span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 text-xs">
+              {[
+                { label: 'Pending Vendors', count: pendingVendors.length, route: '/purchase?tab=vendors' },
+                { label: 'Pending Purchase Requisitions', count: pendingPRs.length, route: '/purchase?tab=requisitions' },
+                { label: 'Pending Purchase Orders', count: pendingPOs.length, route: '/purchase?tab=orders' },
+                { label: 'Pending IQC Inspections', count: pendingQC.length, route: '/quality?tab=inspections' },
+                { label: 'Pending Manufacturing Orders', count: manufacturingOrders.filter(m => m.status === 'PENDING_APPROVAL').length, route: '/production?tab=approvals' },
+                { label: 'Pending Sales Orders', count: salesOrders.filter(s => ['DRAFT', 'PENDING_APPROVAL', 'PENDING APPROVAL'].includes(String(s.status || '').toUpperCase())).length, route: '/sales?tab=approvals' }
+              ].map((q) => (
+                <button
+                  key={q.label}
+                  type="button"
+                  onClick={() => navigate(q.route)}
+                  className="p-4 rounded-2xl border border-gray-200 bg-[#FAFAFA] hover:bg-white hover:border-[#272727] text-left transition-all cursor-pointer flex items-center justify-between"
+                >
+                  <div>
+                    <div className="font-bold text-gray-900">{q.label}</div>
+                    <div className="text-[11px] text-gray-500 mt-0.5">Open departmental queue</div>
+                  </div>
+                  <span className={`px-3 py-1 rounded-full font-mono font-bold ${q.count > 0 ? 'bg-amber-100 text-amber-800' : 'bg-emerald-50 text-emerald-700'}`}>
+                    {q.count}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {activeTab === 'roles' && (
+          <div className="bg-white rounded-[28px] border border-[#EBEBEB] p-6 shadow-finsera space-y-4">
+            <div>
+              <h3 className="text-base sm:text-lg font-bold text-[#1F1F1F]">Roles &amp; Responsibilities Matrix</h3>
+              <p className="text-xs text-[#666666]">Enterprise RBAC definitions and departmental Maker-Checker authority across SIEME BEE ERP.</p>
+            </div>
+            <div className="overflow-x-auto rounded-2xl border border-gray-100">
+              <table className="w-full text-left text-xs border-collapse">
+                <thead className="bg-[#FAFAFA] text-[#888888] font-semibold text-[11px] border-b border-gray-100">
+                  <tr>
+                    <th className="py-3 px-4">Role Key</th>
+                    <th className="py-3 px-4">Title</th>
+                    <th className="py-3 px-4">Department</th>
+                    <th className="py-3 px-4">Assigned Staff</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-100">
+                  {assignableRoles.map(([key, roleObj]) => {
+                    const count = employees.filter(e => e.role === key).length;
+                    return (
+                      <tr key={key} className="hover:bg-[#FAFAFA]">
+                        <td className="py-3 px-4 font-mono font-bold text-gray-900">{key}</td>
+                        <td className="py-3 px-4 font-semibold text-gray-800">{roleObj.name}</td>
+                        <td className="py-3 px-4 text-gray-600">{roleObj.department || 'General'}</td>
+                        <td className="py-3 px-4 font-mono font-bold text-indigo-700">{count}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {editingEmp && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
+            <div className="bg-white rounded-3xl p-6 max-w-md w-full shadow-2xl space-y-4">
+              <div className="flex items-center justify-between border-b border-gray-100 pb-3">
+                <h3 className="text-base font-bold text-gray-900">Edit Employee Account</h3>
+                <button type="button" onClick={() => setEditingEmp(null)} className="text-gray-400 hover:text-black cursor-pointer">✕</button>
+              </div>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  try {
+                    if (!editingEmp.name.trim() || !editingEmp.email.trim()) {
+                      setFeedback({ type: 'error', text: 'Name and email are required.' });
+                      return;
+                    }
+                    updateEmployee(editingEmp.id, {
+                      name: editingEmp.name.trim(),
+                      email: editingEmp.email.trim(),
+                      phone: editingEmp.phone.trim(),
+                      role: editingEmp.role,
+                      department: ROLES[editingEmp.role]?.department || 'General',
+                      password: editingEmp.password.trim() || 'Sieme@123'
+                    });
+                    setFeedback({ type: 'success', text: `Updated employee ${editingEmp.name}.` });
+                    setEditingEmp(null);
+                  } catch (err) {
+                    setFeedback({ type: 'error', text: err.message || 'Unable to update employee.' });
+                  }
+                }}
+                className="space-y-3 text-xs"
+              >
+                <div>
+                  <label className="block font-bold text-gray-700 mb-1">Full Name *</label>
+                  <input type="text" required value={editingEmp.name} onChange={(e) => setEditingEmp({ ...editingEmp, name: e.target.value })} className="w-full px-3 py-2 rounded-xl border border-gray-200 bg-gray-50" />
+                </div>
+                <div>
+                  <label className="block font-bold text-gray-700 mb-1">Email *</label>
+                  <input type="email" required value={editingEmp.email} onChange={(e) => setEditingEmp({ ...editingEmp, email: e.target.value })} className="w-full px-3 py-2 rounded-xl border border-gray-200 bg-gray-50" />
+                </div>
+                <div>
+                  <label className="block font-bold text-gray-700 mb-1">Role *</label>
+                  <select value={editingEmp.role} onChange={(e) => setEditingEmp({ ...editingEmp, role: e.target.value })} className="w-full px-3 py-2 rounded-xl border border-gray-200 bg-gray-50">
+                    {assignableRoles.map(([k, r]) => (
+                      <option key={k} value={k}>{r.name} ({r.department || 'General'})</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-bold text-gray-700 mb-1">Password</label>
+                  <input type="text" value={editingEmp.password} onChange={(e) => setEditingEmp({ ...editingEmp, password: e.target.value })} className="w-full px-3 py-2 rounded-xl border border-gray-200 bg-gray-50 font-mono" />
+                </div>
+                <div className="flex justify-end gap-2 pt-3 border-t border-gray-100">
+                  <button type="button" onClick={() => setEditingEmp(null)} className="px-4 py-2 rounded-full bg-gray-100 text-gray-700 font-bold cursor-pointer">Cancel</button>
+                  <button type="submit" className="px-5 py-2 rounded-full bg-[#272727] text-white font-bold cursor-pointer">Save Changes</button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
+
       </div>
     </div>
   );

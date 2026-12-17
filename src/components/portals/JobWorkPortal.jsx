@@ -246,6 +246,8 @@ export const JobWorkPortal = ({
 
     const existingPoNums = new Set(list.map(p => (p.poNumber || p.id)));
     (purchaseOrders || []).forEach(po => {
+      const isJwPo = String(po.poType || '').toUpperCase() === 'JOB_WORK' || String(po.vendorCode || '').toUpperCase().startsWith('SUB') || Boolean(po.processName);
+      if (!isJwPo) return;
       const poNum = po.poNumber || po.id;
       if (!existingPoNums.has(poNum)) {
         const item = (po.lines && po.lines[0]) || (po.items && po.items[0]) || {};
@@ -870,7 +872,8 @@ export const JobWorkPortal = ({
               { id: 'dcs', label: 'DCs Out', icon: Truck },
               { id: 'returns', label: 'Returns & Reconciliation', icon: RotateCcw },
               { id: 'genealogy', label: 'Component Genealogy', icon: GitBranch },
-              { id: 'dashboard', label: 'JW Dashboard', icon: BarChart2 }
+              { id: 'dashboard', label: 'JW Dashboard', icon: BarChart2 },
+              { id: 'reports', label: 'JW Reports', icon: FileText }
             ].map(tab => {
               const Icon = tab.icon;
               return (
@@ -933,7 +936,7 @@ export const JobWorkPortal = ({
             <div className="bg-white p-5 rounded-2xl border border-gray-200 shadow-finsera">
               <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-600">Reconciled Inward Parts</span>
               <div className="text-2xl font-black font-mono text-emerald-700 mt-1">
-                {jobWorkReturns.reduce((s, r) => s + (Number(r.acceptedCount) || 0), 0)} NOS
+                {jobWorkReturns.reduce((s, r) => s + (Number(r.acceptedQuantity ?? r.acceptedCount) || 0), 0)} NOS
               </div>
               <div className="text-xs text-emerald-600/80 mt-1">Accepted OKST from vendors</div>
             </div>
@@ -1080,6 +1083,17 @@ export const JobWorkPortal = ({
                                 <td className="py-3.5 px-4 text-right">
                                   <div className="flex items-center justify-end gap-1.5">
                                     {(() => {
+                                      if (String(mo.status || '').toUpperCase() === 'PENDING_APPROVAL' && isManager) {
+                                        return (
+                                          <button
+                                            type="button"
+                                            onClick={() => handleApproveMo(mo.id || mo.moNumber)}
+                                            className="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold transition-all shadow-2xs cursor-pointer"
+                                          >
+                                            Approve MO
+                                          </button>
+                                        );
+                                      }
                                       const moSlip = jwMaterialSlips.find(s => (s.jwMoNumber || s.moNumber) === (mo.moNumber || mo.id));
                                       const hasSlip = Boolean(moSlip);
                                       const existingDc = jobWorkDispatches.find(d => d.jwMoNumber === (mo.moNumber || mo.id) || (moSlip && d.slipNumber === moSlip.slipNumber));
@@ -3276,13 +3290,13 @@ export const JobWorkPortal = ({
                       setJwPoForm({
                         ...jwPoForm,
                         vendorId: e.target.value,
-                        vendorName: v?.name || jwPoForm.vendorName
+                        vendorName: v?.name || v?.partner_name || jwPoForm.vendorName
                       });
                     }}
                     className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-semibold text-gray-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-purple-500"
                   >
                     {subcontractorVendors.map(v => (
-                      <option key={v.id || v.code} value={v.code || v.id}>{v.name} ({v.code || v.id})</option>
+                      <option key={v.id || v.code} value={v.code || v.id}>{v.name || v.partner_name} ({v.code || v.id})</option>
                     ))}
                   </select>
                 </div>
