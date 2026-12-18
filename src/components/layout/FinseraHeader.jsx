@@ -135,7 +135,6 @@ export const FinseraHeader = ({
 
   const isCreatorOrOperator = activeRole === 'ENGINEERING_STAFF' ||
                               activeRole === 'ENGINEERING_CREATOR' || 
-                              activeRole === 'ENGINEERING_MANAGER' || 
                               activeRole === 'PURCHASE_STAFF' ||
                               activeRole === 'PURCHASE_CREATOR' || 
                               activeRole === 'STORES_INWARD' || 
@@ -166,7 +165,7 @@ export const FinseraHeader = ({
     { id: 'production', name: 'Production', icon: Factory, path: '/production' },
     { id: 'job-work', name: 'Job Work', icon: Layers, path: '/job-work' },
     { id: 'traceability', name: 'Assembly & Testing', icon: Boxes, path: '/traceability' },
-    { id: 'sales', name: 'Sales & Dispatch', icon: Truck, path: '/sales' },
+    { id: 'sales', name: 'Sales & OA', icon: FileText, path: '/sales?tab=oa' },
     { id: 'quality', name: 'IQC', icon: ShieldCheck, path: '/quality' },
     { id: 'financial', name: 'Financial Exposure', icon: IndianRupee, path: '/financial' },
     { id: 'alerts', name: 'Open Alerts', icon: Bell, path: '/alerts' },
@@ -179,7 +178,7 @@ export const FinseraHeader = ({
     const baseItems = allNavItems.filter(item => item.id !== 'procurement');
 
     const isAdminOnly = activeRole === 'SUPER_ADMIN' || activeRole === 'ADMIN';
-    const isManagement = activeRole === 'CEO' || activeRole === 'MANAGEMENT_VIEWER' || activeRole === 'MANAGEMENT';
+    const isManagement = activeRole === 'CEO' || activeRole === 'MANAGEMENT';
 
     if (isAdminOnly) {
       return [
@@ -190,9 +189,10 @@ export const FinseraHeader = ({
     }
 
     if (isManagement) {
-      // Management Module: all KPI sections (No Credentials / User Creation)
+      // CEO / Management Portal: Pure KPI Dashboard + Separate CEO Approvals Portal + Dept KPIs
       return [
         { id: 'overview', name: 'Management KPI', icon: LayoutGrid, path: '/management' },
+        { id: 'ceo-approvals', name: 'CEO Approvals', icon: ShieldCheck, path: '/ceo-approvals' },
         { id: 'inventory', name: 'Inventory', icon: Package, path: '/inventory' },
         { id: 'production', name: 'Production', icon: Factory, path: '/production' },
         { id: 'job-work', name: 'Job Work', icon: Layers, path: '/job-work' },
@@ -202,12 +202,6 @@ export const FinseraHeader = ({
         { id: 'financial', name: 'Financial Exposure', icon: IndianRupee, path: '/financial' },
         { id: 'alerts', name: 'Open Alerts', icon: Bell, path: '/alerts' },
         { id: 'accountability', name: 'Accountability', icon: Users, path: '/accountability' }
-      ];
-    }
-    if (activeRole === 'ENGINEERING_MANAGER') {
-      return [
-        ...allNavItems.filter(item => item.id === 'engineering'),
-        { id: 'production', name: 'MRP Results', icon: Factory, path: '/production?tab=mrp_exceptions' }
       ];
     }
     if (activeRole?.startsWith('ENGINEERING_')) {
@@ -249,14 +243,14 @@ export const FinseraHeader = ({
     if (activeRole?.startsWith('ASSEMBLY_') || activeRole?.startsWith('TRACEABILITY_')) {
       return allNavItems.filter(item => item.id === 'traceability');
     }
-    if (activeRole?.startsWith('SALES_') || activeRole?.startsWith('DISPATCH_') || activeRole === 'FINISHED_GOODS_DISPATCH') {
+    if (activeRole?.startsWith('SALES_')) {
       return allNavItems.filter(item => item.id === 'sales');
     }
+    if (activeRole?.startsWith('DISPATCH_') || activeRole === 'FINISHED_GOODS_DISPATCH') {
+      return allNavItems.filter(item => item.id === 'traceability');
+    }
     if (activeRole?.startsWith('ACCOUNTS_') || activeRole?.startsWith('FINANCE_')) {
-      return [
-        ...allNavItems.filter(item => item.id === 'financial'),
-        { id: 'sales-invoices', name: 'Sales Invoices', icon: ShoppingCart, path: '/sales?tab=invoices' }
-      ];
+      return allNavItems.filter(item => item.id === 'financial');
     }
     return baseItems;
   })();

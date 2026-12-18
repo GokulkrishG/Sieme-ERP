@@ -1,56 +1,32 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { 
-  Building, 
-  FileText, 
-  Truck, 
-  CreditCard, 
-  ShieldCheck, 
-  Search, 
-  RotateCw, 
-  Plus, 
-  CheckCircle2, 
-  AlertCircle, 
-  X, 
-  Eye, 
-  Check, 
-  Clock, 
-  Ban, 
-  ExternalLink,
+import {
+  Search,
+  RotateCw,
+  Plus,
+  CheckCircle2,
+  AlertCircle,
+  X,
+  Eye,
+  Clock,
+  ChevronLeft,
   ChevronRight,
   ChevronDown,
   SlidersHorizontal,
-  User,
-  Boxes,
   ArrowRight,
   ArrowLeft,
-  Activity,
-  Layers,
-  MapPin,
   Calendar,
-  AlertTriangle,
-  FileSpreadsheet,
   Download,
   Edit3,
   Trash2,
   Package,
-  Send,
-  XCircle,
-  Hash,
-  DollarSign,
-  Phone,
-  Mail,
   FileCheck,
-  RefreshCw,
-  ShoppingBag,
-  ShoppingCart
+  Check
 } from 'lucide-react';
 import { useErpStore } from '../../store/useErpStore';
 import { exportTableToExcel } from '../../services/excelExportService';
 
 // =========================================================================
-// COLUMN VISIBILITY DROPDOWN COMPONENT (Filter Columns / Show All Columns)
-// Identical to PurchasePortal standard
+// COLUMN VISIBILITY DROPDOWN
 // =========================================================================
 const ColumnVisibilityDropdown = ({
   columns = [],
@@ -58,7 +34,7 @@ const ColumnVisibilityDropdown = ({
   onToggleKey,
   onShowAll,
   onReset,
-  label = "Filter Columns"
+  label = 'Filter Columns'
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const dropdownRef = useRef(null);
@@ -69,9 +45,7 @@ const ColumnVisibilityDropdown = ({
         setIsOpen(false);
       }
     };
-    if (isOpen) {
-      document.addEventListener('mousedown', handleOutside);
-    }
+    if (isOpen) document.addEventListener('mousedown', handleOutside);
     return () => document.removeEventListener('mousedown', handleOutside);
   }, [isOpen]);
 
@@ -120,9 +94,8 @@ const ColumnVisibilityDropdown = ({
               )}
             </div>
           </div>
-
           <div className="space-y-1.5 pt-1">
-            {columns.map(col => {
+            {columns.map((col) => {
               const isChecked = visibleKeys.includes(col.key);
               return (
                 <label
@@ -148,10 +121,8 @@ const ColumnVisibilityDropdown = ({
   );
 };
 
-// Column Definitions
-
 // =========================================================================
-// TABLE PAGINATION BAR (10 rows per page with Prev / Next)
+// PAGINATION BAR
 // =========================================================================
 const PaginationBar = ({ currentPage, totalItems, pageSize = 10, onPageChange }) => {
   const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
@@ -194,102 +165,226 @@ const PaginationBar = ({ currentPage, totalItems, pageSize = 10, onPageChange })
   );
 };
 
-const CUSTOMER_COLUMNS = [
-  { key: 'customer_code', label: 'Customer Code' },
-  { key: 'name', label: 'Company / Name' },
-  { key: 'contact', label: 'Contact Person' },
-  { key: 'gstin', label: 'GSTIN / PAN' },
-  { key: 'location', label: 'City & State' },
-  { key: 'credit_limit', label: 'Credit Limit (₹)' },
-  { key: 'credit_days', label: 'Credit Terms' },
-  { key: 'status', label: 'Status' },
-  { key: 'actions', label: 'Actions' }
-];
+// =========================================================================
+// CALENDAR HELPERS
+// =========================================================================
+const MONTH_NAMES_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const WEEKDAY_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
-const SO_COLUMNS = [
-  { key: 'so_no', label: 'SO Number' },
-  { key: 'customer', label: 'Customer Name' },
-  { key: 'customer_po', label: 'Customer PO' },
-  { key: 'delivery_date', label: 'Delivery Date' },
-  { key: 'product', label: 'Product / Model' },
-  { key: 'quantity', label: 'Quantity' },
+const buildMonthRange = (startYm, count = 6) => {
+  const [yStr, mStr] = String(startYm || '').split('-');
+  const baseYear = Number(yStr) || new Date().getFullYear();
+  const baseMonth = Number(mStr) ? Number(mStr) - 1 : new Date().getMonth();
+  const months = [];
+  for (let i = 0; i < count; i++) {
+    const d = new Date(baseYear, baseMonth + i, 1);
+    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+    months.push({
+      key,
+      label: `${MONTH_NAMES_SHORT[d.getMonth()]} ${d.getFullYear()}`,
+      shortLabel: MONTH_NAMES_SHORT[d.getMonth()],
+      year: d.getFullYear(),
+      monthIndex: d.getMonth()
+    });
+  }
+  return months;
+};
+
+const shiftMonthKey = (ym, delta) => {
+  const [yStr, mStr] = String(ym || '').split('-');
+  const d = new Date(Number(yStr) || new Date().getFullYear(), (Number(mStr) || 1) - 1 + delta, 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+};
+
+const getCalendarCellsForMonth = (ym) => {
+  const [yStr, mStr] = String(ym || '').split('-');
+  const year = Number(yStr) || new Date().getFullYear();
+  const monthIdx = (Number(mStr) || 1) - 1;
+  const firstDay = new Date(year, monthIdx, 1);
+  const daysInMonth = new Date(year, monthIdx + 1, 0).getDate();
+  // Convert Sunday=0..Saturday=6 into Monday=0..Sunday=6
+  const startOffset = (firstDay.getDay() + 6) % 7;
+  const cells = [];
+  for (let i = 0; i < startOffset; i++) cells.push(null);
+  for (let day = 1; day <= daysInMonth; day++) {
+    const iso = `${year}-${String(monthIdx + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+    cells.push({ day, iso });
+  }
+  return cells;
+};
+
+const OA_COLUMNS = [
+  { key: 'oa_no', label: 'OA Number' },
+  { key: 'oa_date', label: 'OA Date' },
+  { key: 'customer', label: 'Customer & PO' },
+  { key: 'product', label: 'FG Item & Model' },
+  { key: 'quantity', label: 'OA Qty (Nos)' },
+  { key: 'delivery_date', label: 'Delivery Due' },
   { key: 'amount', label: 'Grand Total (₹)' },
-  { key: 'credit_check', label: 'Credit Check' },
-  { key: 'status', label: 'Status' },
+  { key: 'oa_status', label: 'OA Status' },
+  { key: 'approved_by', label: 'CEO Approval' },
   { key: 'actions', label: 'Actions' }
 ];
-
-const DISPATCH_COLUMNS = [
-  { key: 'dispatch_no', label: 'DC Number' },
-  { key: 'so_no', label: 'SO Reference' },
-  { key: 'customer', label: 'Customer Name' },
-  { key: 'pump_serial', label: 'Pump Serial Number' },
-  { key: 'transporter', label: 'Transporter & Vehicle' },
-  { key: 'dispatch_date', label: 'Dispatch Date' },
-  { key: 'status', label: 'Delivery Status' },
-  { key: 'actions', label: 'Actions' }
-];
-
-const INVOICE_COLUMNS = [
-  { key: 'invoice_no', label: 'Invoice No' },
-  { key: 'invoice_date', label: 'Invoice Date' },
-  { key: 'dispatch_no', label: 'Dispatch DC #' },
-  { key: 'so_no', label: 'SO #' },
-  { key: 'customer', label: 'Customer Name' },
-  { key: 'taxable', label: 'Taxable (₹)' },
-  { key: 'tax', label: 'GST Tax (₹)' },
-  { key: 'total', label: 'Total (₹)' },
-  { key: 'due_date', label: 'Due Date' },
-  { key: 'status', label: 'Payment Status' },
-  { key: 'actions', label: 'Actions' }
-];
-
-const WARRANTY_COLUMNS = [
-  { key: 'claim_no', label: 'Claim No' },
-  { key: 'pump_serial', label: 'Pump Serial' },
-  { key: 'customer', label: 'Customer Name' },
-  { key: 'issue', label: 'Reported Issue' },
-  { key: 'date', label: 'Registered Date' },
-  { key: 'status', label: 'Status' },
-  { key: 'actions', label: 'Actions' }
-];
-
-const APPROVAL_COLUMNS = [
-  { key: 'type', label: 'Record Type' },
-  { key: 'refNo', label: 'Reference / ID' },
-  { key: 'client', label: 'Customer / Buyer' },
-  { key: 'details', label: 'Details / Commercials' },
-  { key: 'date', label: 'Requested Date' },
-  { key: 'status', label: 'Current Status' },
-  { key: 'actions', label: 'Actions' }
-];
-
 
 // =========================================================================
-// MAIN SALES & DISPATCH PORTAL
+// MAIN SALES PORTAL: ORDER ACKNOWLEDGEMENTS (OA) & CALENDAR FORECAST
 // =========================================================================
-export const SalesPortal = ({ 
-  onOpenScanner, 
-  onOpenRoleModal, 
-  onOpenBackupModal, 
-  onOpenTestGuide,
-  isEmbedded = false,
-  externalTab = 'orders',
+export const SalesPortal = ({
+  externalTab = 'oa',
   externalFilter = 'ALL',
   onNavigateTab
 }) => {
-  const navigate = useNavigate();
-
-  // Active Tab & Subfilter states
-  const [activeTab, setActiveTab] = useState(() => (externalTab === 'dashboard' ? 'overview' : (externalTab || 'overview')));
+  // Strictly 2 tabs in Sales Portal: 'oa' & 'forecast'
+  const normalizeSalesTab = (t) => (t === 'forecast' ? 'forecast' : 'oa');
+  const [activeTab, setActiveTab] = useState(() => normalizeSalesTab(externalTab));
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [feedback, setFeedback] = useState(null);
 
+  // Store State & Actions
+  const customers = useErpStore((s) => s.customers) || [];
+  const salesOrders = useErpStore((s) => s.salesOrders) || [];
+  const oaForecasts = useErpStore((s) => s.oaForecasts) || [];
+  const items = useErpStore((s) => s.items) || [];
+  const finishedGoods = useErpStore((s) => s.finishedGoods) || [];
+  const batchBuckets = useErpStore((s) => s.batchBuckets) || [];
+  const activeRole = useErpStore((s) => s.activeRole);
+  const currentEmployee = useErpStore((s) => s.currentEmployee);
+
+  const createSalesOrder = useErpStore((s) => s.createSalesOrder);
+  const updateSalesOrder = useErpStore((s) => s.updateSalesOrder);
+  const approveSalesOrder = useErpStore((s) => s.approveSalesOrder);
+  const deleteSalesOrder = useErpStore((s) => s.deleteSalesOrder);
+  const saveOaForecastEntry = useErpStore((s) => s.saveOaForecastEntry);
+  const deleteOaForecastEntry = useErpStore((s) => s.deleteOaForecastEntry);
+
+  const isCEO = activeRole === 'CEO';
+  const isManager = isCEO;
+
+  // Pagination & Columns
+  const [oaVisibleCols, setOaVisibleCols] = useState(() => OA_COLUMNS.map((c) => c.key));
+  const [currentPage, setCurrentPage] = useState(1);
+  const pageSize = 10;
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [activeTab, statusFilter, searchQuery]);
+
+  // Modals
+  const [modalType, setModalType] = useState(null); // 'oa-form' | 'edit-oa' | 'delete-confirm' | 'detail-view' | null
+  const [selectedRecord, setSelectedRecord] = useState(null);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [editFormData, setEditFormData] = useState(null);
+
+  // Finished Good Pump Items catalog
+  const fgPumpItems = useMemo(() => {
+    const list = items.filter((it) => {
+      const tp = String(it.type || it.category || '').toUpperCase();
+      const code = String(it.code || it.item_code || '').toUpperCase();
+      return tp.includes('FINISHED') || tp.includes('PUMP') || code.endsWith('-ASM') || code.startsWith('FG-');
+    });
+    if (list.length > 0) return list;
+    return [
+      { code: 'FT-1530-ASM', name: 'Transformer Oil Pump Assembly 1530', productModel: '1530', currentStock: 40, standardCost: 18000, uom: 'NOS' },
+      { code: 'FT-1575-ASM', name: 'Transformer Oil Pump Assembly 1575', productModel: '1575', currentStock: 18, standardCost: 22000, uom: 'NOS' }
+    ];
+  }, [items]);
+
+  // Live FG Stock Lookup Helper
+  const getFgStockQty = useMemo(() => {
+    const stockMap = new Map();
+    items.forEach((it) => {
+      const code = String(it.code || it.item_code || '').toUpperCase();
+      if (code) stockMap.set(code, Number(it.currentStock ?? it.stock ?? 0));
+    });
+    const bucketFgByCode = new Map();
+    batchBuckets.forEach((b) => {
+      const code = String(b.itemCode || '').toUpperCase();
+      const fgCount = Number(b.buckets?.FG_STOCK || 0);
+      if (code && fgCount > 0) {
+        bucketFgByCode.set(code, (bucketFgByCode.get(code) || 0) + fgCount);
+      }
+    });
+    return (itemCode) => {
+      const key = String(itemCode || '').toUpperCase();
+      if (!key) return 0;
+      const fromItem = stockMap.get(key) || 0;
+      const fromBuckets = bucketFgByCode.get(key) || 0;
+      const fromFgUnits = finishedGoods.filter((f) => String(f.itemCode || f.model || '').toUpperCase() === key).length;
+      return Math.max(fromItem, fromBuckets, fromFgUnits);
+    };
+  }, [items, batchBuckets, finishedGoods]);
+
+  // Create OA Form State
+  const [oaForm, setOaForm] = useState({
+    customer_code: 'CU-SMP-0001',
+    customCustomerName: '',
+    customer_po_no: 'PO/2026/01',
+    customer_po_date: new Date().toISOString().slice(0, 10),
+    oa_date: new Date().toISOString().slice(0, 10),
+    delivery_date: new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10),
+    payment_terms: 'Net 30',
+    productCode: 'FT-1530-ASM',
+    productModel: 'Transformer Oil Pump Assembly',
+    orderedQuantity: 12,
+    pricePerUnit: 18000,
+    acknowledgement_terms: 'Order Acknowledgement issued subject to approved engineering drawings, 18% GST, and payment terms. Dispatch follows QC & hydraulic testing.',
+    remarks: ''
+  });
+
+  // Forecast & Interactive Calendar State
+  const currentYm = useMemo(() => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  }, []);
+  const [calendarStartYm, setCalendarStartYm] = useState(() => currentYm);
+  const [activeCalendarYm, setActiveCalendarYm] = useState(() => shiftMonthKey(currentYm, 1)); // Default next month for forward planning
+  const [selectedDateIso, setSelectedDateIso] = useState(() => `${shiftMonthKey(currentYm, 1)}-20`);
+  const [selectedOaNo, setSelectedOaNo] = useState('');
+  const [forecastQtyInput, setForecastQtyInput] = useState(4);
+  const [forecastNoteInput, setForecastNoteInput] = useState('');
+
+  // Ensure a valid OA is selected in Forecast tab
+  const oaListNormalized = useMemo(() => {
+    return salesOrders.map((so) => {
+      const soNo = so.so_no || so.soNumber || so.id;
+      const oaNo = so.oa_no || so.oaNumber || (soNo ? String(soNo).replace(/^SO-/, 'OA-') : 'OA-2026-0001');
+      const itemCode = String(so.item_code || so.productCode || so.items?.[0]?.item_code || 'FT-1530-ASM').toUpperCase();
+      const firstItem = so.items?.[0] || {};
+      const productModel = so.productModel || firstItem.item_description || itemCode;
+      const qty = Number(so.orderedQuantity || firstItem.ordered_quantity || so.qty || 1);
+      const stNorm = String(so.status || 'Pending Approval').toUpperCase();
+      const oaStatus =
+        so.oa_status ||
+        (stNorm === 'CONFIRMED' || stNorm === 'APPROVED'
+          ? 'Acknowledged (CEO Approved)'
+          : stNorm === 'REJECTED'
+          ? 'Rejected by CEO'
+          : 'Pending CEO Approval');
+      return {
+        ...so,
+        soNo,
+        oaNo,
+        itemCode,
+        productModel,
+        qty,
+        stNorm,
+        oaStatus,
+        customerDisplay: so.customerName || so.customer_name || 'Corporate Customer'
+      };
+    });
+  }, [salesOrders]);
+
+  useEffect(() => {
+    if (!selectedOaNo && oaListNormalized.length > 0) {
+      setSelectedOaNo(oaListNormalized[0].oaNo);
+    }
+  }, [oaListNormalized, selectedOaNo]);
+
   // Sync external props from SectionShell sidebar
   useEffect(() => {
     if (externalTab) {
-      setActiveTab(externalTab === 'dashboard' ? 'overview' : externalTab);
+      setActiveTab(normalizeSalesTab(externalTab));
     }
   }, [externalTab]);
 
@@ -298,1773 +393,542 @@ export const SalesPortal = ({
       setStatusFilter('ALL');
       return;
     }
-    if (externalFilter === 'ADD_CUSTOMER') {
-      setModalType('customer-form');
+    if (externalFilter === 'CREATE_OA' || externalFilter === 'CREATE_SO') {
+      setActiveTab('oa');
+      setModalType('oa-form');
       setStatusFilter('ALL');
-    } else if (externalFilter === 'CREATE_SO') {
-      setModalType('so-form');
-      setStatusFilter('ALL');
-    } else if (externalFilter === 'NEW_DISPATCH') {
-      setPackError('');
-      setModalType('dispatch-pack');
-      setStatusFilter('ALL');
-    } else if (externalFilter === 'GENERATE_INVOICE') {
-      setModalType('invoice-form');
-      setStatusFilter('ALL');
-    } else if (externalFilter === 'NEW_CLAIM') {
-      setModalType('claim-form');
+    } else if (externalFilter === 'ADD_FORECAST') {
+      setActiveTab('forecast');
       setStatusFilter('ALL');
     } else {
       setStatusFilter(externalFilter);
     }
   }, [externalFilter]);
 
-  // Store data
-  const customers = useErpStore((s) => s.customers) || [];
-  const salesOrders = useErpStore((s) => s.salesOrders) || [];
-  const salesDispatches = useErpStore((s) => s.salesDispatches) || [];
-  const salesInvoices = useErpStore((s) => s.salesInvoices) || [];
-  const warrantyClaims = useErpStore((s) => s.warrantyClaims) || [];
-  const finishedGoods = useErpStore((s) => s.finishedGoods) || [];
-  const auditLogs = useErpStore((s) => s.auditLogs) || [];
-  const activeRole = useErpStore((s) => s.activeRole);
-  const currentEmployee = useErpStore((s) => s.currentEmployee);
-
-  // Store actions
-  const createCustomer = useErpStore((s) => s.createCustomer);
-  const updateCustomer = useErpStore((s) => s.updateCustomer);
-  const approveCustomer = useErpStore((s) => s.approveCustomer);
-  const rejectCustomer = useErpStore((s) => s.rejectCustomer);
-  const blockCustomer = useErpStore((s) => s.blockCustomer);
-  const unblockCustomer = useErpStore((s) => s.unblockCustomer);
-  const deleteCustomer = useErpStore((s) => s.deleteCustomer);
-
-  const createSalesOrder = useErpStore((s) => s.createSalesOrder);
-  const updateSalesOrder = useErpStore((s) => s.updateSalesOrder);
-  const approveSalesOrder = useErpStore((s) => s.approveSalesOrder);
-  const rejectSalesOrder = useErpStore((s) => s.rejectSalesOrder);
-  const deleteSalesOrder = useErpStore((s) => s.deleteSalesOrder);
-
-  const createDispatch = useErpStore((s) => s.createDispatch);
-  const updateDispatch = useErpStore((s) => s.updateDispatch);
-  const approveDispatch = useErpStore((s) => s.approveDispatch);
-  const deleteDispatch = useErpStore((s) => s.deleteDispatch);
-  const dispatchSales = useErpStore((s) => s.dispatchSales);
-
-  const createSalesInvoice = useErpStore((s) => s.createSalesInvoice);
-  const approveSalesInvoice = useErpStore((s) => s.approveSalesInvoice);
-  const deleteSalesInvoice = useErpStore((s) => s.deleteSalesInvoice);
-
-  const createWarrantyClaim = useErpStore((s) => s.createWarrantyClaim);
-  const resolveWarrantyClaim = useErpStore((s) => s.resolveWarrantyClaim);
-
-  // Roles & Permissions
-  const isSuperAdmin = activeRole === 'SUPER_ADMIN';
-  const isCEO = activeRole === 'CEO';
-  const isAdmin = activeRole === 'ADMIN' || isSuperAdmin;
-  const isSalesStaff = activeRole === 'SALES_STAFF' || isAdmin;
-  const isSalesManager = activeRole === 'SALES_MANAGER' || isCEO || isAdmin;
-  const isDispatchStaff = activeRole === 'DISPATCH_STAFF' || isAdmin;
-  const isDispatchManager = activeRole === 'DISPATCH_MANAGER' || isCEO || isAdmin;
-  const isManager = isSalesManager || isDispatchManager || isCEO || isAdmin;
-
-  // Column visibility states
-  const [customerVisibleCols, setCustomerVisibleCols] = useState(() => CUSTOMER_COLUMNS.map(c => c.key));
-  const [soVisibleCols, setSoVisibleCols] = useState(() => SO_COLUMNS.map(c => c.key));
-  const [dispatchVisibleCols, setDispatchVisibleCols] = useState(() => DISPATCH_COLUMNS.map(c => c.key));
-  const [invoiceVisibleCols, setInvoiceVisibleCols] = useState(() => INVOICE_COLUMNS.map(c => c.key));
-  const [warrantyVisibleCols, setWarrantyVisibleCols] = useState(() => WARRANTY_COLUMNS.map(c => c.key));
-  const [approvalVisibleCols, setApprovalVisibleCols] = useState(() => APPROVAL_COLUMNS.map(c => c.key));
-
-  // Pagination state (10 records per page)
-  const [currentPage, setCurrentPage] = useState(1);
-  const pageSize = 10;
-
-  // Reset pagination when tab, filter or search query changes
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [activeTab, statusFilter, searchQuery]);
-
-  // Modal states
-  const [selectedRecord, setSelectedRecord] = useState(null);
-  const [modalType, setModalType] = useState(null); // 'customer-form', 'edit-customer', 'so-form', 'edit-so', 'dispatch-pack', 'edit-dispatch', 'invoice-form', 'claim-form', 'detail-view', 'delete-confirm'
-  const [deleteTarget, setDeleteTarget] = useState(null); // { type, id, title }
-  const [deleteReason, setDeleteReason] = useState('');
-  const [blockModalTarget, setBlockModalTarget] = useState(null); // { id, name, reason }
-
-  // Forms
-  const [customerForm, setCustomerForm] = useState({
-    name: '',
-    contact_person: '',
-    phone: '',
-    email: '',
-    gstin: '',
-    pan: '',
-    billing_address: '',
-    shipping_address: '',
-    city: 'Chennai',
-    state: 'Tamil Nadu',
-    postal_code: '600001',
-    credit_limit: 500000,
-    credit_days: 30,
-    payment_terms: 'Net 30',
-    remarks: ''
-  });
-
-  const [soForm, setSoForm] = useState({
-    customer_code: 'CU-SMP-0001',
-    customer_po_no: 'PO/2026/01',
-    customer_po_date: new Date().toISOString().slice(0, 10),
-    delivery_date: new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10),
-    payment_terms: 'Net 30',
-    delivery_terms: 'Delivered to site',
-    productModel: 'Transformer Oil Pump Assembly',
-    productCode: 'FT-1530-ASM',
-    orderedQuantity: 5,
-    pricePerUnit: 18000,
-    remarks: 'Standard customer order'
-  });
-
-  const [packScanInput, setPackScanInput] = useState('');
-  const [packError, setPackError] = useState('');
-  const [packForm, setPackForm] = useState({
-    so_no: 'SO-2026-SMP-0001',
-    pumpSerialNumber: '',
-    transporter: 'VRL Logistics',
-    vehicle_no: 'KA-05-AB-1234',
-    eway_bill_no: 'EWB-2938472910',
-    remarks: 'Dispatched in verified export crate'
-  });
-
-  const [invoiceForm, setInvoiceForm] = useState({
-    dispatch_no: 'DC-2026-SMP-0001',
-    so_no: 'SO-2026-SMP-0001',
-    customer_name: 'Southern Grid Utilities',
-    customer_code: 'CU-SMP-0001',
-    taxable_value: 300000,
-    tax: 54000,
-    total_amount: 354000,
-    due_date: new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10)
-  });
-
-  const [claimForm, setClaimForm] = useState({
-    pump_serial: 'PUMP-2026-SMP-0001',
-    customer_name: 'Southern Grid Utilities',
-    issue: 'Pressure fluctuation during initial testing'
-  });
-
-  // Edit Forms
-  const [editFormData, setEditFormData] = useState({});
-
-  // Navigation helpers
   const handleNav = (tab, filter = 'ALL') => {
-    setActiveTab(tab);
+    const cleanTab = normalizeSalesTab(tab);
+    setActiveTab(cleanTab);
     setStatusFilter(filter);
     setSearchQuery('');
-    if (onNavigateTab) {
-      onNavigateTab(tab, filter);
-    }
+    if (onNavigateTab) onNavigateTab(cleanTab, filter);
   };
 
-  // Filtered Datasets
-  const filteredCustomers = useMemo(() => {
-    return customers.filter(c => {
-      const matchSearch = searchQuery ? (
-        (c.customer_code || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
-        (c.name || c.customer_name || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
-        (c.city || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
-        (c.gstin || '').toLowerCase().includes(searchQuery.toLowerCase())
-      ) : true;
-
-      const normStatus = (c.status || 'Active').toUpperCase();
-      let matchStatus = true;
-      if (statusFilter === 'ACTIVE') matchStatus = normStatus === 'ACTIVE';
-      else if (statusFilter === 'DRAFT' || statusFilter === 'PENDING_APPROVAL' || statusFilter === 'PENDING') matchStatus = normStatus === 'DRAFT' || normStatus === 'PENDING_APPROVAL' || normStatus === 'PENDING APPROVAL';
-      else if (statusFilter === 'BLOCKED') matchStatus = normStatus === 'BLOCKED' || normStatus === 'ON HOLD';
-      else if (statusFilter === 'REJECTED') matchStatus = normStatus === 'REJECTED';
-
-      return matchSearch && matchStatus;
-    });
-  }, [customers, searchQuery, statusFilter]);
-
-  const filteredSalesOrders = useMemo(() => {
-    return salesOrders.filter(so => {
-      const soNo = so.so_no || so.soNumber || '';
-      const custName = so.customerName || so.customer_name || '';
-      const poNo = so.customer_po_no || '';
-
-      const matchSearch = searchQuery ? (
-        soNo.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        custName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        poNo.toLowerCase().includes(searchQuery.toLowerCase())
-      ) : true;
-
-      const normStatus = (so.status || 'Draft').toUpperCase();
-      let matchStatus = true;
-      if (statusFilter === 'DRAFT' || statusFilter === 'PENDING_APPROVAL' || statusFilter === 'PENDING') matchStatus = normStatus === 'DRAFT' || normStatus === 'PENDING_APPROVAL' || normStatus === 'PENDING APPROVAL';
-      else if (statusFilter === 'CONFIRMED') matchStatus = normStatus === 'CONFIRMED' || normStatus === 'APPROVED';
-      else if (statusFilter === 'PARTIAL') matchStatus = normStatus.includes('PARTIAL');
-      else if (statusFilter === 'COMPLETED') matchStatus = normStatus === 'COMPLETED' || normStatus === 'FULFILLED' || normStatus === 'CLOSED';
-      else if (statusFilter === 'REJECTED') matchStatus = normStatus === 'REJECTED';
-
-      return matchSearch && matchStatus;
-    });
-  }, [salesOrders, searchQuery, statusFilter]);
-
-  const filteredDispatches = useMemo(() => {
-    return salesDispatches.filter(d => {
-      const dcNo = d.dispatch_no || d.dcNumber || '';
-      const serial = d.pump_serial || d.pumpSerialNumber || '';
-      const custName = d.customerName || d.customer_name || '';
-      const soNo = d.so_no || d.soNumber || '';
-
-      const matchSearch = searchQuery ? (
-        dcNo.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        serial.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        custName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        soNo.toLowerCase().includes(searchQuery.toLowerCase())
-      ) : true;
-
-      const normStatus = (d.status || d.delivery_status || 'Delivered').toUpperCase();
-      let matchStatus = true;
-      if (statusFilter === 'PREPARED') matchStatus = normStatus === 'PREPARED';
-      else if (statusFilter === 'SHIPPED') matchStatus = normStatus === 'SHIPPED' || normStatus === 'DISPATCHED';
-      else if (statusFilter === 'IN_TRANSIT') matchStatus = normStatus.includes('TRANSIT');
-      else if (statusFilter === 'DELIVERED') matchStatus = normStatus === 'DELIVERED';
-
-      return matchSearch && matchStatus;
-    });
-  }, [salesDispatches, searchQuery, statusFilter]);
-
-  const filteredInvoices = useMemo(() => {
-    return salesInvoices.filter(inv => {
-      const invNo = inv.invoice_no || '';
-      const custName = inv.customer_name || '';
-      const dcNo = inv.dispatch_no || '';
-      const soNo = inv.so_no || '';
-
-      const matchSearch = searchQuery ? (
-        invNo.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        custName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        dcNo.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        soNo.toLowerCase().includes(searchQuery.toLowerCase())
-      ) : true;
-
-      const normStatus = (inv.payment_status || 'Open').toUpperCase();
-      let matchStatus = true;
-      if (statusFilter === 'PAID') matchStatus = normStatus === 'PAID';
-      else if (statusFilter === 'OPEN') matchStatus = normStatus === 'OPEN' || normStatus === 'DUE';
-
-      return matchSearch && matchStatus;
-    });
-  }, [salesInvoices, searchQuery, statusFilter]);
-
-  const filteredClaims = useMemo(() => {
-    return warrantyClaims.filter(cl => {
-      const claimNo = cl.claim_no || '';
-      const serial = cl.pump_serial || '';
-      const custName = cl.customer_name || '';
-
-      const matchSearch = searchQuery ? (
-        claimNo.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        serial.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        custName.toLowerCase().includes(searchQuery.toLowerCase())
-      ) : true;
-
-      const normStatus = (cl.status || 'Open').toUpperCase();
-      let matchStatus = true;
-      if (statusFilter === 'OPEN') matchStatus = normStatus === 'OPEN';
-      else if (statusFilter === 'UNDER_REVIEW') matchStatus = normStatus.includes('REVIEW') || normStatus.includes('TRACE');
-
-      return matchSearch && matchStatus;
-    });
-  }, [warrantyClaims, searchQuery, statusFilter]);
-
-  // Approval Queue Datasets
-  const pendingCustomers = useMemo(() => {
-    return customers.filter(c => {
-      const st = (c.status || '').toUpperCase();
-      return st === 'DRAFT' || st === 'PENDING_APPROVAL' || st === 'PENDING APPROVAL';
-    });
-  }, [customers]);
-
-  const pendingSalesOrders = useMemo(() => {
-    return salesOrders.filter(so => {
-      const st = (so.status || '').toUpperCase();
-      return st === 'DRAFT' || st === 'PENDING_APPROVAL' || st === 'PENDING APPROVAL';
-    });
-  }, [salesOrders]);
-
-  const preparedDispatches = useMemo(() => {
-    return salesDispatches.filter(d => {
-      const st = (d.status || d.delivery_status || '').toUpperCase();
-      return st === 'PREPARED' || st === 'PACKED';
-    });
-  }, [salesDispatches]);
-
-  // Combined Approval Queue items
-  const approvalItems = useMemo(() => {
-    const list = [];
-    const filter = (statusFilter || 'all').toLowerCase();
-
-    // 1. Pending Customers
-    if (filter === 'all' || filter === 'customers') {
-      pendingCustomers.forEach(c => {
-        list.push({
-          queueType: 'customer',
-          typeLabel: 'Customer Registration',
-          id: c.customer_code,
-          refNo: c.customer_code,
-          client: c.name || c.customer_name || 'Customer',
-          details: `Credit: ₹${Number(c.credit_limit || 0).toLocaleString()} | Terms: ${c.payment_terms || 'Net 30'} | GST: ${c.gstin || 'Pending'}`,
-          date: c.created_at || 'Recently',
-          status: 'Pending Approval',
-          rawRecord: c
-        });
-      });
-    }
-
-    // 2. Pending Sales Orders
-    if (filter === 'all' || filter === 'orders') {
-      pendingSalesOrders.forEach(so => {
-        list.push({
-          queueType: 'so',
-          typeLabel: 'Sales Order (SO)',
-          id: so.so_no || so.soNumber,
-          refNo: so.so_no || so.soNumber,
-          client: so.customerName || so.customer_name || 'Customer',
-          details: `${so.productModel || 'Pump Assembly'} (Qty: ${so.orderedQuantity || so.quantity || 1}) | Total: ₹${Number(so.totalAmount || (so.orderedQuantity * (so.pricePerUnit || 18000)) || 0).toLocaleString()}`,
-          date: so.customer_po_date || so.created_at || 'Recently',
-          status: 'Pending Approval',
-          rawRecord: so
-        });
-      });
-    }
-
-    // 3. Prepared Dispatches
-    if (filter === 'all' || filter === 'dispatches') {
-      preparedDispatches.forEach(d => {
-        list.push({
-          queueType: 'dispatch',
-          typeLabel: 'Delivery Challan (DC)',
-          id: d.dispatch_no || d.dcNumber,
-          refNo: d.dispatch_no || d.dcNumber,
-          client: d.customerName || d.customer_name || 'Customer',
-          details: `Serial: ${d.pump_serial || d.pumpSerialNumber || 'N/A'} | Carrier: ${d.transporter || 'N/A'} | Vehicle: ${d.vehicle_no || 'N/A'}`,
-          date: d.dispatch_date || d.created_at || 'Recently',
-          status: 'Prepared',
-          rawRecord: d
-        });
-      });
-    }
-
-    if (searchQuery) {
-      const q = searchQuery.toLowerCase();
-      return list.filter(item => 
-        (item.refNo || '').toLowerCase().includes(q) ||
-        (item.client || '').toLowerCase().includes(q) ||
-        (item.details || '').toLowerCase().includes(q) ||
-        (item.typeLabel || '').toLowerCase().includes(q)
+  // Filtered OAs
+  const filteredOas = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return oaListNormalized.filter((oa) => {
+      const matchSearch = !q || (
+        oa.oaNo.toLowerCase().includes(q) ||
+        oa.soNo.toLowerCase().includes(q) ||
+        oa.customerDisplay.toLowerCase().includes(q) ||
+        String(oa.customer_po_no || '').toLowerCase().includes(q) ||
+        oa.itemCode.toLowerCase().includes(q) ||
+        oa.productModel.toLowerCase().includes(q)
       );
-    }
 
-    return list;
-  }, [pendingCustomers, pendingSalesOrders, preparedDispatches, statusFilter, searchQuery]);
+      let matchStatus = true;
+      if (statusFilter === 'DRAFT' || statusFilter === 'PENDING_APPROVAL' || statusFilter === 'PENDING') {
+        matchStatus = ['DRAFT', 'PENDING_APPROVAL', 'PENDING APPROVAL'].includes(oa.stNorm);
+      } else if (statusFilter === 'CONFIRMED') {
+        matchStatus = oa.stNorm === 'CONFIRMED' || oa.stNorm === 'APPROVED' || oa.stNorm === 'COMPLETED';
+      } else if (statusFilter === 'REJECTED') {
+        matchStatus = oa.stNorm === 'REJECTED';
+      }
 
-  // Paginated Datasets (10 rows per page)
-  const paginatedCustomers = useMemo(() => {
-    return filteredCustomers.slice((currentPage - 1) * pageSize, currentPage * pageSize);
-  }, [filteredCustomers, currentPage, pageSize]);
-
-  const paginatedSalesOrders = useMemo(() => {
-    return filteredSalesOrders.slice((currentPage - 1) * pageSize, currentPage * pageSize);
-  }, [filteredSalesOrders, currentPage, pageSize]);
-
-  const paginatedDispatches = useMemo(() => {
-    return filteredDispatches.slice((currentPage - 1) * pageSize, currentPage * pageSize);
-  }, [filteredDispatches, currentPage, pageSize]);
-
-  const paginatedInvoices = useMemo(() => {
-    return filteredInvoices.slice((currentPage - 1) * pageSize, currentPage * pageSize);
-  }, [filteredInvoices, currentPage, pageSize]);
-
-  const paginatedClaims = useMemo(() => {
-    return filteredClaims.slice((currentPage - 1) * pageSize, currentPage * pageSize);
-  }, [filteredClaims, currentPage, pageSize]);
-
-  const paginatedApprovals = useMemo(() => {
-    return approvalItems.slice((currentPage - 1) * pageSize, currentPage * pageSize);
-  }, [approvalItems, currentPage, pageSize]);
-
-
-  // Export to Excel handler
-  const handleExportExcel = () => {
-    let cols = [];
-    let data = [];
-    let title = '';
-
-    if (activeTab === 'customers') {
-      data = filteredCustomers;
-      title = 'Customers & Accounts Directory';
-      cols = [
-        { key: 'customer_code', label: 'Customer Code' },
-        { key: 'name', label: 'Company / Name' },
-        { key: 'contact_person', label: 'Contact Person' },
-        { key: 'phone', label: 'Phone' },
-        { key: 'email', label: 'Email' },
-        { key: 'gstin', label: 'GSTIN' },
-        { key: 'city', label: 'City' },
-        { key: 'state', label: 'State' },
-        { key: 'credit_limit', label: 'Credit Limit' },
-        { key: 'payment_terms', label: 'Terms' },
-        { key: 'status', label: 'Status' }
-      ];
-    } else if (activeTab === 'orders') {
-      data = filteredSalesOrders;
-      title = 'Sales Orders (SO) Register';
-      cols = [
-        { key: 'so_no', label: 'SO Number' },
-        { key: 'customerName', label: 'Customer Name' },
-        { key: 'customer_po_no', label: 'Customer PO' },
-        { key: 'order_date', label: 'Order Date' },
-        { key: 'delivery_date', label: 'Delivery Date' },
-        { key: 'grand_total', label: 'Grand Total' },
-        { key: 'status', label: 'Status' }
-      ];
-    } else if (activeTab === 'dispatches') {
-      data = filteredDispatches;
-      title = 'Customer Dispatches & Delivery Challans';
-      cols = [
-        { key: 'dispatch_no', label: 'DC Number' },
-        { key: 'so_no', label: 'SO Reference' },
-        { key: 'pump_serial', label: 'Pump Serial' },
-        { key: 'customerName', label: 'Customer' },
-        { key: 'transporter', label: 'Transporter' },
-        { key: 'vehicle_no', label: 'Vehicle Number' },
-        { key: 'dispatch_date', label: 'Dispatch Date' },
-        { key: 'delivery_status', label: 'Status' }
-      ];
-    } else if (activeTab === 'invoices') {
-      data = filteredInvoices;
-      title = 'Tax Invoices & Receivables';
-      cols = [
-        { key: 'invoice_no', label: 'Invoice No' },
-        { key: 'invoice_date', label: 'Invoice Date' },
-        { key: 'dispatch_no', label: 'DC Number' },
-        { key: 'so_no', label: 'SO Number' },
-        { key: 'customer_name', label: 'Customer Name' },
-        { key: 'taxable_value', label: 'Taxable Value' },
-        { key: 'tax', label: 'GST' },
-        { key: 'total_amount', label: 'Total Amount' },
-        { key: 'payment_status', label: 'Payment Status' }
-      ];
-    } else {
-      data = filteredClaims;
-      title = 'Warranty Claims Register';
-      cols = [
-        { key: 'claim_no', label: 'Claim No' },
-        { key: 'pump_serial', label: 'Pump Serial' },
-        { key: 'customer_name', label: 'Customer Name' },
-        { key: 'issue', label: 'Issue' },
-        { key: 'status', label: 'Status' }
-      ];
-    }
-
-    if (!data.length) {
-      setFeedback({ type: 'error', text: 'No records to export.' });
-      return;
-    }
-
-    exportTableToExcel(`sales_${activeTab}`, cols, data, {
-      title: `Flowtech Sales - ${title}`,
-      department: 'Sales & Dispatch',
-      generatedBy: currentEmployee?.name || 'Sales Staff'
+      return matchSearch && matchStatus;
     });
-    setFeedback({ type: 'success', text: `Exported ${data.length} records to Excel spreadsheet.` });
-  };
+  }, [oaListNormalized, searchQuery, statusFilter]);
 
-  // Creation & Edit Handlers
-  const handleSaveCustomer = (e) => {
+  const paginatedOas = useMemo(
+    () => filteredOas.slice((currentPage - 1) * pageSize, currentPage * pageSize),
+    [filteredOas, currentPage, pageSize]
+  );
+
+  // Rolling 6 calendar months for Forecast strip & Matrix Table
+  const visibleCalendarMonths = useMemo(() => buildMonthRange(calendarStartYm, 6), [calendarStartYm]);
+  const activeMonthCells = useMemo(() => getCalendarCellsForMonth(activeCalendarYm), [activeCalendarYm]);
+
+  // Selected OA record for the Interactive Calendar Builder
+  const activeOaObj = useMemo(
+    () => oaListNormalized.find((o) => o.oaNo === selectedOaNo) || oaListNormalized[0] || null,
+    [oaListNormalized, selectedOaNo]
+  );
+
+  const selectedOaSchedules = useMemo(() => {
+    if (!activeOaObj) return [];
+    return oaForecasts
+      .filter((e) => e.oaNo === activeOaObj.oaNo)
+      .sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  }, [oaForecasts, activeOaObj]);
+
+  const selectedOaScheduledTotal = useMemo(
+    () => selectedOaSchedules.reduce((sum, e) => sum + Number(e.qty || 0), 0),
+    [selectedOaSchedules]
+  );
+
+  // Group forecast schedules by OA No + Month
+  const forecastByOaAndMonth = useMemo(() => {
+    const map = new Map();
+    oaForecasts.forEach((entry) => {
+      const k = `${entry.oaNo}|${entry.period}`;
+      if (!map.has(k)) map.set(k, []);
+      map.get(k).push(entry);
+    });
+    map.forEach((arr) => arr.sort((a, b) => String(a.date).localeCompare(String(b.date))));
+    return map;
+  }, [oaForecasts]);
+
+  const handleSaveOA = (e) => {
     e.preventDefault();
     try {
-      const c = createCustomer(customerForm);
-      setFeedback({ type: 'success', text: `Customer ${c.customer_code} (${c.name}) registered and submitted for Pending Approval!` });
-      setModalType(null);
-    } catch (err) {
-      setFeedback({ type: 'error', text: err.message });
-    }
-  };
-
-  const handleUpdateCustomer = (e) => {
-    e.preventDefault();
-    try {
-      updateCustomer(editFormData.customer_code, editFormData);
-      setFeedback({ type: 'success', text: `Customer ${editFormData.customer_code} updated successfully!` });
-      setModalType(null);
-    } catch (err) {
-      setFeedback({ type: 'error', text: err.message });
-    }
-  };
-
-  const handleSaveSO = (e) => {
-    e.preventDefault();
-    try {
-      const cust = customers.find(c => c.customer_code === soForm.customer_code);
-      if (cust && (cust.status === 'Blocked' || cust.status === 'On hold' || cust.status === 'Pending Approval' || cust.status === 'Rejected')) {
-        throw new Error(`Customer ${cust.name} is ${cust.status.toUpperCase()}! Only Active/Approved customers can book Sales Orders.`);
+      const isCustom = oaForm.customer_code === '__CUSTOM__';
+      const cust = !isCustom ? customers.find((c) => c.customer_code === oaForm.customer_code) : null;
+      if (cust && ['BLOCKED', 'ON HOLD', 'REJECTED'].includes(String(cust.status || '').toUpperCase())) {
+        throw new Error(`Customer ${cust.name} is ${cust.status.toUpperCase()}. Cannot create OA.`);
       }
-      const so = createSalesOrder({
-        ...soForm,
-        customerName: cust ? cust.name : 'Corporate Customer'
+      const customerName = isCustom
+        ? (oaForm.customCustomerName.trim() || 'Corporate Customer')
+        : (cust ? cust.name : 'Corporate Customer');
+
+      const created = createSalesOrder({
+        ...oaForm,
+        customer_code: isCustom ? 'CU-WALKIN' : oaForm.customer_code,
+        customerName,
+        item_code: oaForm.productCode,
+        productCode: oaForm.productCode
       });
-      setFeedback({ type: 'success', text: `Sales Order ${so.so_no} booked and submitted for Pending Approval!` });
+      setSelectedOaNo(created.oa_no);
+      setFeedback({
+        type: 'success',
+        text: `Order Acknowledgement ${created.oa_no} created and submitted for CEO Approval!`
+      });
       setModalType(null);
     } catch (err) {
-      setFeedback({ type: 'error', text: err.message });
+      setFeedback({ type: 'error', text: err.message || 'Unable to create Order Acknowledgement.' });
     }
   };
 
-  const handleUpdateSO = (e) => {
+  const handleUpdateOA = (e) => {
     e.preventDefault();
     try {
-      updateSalesOrder(editFormData.so_no || editFormData.soNumber, editFormData);
-      setFeedback({ type: 'success', text: `Sales Order ${editFormData.so_no || editFormData.soNumber} updated!` });
-      setModalType(null);
-    } catch (err) {
-      setFeedback({ type: 'error', text: err.message });
-    }
-  };
-
-  const handleScanPumpSerial = (serial) => {
-    setPackError('');
-    if (!serial) return false;
-    const pump = finishedGoods.find(f => f.serialNumber === serial);
-    if (!pump) {
-      setPackError(`Pump serial "${serial}" does not exist in master registry.`);
-      return false;
-    }
-    if (pump.lifecycleStatus === 'DISPATCHED' || pump.lifecycleStatus === 'SOLD') {
-      setPackError(`Refused: Pump ${serial} has already been dispatched to a customer.`);
-      return false;
-    }
-    setPackForm(prev => ({ ...prev, pumpSerialNumber: serial }));
-    return true;
-  };
-
-  const handleConfirmDispatch = (e) => {
-    e.preventDefault();
-    try {
-      if (packForm.pumpSerialNumber) {
-        const isSerialValid = handleScanPumpSerial(packForm.pumpSerialNumber);
-        if (!isSerialValid) {
-          throw new Error(`Pump serial "${packForm.pumpSerialNumber}" is invalid or already dispatched.`);
-        }
-      }
-      const d = dispatchSales(packForm);
-      setFeedback({ type: 'success', text: `Delivery Challan ${d.dcNumber || d.dispatch_no} created & pump packed!` });
-      setModalType(null);
-    } catch (err) {
-      setFeedback({ type: 'error', text: err.message });
-    }
-  };
-
-  const handleUpdateDispatch = (e) => {
-    e.preventDefault();
-    try {
-      const targetDc = editFormData.dispatch_no || editFormData.dcNumber;
-      const newStatus = editFormData.delivery_status || editFormData.status || 'Dispatched';
-      const payload = {
+      const id = editFormData.so_no || editFormData.soNumber || editFormData.id;
+      const resubmit = !isManager;
+      updateSalesOrder(id, {
         ...editFormData,
-        status: newStatus,
-        delivery_status: newStatus
-      };
-      updateDispatch(targetDc, payload);
-      setFeedback({ type: 'success', text: `DC ${targetDc} updated to status: ${newStatus}!` });
+        resubmitForCeoApproval: resubmit
+      });
+      setFeedback({
+        type: 'success',
+        text: resubmit
+          ? `Order Acknowledgement ${editFormData.oaNo || id} updated and resubmitted for CEO Approval!`
+          : `Order Acknowledgement ${editFormData.oaNo || id} updated.`
+      });
       setModalType(null);
     } catch (err) {
-      setFeedback({ type: 'error', text: err.message });
+      setFeedback({ type: 'error', text: err.message || 'Unable to update OA.' });
     }
   };
 
-  const handleSaveInvoice = (e) => {
+  const handleAddDateForecast = (e) => {
     e.preventDefault();
-    try {
-      const inv = createSalesInvoice(invoiceForm);
-      setFeedback({ type: 'success', text: `Tax Invoice ${inv.invoice_no} generated successfully!` });
-      setModalType(null);
-    } catch (err) {
-      setFeedback({ type: 'error', text: err.message });
+    if (!activeOaObj) {
+      setFeedback({ type: 'error', text: 'Create or select an Order Acknowledgement (OA) first.' });
+      return;
     }
-  };
-
-  const handleSaveClaim = (e) => {
-    e.preventDefault();
-    try {
-      const claim = createWarrantyClaim(claimForm);
-      setFeedback({ type: 'success', text: `Warranty Claim ${claim.claim_no} registered!` });
-      setModalType(null);
-    } catch (err) {
-      setFeedback({ type: 'error', text: err.message });
-    }
-  };
-
-  // Delete Confirmation Handler
-  const handleConfirmDelete = () => {
-    if (!deleteTarget) return;
-    if (!deleteReason.trim()) {
-      setFeedback({ type: 'error', text: 'Please enter a reason for deletion.' });
+    const qty = Number(forecastQtyInput);
+    if (!selectedDateIso || Number.isNaN(qty) || qty < 0) {
+      setFeedback({ type: 'error', text: 'Pick a calendar date and enter a valid quantity.' });
       return;
     }
     try {
-      if (deleteTarget.type === 'customer') {
-        deleteCustomer(deleteTarget.id, deleteReason);
-        setFeedback({ type: 'success', text: `Customer ${deleteTarget.id} deleted successfully.` });
-      } else if (deleteTarget.type === 'so') {
-        deleteSalesOrder(deleteTarget.id, deleteReason);
-        setFeedback({ type: 'success', text: `Sales Order ${deleteTarget.id} deleted successfully.` });
-      } else if (deleteTarget.type === 'dispatch') {
-        deleteDispatch(deleteTarget.id, deleteReason);
-        setFeedback({ type: 'success', text: `Dispatch ${deleteTarget.id} deleted successfully.` });
-      } else if (deleteTarget.type === 'invoice') {
-        deleteSalesInvoice(deleteTarget.id);
-        setFeedback({ type: 'success', text: `Invoice ${deleteTarget.id} removed.` });
-      }
-      setModalType(null);
-      setDeleteTarget(null);
-      setDeleteReason('');
+      saveOaForecastEntry({
+        oaNo: activeOaObj.oaNo,
+        soNo: activeOaObj.soNo,
+        customerName: activeOaObj.customerDisplay,
+        itemCode: activeOaObj.itemCode,
+        itemName: activeOaObj.productModel,
+        date: selectedDateIso,
+        qty,
+        remarks: forecastNoteInput.trim()
+      });
+      setFeedback({
+        type: 'success',
+        text: qty === 0
+          ? `Removed forecast schedule on ${selectedDateIso} for ${activeOaObj.oaNo}.`
+          : `Scheduled ${qty} Nos of ${activeOaObj.itemCode} for ${activeOaObj.oaNo} on ${selectedDateIso}.`
+      });
+      setForecastNoteInput('');
     } catch (err) {
-      setFeedback({ type: 'error', text: err.message });
+      setFeedback({ type: 'error', text: err.message || 'Failed to save forecast schedule.' });
     }
   };
 
-  // Helper for status badge styling
-  const getStatusBadge = (status) => {
-    const s = (status || '').toUpperCase();
-    if (s === 'ACTIVE' || s === 'CONFIRMED' || s === 'DELIVERED' || s === 'PAID' || s === 'APPROVED' || s === 'COMPLETED' || s === 'FULFILLED') {
-      return 'bg-emerald-100 text-emerald-800 border-emerald-200';
+  const handleJumpToCalendarCell = (oaNo, monthKey) => {
+    setSelectedOaNo(oaNo);
+    setActiveCalendarYm(monthKey);
+    // Keep month strip centered on monthKey if outside visible window
+    if (!visibleCalendarMonths.some((m) => m.key === monthKey)) {
+      setCalendarStartYm(monthKey);
     }
-    if (s === 'BLOCKED' || s === 'REJECTED' || s === 'OVERDUE' || s === 'CANCELLED') {
-      return 'bg-rose-100 text-rose-800 border-rose-200';
+    setSelectedDateIso(`${monthKey}-15`);
+    const existing = forecastByOaAndMonth.get(`${oaNo}|${monthKey}`)?.[0];
+    if (existing) {
+      setSelectedDateIso(existing.date);
+      setForecastQtyInput(existing.qty);
+      setForecastNoteInput(existing.remarks || '');
+    } else {
+      const oa = oaListNormalized.find((o) => o.oaNo === oaNo);
+      const scheduled = oaForecasts.filter((f) => f.oaNo === oaNo).reduce((s, f) => s + Number(f.qty || 0), 0);
+      const rem = oa ? Math.max(1, oa.qty - scheduled) : 1;
+      setForecastQtyInput(rem);
+      setForecastNoteInput('');
     }
-    if (s === 'DRAFT' || s === 'PENDING_APPROVAL' || s === 'PENDING APPROVAL' || s === 'PENDING') {
-      return 'bg-amber-100 text-amber-800 border-amber-200';
-    }
-    if (s === 'PREPARED' || s === 'OPEN') {
-      return 'bg-blue-100 text-blue-800 border-blue-200';
-    }
-    return 'bg-amber-100 text-amber-800 border-amber-200';
   };
 
-  const displayStatus = (st) => {
-    const s = (st || '').toUpperCase();
-    if (s === 'DRAFT' || s === 'PENDING_APPROVAL' || s === 'PENDING APPROVAL') return 'Pending Approval';
-    return st || 'Pending Approval';
+  const handleExportExcel = () => {
+    if (activeTab === 'oa') {
+      exportTableToExcel(
+        filteredOas.map((o) => ({
+          'OA Number': o.oaNo,
+          'OA Date': o.oa_date || o.order_date || '',
+          'Customer Name': o.customerDisplay,
+          'Customer PO': o.customer_po_no || '',
+          'FG Item Code': o.itemCode,
+          'Product Model': o.productModel,
+          'OA Qty (Nos)': o.qty,
+          'Delivery Due Date': o.delivery_date || '',
+          'Grand Total (INR)': Number(o.grand_total || o.total_amount || 0),
+          'OA Status': o.oaStatus,
+          'CEO Sign-Off': o.approved_by || 'Pending'
+        })),
+        `Order_Acknowledgements_${new Date().toISOString().slice(0, 10)}`
+      );
+      return;
+    }
+
+    const rows = filteredOas.map((oa) => {
+      const fgStock = getFgStockQty(oa.itemCode);
+      const totalScheduled = oaForecasts
+        .filter((f) => f.oaNo === oa.oaNo)
+        .reduce((s, f) => s + Number(f.qty || 0), 0);
+      const base = {
+        'OA Reference': oa.oaNo,
+        'Customer Name': oa.customerDisplay,
+        'FG Item Code': oa.itemCode,
+        'Product Model': oa.productModel,
+        'FG Stock (Nos)': fgStock,
+        'OA Total Qty (Nos)': oa.qty,
+        'Forecast Scheduled (Nos)': totalScheduled
+      };
+      visibleCalendarMonths.forEach((m) => {
+        const list = forecastByOaAndMonth.get(`${oa.oaNo}|${m.key}`) || [];
+        base[m.label] = list.length
+          ? list.map((x) => `${Number(x.date.slice(8, 10))} ${m.shortLabel}: ${x.qty}`).join(', ')
+          : '0';
+      });
+      return base;
+    });
+    exportTableToExcel(rows, `OA_Delivery_Forecast_Calendar_${new Date().toISOString().slice(0, 10)}`);
   };
 
   return (
     <div className="space-y-6">
-      {/* Feedback Toast Alert */}
+      {/* Feedback Toast */}
       {feedback && (
-        <div className={`p-4 rounded-2xl text-xs font-semibold flex items-center justify-between shadow-sm animate-fadeIn ${
-          feedback.type === 'error' ? 'bg-rose-50 text-rose-800 border border-rose-200' : 'bg-emerald-50 text-emerald-800 border border-emerald-200'
-        }`}>
+        <div
+          className={`p-4 rounded-2xl text-xs font-semibold flex items-center justify-between shadow-sm animate-fadeIn ${
+            feedback.type === 'error'
+              ? 'bg-rose-50 text-rose-800 border border-rose-200'
+              : 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+          }`}
+        >
           <div className="flex items-center gap-2">
-            {feedback.type === 'error' ? <AlertCircle className="w-4 h-4 flex-shrink-0" /> : <CheckCircle2 className="w-4 h-4 flex-shrink-0" />}
+            {feedback.type === 'error' ? (
+              <AlertCircle className="w-4 h-4 flex-shrink-0" />
+            ) : (
+              <CheckCircle2 className="w-4 h-4 flex-shrink-0" />
+            )}
             <span>{feedback.text}</span>
           </div>
-          <button onClick={() => setFeedback(null)} className="text-gray-400 hover:text-black cursor-pointer">✕</button>
+          <button type="button" onClick={() => setFeedback(null)} className="text-gray-400 hover:text-black cursor-pointer">
+            ✕
+          </button>
         </div>
       )}
 
-      {/* OVERVIEW VIEW */}
-      {activeTab === 'overview' && (
-        <div className="space-y-6 animate-fadeIn">
-          {/* Executive KPI Summary */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div 
-              onClick={() => handleNav('customers', 'ALL')}
-              className="p-5 rounded-3xl bg-white border border-gray-200/80 shadow-finsera cursor-pointer hover:border-purple-300 transition-all group"
-            >
-              <div className="flex items-center justify-between">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-gray-500">Registered Buyers</span>
-                <div className="w-8 h-8 rounded-xl bg-purple-50 text-purple-700 flex items-center justify-center group-hover:scale-110 transition-transform">
-                  <Building className="w-4 h-4" />
-                </div>
-              </div>
-              <div className="text-2xl font-black text-gray-900 mt-2 font-mono">{customers.length}</div>
-              <div className="text-xs text-purple-700 font-semibold mt-1 flex items-center gap-1">
-                <span>{customers.filter(c => (c.status || '').toUpperCase() === 'ACTIVE').length} Active Verified</span>
-                <ArrowRight className="w-3 h-3 group-hover:translate-x-0.5 transition-transform" />
-              </div>
-            </div>
-
-            <div 
-              onClick={() => handleNav('orders', 'ALL')}
-              className="p-5 rounded-3xl bg-white border border-gray-200/80 shadow-finsera cursor-pointer hover:border-purple-300 transition-all group"
-            >
-              <div className="flex items-center justify-between">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-gray-500">Sales Orders (SO)</span>
-                <div className="w-8 h-8 rounded-xl bg-blue-50 text-blue-700 flex items-center justify-center group-hover:scale-110 transition-transform">
-                  <ShoppingCart className="w-4 h-4" />
-                </div>
-              </div>
-              <div className="text-2xl font-black text-gray-900 mt-2 font-mono">{salesOrders.length}</div>
-              <div className="text-xs text-blue-700 font-semibold mt-1 flex items-center gap-1">
-                <span>{salesOrders.filter(o => (o.status || '').toUpperCase() === 'CONFIRMED').length} Confirmed Active</span>
-                <ArrowRight className="w-3 h-3 group-hover:translate-x-0.5 transition-transform" />
-              </div>
-            </div>
-
-            <div 
-              onClick={() => handleNav('dispatches', 'ALL')}
-              className="p-5 rounded-3xl bg-white border border-gray-200/80 shadow-finsera cursor-pointer hover:border-purple-300 transition-all group"
-            >
-              <div className="flex items-center justify-between">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-gray-500">Customer Dispatches</span>
-                <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center group-hover:scale-110 transition-transform">
-                  <Truck className="w-4 h-4" />
-                </div>
-              </div>
-              <div className="text-2xl font-black text-gray-900 mt-2 font-mono">{salesDispatches.length}</div>
-              <div className="text-xs text-emerald-700 font-semibold mt-1 flex items-center gap-1">
-                <span>{salesDispatches.filter(d => (d.status || d.delivery_status || '').toUpperCase() === 'DELIVERED').length} Delivered Safe</span>
-                <ArrowRight className="w-3 h-3 group-hover:translate-x-0.5 transition-transform" />
-              </div>
-            </div>
-
-            <div 
-              onClick={() => handleNav('invoices', 'ALL')}
-              className="p-5 rounded-3xl bg-white border border-gray-200/80 shadow-finsera cursor-pointer hover:border-purple-300 transition-all group"
-            >
-              <div className="flex items-center justify-between">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-gray-500">Tax Invoices</span>
-                <div className="w-8 h-8 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center group-hover:scale-110 transition-transform">
-                  <CreditCard className="w-4 h-4" />
-                </div>
-              </div>
-              <div className="text-2xl font-black text-gray-900 mt-2 font-mono">{salesInvoices.length}</div>
-              <div className="text-xs text-amber-700 font-semibold mt-1 flex items-center gap-1">
-                <span>{salesInvoices.filter(i => (i.payment_status || '').toUpperCase() === 'PAID').length} Settled & Paid</span>
-                <ArrowRight className="w-3 h-3 group-hover:translate-x-0.5 transition-transform" />
-              </div>
-            </div>
-          </div>
-
-          {/* Quick Action Operations */}
-          <div className="bg-white rounded-[28px] border border-[#EBEBEB] p-6 shadow-finsera space-y-4">
-            <h3 className="text-base font-bold text-gray-900">Sales & Dispatch Quick Operations</h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              <button
-                type="button"
-                onClick={() => {
-                  setModalType('customer-form');
-                }}
-                className="p-4 rounded-2xl bg-purple-50/50 hover:bg-purple-50 border border-purple-200/70 text-left transition-all cursor-pointer group"
-              >
-                <div className="w-9 h-9 rounded-xl bg-purple-600 text-white flex items-center justify-center shadow-xs mb-3 group-hover:scale-105 transition-transform">
-                  <Plus className="w-4 h-4" />
-                </div>
-                <div className="font-bold text-gray-900 text-sm">Add New Customer</div>
-                <p className="text-xs text-gray-500 mt-1">Register buyer KYC & credit terms</p>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setModalType('so-form');
-                }}
-                className="p-4 rounded-2xl bg-blue-50/50 hover:bg-blue-50 border border-blue-200/70 text-left transition-all cursor-pointer group"
-              >
-                <div className="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center shadow-xs mb-3 group-hover:scale-105 transition-transform">
-                  <ShoppingCart className="w-4 h-4" />
-                </div>
-                <div className="font-bold text-gray-900 text-sm">Book Sales Order</div>
-                <p className="text-xs text-gray-500 mt-1">Draft customer order against finished stock</p>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setPackError('');
-                  setModalType('dispatch-pack');
-                }}
-                className="p-4 rounded-2xl bg-emerald-50/50 hover:bg-emerald-50 border border-emerald-200/70 text-left transition-all cursor-pointer group"
-              >
-                <div className="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center shadow-xs mb-3 group-hover:scale-105 transition-transform">
-                  <Truck className="w-4 h-4" />
-                </div>
-                <div className="font-bold text-gray-900 text-sm">Scan & Issue Dispatch DC</div>
-                <p className="text-xs text-gray-500 mt-1">Pack serialized pumps & generate gate-pass</p>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setModalType('invoice-form');
-                }}
-                className="p-4 rounded-2xl bg-amber-50/50 hover:bg-amber-50 border border-amber-200/70 text-left transition-all cursor-pointer group"
-              >
-                <div className="w-9 h-9 rounded-xl bg-amber-600 text-white flex items-center justify-center shadow-xs mb-3 group-hover:scale-105 transition-transform">
-                  <FileSpreadsheet className="w-4 h-4" />
-                </div>
-                <div className="font-bold text-gray-900 text-sm">Generate Tax Invoice</div>
-                <p className="text-xs text-gray-500 mt-1">GST invoice linked to dispatch DC</p>
-              </button>
-            </div>
-          </div>
-
-          {/* Recent Orders & Dispatches Preview */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div className="bg-white rounded-[28px] border border-[#EBEBEB] p-6 shadow-finsera space-y-4">
-              <div className="flex items-center justify-between">
-                <h4 className="font-bold text-gray-900 flex items-center gap-2 text-sm">
-                  <ShoppingCart className="w-4 h-4 text-purple-700" />
-                  <span>Recent Sales Orders</span>
-                </h4>
-                <button
-                  type="button"
-                  onClick={() => handleNav('orders', 'ALL')}
-                  className="text-xs font-bold text-purple-700 hover:text-purple-900 cursor-pointer"
-                >
-                  View All ({salesOrders.length})
-                </button>
-              </div>
-              <div className="divide-y divide-gray-100">
-                {salesOrders.slice(0, 5).map(so => (
-                  <div 
-                    key={so.so_no || so.soNumber} 
-                    onClick={() => { setSelectedRecord({ type: 'so', data: so }); setModalType('detail-view'); }}
-                    className="py-3 flex items-center justify-between hover:bg-purple-50/30 px-2 rounded-xl transition-colors cursor-pointer"
-                  >
-                    <div>
-                      <div className="font-mono font-bold text-xs text-gray-900">{so.so_no || so.soNumber}</div>
-                      <div className="text-xs text-gray-600">{so.customerName || so.customer_name}</div>
-                    </div>
-                    <div className="text-right">
-                      <div className="font-mono font-bold text-xs text-gray-900">₹{Number(so.grand_total || so.total_amount || 0).toLocaleString()}</div>
-                      <span className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold ${getStatusBadge(so.status)}`}>
-                        {displayStatus(so.status)}
-                      </span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <div className="bg-white rounded-[28px] border border-[#EBEBEB] p-6 shadow-finsera space-y-4">
-              <div className="flex items-center justify-between">
-                <h4 className="font-bold text-gray-900 flex items-center gap-2 text-sm">
-                  <Truck className="w-4 h-4 text-emerald-700" />
-                  <span>Recent Customer Dispatches</span>
-                </h4>
-                <button
-                  type="button"
-                  onClick={() => handleNav('dispatches', 'ALL')}
-                  className="text-xs font-bold text-purple-700 hover:text-purple-900 cursor-pointer"
-                >
-                  View All ({salesDispatches.length})
-                </button>
-              </div>
-              <div className="divide-y divide-gray-100">
-                {salesDispatches.slice(0, 5).map(d => (
-                  <div 
-                    key={d.dispatch_no || d.dcNumber} 
-                    onClick={() => { setSelectedRecord({ type: 'dispatch', data: d }); setModalType('detail-view'); }}
-                    className="py-3 flex items-center justify-between hover:bg-purple-50/30 px-2 rounded-xl transition-colors cursor-pointer"
-                  >
-                    <div>
-                      <div className="font-mono font-bold text-xs text-gray-900">{d.dispatch_no || d.dcNumber}</div>
-                      <div className="text-xs text-gray-600">{d.customerName || d.customer_name} • <span className="font-mono font-bold text-blue-700">{d.pump_serial || d.pumpSerialNumber}</span></div>
-                    </div>
-                    <div className="text-right">
-                      <div className="text-xs text-gray-500 font-mono">{d.dispatch_date || d.dispatchDate}</div>
-                      <span className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold ${getStatusBadge(d.status || d.delivery_status)}`}>
-                        {d.status || d.delivery_status || 'Delivered'}
-                      </span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* TABLE VIEWS (Customers, Orders, Dispatches, Invoices, Warranty) */}
-      {activeTab !== 'overview' && (
-        <div className="bg-white rounded-[28px] border border-[#EBEBEB] p-6 shadow-finsera space-y-6">
-          
-          {/* Header Controls: Back Button, Title, Subtitle, Filter Columns, Export, Action Button */}
-          <div className="flex flex-col gap-4 pb-4 border-b border-gray-100">
-            {/* Top Navigation Row: Back Buttons */}
+      {/* MAIN CONTAINER CARD */}
+      <div className="bg-white rounded-[28px] border border-[#EBEBEB] p-6 shadow-finsera space-y-6">
+        {/* Top Header Bar */}
+        <div className="flex flex-col gap-4 pb-4 border-b border-gray-100">
+          {statusFilter !== 'ALL' && (
             <div className="flex items-center gap-2 flex-wrap">
               <button
                 type="button"
-                onClick={() => handleNav('overview')}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-gray-200 bg-white hover:bg-gray-50 text-gray-700 text-xs font-bold transition-all shadow-2xs active:scale-95 cursor-pointer group"
-                title="Back to Overview Dashboard"
+                onClick={() => handleNav(activeTab, 'ALL')}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-purple-200 bg-purple-50 hover:bg-purple-100 text-purple-900 text-xs font-bold transition-all shadow-2xs active:scale-95 cursor-pointer"
               >
-                <ArrowLeft className="w-3.5 h-3.5 text-gray-500 group-hover:-translate-x-1 transition-transform group-hover:text-purple-600" />
-                <span>Back to Overview</span>
+                <RotateCw className="w-3.5 h-3.5 text-purple-700" />
+                <span>Filter: {statusFilter} (Reset)</span>
               </button>
+            </div>
+          )}
 
-              {statusFilter !== 'ALL' && (
-                <button
-                  type="button"
-                  onClick={() => handleNav(activeTab, 'ALL')}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-purple-200 bg-purple-50 hover:bg-purple-100 text-purple-900 text-xs font-bold transition-all shadow-2xs active:scale-95 cursor-pointer"
-                  title="Show all records"
-                >
-                  <RotateCw className="w-3.5 h-3.5 text-purple-700" />
-                  <span>Showing Filter: {statusFilter} (Click to Reset)</span>
-                </button>
-              )}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <div className="flex items-center gap-2.5 flex-wrap">
+                <h3 className="text-lg font-bold text-[#1F1F1F]">
+                  {activeTab === 'oa'
+                    ? 'Order Acknowledgements (OA) Register'
+                    : 'Delivery Forecast & Calendar Schedule'}
+                </h3>
+                <span className="px-2.5 py-0.5 rounded-full bg-indigo-100 text-indigo-800 text-xs font-bold border border-indigo-200">
+                  {activeTab === 'oa' ? `${filteredOas.length} OAs` : `${oaForecasts.length} Date Entries`}
+                </span>
+              </div>
+              <p className="text-xs text-gray-500 mt-0.5">
+                {activeTab === 'oa'
+                  ? 'Create customer Order Acknowledgements (OA) and submit directly for CEO approval.'
+                  : 'Break down Order Acknowledgements across exact calendar delivery dates alongside live FG stock levels.'}
+              </p>
             </div>
 
-            {/* Title & Actions Bar */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div>
-                <div className="flex items-center gap-2.5 flex-wrap">
-                  <h3 className="text-lg font-bold text-[#1F1F1F]">
-                    {activeTab === 'customers' && 'Customers & Accounts Directory'}
-                    {activeTab === 'orders' && 'Sales Orders (SO) Register'}
-                    {activeTab === 'dispatches' && 'Customer Dispatches & Delivery Challans (DC)'}
-                    {activeTab === 'invoices' && 'Tax Invoices & Receivables'}
-                    {activeTab === 'warranty' && 'Warranty Claims & RMA Register'}
-                    {activeTab === 'approvals' && 'Sales Approval & Authorization Queue'}
-                  </h3>
-                  <span className="px-2.5 py-0.5 rounded-full bg-purple-100 text-purple-800 text-xs font-bold border border-purple-200">
-                    {activeTab === 'customers' && filteredCustomers.length}
-                    {activeTab === 'orders' && filteredSalesOrders.length}
-                    {activeTab === 'dispatches' && filteredDispatches.length}
-                    {activeTab === 'invoices' && filteredInvoices.length}
-                    {activeTab === 'warranty' && filteredClaims.length}
-                    {activeTab === 'approvals' && approvalItems.length} records
-                  </span>
-                </div>
-                <p className="text-xs text-gray-500 mt-0.5">
-                  {activeTab === 'customers' && 'Verified buyer accounts, credit limits, GST numbers and commercial profiles'}
-                  {activeTab === 'orders' && 'Booked customer orders, delivery schedules and finished stock reservations'}
-                  {activeTab === 'dispatches' && 'Serialized pump gate-passes, transport details and e-way bill records'}
-                  {activeTab === 'invoices' && 'GST-compliant tax invoices, payment receivables and ageing tracking'}
-                  {activeTab === 'warranty' && 'Post-dispatch field service, test certificates and RMA warranty claims'}
-                  {activeTab === 'approvals' && 'Pending buyer accounts, draft sales orders and prepared dispatch challans awaiting sign-off'}
-                </p>
-              </div>
-
-              {/* Action Controls */}
-              <div className="flex items-center gap-2 w-full sm:w-auto flex-wrap sm:flex-nowrap">
-                {/* Search Bar */}
-                <div className="relative flex-1 sm:w-64">
-                  <Search className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="text"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Search records..."
-                    className="w-full pl-9 pr-4 py-2 bg-gray-50/80 border border-gray-200 rounded-full text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-purple-500"
-                  />
-                  {searchQuery && (
-                    <button 
-                      onClick={() => setSearchQuery('')}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-black cursor-pointer text-xs"
-                    >
-                      ✕
-                    </button>
-                  )}
-                </div>
-
-                {/* Column Visibility Dropdown */}
-                {activeTab === 'customers' && (
-                  <ColumnVisibilityDropdown
-                    columns={CUSTOMER_COLUMNS}
-                    visibleKeys={customerVisibleCols}
-                    onToggleKey={(k) => setCustomerVisibleCols(prev => prev.includes(k) ? (prev.length > 1 ? prev.filter(x => x !== k) : prev) : [...prev, k])}
-                    onShowAll={() => setCustomerVisibleCols(CUSTOMER_COLUMNS.map(c => c.key))}
-                    onReset={() => setCustomerVisibleCols(CUSTOMER_COLUMNS.map(c => c.key))}
-                  />
-                )}
-                {activeTab === 'orders' && (
-                  <ColumnVisibilityDropdown
-                    columns={SO_COLUMNS}
-                    visibleKeys={soVisibleCols}
-                    onToggleKey={(k) => setSoVisibleCols(prev => prev.includes(k) ? (prev.length > 1 ? prev.filter(x => x !== k) : prev) : [...prev, k])}
-                    onShowAll={() => setSoVisibleCols(SO_COLUMNS.map(c => c.key))}
-                    onReset={() => setSoVisibleCols(SO_COLUMNS.map(c => c.key))}
-                  />
-                )}
-                {activeTab === 'dispatches' && (
-                  <ColumnVisibilityDropdown
-                    columns={DISPATCH_COLUMNS}
-                    visibleKeys={dispatchVisibleCols}
-                    onToggleKey={(k) => setDispatchVisibleCols(prev => prev.includes(k) ? (prev.length > 1 ? prev.filter(x => x !== k) : prev) : [...prev, k])}
-                    onShowAll={() => setDispatchVisibleCols(DISPATCH_COLUMNS.map(c => c.key))}
-                    onReset={() => setDispatchVisibleCols(DISPATCH_COLUMNS.map(c => c.key))}
-                  />
-                )}
-                {activeTab === 'invoices' && (
-                  <ColumnVisibilityDropdown
-                    columns={INVOICE_COLUMNS}
-                    visibleKeys={invoiceVisibleCols}
-                    onToggleKey={(k) => setInvoiceVisibleCols(prev => prev.includes(k) ? (prev.length > 1 ? prev.filter(x => x !== k) : prev) : [...prev, k])}
-                    onShowAll={() => setInvoiceVisibleCols(INVOICE_COLUMNS.map(c => c.key))}
-                    onReset={() => setInvoiceVisibleCols(INVOICE_COLUMNS.map(c => c.key))}
-                  />
-                )}
-                {activeTab === 'warranty' && (
-                  <ColumnVisibilityDropdown
-                    columns={WARRANTY_COLUMNS}
-                    visibleKeys={warrantyVisibleCols}
-                    onToggleKey={(k) => setWarrantyVisibleCols(prev => prev.includes(k) ? (prev.length > 1 ? prev.filter(x => x !== k) : prev) : [...prev, k])}
-                    onShowAll={() => setWarrantyVisibleCols(WARRANTY_COLUMNS.map(c => c.key))}
-                    onReset={() => setWarrantyVisibleCols(WARRANTY_COLUMNS.map(c => c.key))}
-                  />
-                )}
-                {activeTab === 'approvals' && (
-                  <ColumnVisibilityDropdown
-                    columns={APPROVAL_COLUMNS}
-                    visibleKeys={approvalVisibleCols}
-                    onToggleKey={(k) => setApprovalVisibleCols(prev => prev.includes(k) ? (prev.length > 1 ? prev.filter(x => x !== k) : prev) : [...prev, k])}
-                    onShowAll={() => setApprovalVisibleCols(APPROVAL_COLUMNS.map(c => c.key))}
-                    onReset={() => setApprovalVisibleCols(APPROVAL_COLUMNS.map(c => c.key))}
-                  />
-                )}
-
-                {/* Export Excel Button */}
-                <button
-                  type="button"
-                  onClick={handleExportExcel}
-                  className="px-3 py-1.5 border border-gray-200 rounded-full text-xs font-bold text-gray-700 hover:bg-gray-50 flex items-center gap-1.5 transition-all shadow-2xs active:scale-95 shrink-0 cursor-pointer"
-                  title="Export records to Excel"
-                >
-                  <Download className="w-3.5 h-3.5 text-gray-600" />
-                  <span className="hidden sm:inline">Export Excel</span>
-                </button>
-
-                {/* Create Record Action Buttons */}
-                {activeTab === 'customers' && (
+            <div className="flex items-center gap-2 w-full sm:w-auto flex-wrap sm:flex-nowrap">
+              {/* Search */}
+              <div className="relative flex-1 sm:w-64">
+                <Search className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search OA #, customer, FG item..."
+                  className="w-full pl-9 pr-4 py-2 bg-gray-50/80 border border-gray-200 rounded-full text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-purple-500"
+                />
+                {searchQuery && (
                   <button
                     type="button"
-                    onClick={() => setModalType('customer-form')}
-                    className="px-4 py-2 bg-gradient-to-r from-[#7C3AED] to-[#9333EA] text-white rounded-full text-xs font-bold hover:opacity-95 transition-all flex items-center gap-1.5 shadow-md active:scale-95 shrink-0 cursor-pointer"
+                    onClick={() => setSearchQuery('')}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-black cursor-pointer text-xs"
                   >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>Add Customer</span>
-                  </button>
-                )}
-
-                {activeTab === 'orders' && (
-                  <button
-                    type="button"
-                    onClick={() => setModalType('so-form')}
-                    className="px-4 py-2 bg-gradient-to-r from-[#7C3AED] to-[#9333EA] text-white rounded-full text-xs font-bold hover:opacity-95 transition-all flex items-center gap-1.5 shadow-md active:scale-95 shrink-0 cursor-pointer"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>Book Sales Order</span>
-                  </button>
-                )}
-
-                {activeTab === 'dispatches' && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPackError('');
-                      setModalType('dispatch-pack');
-                    }}
-                    className="px-4 py-2 bg-gradient-to-r from-[#7C3AED] to-[#9333EA] text-white rounded-full text-xs font-bold hover:opacity-95 transition-all flex items-center gap-1.5 shadow-md active:scale-95 shrink-0 cursor-pointer"
-                  >
-                    <Truck className="w-3.5 h-3.5" />
-                    <span>New Dispatch DC</span>
-                  </button>
-                )}
-
-                {activeTab === 'invoices' && (
-                  <button
-                    type="button"
-                    onClick={() => setModalType('invoice-form')}
-                    className="px-4 py-2 bg-gradient-to-r from-[#7C3AED] to-[#9333EA] text-white rounded-full text-xs font-bold hover:opacity-95 transition-all flex items-center gap-1.5 shadow-md active:scale-95 shrink-0 cursor-pointer"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>Generate Invoice</span>
-                  </button>
-                )}
-
-                {activeTab === 'warranty' && (
-                  <button
-                    type="button"
-                    onClick={() => setModalType('claim-form')}
-                    className="px-4 py-2 bg-gradient-to-r from-[#7C3AED] to-[#9333EA] text-white rounded-full text-xs font-bold hover:opacity-95 transition-all flex items-center gap-1.5 shadow-md active:scale-95 shrink-0 cursor-pointer"
-                  >
-                    <ShieldCheck className="w-3.5 h-3.5" />
-                    <span>Log Claim</span>
-                  </button>
-                )}
-                {activeTab === 'approvals' && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      useErpStore.getState().reloadFromStorage?.();
-                      setFeedback({ type: 'success', text: 'Approval queue refreshed from live store.' });
-                    }}
-                    className="flex items-center gap-1.5 px-4 py-2 bg-amber-50 text-amber-800 border border-amber-200 rounded-full text-xs font-bold hover:bg-amber-100 transition-all shadow-2xs active:scale-95 shrink-0 cursor-pointer"
-                    title="Refresh Queue"
-                  >
-                    <RotateCw className="w-3.5 h-3.5 text-amber-700" />
-                    <span>Refresh Queue</span>
+                    ✕
                   </button>
                 )}
               </div>
+
+              {activeTab === 'oa' && (
+                <ColumnVisibilityDropdown
+                  columns={OA_COLUMNS}
+                  visibleKeys={oaVisibleCols}
+                  onToggleKey={(k) =>
+                    setOaVisibleCols((prev) =>
+                      prev.includes(k) ? (prev.length > 1 ? prev.filter((x) => x !== k) : prev) : [...prev, k]
+                    )
+                  }
+                  onShowAll={() => setOaVisibleCols(OA_COLUMNS.map((c) => c.key))}
+                  onReset={() => setOaVisibleCols(OA_COLUMNS.map((c) => c.key))}
+                />
+              )}
+
+              <button
+                type="button"
+                onClick={handleExportExcel}
+                className="px-3 py-1.5 border border-gray-200 rounded-full text-xs font-bold text-gray-700 hover:bg-gray-50 flex items-center gap-1.5 transition-all shadow-2xs active:scale-95 shrink-0 cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5 text-gray-600" />
+                <span className="hidden sm:inline">Export Excel</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setModalType('oa-form')}
+                className="px-4 py-2 bg-gradient-to-r from-[#7C3AED] to-[#9333EA] text-white rounded-full text-xs font-bold hover:opacity-95 transition-all flex items-center gap-1.5 shadow-md active:scale-95 shrink-0 cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Create Order Acknowledgement (OA)</span>
+              </button>
             </div>
           </div>
 
-          
-          {/* Subfilter Tabs for Approvals Queue */}
-          {activeTab === 'approvals' && (
-            <div className="flex items-center gap-2 flex-wrap pb-2 border-b border-gray-100">
-              <button
-                type="button"
-                onClick={() => { setStatusFilter('all'); setCurrentPage(1); }}
-                className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer ${
-                  statusFilter === 'all' || statusFilter === 'ALL'
-                    ? 'bg-purple-700 text-white shadow-2xs'
-                    : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-                }`}
-              >
-                <FileCheck className="w-3.5 h-3.5" />
-                <span>All Pending ({pendingCustomers.length + pendingSalesOrders.length + preparedDispatches.length})</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => { setStatusFilter('customers'); setCurrentPage(1); }}
-                className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer ${
-                  statusFilter === 'customers'
-                    ? 'bg-purple-700 text-white shadow-2xs'
-                    : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-                }`}
-              >
-                <Building className="w-3.5 h-3.5" />
-                <span>Pending Customers ({pendingCustomers.length})</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => { setStatusFilter('orders'); setCurrentPage(1); }}
-                className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer ${
-                  statusFilter === 'orders'
-                    ? 'bg-purple-700 text-white shadow-2xs'
-                    : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-                }`}
-              >
-                <ShoppingCart className="w-3.5 h-3.5" />
-                <span>Pending Orders ({pendingSalesOrders.length})</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => { setStatusFilter('dispatches'); setCurrentPage(1); }}
-                className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer ${
-                  statusFilter === 'dispatches'
-                    ? 'bg-purple-700 text-white shadow-2xs'
-                    : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-                }`}
-              >
-                <Truck className="w-3.5 h-3.5" />
-                <span>Prepared DCs ({preparedDispatches.length})</span>
-              </button>
-            </div>
-          )}
+          {/* 2-Tab Switcher Bar inside Card */}
+          <div className="flex items-center gap-2 flex-wrap">
+            <button
+              type="button"
+              onClick={() => handleNav('oa', 'ALL')}
+              className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs font-bold transition-all cursor-pointer ${
+                activeTab === 'oa'
+                  ? 'bg-[#272727] text-white shadow-sm'
+                  : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+              }`}
+            >
+              <FileCheck className="w-3.5 h-3.5" />
+              <span>Order Acknowledgements (OA)</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleNav('forecast', 'ALL')}
+              className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs font-bold transition-all cursor-pointer ${
+                activeTab === 'forecast'
+                  ? 'bg-[#272727] text-white shadow-sm'
+                  : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+              }`}
+            >
+              <Calendar className="w-3.5 h-3.5" />
+              <span>Forecast &amp; Delivery Calendar</span>
+            </button>
+          </div>
+        </div>
 
-          {/* 1. CUSTOMERS TABLE */}
-          {activeTab === 'customers' && (
-            <div className="space-y-3">
-              <div className="overflow-x-auto max-h-[600px] border border-gray-100 rounded-2xl">
+        {/* =============================================================== */}
+        {/* TAB 1: ORDER ACKNOWLEDGEMENTS (OA) REGISTER                     */}
+        {/* =============================================================== */}
+        {activeTab === 'oa' && (
+          <div className="space-y-3">
+            <div className="overflow-x-auto max-h-[600px] border border-gray-100 rounded-2xl">
               <table className="w-full text-left text-xs">
-                <thead className="sticky top-0 bg-gray-50/95 backdrop-blur-xs z-10 border-b border-gray-200">
-                  <tr className="text-gray-500 uppercase tracking-wider text-[10px]">
-                    {customerVisibleCols.includes('customer_code') && <th className="py-3 px-4 font-bold">Code</th>}
-                    {customerVisibleCols.includes('name') && <th className="py-3 px-4 font-bold">Organization / Customer</th>}
-                    {customerVisibleCols.includes('contact') && <th className="py-3 px-4 font-bold">Contact Person</th>}
-                    {customerVisibleCols.includes('gstin') && <th className="py-3 px-4 font-bold">GSTIN / PAN</th>}
-                    {customerVisibleCols.includes('location') && <th className="py-3 px-4 font-bold">Location</th>}
-                    {customerVisibleCols.includes('credit_limit') && <th className="py-3 px-4 text-right font-bold">Credit Limit</th>}
-                    {customerVisibleCols.includes('credit_days') && <th className="py-3 px-4 text-center font-bold">Terms</th>}
-                    {customerVisibleCols.includes('status') && <th className="py-3 px-4 font-bold">Status</th>}
-                    {customerVisibleCols.includes('actions') && <th className="py-3 px-4 text-right font-bold">Actions</th>}
+                <thead className="sticky top-0 bg-indigo-50/95 backdrop-blur-xs z-10 border-b border-indigo-200">
+                  <tr className="text-gray-600 uppercase tracking-wider text-[10px]">
+                    {oaVisibleCols.includes('oa_no') && <th className="py-3 px-4 font-bold">OA Number</th>}
+                    {oaVisibleCols.includes('oa_date') && <th className="py-3 px-4 font-bold">OA Date</th>}
+                    {oaVisibleCols.includes('customer') && <th className="py-3 px-4 font-bold">Customer &amp; PO</th>}
+                    {oaVisibleCols.includes('product') && <th className="py-3 px-4 font-bold">FG Item &amp; Model</th>}
+                    {oaVisibleCols.includes('quantity') && <th className="py-3 px-4 text-center font-bold">OA Qty</th>}
+                    {oaVisibleCols.includes('delivery_date') && <th className="py-3 px-4 font-bold">Delivery Due</th>}
+                    {oaVisibleCols.includes('amount') && <th className="py-3 px-4 text-right font-bold">Grand Total (₹)</th>}
+                    {oaVisibleCols.includes('oa_status') && <th className="py-3 px-4 font-bold">OA Status</th>}
+                    {oaVisibleCols.includes('approved_by') && <th className="py-3 px-4 font-bold">CEO Sign-Off</th>}
+                    {oaVisibleCols.includes('actions') && <th className="py-3 px-4 text-right font-bold">Actions</th>}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100">
-                  {paginatedCustomers.length === 0 ? (
-                    <tr>
-                      <td colSpan="9" className="py-12 text-center text-gray-400">
-                        No customers found matching search and filter.
-                      </td>
-                    </tr>
-                  ) : (
-                    paginatedCustomers.map(c => {
-                      const isBlocked = (c.status || '').toUpperCase() === 'BLOCKED';
-                      return (
-                        <tr 
-                          key={c.customer_code} 
-                          onClick={() => { setSelectedRecord({ type: 'customer', data: c }); setModalType('detail-view'); }}
-                          className={`h-[52px] hover:bg-purple-50/40 transition-colors cursor-pointer ${isBlocked ? 'bg-rose-50/30' : ''}`}
-                        >
-                          {customerVisibleCols.includes('customer_code') && (
-                            <td className="py-3 px-4 font-mono font-bold text-purple-700">{c.customer_code}</td>
-                          )}
-                          {customerVisibleCols.includes('name') && (
-                            <td className="py-3 px-4 font-semibold text-gray-900">{c.name || c.customer_name}</td>
-                          )}
-                          {customerVisibleCols.includes('contact') && (
-                            <td className="py-3 px-4 text-gray-600">
-                              <div>{c.contact_person}</div>
-                              <div className="text-[10px] text-gray-400">{c.phone || c.email}</div>
-                            </td>
-                          )}
-                          {customerVisibleCols.includes('gstin') && (
-                            <td className="py-3 px-4 font-mono text-gray-500">
-                              <div>{c.gstin || 'N/A'}</div>
-                              {c.pan && <div className="text-[10px] text-gray-400">PAN: {c.pan}</div>}
-                            </td>
-                          )}
-                          {customerVisibleCols.includes('location') && (
-                            <td className="py-3 px-4 text-gray-600">{c.city}, {c.state}</td>
-                          )}
-                          {customerVisibleCols.includes('credit_limit') && (
-                            <td className="py-3 px-4 text-right font-mono font-bold text-gray-900">
-                              ₹{Number(c.credit_limit || 0).toLocaleString()}
-                            </td>
-                          )}
-                          {customerVisibleCols.includes('credit_days') && (
-                            <td className="py-3 px-4 text-center font-bold text-gray-700">
-                              {c.payment_terms || `${c.credit_days || 30} Days`}
-                            </td>
-                          )}
-                          {customerVisibleCols.includes('status') && (
-                            <td className="py-3 px-4">
-                              <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold border ${getStatusBadge(c.status)}`}>
-                                {displayStatus(c.status)}
-                              </span>
-                            </td>
-                          )}
-                          {customerVisibleCols.includes('actions') && (
-                            <td className="py-3 px-4 text-right" onClick={(e) => e.stopPropagation()}>
-                              <div className="flex items-center justify-end gap-1.5">
-                                {/* Eye Icon */}
-                                <button
-                                  type="button"
-                                  onClick={() => { setSelectedRecord({ type: 'customer', data: c }); setModalType('detail-view'); }}
-                                  title="View Specifications & Audit"
-                                  className="p-1.5 rounded-lg text-gray-500 hover:text-purple-700 hover:bg-purple-50 transition-colors cursor-pointer"
-                                >
-                                  <Eye className="w-4 h-4" />
-                                </button>
-
-                                {/* Manager Maker-Checker Actions */}
-                                {isManager && ((c.status || '').toUpperCase() === 'DRAFT' || (c.status || '').toUpperCase() === 'PENDING_APPROVAL' || (c.status || '').toUpperCase() === 'PENDING APPROVAL') && (
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      try {
-                                        approveCustomer(c.customer_code);
-                                        setFeedback({ type: 'success', text: `Customer ${c.customer_code} Approved!` });
-                                      } catch (err) {
-                                        setFeedback({ type: 'error', text: err.message });
-                                      }
-                                    }}
-                                    className="px-2.5 py-1 bg-emerald-700 text-white rounded-full text-[10px] font-bold hover:bg-emerald-800 transition-all cursor-pointer shadow-2xs"
-                                  >
-                                    Approve
-                                  </button>
-                                )}
-
-                                {isManager && (c.status || '').toUpperCase() === 'ACTIVE' && (
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setBlockModalTarget({
-                                        id: c.customer_code,
-                                        name: c.name || c.customer_name,
-                                        reason: 'Commercial credit hold placed by Sales Manager'
-                                      });
-                                    }}
-                                    className="px-2 py-1 bg-rose-50 text-rose-700 border border-rose-200 rounded-full text-[10px] font-bold hover:bg-rose-100 transition-all cursor-pointer"
-                                  >
-                                    Block
-                                  </button>
-                                )}
-
-                                {isManager && (c.status || '').toUpperCase() === 'BLOCKED' && (
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      try {
-                                        unblockCustomer(c.customer_code);
-                                        setFeedback({ type: 'success', text: `Customer ${c.customer_code} unblocked & restored to Active.` });
-                                      } catch (err) {
-                                        setFeedback({ type: 'error', text: err.message });
-                                      }
-                                    }}
-                                    className="px-2 py-1 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-full text-[10px] font-bold hover:bg-emerald-100 transition-all cursor-pointer"
-                                  >
-                                    Unblock
-                                  </button>
-                                )}
-
-                                {/* Edit Button for Manager */}
-                                {isManager && (
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setEditFormData(c);
-                                      setModalType('edit-customer');
-                                    }}
-                                    title="Edit Customer"
-                                    className="p-1.5 rounded-lg text-gray-500 hover:text-blue-700 hover:bg-blue-50 transition-colors cursor-pointer"
-                                  >
-                                    <Edit3 className="w-3.5 h-3.5" />
-                                  </button>
-                                )}
-
-                                {/* Delete Button for Manager */}
-                                {isManager && (
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setDeleteTarget({ type: 'customer', id: c.customer_code, title: c.name });
-                                      setModalType('delete-confirm');
-                                    }}
-                                    title="Delete Customer"
-                                    className="p-1.5 rounded-lg text-gray-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
-                                  >
-                                    <Trash2 className="w-3.5 h-3.5" />
-                                  </button>
-                                )}
-                              </div>
-                            </td>
-                          )}
-                        </tr>
-                      );
-                    })
-                  )}
-                </tbody>
-              </table>
-            </div>
-              <PaginationBar 
-                currentPage={currentPage} 
-                totalItems={filteredCustomers.length} 
-                pageSize={pageSize} 
-                onPageChange={setCurrentPage} 
-              />
-            </div>
-          )}
-
-          {/* 2. SALES ORDERS TABLE */}
-          {activeTab === 'orders' && (
-            <div className="space-y-3">
-              <div className="overflow-x-auto max-h-[600px] border border-gray-100 rounded-2xl">
-              <table className="w-full text-left text-xs">
-                <thead className="sticky top-0 bg-gray-50/95 backdrop-blur-xs z-10 border-b border-gray-200">
-                  <tr className="text-gray-500 uppercase tracking-wider text-[10px]">
-                    {soVisibleCols.includes('so_no') && <th className="py-3 px-4 font-bold">SO Number</th>}
-                    {soVisibleCols.includes('customer') && <th className="py-3 px-4 font-bold">Customer Name</th>}
-                    {soVisibleCols.includes('customer_po') && <th className="py-3 px-4 font-bold">Customer PO</th>}
-                    {soVisibleCols.includes('delivery_date') && <th className="py-3 px-4 font-bold">Delivery Date</th>}
-                    {soVisibleCols.includes('product') && <th className="py-3 px-4 font-bold">Product / Model</th>}
-                    {soVisibleCols.includes('quantity') && <th className="py-3 px-4 text-center font-bold">Qty</th>}
-                    {soVisibleCols.includes('amount') && <th className="py-3 px-4 text-right font-bold">Grand Total</th>}
-                    {soVisibleCols.includes('credit_check') && <th className="py-3 px-4 text-center font-bold">Credit Check</th>}
-                    {soVisibleCols.includes('status') && <th className="py-3 px-4 font-bold">Status</th>}
-                    {soVisibleCols.includes('actions') && <th className="py-3 px-4 text-right font-bold">Actions</th>}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-100">
-                  {paginatedSalesOrders.length === 0 ? (
+                  {paginatedOas.length === 0 ? (
                     <tr>
                       <td colSpan="10" className="py-12 text-center text-gray-400">
-                        No sales orders found matching criteria.
+                        No Order Acknowledgements found matching criteria.
                       </td>
                     </tr>
                   ) : (
-                    paginatedSalesOrders.map(so => {
-                      const soNo = so.so_no || so.soNumber;
-                      const firstItem = so.items?.[0] || {};
-                      return (
-                        <tr 
-                          key={soNo} 
-                          onClick={() => { setSelectedRecord({ type: 'so', data: so }); setModalType('detail-view'); }}
-                          className="h-[52px] hover:bg-purple-50/40 transition-colors cursor-pointer"
-                        >
-                          {soVisibleCols.includes('so_no') && (
-                            <td className="py-3 px-4 font-mono font-bold text-purple-700">{soNo}</td>
-                          )}
-                          {soVisibleCols.includes('customer') && (
-                            <td className="py-3 px-4 font-semibold text-gray-900">{so.customerName || so.customer_name}</td>
-                          )}
-                          {soVisibleCols.includes('customer_po') && (
-                            <td className="py-3 px-4 font-mono text-gray-600">
-                              <div>{so.customer_po_no || 'N/A'}</div>
-                              {so.customer_po_date && <div className="text-[10px] text-gray-400">{so.customer_po_date}</div>}
-                            </td>
-                          )}
-                          {soVisibleCols.includes('delivery_date') && (
-                            <td className="py-3 px-4 font-mono text-gray-500">{so.delivery_date}</td>
-                          )}
-                          {soVisibleCols.includes('product') && (
-                            <td className="py-3 px-4 text-gray-700 truncate max-w-xs">
-                              {so.productModel || firstItem.item_description || firstItem.item_code || 'Industrial Process Pump'}
-                            </td>
-                          )}
-                          {soVisibleCols.includes('quantity') && (
-                            <td className="py-3 px-4 text-center font-bold font-mono">
-                              {so.orderedQuantity || firstItem.ordered_quantity || 1}
-                            </td>
-                          )}
-                          {soVisibleCols.includes('amount') && (
-                            <td className="py-3 px-4 text-right font-mono font-bold text-gray-900">
-                              ₹{Number(so.grand_total || so.total_amount || 0).toLocaleString()}
-                            </td>
-                          )}
-                          {soVisibleCols.includes('credit_check') && (
-                            <td className="py-3 px-4 text-center">
-                              <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                                (so.credit_check || 'OK') === 'OK' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-rose-50 text-rose-700 border border-rose-200'
-                              }`}>
-                                {so.credit_check || 'OK'}
-                              </span>
-                            </td>
-                          )}
-                          {soVisibleCols.includes('status') && (
-                            <td className="py-3 px-4">
-                              <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold border ${getStatusBadge(so.status)}`}>
-                                {displayStatus(so.status)}
-                              </span>
-                            </td>
-                          )}
-                          {soVisibleCols.includes('actions') && (
-                            <td className="py-3 px-4 text-right" onClick={(e) => e.stopPropagation()}>
-                              <div className="flex items-center justify-end gap-1.5">
-                                {/* Eye Icon */}
-                                <button
-                                  type="button"
-                                  onClick={() => { setSelectedRecord({ type: 'so', data: so }); setModalType('detail-view'); }}
-                                  title="View Specifications & Audit"
-                                  className="p-1.5 rounded-lg text-gray-500 hover:text-purple-700 hover:bg-purple-50 transition-colors cursor-pointer"
-                                >
-                                  <Eye className="w-4 h-4" />
-                                </button>
-
-                                {/* Manager Approve */}
-                                {isManager && ((so.status || '').toUpperCase() === 'DRAFT' || (so.status || '').toUpperCase() === 'PENDING_APPROVAL' || (so.status || '').toUpperCase() === 'PENDING APPROVAL') && (
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      try {
-                                        approveSalesOrder(soNo);
-                                        setFeedback({ type: 'success', text: `Sales Order ${soNo} Confirmed & Released!` });
-                                      } catch (err) {
-                                        setFeedback({ type: 'error', text: err.message });
-                                      }
-                                    }}
-                                    className="px-2.5 py-1 bg-emerald-700 text-white rounded-full text-[10px] font-bold hover:bg-emerald-800 transition-all cursor-pointer shadow-2xs"
-                                  >
-                                    Approve
-                                  </button>
-                                )}
-
-                                {/* Edit Button for Manager */}
-                                {isManager && (
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setEditFormData(so);
-                                      setModalType('edit-so');
-                                    }}
-                                    title="Edit Sales Order"
-                                    className="p-1.5 rounded-lg text-gray-500 hover:text-blue-700 hover:bg-blue-50 transition-colors cursor-pointer"
-                                  >
-                                    <Edit3 className="w-3.5 h-3.5" />
-                                  </button>
-                                )}
-
-                                {/* Delete Button for Manager */}
-                                {isManager && (
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setDeleteTarget({ type: 'so', id: soNo, title: `SO ${soNo} (${so.customerName || so.customer_name})` });
-                                      setModalType('delete-confirm');
-                                    }}
-                                    title="Delete Sales Order"
-                                    className="p-1.5 rounded-lg text-gray-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
-                                  >
-                                    <Trash2 className="w-3.5 h-3.5" />
-                                  </button>
-                                )}
-                              </div>
-                            </td>
-                          )}
-                        </tr>
-                      );
-                    })
-                  )}
-                </tbody>
-              </table>
-            </div>
-              <PaginationBar 
-                currentPage={currentPage} 
-                totalItems={filteredSalesOrders.length} 
-                pageSize={pageSize} 
-                onPageChange={setCurrentPage} 
-              />
-            </div>
-          )}
-
-          {/* 3. DISPATCHES TABLE */}
-          {activeTab === 'dispatches' && (
-            <div className="space-y-3">
-              <div className="overflow-x-auto max-h-[600px] border border-gray-100 rounded-2xl">
-              <table className="w-full text-left text-xs">
-                <thead className="sticky top-0 bg-gray-50/95 backdrop-blur-xs z-10 border-b border-gray-200">
-                  <tr className="text-gray-500 uppercase tracking-wider text-[10px]">
-                    {dispatchVisibleCols.includes('dispatch_no') && <th className="py-3 px-4 font-bold">DC Number</th>}
-                    {dispatchVisibleCols.includes('so_no') && <th className="py-3 px-4 font-bold">SO Reference</th>}
-                    {dispatchVisibleCols.includes('customer') && <th className="py-3 px-4 font-bold">Customer Name</th>}
-                    {dispatchVisibleCols.includes('pump_serial') && <th className="py-3 px-4 font-bold">Pump Serial Number</th>}
-                    {dispatchVisibleCols.includes('transporter') && <th className="py-3 px-4 font-bold">Transporter & Vehicle</th>}
-                    {dispatchVisibleCols.includes('dispatch_date') && <th className="py-3 px-4 font-bold">Dispatch Date</th>}
-                    {dispatchVisibleCols.includes('status') && <th className="py-3 px-4 font-bold">Delivery Status</th>}
-                    {dispatchVisibleCols.includes('actions') && <th className="py-3 px-4 text-right font-bold">Actions</th>}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-100">
-                  {paginatedDispatches.length === 0 ? (
-                    <tr>
-                      <td colSpan="8" className="py-12 text-center text-gray-400">
-                        No dispatches found matching criteria.
-                      </td>
-                    </tr>
-                  ) : (
-                    paginatedDispatches.map(d => {
-                      const dcNo = d.dispatch_no || d.dcNumber;
-                      return (
-                        <tr 
-                          key={dcNo}
-                          onClick={() => { setSelectedRecord({ type: 'dispatch', data: d }); setModalType('detail-view'); }}
-                          className="h-[52px] hover:bg-purple-50/40 transition-colors cursor-pointer"
-                        >
-                          {dispatchVisibleCols.includes('dispatch_no') && (
-                            <td className="py-3 px-4 font-mono font-bold text-purple-700">{dcNo}</td>
-                          )}
-                          {dispatchVisibleCols.includes('so_no') && (
-                            <td className="py-3 px-4 font-mono text-gray-600">{d.so_no || d.soNumber}</td>
-                          )}
-                          {dispatchVisibleCols.includes('customer') && (
-                            <td className="py-3 px-4 font-semibold text-gray-900">{d.customerName || d.customer_name}</td>
-                          )}
-                          {dispatchVisibleCols.includes('pump_serial') && (
-                            <td className="py-3 px-4 font-mono font-bold text-blue-700">{d.pump_serial || d.pumpSerialNumber}</td>
-                          )}
-                          {dispatchVisibleCols.includes('transporter') && (
-                            <td className="py-3 px-4 text-gray-600">
-                              <div>{d.transporter || d.courierOrDriver || 'Dedicated Carrier'}</div>
-                              <div className="font-mono text-[10px] text-gray-400">{d.vehicle_no || d.vehicleNumber || 'KA-05-AB-1234'}</div>
-                            </td>
-                          )}
-                          {dispatchVisibleCols.includes('dispatch_date') && (
-                            <td className="py-3 px-4 font-mono text-gray-500">{d.dispatch_date || d.dispatchDate}</td>
-                          )}
-                          {dispatchVisibleCols.includes('status') && (
-                            <td className="py-3 px-4">
-                              <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold border ${getStatusBadge(d.status || d.delivery_status)}`}>
-                                {d.status || d.delivery_status || 'Delivered'}
-                              </span>
-                            </td>
-                          )}
-                          {dispatchVisibleCols.includes('actions') && (
-                            <td className="py-3 px-4 text-right" onClick={(e) => e.stopPropagation()}>
-                              <div className="flex items-center justify-end gap-1.5">
-                                {/* Eye Icon */}
-                                <button
-                                  type="button"
-                                  onClick={() => { setSelectedRecord({ type: 'dispatch', data: d }); setModalType('detail-view'); }}
-                                  title="View Specifications & Audit"
-                                  className="p-1.5 rounded-lg text-gray-500 hover:text-purple-700 hover:bg-purple-50 transition-colors cursor-pointer"
-                                >
-                                  <Eye className="w-4 h-4" />
-                                </button>
-
-                                {/* Manager Approve / Dispatched */}
-                                {isManager && ((d.status || d.delivery_status || '').toUpperCase() === 'PREPARED') && (
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      try {
-                                        approveDispatch(dcNo);
-                                        setFeedback({ type: 'success', text: `Dispatch ${dcNo} signed off & shipped!` });
-                                      } catch (err) {
-                                        setFeedback({ type: 'error', text: err.message });
-                                      }
-                                    }}
-                                    className="px-2.5 py-1 bg-emerald-700 text-white rounded-full text-[10px] font-bold hover:bg-emerald-800 transition-all cursor-pointer shadow-2xs"
-                                  >
-                                    Ship DC
-                                  </button>
-                                )}
-
-                                {/* Update Status / Edit Button */}
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setEditFormData({ ...d });
-                                    setModalType('edit-dispatch');
-                                  }}
-                                  title="Update Transit / Delivery Status"
-                                  className="flex items-center gap-1 px-2.5 py-1 bg-purple-50 text-purple-700 border border-purple-200 rounded-full text-[10px] font-bold hover:bg-purple-100 transition-all cursor-pointer shadow-2xs"
-                                >
-                                  <Truck className="w-3 h-3" />
-                                  <span>Update Status</span>
-                                </button>
-
-                                {/* Delete Button for Manager */}
-                                {isManager && (
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setDeleteTarget({ type: 'dispatch', id: dcNo, title: `DC ${dcNo}` });
-                                      setModalType('delete-confirm');
-                                    }}
-                                    title="Delete Dispatch"
-                                    className="p-1.5 rounded-lg text-gray-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
-                                  >
-                                    <Trash2 className="w-3.5 h-3.5" />
-                                  </button>
-                                )}
-                              </div>
-                            </td>
-                          )}
-                        </tr>
-                      );
-                    })
-                  )}
-                </tbody>
-              </table>
-            </div>
-              <PaginationBar 
-                currentPage={currentPage} 
-                totalItems={filteredDispatches.length} 
-                pageSize={pageSize} 
-                onPageChange={setCurrentPage} 
-              />
-            </div>
-          )}
-
-          {/* 4. INVOICES TABLE */}
-          {activeTab === 'invoices' && (
-            <div className="space-y-3">
-              <div className="overflow-x-auto max-h-[600px] border border-gray-100 rounded-2xl">
-              <table className="w-full text-left text-xs">
-                <thead className="sticky top-0 bg-gray-50/95 backdrop-blur-xs z-10 border-b border-gray-200">
-                  <tr className="text-gray-500 uppercase tracking-wider text-[10px]">
-                    {invoiceVisibleCols.includes('invoice_no') && <th className="py-3 px-4 font-bold">Invoice #</th>}
-                    {invoiceVisibleCols.includes('invoice_date') && <th className="py-3 px-4 font-bold">Invoice Date</th>}
-                    {invoiceVisibleCols.includes('dispatch_no') && <th className="py-3 px-4 font-bold">DC Number</th>}
-                    {invoiceVisibleCols.includes('so_no') && <th className="py-3 px-4 font-bold">SO Number</th>}
-                    {invoiceVisibleCols.includes('customer') && <th className="py-3 px-4 font-bold">Customer Name</th>}
-                    {invoiceVisibleCols.includes('taxable') && <th className="py-3 px-4 text-right font-bold">Taxable Value</th>}
-                    {invoiceVisibleCols.includes('tax') && <th className="py-3 px-4 text-right font-bold">GST Tax</th>}
-                    {invoiceVisibleCols.includes('total') && <th className="py-3 px-4 text-right font-bold">Total Amount</th>}
-                    {invoiceVisibleCols.includes('due_date') && <th className="py-3 px-4 text-center font-bold">Due Date</th>}
-                    {invoiceVisibleCols.includes('status') && <th className="py-3 px-4 font-bold">Payment Status</th>}
-                    {invoiceVisibleCols.includes('actions') && <th className="py-3 px-4 text-right font-bold">Actions</th>}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-100">
-                  {paginatedInvoices.length === 0 ? (
-                    <tr>
-                      <td colSpan="11" className="py-12 text-center text-gray-400">
-                        No invoices recorded.
-                      </td>
-                    </tr>
-                  ) : (
-                    paginatedInvoices.map(inv => (
-                      <tr 
-                        key={inv.invoice_no}
-                        onClick={() => { setSelectedRecord({ type: 'invoice', data: inv }); setModalType('detail-view'); }}
-                        className="h-[52px] hover:bg-purple-50/40 transition-colors cursor-pointer"
+                    paginatedOas.map((oa) => (
+                      <tr
+                        key={oa.oaNo + oa.soNo}
+                        onClick={() => {
+                          setSelectedRecord({ type: 'oa', data: oa });
+                          setModalType('detail-view');
+                        }}
+                        className="h-[54px] hover:bg-indigo-50/40 transition-colors cursor-pointer"
                       >
-                        {invoiceVisibleCols.includes('invoice_no') && (
-                          <td className="py-3 px-4 font-mono font-bold text-purple-700">{inv.invoice_no}</td>
+                        {oaVisibleCols.includes('oa_no') && (
+                          <td className="py-3 px-4 font-mono font-bold text-indigo-700">{oa.oaNo}</td>
                         )}
-                        {invoiceVisibleCols.includes('invoice_date') && (
-                          <td className="py-3 px-4 font-mono text-gray-500">{inv.invoice_date}</td>
+                        {oaVisibleCols.includes('oa_date') && (
+                          <td className="py-3 px-4 font-mono text-gray-600">{oa.oa_date || oa.order_date || '—'}</td>
                         )}
-                        {invoiceVisibleCols.includes('dispatch_no') && (
-                          <td className="py-3 px-4 font-mono text-blue-700">{inv.dispatch_no}</td>
-                        )}
-                        {invoiceVisibleCols.includes('so_no') && (
-                          <td className="py-3 px-4 font-mono text-gray-600">{inv.so_no}</td>
-                        )}
-                        {invoiceVisibleCols.includes('customer') && (
-                          <td className="py-3 px-4 font-semibold text-gray-900">{inv.customer_name}</td>
-                        )}
-                        {invoiceVisibleCols.includes('taxable') && (
-                          <td className="py-3 px-4 text-right font-mono text-gray-700">₹{Number(inv.taxable_value || 0).toLocaleString()}</td>
-                        )}
-                        {invoiceVisibleCols.includes('tax') && (
-                          <td className="py-3 px-4 text-right font-mono text-gray-500">₹{Number(inv.tax || 0).toLocaleString()}</td>
-                        )}
-                        {invoiceVisibleCols.includes('total') && (
-                          <td className="py-3 px-4 text-right font-mono font-bold text-gray-900">₹{Number(inv.total_amount || 0).toLocaleString()}</td>
-                        )}
-                        {invoiceVisibleCols.includes('due_date') && (
-                          <td className="py-3 px-4 text-center font-mono text-gray-500">{inv.due_date}</td>
-                        )}
-                        {invoiceVisibleCols.includes('status') && (
+                        {oaVisibleCols.includes('customer') && (
                           <td className="py-3 px-4">
-                            <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold border ${getStatusBadge(inv.payment_status)}`}>
-                              {inv.payment_status || 'Open'}
+                            <div className="font-semibold text-gray-900">{oa.customerDisplay}</div>
+                            <div className="text-[10px] font-mono text-gray-500">PO: {oa.customer_po_no || 'N/A'}</div>
+                          </td>
+                        )}
+                        {oaVisibleCols.includes('product') && (
+                          <td className="py-3 px-4">
+                            <div className="font-mono font-bold text-purple-800">{oa.itemCode}</div>
+                            <div className="text-[11px] text-gray-600 truncate max-w-xs">{oa.productModel}</div>
+                          </td>
+                        )}
+                        {oaVisibleCols.includes('quantity') && (
+                          <td className="py-3 px-4 text-center font-mono font-bold text-gray-900">{oa.qty} Nos</td>
+                        )}
+                        {oaVisibleCols.includes('delivery_date') && (
+                          <td className="py-3 px-4 font-mono text-gray-600">{oa.delivery_date || '—'}</td>
+                        )}
+                        {oaVisibleCols.includes('amount') && (
+                          <td className="py-3 px-4 text-right font-mono font-bold text-gray-900">
+                            ₹{Number(oa.grand_total || oa.total_amount || 0).toLocaleString()}
+                          </td>
+                        )}
+                        {oaVisibleCols.includes('oa_status') && (
+                          <td className="py-3 px-4">
+                            <span
+                              className={`px-2.5 py-1 rounded-full text-[10px] font-bold border ${
+                                oa.oaStatus.includes('Acknowledged')
+                                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                  : oa.oaStatus.includes('Rejected')
+                                  ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                  : 'bg-amber-50 text-amber-800 border-amber-200'
+                              }`}
+                            >
+                              {oa.oaStatus}
                             </span>
                           </td>
                         )}
-                        {invoiceVisibleCols.includes('actions') && (
+                        {oaVisibleCols.includes('approved_by') && (
+                          <td className="py-3 px-4 text-xs text-gray-600">
+                            {oa.approved_by || (oa.oaStatus.includes('Acknowledged') ? 'CEO Approved' : 'Awaiting CEO')}
+                          </td>
+                        )}
+                        {oaVisibleCols.includes('actions') && (
                           <td className="py-3 px-4 text-right" onClick={(e) => e.stopPropagation()}>
-                            <div className="flex items-center justify-end gap-1.5">
-                              {/* Eye Icon */}
+                            <div className="inline-flex items-center gap-1.5">
                               <button
                                 type="button"
-                                onClick={() => { setSelectedRecord({ type: 'invoice', data: inv }); setModalType('detail-view'); }}
-                                title="View Specifications & Audit"
-                                className="p-1.5 rounded-lg text-gray-500 hover:text-purple-700 hover:bg-purple-50 transition-colors cursor-pointer"
+                                onClick={() => {
+                                  setSelectedOaNo(oa.oaNo);
+                                  handleNav('forecast', 'ALL');
+                                }}
+                                title="Schedule Delivery Dates in Forecast Calendar"
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-purple-50 hover:bg-purple-100 text-purple-800 text-[10px] font-bold border border-purple-200 cursor-pointer"
                               >
-                                <Eye className="w-4 h-4" />
+                                <Calendar className="w-3 h-3" />
+                                <span>Forecast</span>
                               </button>
-
-                              {/* Manager Settle Payment */}
-                              {isManager && (inv.payment_status || '').toUpperCase() === 'OPEN' && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSelectedRecord({ type: 'oa', data: oa });
+                                  setModalType('detail-view');
+                                }}
+                                title="View / Print OA Certificate"
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-indigo-50 hover:bg-indigo-100 text-indigo-800 text-[10px] font-bold border border-indigo-200 cursor-pointer"
+                              >
+                                <Eye className="w-3 h-3" />
+                                <span>View OA</span>
+                              </button>
+                              {isManager && ['DRAFT', 'PENDING_APPROVAL', 'PENDING APPROVAL'].includes(oa.stNorm) && (
                                 <button
                                   type="button"
                                   onClick={() => {
-                                    try {
-                                      approveSalesInvoice(inv.invoice_no);
-                                      setFeedback({ type: 'success', text: `Invoice ${inv.invoice_no} marked as Paid!` });
-                                    } catch (err) {
-                                      setFeedback({ type: 'error', text: err.message });
-                                    }
+                                    approveSalesOrder(oa.soNo, true);
+                                    setFeedback({ type: 'success', text: `OA ${oa.oaNo} approved by CEO!` });
                                   }}
-                                  className="px-2.5 py-1 bg-emerald-700 text-white rounded-full text-[10px] font-bold hover:bg-emerald-800 transition-all cursor-pointer shadow-2xs"
+                                  className="px-2.5 py-1 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold cursor-pointer inline-flex items-center gap-1"
                                 >
-                                  Mark Paid
+                                  <Check className="w-3 h-3" />
+                                  <span>Approve</span>
                                 </button>
                               )}
-
-                              {/* Delete for Manager */}
+                              {(isManager || !oa.oaStatus.includes('Acknowledged')) && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEditFormData({
+                                      ...oa,
+                                      pricePerUnit: Number(oa.pricePerUnit || oa.rate || oa.items?.[0]?.unit_price || 18000)
+                                    });
+                                    setModalType('edit-oa');
+                                  }}
+                                  title={isManager ? 'Edit OA (CEO)' : 'Edit & Resubmit OA to CEO'}
+                                  className="p-1.5 rounded-lg text-gray-500 hover:text-blue-700 hover:bg-blue-50 cursor-pointer"
+                                >
+                                  <Edit3 className="w-3.5 h-3.5" />
+                                </button>
+                              )}
                               {isManager && (
                                 <button
                                   type="button"
                                   onClick={() => {
-                                    setDeleteTarget({ type: 'invoice', id: inv.invoice_no, title: `Invoice ${inv.invoice_no}` });
+                                    setDeleteTarget({ id: oa.soNo, title: `${oa.oaNo} (${oa.customerDisplay})` });
                                     setModalType('delete-confirm');
                                   }}
-                                  title="Delete Invoice"
-                                  className="p-1.5 rounded-lg text-gray-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                                  title="Archive OA (CEO)"
+                                  className="p-1.5 rounded-lg text-gray-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
                                 >
                                   <Trash2 className="w-3.5 h-3.5" />
                                 </button>
@@ -2078,711 +942,623 @@ export const SalesPortal = ({
                 </tbody>
               </table>
             </div>
-            <PaginationBar 
-              currentPage={currentPage} 
-              totalItems={filteredInvoices.length} 
-              pageSize={pageSize} 
-              onPageChange={setCurrentPage} 
+            <PaginationBar
+              currentPage={currentPage}
+              totalItems={filteredOas.length}
+              pageSize={pageSize}
+              onPageChange={setCurrentPage}
             />
           </div>
         )}
 
-        {/* 5. WARRANTY TABLE */}
-        {activeTab === 'warranty' && (
-          <div className="space-y-3">
-            <div className="overflow-x-auto max-h-[600px] border border-gray-100 rounded-2xl">
-              <table className="w-full text-left text-xs">
-                <thead className="sticky top-0 bg-gray-50/95 backdrop-blur-xs z-10 border-b border-gray-200">
-                  <tr className="text-gray-500 uppercase tracking-wider text-[10px]">
-                    {warrantyVisibleCols.includes('claim_no') && <th className="py-3 px-4 font-bold">Claim #</th>}
-                    {warrantyVisibleCols.includes('pump_serial') && <th className="py-3 px-4 font-bold">Pump Serial</th>}
-                    {warrantyVisibleCols.includes('customer') && <th className="py-3 px-4 font-bold">Customer Name</th>}
-                    {warrantyVisibleCols.includes('issue') && <th className="py-3 px-4 font-bold">Reported Field Issue</th>}
-                    {warrantyVisibleCols.includes('date') && <th className="py-3 px-4 font-bold">Registered Date</th>}
-                    {warrantyVisibleCols.includes('status') && <th className="py-3 px-4 font-bold">Status</th>}
-                    {warrantyVisibleCols.includes('actions') && <th className="py-3 px-4 text-right font-bold">Actions</th>}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-100">
-                  {paginatedClaims.length === 0 ? (
-                    <tr>
-                      <td colSpan="7" className="py-12 text-center text-gray-400">
-                        No warranty claims registered.
-                      </td>
-                    </tr>
-                  ) : (
-                    paginatedClaims.map(cl => (
-                      <tr 
-                        key={cl.claim_no}
-                        onClick={() => { setSelectedRecord({ type: 'claim', data: cl }); setModalType('detail-view'); }}
-                        className="h-[52px] hover:bg-purple-50/40 transition-colors cursor-pointer"
+        {/* =============================================================== */}
+        {/* TAB 2: OA DELIVERY FORECAST & INTERACTIVE CALENDAR              */}
+        {/* =============================================================== */}
+        {activeTab === 'forecast' && (
+          <div className="space-y-6">
+            {/* TOP: INTERACTIVE CALENDAR PICKER & DATE FORECAST ENTRY */}
+            <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 bg-gradient-to-br from-indigo-50/50 via-white to-purple-50/40 border border-indigo-100 rounded-3xl p-5">
+              {/* Left 7 Cols: Interactive Monthly Calendar */}
+              <div className="xl:col-span-7 space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <span className="text-[10px] font-extrabold uppercase tracking-wider text-indigo-700 block">
+                      Interactive Delivery Date Calendar
+                    </span>
+                    <h4 className="text-sm font-bold text-gray-900">
+                      Click any month &amp; date to assign pump quantities for an OA
+                    </h4>
+                  </div>
+
+                  {/* Select OA to schedule */}
+                  <select
+                    value={activeOaObj?.oaNo || ''}
+                    onChange={(e) => setSelectedOaNo(e.target.value)}
+                    className="px-3.5 py-2 rounded-xl border border-indigo-200 bg-white text-xs font-bold text-gray-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 max-w-xs"
+                  >
+                    {oaListNormalized.map((oa) => (
+                      <option key={oa.oaNo + oa.soNo} value={oa.oaNo}>
+                        {oa.oaNo} — {oa.customerDisplay} ({oa.qty} Nos · {oa.itemCode})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {/* Month Window Navigator */}
+                <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+                  <button
+                    type="button"
+                    onClick={() => setCalendarStartYm((prev) => shiftMonthKey(prev, -1))}
+                    className="p-1.5 rounded-xl border border-gray-200 bg-white hover:bg-gray-50 text-gray-700 cursor-pointer shrink-0"
+                    title="Previous Month Window"
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                  </button>
+                  {visibleCalendarMonths.map((m) => {
+                    const mCount = selectedOaSchedules
+                      .filter((s) => s.period === m.key)
+                      .reduce((sum, s) => sum + Number(s.qty || 0), 0);
+                    const isActiveM = activeCalendarYm === m.key;
+                    return (
+                      <button
+                        key={m.key}
+                        type="button"
+                        onClick={() => {
+                          setActiveCalendarYm(m.key);
+                          setSelectedDateIso(`${m.key}-${selectedDateIso.slice(8, 10) || '15'}`);
+                        }}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 shrink-0 border ${
+                          isActiveM
+                            ? 'bg-indigo-700 text-white border-indigo-700 shadow-xs'
+                            : 'bg-white text-gray-700 border-gray-200 hover:border-indigo-300'
+                        }`}
                       >
-                        {warrantyVisibleCols.includes('claim_no') && (
-                          <td className="py-3 px-4 font-mono font-bold text-purple-700">{cl.claim_no}</td>
+                        <span>{m.label}</span>
+                        {mCount > 0 && (
+                          <span
+                            className={`px-1.5 py-0.2 rounded-full text-[10px] font-black ${
+                              isActiveM ? 'bg-white text-indigo-800' : 'bg-emerald-100 text-emerald-800'
+                            }`}
+                          >
+                            {mCount}
+                          </span>
                         )}
-                        {warrantyVisibleCols.includes('pump_serial') && (
-                          <td className="py-3 px-4 font-mono font-bold text-blue-700">{cl.pump_serial}</td>
-                        )}
-                        {warrantyVisibleCols.includes('customer') && (
-                          <td className="py-3 px-4 font-semibold text-gray-900">{cl.customer_name}</td>
-                        )}
-                        {warrantyVisibleCols.includes('issue') && (
-                          <td className="py-3 px-4 text-gray-700 max-w-sm truncate">{cl.issue}</td>
-                        )}
-                        {warrantyVisibleCols.includes('date') && (
-                          <td className="py-3 px-4 font-mono text-gray-500">{cl.created_date || cl.warranty_start}</td>
-                        )}
-                        {warrantyVisibleCols.includes('status') && (
-                          <td className="py-3 px-4">
-                            <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold border ${getStatusBadge(cl.status)}`}>
-                              {cl.status || 'Open'}
-                            </span>
-                          </td>
-                        )}
-                        {warrantyVisibleCols.includes('actions') && (
-                          <td className="py-3 px-4 text-right" onClick={(e) => e.stopPropagation()}>
-                            <div className="flex items-center justify-end gap-1.5">
-                              {/* Eye Icon */}
-                              <button
-                                type="button"
-                                onClick={() => { setSelectedRecord({ type: 'claim', data: cl }); setModalType('detail-view'); }}
-                                title="View Specifications & Audit"
-                                className="p-1.5 rounded-lg text-gray-500 hover:text-purple-700 hover:bg-purple-50 transition-colors cursor-pointer"
-                              >
-                                <Eye className="w-4 h-4" />
-                              </button>
-
-                              {/* Manager Resolve */}
-                              {isManager && (cl.status || '').toUpperCase() === 'OPEN' && (
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    const notes = window.prompt('Enter resolution notes:');
-                                    if (notes) {
-                                      resolveWarrantyClaim(cl.claim_no, notes);
-                                      setFeedback({ type: 'success', text: `Claim ${cl.claim_no} resolved!` });
-                                    }
-                                  }}
-                                  className="px-2.5 py-1 bg-emerald-700 text-white rounded-full text-[10px] font-bold hover:bg-emerald-800 transition-all cursor-pointer shadow-2xs"
-                                >
-                                  Resolve
-                                </button>
-                              )}
-                            </div>
-                          </td>
-                        )}
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
-            <PaginationBar 
-              currentPage={currentPage} 
-              totalItems={filteredClaims.length} 
-              pageSize={pageSize} 
-              onPageChange={setCurrentPage} 
-            />
-          </div>
-        )}
-
-        {/* 7. DELETED RECORDS AUDIT ARCHIVE */}
-        {activeTab === 'deleted' && (
-          <div className="space-y-3 animate-fadeIn">
-            <div className="flex items-center justify-between">
-              <h4 className="text-sm font-bold text-gray-800">Deleted Sales &amp; Dispatch Archive</h4>
-              <span className="text-xs text-gray-500">Audit-logged deletions across Customers, Orders, Dispatches &amp; Invoices</span>
-            </div>
-            <div className="overflow-x-auto max-h-[600px] border border-gray-100 rounded-2xl">
-              <table className="w-full text-left text-xs">
-                <thead className="sticky top-0 bg-gray-50/95 backdrop-blur-xs z-10 border-b border-gray-200 text-gray-500 uppercase tracking-wider text-[10px]">
-                  <tr>
-                    <th className="py-3 px-4 font-bold">Timestamp</th>
-                    <th className="py-3 px-4 font-bold">Action</th>
-                    <th className="py-3 px-4 font-bold">Target / Details</th>
-                    <th className="py-3 px-4 font-bold">Deleted By</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-100">
-                  {(() => {
-                    const deletedLogs = auditLogs.filter(l =>
-                      String(l.action || '').toUpperCase().includes('DELETE') &&
-                      (String(l.module || '').toUpperCase().includes('SALES') ||
-                       String(l.action || '').toUpperCase().includes('CUSTOMER') ||
-                       String(l.action || '').toUpperCase().includes('DISPATCH') ||
-                       String(l.action || '').toUpperCase().includes('INVOICE'))
+                      </button>
                     );
-                    if (deletedLogs.length === 0) {
+                  })}
+                  <button
+                    type="button"
+                    onClick={() => setCalendarStartYm((prev) => shiftMonthKey(prev, 1))}
+                    className="p-1.5 rounded-xl border border-gray-200 bg-white hover:bg-gray-50 text-gray-700 cursor-pointer shrink-0"
+                    title="Next Month Window"
+                  >
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                </div>
+
+                {/* Day Grid for Active Calendar Month */}
+                <div className="bg-white rounded-2xl border border-gray-200 p-3.5 shadow-2xs">
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-xs font-extrabold text-gray-800">
+                      {(() => {
+                        const [y, m] = activeCalendarYm.split('-');
+                        return `${MONTH_NAMES_SHORT[Number(m) - 1] || m} ${y}`;
+                      })()}
+                    </span>
+                    <span className="text-[11px] font-semibold text-gray-500">
+                      Click a calendar day (e.g., 20) to set exact delivery quantity
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-7 gap-1 text-center text-[10px] font-bold text-gray-400 uppercase mb-1">
+                    {WEEKDAY_LABELS.map((w) => (
+                      <div key={w} className="py-1">{w}</div>
+                    ))}
+                  </div>
+                  <div className="grid grid-cols-7 gap-1">
+                    {activeMonthCells.map((cell, idx) => {
+                      if (!cell) return <div key={`empty-${idx}`} className="h-11 rounded-xl bg-gray-50/40" />;
+                      const entryOnDay = selectedOaSchedules.find((s) => s.date === cell.iso);
+                      const isSelected = selectedDateIso === cell.iso;
                       return (
-                        <tr>
-                          <td colSpan="4" className="py-12 text-center text-gray-400">
-                            No deleted sales records logged.
-                          </td>
-                        </tr>
+                        <button
+                          key={cell.iso}
+                          type="button"
+                          onClick={() => {
+                            setSelectedDateIso(cell.iso);
+                            if (entryOnDay) {
+                              setForecastQtyInput(entryOnDay.qty);
+                              setForecastNoteInput(entryOnDay.remarks || '');
+                            }
+                          }}
+                          className={`h-11 rounded-xl border p-1 flex flex-col items-center justify-between text-xs transition-all cursor-pointer ${
+                            isSelected
+                              ? 'bg-indigo-700 text-white border-indigo-700 shadow-sm font-bold'
+                              : entryOnDay
+                              ? 'bg-emerald-50 border-emerald-300 text-emerald-950 font-bold hover:bg-emerald-100'
+                              : 'bg-white border-gray-100 text-gray-700 hover:border-indigo-300 hover:bg-indigo-50/40'
+                          }`}
+                        >
+                          <span className="leading-none">{cell.day}</span>
+                          {entryOnDay ? (
+                            <span
+                              className={`text-[9px] font-mono px-1.5 rounded-full leading-tight ${
+                                isSelected ? 'bg-white text-indigo-800' : 'bg-emerald-600 text-white'
+                              }`}
+                            >
+                              {entryOnDay.qty} Nos
+                            </span>
+                          ) : (
+                            <span className={`text-[9px] ${isSelected ? 'text-indigo-200' : 'text-transparent'}`}>·</span>
+                          )}
+                        </button>
                       );
-                    }
-                    return deletedLogs.slice(0, 50).map((log, i) => (
-                      <tr key={log.id || i} className="hover:bg-rose-50/30">
-                        <td className="py-3 px-4 font-mono text-gray-500 whitespace-nowrap">{log.timestamp || '—'}</td>
-                        <td className="py-3 px-4 font-mono font-bold text-rose-700 whitespace-nowrap">{log.action}</td>
-                        <td className="py-3 px-4 text-gray-800">{log.details || log.entityId || '—'}</td>
-                        <td className="py-3 px-4 text-gray-600 whitespace-nowrap">{log.performedBy || 'System'}</td>
-                      </tr>
-                    ));
-                  })()}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        )}
+                    })}
+                  </div>
+                </div>
+              </div>
 
-        {/* 6. APPROVALS QUEUE TABLE */}
-        {activeTab === 'approvals' && (
-          <div className="space-y-3 animate-fadeIn">
-            <div className="overflow-x-auto max-h-[600px] border border-gray-100 rounded-2xl">
-              <table className="w-full text-left text-xs">
-                <thead className="sticky top-0 bg-gray-50/95 backdrop-blur-xs z-10 border-b border-gray-200">
-                  <tr className="text-gray-500 uppercase tracking-wider text-[10px]">
-                    {approvalVisibleCols.includes('type') && <th className="py-3 px-4 font-bold">Record Type</th>}
-                    {approvalVisibleCols.includes('refNo') && <th className="py-3 px-4 font-bold">Reference #</th>}
-                    {approvalVisibleCols.includes('client') && <th className="py-3 px-4 font-bold">Customer / Buyer</th>}
-                    {approvalVisibleCols.includes('details') && <th className="py-3 px-4 font-bold">Commercial Details</th>}
-                    {approvalVisibleCols.includes('date') && <th className="py-3 px-4 font-bold">Date</th>}
-                    {approvalVisibleCols.includes('status') && <th className="py-3 px-4 font-bold">Status</th>}
-                    {approvalVisibleCols.includes('actions') && <th className="py-3 px-4 text-right font-bold">Actions</th>}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-100">
-                  {paginatedApprovals.length === 0 ? (
-                    <tr>
-                      <td colSpan="7" className="py-12 text-center text-gray-400">
-                        <CheckCircle2 className="w-8 h-8 text-emerald-500 mx-auto mb-2 opacity-60" />
-                        <p className="font-bold text-gray-700">No records pending authorization</p>
-                        <p className="text-xs text-gray-400 mt-0.5">All customer registrations, sales orders, and dispatches are approved.</p>
-                      </td>
-                    </tr>
-                  ) : (
-                    paginatedApprovals.map(item => (
-                      <tr 
-                        key={`${item.queueType}-${item.id}`}
-                        onClick={() => { setSelectedRecord({ type: item.queueType, data: item.rawRecord }); setModalType('detail-view'); }}
-                        className="h-[52px] hover:bg-purple-50/40 transition-colors cursor-pointer"
-                      >
-                        {approvalVisibleCols.includes('type') && (
-                          <td className="py-3 px-4">
-                            <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold border ${
-                              item.queueType === 'customer'
-                                ? 'bg-blue-50 text-blue-800 border-blue-200'
-                                : item.queueType === 'so'
-                                ? 'bg-purple-50 text-purple-800 border-purple-200'
-                                : 'bg-amber-50 text-amber-800 border-amber-200'
-                            }`}>
-                              {item.queueType === 'customer' && <Building className="w-3 h-3" />}
-                              {item.queueType === 'so' && <ShoppingCart className="w-3 h-3" />}
-                              {item.queueType === 'dispatch' && <Truck className="w-3 h-3" />}
-                              <span>{item.typeLabel}</span>
+              {/* Right 5 Cols: Selected Date Entry Form + Selected OA Phased List */}
+              <div className="xl:col-span-5 flex flex-col justify-between gap-4 bg-white rounded-2xl border border-gray-200 p-4 shadow-2xs">
+                {activeOaObj ? (
+                  <>
+                    <div className="space-y-3">
+                      {/* OA & FG Stock KPI Strip */}
+                      <div className="p-3 rounded-2xl bg-gray-50 border border-gray-100 space-y-2 text-xs">
+                        <div className="flex items-center justify-between">
+                          <span className="font-mono font-extrabold text-indigo-800">{activeOaObj.oaNo}</span>
+                          <span className="font-mono font-bold text-purple-700">{activeOaObj.itemCode}</span>
+                        </div>
+                        <div className="text-[11px] text-gray-600 truncate">
+                          {activeOaObj.customerDisplay} · {activeOaObj.productModel}
+                        </div>
+                        <div className="grid grid-cols-3 gap-2 pt-1">
+                          <div className="p-2 rounded-xl bg-white border border-gray-200/80 text-center">
+                            <span className="block text-[9px] font-bold text-gray-400 uppercase">OA Qty</span>
+                            <span className="font-mono font-black text-gray-900">{activeOaObj.qty} Nos</span>
+                          </div>
+                          <div className="p-2 rounded-xl bg-white border border-gray-200/80 text-center">
+                            <span className="block text-[9px] font-bold text-gray-400 uppercase">FG Stock</span>
+                            <span className="font-mono font-black text-emerald-700">
+                              {getFgStockQty(activeOaObj.itemCode)} Nos
                             </span>
-                          </td>
-                        )}
-                        {approvalVisibleCols.includes('refNo') && (
-                          <td className="py-3 px-4 font-mono font-bold text-purple-900">{item.refNo}</td>
-                        )}
-                        {approvalVisibleCols.includes('client') && (
-                          <td className="py-3 px-4 font-semibold text-gray-900">{item.client}</td>
-                        )}
-                        {approvalVisibleCols.includes('details') && (
-                          <td className="py-3 px-4 text-gray-600 max-w-xs truncate">{item.details}</td>
-                        )}
-                        {approvalVisibleCols.includes('date') && (
-                          <td className="py-3 px-4 font-mono text-gray-500">{item.date}</td>
-                        )}
-                        {approvalVisibleCols.includes('status') && (
-                          <td className="py-3 px-4">
-                            <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200">
-                              {item.status}
+                          </div>
+                          <div className="p-2 rounded-xl bg-white border border-gray-200/80 text-center">
+                            <span className="block text-[9px] font-bold text-gray-400 uppercase">Scheduled</span>
+                            <span
+                              className={`font-mono font-black ${
+                                selectedOaScheduledTotal === activeOaObj.qty
+                                  ? 'text-emerald-700'
+                                  : selectedOaScheduledTotal > activeOaObj.qty
+                                  ? 'text-amber-700'
+                                  : 'text-indigo-700'
+                              }`}
+                            >
+                              {selectedOaScheduledTotal} / {activeOaObj.qty}
                             </span>
-                          </td>
-                        )}
-                        {approvalVisibleCols.includes('actions') && (
-                          <td className="py-3 px-4 text-right" onClick={(e) => e.stopPropagation()}>
-                            <div className="flex items-center justify-end gap-1.5">
-                              <button
-                                type="button"
-                                onClick={() => { setSelectedRecord({ type: item.queueType, data: item.rawRecord }); setModalType('detail-view'); }}
-                                title="View Specifications & Audit"
-                                className="p-1.5 rounded-lg text-gray-500 hover:text-purple-700 hover:bg-purple-50 transition-colors cursor-pointer"
-                              >
-                                <Eye className="w-4 h-4" />
-                              </button>
-                              {isManager && (
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Exact Date Entry Inputs */}
+                      <form onSubmit={handleAddDateForecast} className="space-y-3 text-xs">
+                        <div className="grid grid-cols-2 gap-3">
+                          <div>
+                            <label className="block text-[11px] font-bold text-gray-700 mb-1">
+                              Exact Calendar Date *
+                            </label>
+                            <input
+                              type="date"
+                              required
+                              value={selectedDateIso}
+                              onChange={(e) => {
+                                const v = e.target.value;
+                                setSelectedDateIso(v);
+                                if (v && v.length >= 7) setActiveCalendarYm(v.slice(0, 7));
+                              }}
+                              className="w-full px-3 py-2 rounded-xl border border-gray-200 bg-gray-50 font-mono font-bold focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-bold text-gray-700 mb-1">
+                              Pump Qty for Date (Nos) *
+                            </label>
+                            <input
+                              type="number"
+                              required
+                              min="0"
+                              value={forecastQtyInput}
+                              onChange={(e) => setForecastQtyInput(e.target.value)}
+                              className="w-full px-3 py-2 rounded-xl border border-gray-200 bg-gray-50 font-mono font-bold focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                            />
+                          </div>
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-bold text-gray-700 mb-1">
+                            Schedule Remark (Optional)
+                          </label>
+                          <input
+                            type="text"
+                            value={forecastNoteInput}
+                            onChange={(e) => setForecastNoteInput(e.target.value)}
+                            placeholder="e.g. Jan lot 1 dispatch batch..."
+                            className="w-full px-3 py-2 rounded-xl border border-gray-200 bg-gray-50 text-xs focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                          />
+                        </div>
+                        <button
+                          type="submit"
+                          className="w-full py-2.5 rounded-full bg-indigo-700 hover:bg-indigo-800 text-white font-bold text-xs shadow-sm cursor-pointer transition-all active:scale-99"
+                        >
+                          Save Date Forecast ({selectedDateIso}: {forecastQtyInput || 0} Nos)
+                        </button>
+                      </form>
+                    </div>
+
+                    {/* Phased Schedule Breakdown for Active OA */}
+                    <div className="pt-3 border-t border-gray-100 space-y-2">
+                      <span className="text-[10px] font-extrabold uppercase tracking-wider text-gray-500 block">
+                        Scheduled Dates for {activeOaObj.oaNo} ({selectedOaSchedules.length})
+                      </span>
+                      {selectedOaSchedules.length === 0 ? (
+                        <p className="text-[11px] text-gray-400 italic">
+                          No calendar dates scheduled yet. Click any date on the calendar to add.
+                        </p>
+                      ) : (
+                        <div className="max-h-36 overflow-y-auto space-y-1.5 pr-1">
+                          {selectedOaSchedules.map((entry) => (
+                            <div
+                              key={entry.id}
+                              onClick={() => {
+                                setSelectedDateIso(entry.date);
+                                setActiveCalendarYm(entry.period);
+                                setForecastQtyInput(entry.qty);
+                                setForecastNoteInput(entry.remarks || '');
+                              }}
+                              className="flex items-center justify-between px-3 py-1.5 rounded-xl bg-emerald-50/70 border border-emerald-200 text-xs cursor-pointer hover:bg-emerald-100/70"
+                            >
+                              <div>
+                                <span className="font-mono font-bold text-emerald-950">{entry.date}</span>
+                                {entry.remarks && (
+                                  <span className="text-[10px] text-gray-600 ml-2">· {entry.remarks}</span>
+                                )}
+                              </div>
+                              <div className="flex items-center gap-2">
+                                <span className="font-mono font-extrabold text-emerald-800">{entry.qty} Nos</span>
                                 <button
                                   type="button"
-                                  onClick={() => {
-                                    try {
-                                      if (item.queueType === 'customer') {
-                                        approveCustomer(item.refNo);
-                                        setFeedback({ type: 'success', text: `Customer ${item.refNo} Approved!` });
-                                      } else if (item.queueType === 'so') {
-                                        approveSalesOrder(item.refNo);
-                                        setFeedback({ type: 'success', text: `Sales Order ${item.refNo} Confirmed & Released!` });
-                                      } else if (item.queueType === 'dispatch') {
-                                        approveDispatch(item.refNo);
-                                        setFeedback({ type: 'success', text: `DC ${item.refNo} Signed Off & Shipped!` });
-                                      }
-                                    } catch (err) {
-                                      setFeedback({ type: 'error', text: err.message });
-                                    }
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    deleteOaForecastEntry(entry.id);
+                                    setFeedback({ type: 'info', text: `Deleted forecast entry on ${entry.date}.` });
                                   }}
-                                  className="px-2.5 py-1 bg-emerald-700 text-white rounded-full text-[10px] font-bold hover:bg-emerald-800 transition-all cursor-pointer shadow-2xs flex items-center gap-1"
+                                  className="p-1 rounded hover:bg-rose-100 text-rose-600 cursor-pointer"
+                                  title="Delete date schedule"
                                 >
-                                  <Check className="w-3 h-3" />
-                                  <span>Approve</span>
+                                  <Trash2 className="w-3 h-3" />
                                 </button>
-                              )}
-                              {isManager && (
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    try {
-                                      if (item.queueType === 'customer') {
-                                        rejectCustomer(item.refNo, 'Account KYC returned by Sales Manager');
-                                        setFeedback({ type: 'success', text: `Customer ${item.refNo} returned for review.` });
-                                      } else if (item.queueType === 'so') {
-                                        rejectSalesOrder(item.refNo, 'SO returned by Manager for price/credit revision');
-                                        setFeedback({ type: 'success', text: `Sales Order ${item.refNo} returned for revision.` });
-                                      } else if (item.queueType === 'dispatch') {
-                                        updateDispatch(item.refNo, { status: 'On Hold', delivery_status: 'On Hold' });
-                                        setFeedback({ type: 'success', text: `DC ${item.refNo} placed On Hold.` });
-                                      }
-                                    } catch (err) {
-                                      setFeedback({ type: 'error', text: err.message });
-                                    }
-                                  }}
-                                  className="px-2 py-1 bg-rose-50 text-rose-700 border border-rose-200 rounded-full text-[10px] font-bold hover:bg-rose-100 transition-all cursor-pointer"
-                                >
-                                  Reject
-                                </button>
-                              )}
+                              </div>
                             </div>
-                          </td>
-                        )}
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
-            <PaginationBar 
-              currentPage={currentPage} 
-              totalItems={approvalItems.length} 
-              pageSize={pageSize} 
-              onPageChange={setCurrentPage} 
-            />
-          </div>
-        )}
-
-      </div>
-    )}
-
-      {/* =========================================================================
-          MODALS SECTION (Create, Edit, Delete, and Formatted Detail Drawer)
-      ========================================================================= */}
-
-      {/* MODAL 1: ADD CUSTOMER */}
-      {modalType === 'customer-form' && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4" onClick={() => { setModalType(null); setBlockModalTarget(null); setDeleteTarget(null); }}>
-          <div className="bg-white rounded-3xl p-6 sm:p-7 max-w-xl w-full shadow-2xl border border-gray-100 animate-scaleIn max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between pb-4 border-b border-gray-100 mb-4">
-              <h3 className="text-base font-bold text-gray-900 flex items-center gap-2">
-                <Building className="w-5 h-5 text-purple-700" />
-                <span>Register New Corporate Customer</span>
-              </h3>
-              <button onClick={() => setModalType(null)} className="text-gray-400 hover:text-black cursor-pointer">✕</button>
-            </div>
-
-            <form onSubmit={handleSaveCustomer} className="space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-bold text-gray-700 mb-1">Company / Organization Name *</label>
-                  <input
-                    type="text"
-                    required
-                    value={customerForm.name}
-                    onChange={(e) => setCustomerForm({ ...customerForm, name: e.target.value })}
-                    placeholder="e.g. Southern Grid Utilities"
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 bg-gray-50 text-xs font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-purple-500"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1">Contact Person *</label>
-                  <input
-                    type="text"
-                    required
-                    value={customerForm.contact_person}
-                    onChange={(e) => setCustomerForm({ ...customerForm, contact_person: e.target.value })}
-                    placeholder="e.g. S. Gowda"
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 bg-gray-50 text-xs"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1">Phone *</label>
-                  <input
-                    type="text"
-                    required
-                    value={customerForm.phone}
-                    onChange={(e) => setCustomerForm({ ...customerForm, phone: e.target.value })}
-                    placeholder="+91 98450 10001"
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 bg-gray-50 text-xs font-mono"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1">Email *</label>
-                  <input
-                    type="email"
-                    required
-                    value={customerForm.email}
-                    onChange={(e) => setCustomerForm({ ...customerForm, email: e.target.value })}
-                    placeholder="procurement@example.com"
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 bg-gray-50 text-xs"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1">GSTIN</label>
-                  <input
-                    type="text"
-                    value={customerForm.gstin}
-                    onChange={(e) => setCustomerForm({ ...customerForm, gstin: e.target.value.toUpperCase() })}
-                    placeholder="29SAMP00001X1Z2"
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 bg-gray-50 text-xs font-mono uppercase"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1">PAN</label>
-                  <input
-                    type="text"
-                    value={customerForm.pan}
-                    onChange={(e) => setCustomerForm({ ...customerForm, pan: e.target.value.toUpperCase() })}
-                    placeholder="SAMPX0001A"
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 bg-gray-50 text-xs font-mono uppercase"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1">City *</label>
-                  <input
-                    type="text"
-                    required
-                    value={customerForm.city}
-                    onChange={(e) => setCustomerForm({ ...customerForm, city: e.target.value })}
-                    placeholder="Chennai"
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 bg-gray-50 text-xs"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1">State *</label>
-                  <input
-                    type="text"
-                    required
-                    value={customerForm.state}
-                    onChange={(e) => setCustomerForm({ ...customerForm, state: e.target.value })}
-                    placeholder="Tamil Nadu"
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 bg-gray-50 text-xs"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1">Credit Limit (₹) *</label>
-                  <input
-                    type="number"
-                    required
-                    value={customerForm.credit_limit}
-                    onChange={(e) => setCustomerForm({ ...customerForm, credit_limit: Number(e.target.value) })}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 bg-gray-50 text-xs font-mono"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1">Payment Terms</label>
-                  <select
-                    value={customerForm.payment_terms}
-                    onChange={(e) => setCustomerForm({ ...customerForm, payment_terms: e.target.value })}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 bg-gray-50 text-xs font-medium"
-                  >
-                    <option value="Net 15">Net 15 Days</option>
-                    <option value="Net 30">Net 30 Days</option>
-                    <option value="Net 45">Net 45 Days</option>
-                    <option value="Net 60">Net 60 Days</option>
-                    <option value="Immediate">Immediate / Advance</option>
-                  </select>
-                </div>
-
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-bold text-gray-700 mb-1">Billing Address</label>
-                  <textarea
-                    rows="2"
-                    value={customerForm.billing_address}
-                    onChange={(e) => setCustomerForm({ ...customerForm, billing_address: e.target.value })}
-                    placeholder="Plot 42, Industrial Corridor..."
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 bg-gray-50 text-xs"
-                  />
-                </div>
-              </div>
-
-              <div className="flex items-center justify-end gap-3 pt-4 border-t border-gray-100">
-                <button
-                  type="button"
-                  onClick={() => setModalType(null)}
-                  className="px-4 py-2 rounded-full text-xs font-bold text-gray-600 hover:bg-gray-100 cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-6 py-2 rounded-full text-xs font-bold bg-[#7C3AED] text-white hover:bg-[#6D28D9] transition-all shadow-md active:scale-95 cursor-pointer"
-                >
-                  Submit Customer for Approval
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* MODAL 1B: EDIT CUSTOMER (MANAGER ONLY) */}
-      {modalType === 'edit-customer' && editFormData && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4" onClick={() => { setModalType(null); setBlockModalTarget(null); setDeleteTarget(null); }}>
-          <div className="bg-white rounded-3xl p-6 sm:p-7 max-w-xl w-full shadow-2xl border border-gray-100 animate-scaleIn max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between pb-4 border-b border-gray-100 mb-4">
-              <h3 className="text-base font-bold text-gray-900 flex items-center gap-2">
-                <Edit3 className="w-5 h-5 text-purple-700" />
-                <span>Edit Customer: {editFormData.customer_code}</span>
-              </h3>
-              <button onClick={() => setModalType(null)} className="text-gray-400 hover:text-black cursor-pointer">✕</button>
-            </div>
-
-            <form onSubmit={handleUpdateCustomer} className="space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-bold text-gray-700 mb-1">Company / Organization Name *</label>
-                  <input
-                    type="text"
-                    required
-                    value={editFormData.name || editFormData.customer_name || ''}
-                    onChange={(e) => setEditFormData({ ...editFormData, name: e.target.value, customer_name: e.target.value })}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 bg-gray-50 text-xs font-medium"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1">Contact Person</label>
-                  <input
-                    type="text"
-                    value={editFormData.contact_person || ''}
-                    onChange={(e) => setEditFormData({ ...editFormData, contact_person: e.target.value })}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 bg-gray-50 text-xs"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1">Phone</label>
-                  <input
-                    type="text"
-                    value={editFormData.phone || ''}
-                    onChange={(e) => setEditFormData({ ...editFormData, phone: e.target.value })}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 bg-gray-50 text-xs font-mono"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1">City</label>
-                  <input
-                    type="text"
-                    value={editFormData.city || ''}
-                    onChange={(e) => setEditFormData({ ...editFormData, city: e.target.value })}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 bg-gray-50 text-xs"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1">State</label>
-                  <input
-                    type="text"
-                    value={editFormData.state || ''}
-                    onChange={(e) => setEditFormData({ ...editFormData, state: e.target.value })}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 bg-gray-50 text-xs"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1">Credit Limit (₹)</label>
-                  <input
-                    type="number"
-                    min="0"
-                    value={editFormData.credit_limit || 0}
-                    onChange={(e) => setEditFormData({ ...editFormData, credit_limit: Number(e.target.value) })}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 bg-gray-50 text-xs font-mono"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1">Payment Terms</label>
-                  <input
-                    type="text"
-                    value={editFormData.payment_terms || ''}
-                    onChange={(e) => setEditFormData({ ...editFormData, payment_terms: e.target.value })}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 bg-gray-50 text-xs"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1">Account Status</label>
-                  <select
-                    value={editFormData.status || 'Active'}
-                    onChange={(e) => setEditFormData({ ...editFormData, status: e.target.value })}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 bg-gray-50 text-xs font-semibold"
-                  >
-                    <option value="Active">Active (Approved for Sales)</option>
-                    <option value="Blocked">Blocked (Hold on Orders)</option>
-                    <option value="Pending Approval">Pending Approval (Maker-Checker)</option>
-                    <option value="On hold">On hold</option>
-                  </select>
-                </div>
-
-                {editFormData.status === 'Blocked' && (
-                  <div className="sm:col-span-2">
-                    <label className="block text-xs font-bold text-rose-700 mb-1">Reason for Blocking *</label>
-                    <input
-                      type="text"
-                      required
-                      value={editFormData.blocked_reason || ''}
-                      onChange={(e) => setEditFormData({ ...editFormData, blocked_reason: e.target.value })}
-                      placeholder="Enter commercial hold / overdue payment reason"
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-rose-200 bg-rose-50/50 text-xs font-medium text-rose-900"
-                    />
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </>
+                ) : (
+                  <div className="py-10 text-center text-xs text-gray-400">
+                    No Order Acknowledgements available. Create an OA first to plan calendar forecasts.
                   </div>
                 )}
               </div>
-
-              <div className="flex items-center justify-end gap-3 pt-4 border-t border-gray-100">
-                <button
-                  type="button"
-                  onClick={() => setModalType(null)}
-                  className="px-4 py-2 rounded-full text-xs font-bold text-gray-600 hover:bg-gray-100 cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-6 py-2 rounded-full text-xs font-bold bg-[#7C3AED] text-white hover:bg-[#6D28D9] transition-all shadow-md active:scale-95 cursor-pointer"
-                >
-                  Save Changes
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* MODAL 2: BOOK SALES ORDER */}
-      {modalType === 'so-form' && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4" onClick={() => { setModalType(null); setBlockModalTarget(null); setDeleteTarget(null); }}>
-          <div className="bg-white rounded-3xl p-6 sm:p-7 max-w-xl w-full shadow-2xl border border-gray-100 animate-scaleIn max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between pb-4 border-b border-gray-100 mb-4">
-              <h3 className="text-base font-bold text-gray-900 flex items-center gap-2">
-                <ShoppingCart className="w-5 h-5 text-purple-700" />
-                <span>Book Customer Sales Order (SO)</span>
-              </h3>
-              <button onClick={() => setModalType(null)} className="text-gray-400 hover:text-black cursor-pointer">✕</button>
             </div>
 
-            <form onSubmit={handleSaveSO} className="space-y-4">
-              <div>
-                <label className="block text-xs font-bold text-gray-700 mb-1">Select Customer Account *</label>
-                <select
-                  required
-                  value={soForm.customer_code}
-                  onChange={(e) => setSoForm({ ...soForm, customer_code: e.target.value })}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 bg-gray-50 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-purple-500"
-                >
-                  {customers.map(c => (
-                    <option key={c.customer_code} value={c.customer_code}>
-                      {c.customer_code} — {c.name || c.customer_name} ({c.status})
-                    </option>
-                  ))}
-                </select>
+            {/* BOTTOM: CALENDAR-BASED FORECAST MATRIX TABLE (Column 1: OA, Column 2: Item & FG Stock, Next Columns: Calendar Months) */}
+            <div className="space-y-3">
+              <div className="flex items-center justify-between flex-wrap gap-2">
+                <div>
+                  <h4 className="text-sm font-extrabold text-gray-900">
+                    OA Calendar Forecast &amp; FG Stock Matrix
+                  </h4>
+                  <p className="text-[11px] text-gray-500">
+                    Column 1: OA Reference · Column 2: FG Item &amp; Live Stock · Next Columns: Monthly &amp; Exact Date Schedules (click any month cell to edit dates)
+                  </p>
+                </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="overflow-x-auto border border-gray-200 rounded-2xl">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-gray-50 border-b border-gray-200 text-[10px] uppercase tracking-wider text-gray-600">
+                    <tr>
+                      <th className="py-3 px-4 font-bold sticky left-0 bg-gray-50 z-10 min-w-[180px] border-r border-gray-200">
+                        OA Reference
+                      </th>
+                      <th className="py-3 px-4 font-bold min-w-[210px] border-r border-gray-200">
+                        Item &amp; FG Stock Details
+                      </th>
+                      {visibleCalendarMonths.map((m) => (
+                        <th key={m.key} className="py-3 px-3 font-bold text-center min-w-[125px]">
+                          {m.label}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-100">
+                    {filteredOas.length === 0 ? (
+                      <tr>
+                        <td colSpan={2 + visibleCalendarMonths.length} className="py-12 text-center text-gray-400">
+                          No Order Acknowledgements found. Create an OA to enter calendar forecasts.
+                        </td>
+                      </tr>
+                    ) : (
+                      filteredOas.map((oa) => {
+                        const fgStock = getFgStockQty(oa.itemCode);
+                        const oaAllEntries = oaForecasts.filter((f) => f.oaNo === oa.oaNo);
+                        const totalScheduled = oaAllEntries.reduce((sum, x) => sum + Number(x.qty || 0), 0);
+                        const shortfallVsStock = Math.max(0, oa.qty - fgStock);
+                        const isSelectedRow = activeOaObj?.oaNo === oa.oaNo;
+
+                        return (
+                          <tr
+                            key={`fc-row-${oa.oaNo}`}
+                            className={`transition-colors ${isSelectedRow ? 'bg-indigo-50/40' : 'hover:bg-gray-50/80'}`}
+                          >
+                            {/* Col 1: OA Reference */}
+                            <td className="py-3 px-4 sticky left-0 bg-white border-r border-gray-200 align-top">
+                              <button
+                                type="button"
+                                onClick={() => setSelectedOaNo(oa.oaNo)}
+                                className="text-left group cursor-pointer"
+                              >
+                                <div className="font-mono font-extrabold text-indigo-800 group-hover:underline">
+                                  {oa.oaNo}
+                                </div>
+                                <div className="font-semibold text-gray-900 truncate max-w-[165px]">
+                                  {oa.customerDisplay}
+                                </div>
+                                <div className="text-[10px] font-mono text-gray-500 mt-0.5">
+                                  OA Qty: <strong>{oa.qty} Nos</strong> · Due {oa.delivery_date || '—'}
+                                </div>
+                                <span
+                                  className={`inline-block mt-1 px-2 py-0.5 rounded-full text-[9px] font-bold border ${
+                                    oa.oaStatus.includes('Acknowledged')
+                                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                      : oa.oaStatus.includes('Rejected')
+                                      ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                      : 'bg-amber-50 text-amber-800 border-amber-200'
+                                  }`}
+                                >
+                                  {oa.oaStatus}
+                                </span>
+                              </button>
+                            </td>
+
+                            {/* Col 2: Item & FG Stock Details */}
+                            <td className="py-3 px-4 border-r border-gray-200 align-top">
+                              <div className="font-mono font-bold text-purple-800 flex items-center gap-1">
+                                <Package className="w-3.5 h-3.5 text-purple-600 shrink-0" />
+                                <span>{oa.itemCode}</span>
+                              </div>
+                              <div className="text-[11px] text-gray-600 truncate max-w-[200px] mb-1.5">
+                                {oa.productModel}
+                              </div>
+                              <div className="flex flex-wrap gap-1">
+                                <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-mono font-bold">
+                                  FG Stock: {fgStock}
+                                </span>
+                                <span
+                                  className={`px-2 py-0.5 rounded-md text-[10px] font-mono font-bold border ${
+                                    shortfallVsStock > 0
+                                      ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                      : 'bg-gray-100 text-gray-700 border-gray-200'
+                                  }`}
+                                >
+                                  {shortfallVsStock > 0 ? `Need: ${shortfallVsStock}` : 'Stock OK'}
+                                </span>
+                                <span className="px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-800 border border-indigo-200 text-[10px] font-mono font-bold">
+                                  Plan: {totalScheduled}/{oa.qty}
+                                </span>
+                              </div>
+                            </td>
+
+                            {/* Calendar Month Columns */}
+                            {visibleCalendarMonths.map((m) => {
+                              const entries = forecastByOaAndMonth.get(`${oa.oaNo}|${m.key}`) || [];
+                              const monthQty = entries.reduce((sum, x) => sum + Number(x.qty || 0), 0);
+                              return (
+                                <td
+                                  key={`${oa.oaNo}-${m.key}`}
+                                  onClick={() => handleJumpToCalendarCell(oa.oaNo, m.key)}
+                                  className="py-2.5 px-2.5 text-center align-top cursor-pointer hover:bg-indigo-50/70 transition-colors"
+                                  title={`Click to pick exact date in ${m.label} for ${oa.oaNo}`}
+                                >
+                                  {entries.length > 0 ? (
+                                    <div className="space-y-1">
+                                      <div className="text-[11px] font-mono font-black text-indigo-900">
+                                        {monthQty} Nos
+                                      </div>
+                                      {entries.map((ent) => (
+                                        <div
+                                          key={ent.id}
+                                          className="px-1.5 py-0.5 rounded-lg bg-emerald-100/90 text-emerald-950 border border-emerald-200 text-[10px] font-mono font-bold"
+                                        >
+                                          {Number(ent.date.slice(8, 10))} {m.shortLabel}: {ent.qty}
+                                        </div>
+                                      ))}
+                                    </div>
+                                  ) : (
+                                    <span className="inline-block px-2 py-1 rounded-lg border border-dashed border-gray-200 text-[10px] font-semibold text-gray-400 hover:border-indigo-300 hover:text-indigo-700">
+                                      + Date
+                                    </span>
+                                  )}
+                                </td>
+                              );
+                            })}
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* =================================================================== */}
+      {/* MODAL 1: CREATE ORDER ACKNOWLEDGEMENT (OA)                          */}
+      {/* =================================================================== */}
+      {modalType === 'oa-form' && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4"
+          onClick={() => setModalType(null)}
+        >
+          <div
+            className="bg-white rounded-3xl p-6 sm:p-7 max-w-2xl w-full shadow-2xl border border-gray-100 animate-scaleIn max-h-[90vh] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between pb-4 border-b border-gray-100 mb-4">
+              <h3 className="text-base font-bold text-gray-900 flex items-center gap-2">
+                <FileCheck className="w-5 h-5 text-indigo-700" />
+                <span>Create Order Acknowledgement (OA)</span>
+              </h3>
+              <button type="button" onClick={() => setModalType(null)} className="text-gray-400 hover:text-black cursor-pointer">
+                ✕
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveOA} className="space-y-4">
+              {/* Auto-Generated OA Banner */}
+              <div className="p-3.5 rounded-2xl bg-indigo-50/70 border border-indigo-200 grid grid-cols-1 sm:grid-cols-3 gap-3 items-center text-xs">
                 <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1">Customer PO Number *</label>
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-700 block">
+                    OA Number
+                  </span>
+                  <span className="font-mono font-extrabold text-indigo-950">
+                    OA-{new Date().getFullYear()}-{String(salesOrders.length + 1).padStart(4, '0')}
+                  </span>
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold uppercase tracking-wider text-indigo-700 mb-1">
+                    OA Date *
+                  </label>
+                  <input
+                    type="date"
+                    required
+                    value={oaForm.oa_date}
+                    onChange={(e) => setOaForm({ ...oaForm, oa_date: e.target.value })}
+                    className="w-full px-2.5 py-1.5 rounded-xl border border-indigo-200 bg-white text-xs font-mono"
+                  />
+                </div>
+                <div>
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-700 block">
+                    Approval Routing
+                  </span>
+                  <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[10px] font-bold mt-0.5">
+                    Pending CEO Approval
+                  </span>
+                </div>
+              </div>
+
+              {/* Customer Dropdown or Custom Customer */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className={oaForm.customer_code === '__CUSTOM__' ? '' : 'sm:col-span-2'}>
+                  <label className="block text-xs font-bold text-gray-700 mb-1">Customer Account *</label>
+                  <select
+                    required
+                    value={oaForm.customer_code}
+                    onChange={(e) => setOaForm({ ...oaForm, customer_code: e.target.value })}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 bg-gray-50 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  >
+                    {customers.map((c) => (
+                      <option key={c.customer_code} value={c.customer_code}>
+                        {c.customer_code} — {c.name || c.customer_name} ({c.status})
+                      </option>
+                    ))}
+                    <option value="__CUSTOM__">+ Enter Custom / New Customer Name</option>
+                  </select>
+                </div>
+
+                {oaForm.customer_code === '__CUSTOM__' && (
+                  <div>
+                    <label className="block text-xs font-bold text-gray-700 mb-1">Custom Customer Name *</label>
+                    <input
+                      type="text"
+                      required
+                      value={oaForm.customCustomerName}
+                      onChange={(e) => setOaForm({ ...oaForm, customCustomerName: e.target.value })}
+                      placeholder="e.g. Greenfield Irrigation Pvt Ltd"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 bg-gray-50 text-xs font-semibold"
+                    />
+                  </div>
+                )}
+
+                <div>
+                  <label className="block text-xs font-bold text-gray-700 mb-1">Customer PO Reference *</label>
                   <input
                     type="text"
                     required
-                    value={soForm.customer_po_no}
-                    onChange={(e) => setSoForm({ ...soForm, customer_po_no: e.target.value })}
+                    value={oaForm.customer_po_no}
+                    onChange={(e) => setOaForm({ ...oaForm, customer_po_no: e.target.value })}
                     placeholder="PO/2026/01"
                     className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 bg-gray-50 text-xs font-mono"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1">Customer PO Date</label>
-                  <input
-                    type="date"
-                    value={soForm.customer_po_date}
-                    onChange={(e) => setSoForm({ ...soForm, customer_po_date: e.target.value })}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 bg-gray-50 text-xs font-mono"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1">Committed Delivery Date *</label>
+                  <label className="block text-xs font-bold text-gray-700 mb-1">Final OA Delivery Due Date *</label>
                   <input
                     type="date"
                     required
-                    value={soForm.delivery_date}
-                    onChange={(e) => setSoForm({ ...soForm, delivery_date: e.target.value })}
+                    value={oaForm.delivery_date}
+                    onChange={(e) => setOaForm({ ...oaForm, delivery_date: e.target.value })}
                     className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 bg-gray-50 text-xs font-mono"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1">Payment Terms</label>
-                  <input
-                    type="text"
-                    value={soForm.payment_terms}
-                    onChange={(e) => setSoForm({ ...soForm, payment_terms: e.target.value })}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 bg-gray-50 text-xs"
                   />
                 </div>
               </div>
 
-              <div className="pt-2 border-t border-gray-100">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-purple-700 block mb-2">Line Item Details</span>
+              {/* Finished Good Pump Selection with Live Stock */}
+              <div className="pt-2 border-t border-gray-100 space-y-3">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-purple-700 block">
+                  Finished Good Item &amp; Commercials
+                </span>
+                <div>
+                  <label className="block text-xs font-bold text-gray-700 mb-1">
+                    Select Pump / FG Item (Shows Live FG Stock) *
+                  </label>
+                  <select
+                    value={oaForm.productCode}
+                    onChange={(e) => {
+                      const code = e.target.value;
+                      const match = fgPumpItems.find((i) => (i.code || i.item_code) === code);
+                      setOaForm({
+                        ...oaForm,
+                        productCode: code,
+                        productModel: match ? match.name : oaForm.productModel,
+                        pricePerUnit: Number(match?.standardCost || oaForm.pricePerUnit || 18000)
+                      });
+                    }}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 bg-gray-50 text-xs font-semibold"
+                  >
+                    {fgPumpItems.map((it) => {
+                      const code = it.code || it.item_code;
+                      const fg = getFgStockQty(code);
+                      return (
+                        <option key={code} value={code}>
+                          {code} — {it.name} (FG Stock: {fg} {it.uom || 'Nos'})
+                        </option>
+                      );
+                    })}
+                  </select>
+                </div>
+
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div className="sm:col-span-3">
-                    <label className="block text-xs font-bold text-gray-700 mb-1">Product Model / Assembly</label>
-                    <input
-                      type="text"
-                      value={soForm.productModel}
-                      onChange={(e) => setSoForm({ ...soForm, productModel: e.target.value })}
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 bg-gray-50 text-xs font-medium"
-                    />
-                  </div>
                   <div>
-                    <label className="block text-xs font-bold text-gray-700 mb-1">Quantity *</label>
+                    <label className="block text-xs font-bold text-gray-700 mb-1">Total OA Qty (Nos) *</label>
                     <input
                       type="number"
                       required
                       min="1"
-                      value={soForm.orderedQuantity}
-                      onChange={(e) => setSoForm({ ...soForm, orderedQuantity: Number(e.target.value) })}
+                      value={oaForm.orderedQuantity}
+                      onChange={(e) => setOaForm({ ...oaForm, orderedQuantity: Number(e.target.value) })}
                       className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 bg-gray-50 text-xs font-mono font-bold"
                     />
                   </div>
@@ -2792,20 +1568,35 @@ export const SalesPortal = ({
                       type="number"
                       required
                       min="100"
-                      value={soForm.pricePerUnit}
-                      onChange={(e) => setSoForm({ ...soForm, pricePerUnit: Number(e.target.value) })}
+                      value={oaForm.pricePerUnit}
+                      onChange={(e) => setOaForm({ ...oaForm, pricePerUnit: Number(e.target.value) })}
                       className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 bg-gray-50 text-xs font-mono"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-bold text-gray-700 mb-1">Est. Total (₹)</label>
-                    <div className="px-3.5 py-2.5 rounded-xl border border-gray-200 bg-gray-100 text-xs font-mono font-bold text-purple-900">
-                      ₹{(soForm.orderedQuantity * soForm.pricePerUnit).toLocaleString()}
+                    <label className="block text-xs font-bold text-gray-700 mb-1">Grand Total incl. 18% GST</label>
+                    <div className="px-3.5 py-2 rounded-xl border border-gray-200 bg-gray-100 text-xs font-mono font-bold text-purple-900">
+                      ₹{Math.round(oaForm.orderedQuantity * oaForm.pricePerUnit * 1.18).toLocaleString()}
+                      <span className="block text-[10px] font-normal text-gray-500">
+                        Base ₹{(oaForm.orderedQuantity * oaForm.pricePerUnit).toLocaleString()} + 18% GST
+                      </span>
                     </div>
                   </div>
                 </div>
               </div>
 
+              <div>
+                <label className="block text-xs font-bold text-gray-700 mb-1">
+                  Order Acknowledgement (OA) Terms
+                </label>
+                <textarea
+                  rows={2}
+                  value={oaForm.acknowledgement_terms}
+                  onChange={(e) => setOaForm({ ...oaForm, acknowledgement_terms: e.target.value })}
+                  className="w-full px-3.5 py-2 rounded-xl border border-gray-200 bg-gray-50 text-xs"
+                />
+              </div>
+
               <div className="flex items-center justify-end gap-3 pt-4 border-t border-gray-100">
                 <button
                   type="button"
@@ -2818,7 +1609,7 @@ export const SalesPortal = ({
                   type="submit"
                   className="px-6 py-2 rounded-full text-xs font-bold bg-[#7C3AED] text-white hover:bg-[#6D28D9] transition-all shadow-md active:scale-95 cursor-pointer"
                 >
-                  Submit Order for Approval
+                  Submit OA for CEO Approval
                 </button>
               </div>
             </form>
@@ -2826,461 +1617,108 @@ export const SalesPortal = ({
         </div>
       )}
 
-      {/* MODAL 2B: EDIT SO (MANAGER ONLY) */}
-      {modalType === 'edit-so' && editFormData && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4" onClick={() => { setModalType(null); setBlockModalTarget(null); setDeleteTarget(null); }}>
-          <div className="bg-white rounded-3xl p-6 sm:p-7 max-w-xl w-full shadow-2xl border border-gray-100 animate-scaleIn max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+      {/* =================================================================== */}
+      {/* MODAL 2: CEO EDIT OA                                                */}
+      {/* =================================================================== */}
+      {modalType === 'edit-oa' && editFormData && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4"
+          onClick={() => setModalType(null)}
+        >
+          <div
+            className="bg-white rounded-3xl p-6 sm:p-7 max-w-lg w-full shadow-2xl border border-gray-100 animate-scaleIn"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="flex items-center justify-between pb-4 border-b border-gray-100 mb-4">
-              <h3 className="text-base font-bold text-gray-900 flex items-center gap-2">
-                <Edit3 className="w-5 h-5 text-purple-700" />
-                <span>Edit SO: {editFormData.so_no || editFormData.soNumber}</span>
+              <h3 className="text-base font-bold text-gray-900">
+                Edit Order Acknowledgement: {editFormData.oaNo}
               </h3>
-              <button onClick={() => setModalType(null)} className="text-gray-400 hover:text-black cursor-pointer">✕</button>
+              <button type="button" onClick={() => setModalType(null)} className="text-gray-400 hover:text-black cursor-pointer">
+                ✕
+              </button>
             </div>
-
-            <form onSubmit={handleUpdateSO} className="space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <form onSubmit={handleUpdateOA} className="space-y-3 text-xs">
+              <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1">Customer PO</label>
+                  <label className="block font-bold text-gray-700 mb-1">OA Date</label>
                   <input
-                    type="text"
-                    value={editFormData.customer_po_no || ''}
-                    onChange={(e) => setEditFormData({ ...editFormData, customer_po_no: e.target.value })}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 bg-gray-50 text-xs font-mono"
+                    type="date"
+                    value={editFormData.oa_date || ''}
+                    onChange={(e) => setEditFormData({ ...editFormData, oa_date: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl border border-gray-200 font-mono"
                   />
                 </div>
-
                 <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1">Delivery Date</label>
+                  <label className="block font-bold text-gray-700 mb-1">Delivery Due Date</label>
                   <input
                     type="date"
                     value={editFormData.delivery_date || ''}
                     onChange={(e) => setEditFormData({ ...editFormData, delivery_date: e.target.value })}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 bg-gray-50 text-xs font-mono"
+                    className="w-full px-3 py-2 rounded-xl border border-gray-200 font-mono"
                   />
                 </div>
-
                 <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1">Grand Total (₹)</label>
+                  <label className="block font-bold text-gray-700 mb-1">Customer PO</label>
+                  <input
+                    type="text"
+                    value={editFormData.customer_po_no || ''}
+                    onChange={(e) => setEditFormData({ ...editFormData, customer_po_no: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl border border-gray-200 font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-gray-700 mb-1">Unit Price (₹)</label>
                   <input
                     type="number"
-                    value={editFormData.grand_total || editFormData.total_amount || 0}
-                    onChange={(e) => setEditFormData({ ...editFormData, grand_total: Number(e.target.value), total_amount: Number(e.target.value) })}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 bg-gray-50 text-xs font-mono font-bold"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1">Payment Terms</label>
-                  <input
-                    type="text"
-                    value={editFormData.payment_terms || ''}
-                    onChange={(e) => setEditFormData({ ...editFormData, payment_terms: e.target.value })}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 bg-gray-50 text-xs"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1">Order Status</label>
-                  <select
-                    value={editFormData.status || 'Draft'}
-                    onChange={(e) => setEditFormData({ ...editFormData, status: e.target.value })}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 bg-gray-50 text-xs font-semibold"
-                  >
-                    <option value="Pending Approval">Pending Approval</option>
-                    <option value="Confirmed">Confirmed (Approved)</option>
-                    <option value="Delivered">Delivered</option>
-                    <option value="Cancelled">Cancelled</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="flex items-center justify-end gap-3 pt-4 border-t border-gray-100">
-                <button
-                  type="button"
-                  onClick={() => setModalType(null)}
-                  className="px-4 py-2 rounded-full text-xs font-bold text-gray-600 hover:bg-gray-100 cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-6 py-2 rounded-full text-xs font-bold bg-[#7C3AED] text-white hover:bg-[#6D28D9] transition-all shadow-md active:scale-95 cursor-pointer"
-                >
-                  Save Changes
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* MODAL 3: SCAN TO PACK (NEW DISPATCH) */}
-      {modalType === 'dispatch-pack' && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4" onClick={() => { setModalType(null); setBlockModalTarget(null); setDeleteTarget(null); }}>
-          <div className="bg-white rounded-3xl p-6 sm:p-7 max-w-xl w-full shadow-2xl border border-gray-100 animate-scaleIn max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between pb-4 border-b border-gray-100 mb-4">
-              <h3 className="text-base font-bold text-gray-900 flex items-center gap-2">
-                <Truck className="w-5 h-5 text-purple-700" />
-                <span>New Dispatch & Delivery Challan (DC)</span>
-              </h3>
-              <button onClick={() => setModalType(null)} className="text-gray-400 hover:text-black cursor-pointer">✕</button>
-            </div>
-
-            <form onSubmit={handleConfirmDispatch} className="space-y-4">
-              <div>
-                <label className="block text-xs font-bold text-gray-700 mb-1">Link to Sales Order (SO) *</label>
-                <select
-                  required
-                  value={packForm.so_no}
-                  onChange={(e) => setPackForm({ ...packForm, so_no: e.target.value })}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 bg-gray-50 text-xs font-semibold"
-                >
-                  {salesOrders.map(so => (
-                    <option key={so.so_no || so.soNumber} value={so.so_no || so.soNumber}>
-                      {so.so_no || so.soNumber} — {so.customerName || so.customer_name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-gray-700 mb-1">Scan / Enter Finished Pump Serial</label>
-                <input
-                  type="text"
-                  value={packForm.pumpSerialNumber}
-                  onChange={(e) => {
-                    setPackForm({ ...packForm, pumpSerialNumber: e.target.value.trim() });
-                    setPackError('');
-                  }}
-                  onBlur={(e) => handleScanPumpSerial(e.target.value.trim())}
-                  placeholder="e.g. PUMP-2026-SMP-0001 or SP5-1042"
-                  className={`w-full px-4 py-2.5 rounded-xl border font-mono font-bold text-xs focus:outline-none ${
-                    packError ? 'border-rose-500 bg-rose-50/50 text-rose-900' : 'border-gray-200 bg-gray-50'
-                  }`}
-                />
-                {packError && (
-                  <p className="text-[11px] font-bold text-rose-600 mt-1 flex items-center gap-1">
-                    <AlertTriangle className="w-3.5 h-3.5" />
-                    <span>{packError}</span>
-                  </p>
-                )}
-                <p className="text-[10px] text-gray-400 mt-1">
-                  Enforces PASS & Ready finished-stock verification.
-                </p>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1">Transporter / Logistics</label>
-                  <input
-                    type="text"
-                    value={packForm.transporter}
-                    onChange={(e) => setPackForm({ ...packForm, transporter: e.target.value })}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 bg-gray-50 text-xs"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1">Vehicle Number</label>
-                  <input
-                    type="text"
-                    value={packForm.vehicle_no}
-                    onChange={(e) => setPackForm({ ...packForm, vehicle_no: e.target.value })}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 bg-gray-50 text-xs font-mono font-bold"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-gray-700 mb-1">E-Way Bill Number</label>
-                <input
-                  type="text"
-                  value={packForm.eway_bill_no}
-                  onChange={(e) => setPackForm({ ...packForm, eway_bill_no: e.target.value })}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 bg-gray-50 text-xs font-mono"
-                />
-              </div>
-
-              <div className="flex items-center justify-end gap-3 pt-4 border-t border-gray-100">
-                <button
-                  type="button"
-                  onClick={() => setModalType(null)}
-                  className="px-4 py-2 rounded-full text-xs font-bold text-gray-600 hover:bg-gray-100 cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={Boolean(packError)}
-                  className="px-6 py-2 rounded-full text-xs font-bold bg-[#7C3AED] text-white hover:bg-[#6D28D9] transition-all shadow-md active:scale-95 disabled:opacity-50 cursor-pointer"
-                >
-                  Confirm Pack & Issue DC
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* MODAL 3B: EDIT DISPATCH (MANAGER ONLY) */}
-      {modalType === 'edit-dispatch' && editFormData && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4" onClick={() => { setModalType(null); setBlockModalTarget(null); setDeleteTarget(null); }}>
-          <div className="bg-white rounded-3xl p-6 sm:p-7 max-w-xl w-full shadow-2xl border border-gray-100 animate-scaleIn max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between pb-4 border-b border-gray-100 mb-4">
-              <h3 className="text-base font-bold text-gray-900 flex items-center gap-2">
-                <Edit3 className="w-5 h-5 text-purple-700" />
-                <span>Edit DC: {editFormData.dispatch_no || editFormData.dcNumber}</span>
-              </h3>
-              <button onClick={() => setModalType(null)} className="text-gray-400 hover:text-black cursor-pointer">✕</button>
-            </div>
-
-            <form onSubmit={handleUpdateDispatch} className="space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1">Transporter</label>
-                  <input
-                    type="text"
-                    value={editFormData.transporter || ''}
-                    onChange={(e) => setEditFormData({ ...editFormData, transporter: e.target.value })}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 bg-gray-50 text-xs"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1">Vehicle Number</label>
-                  <input
-                    type="text"
-                    value={editFormData.vehicle_no || ''}
-                    onChange={(e) => setEditFormData({ ...editFormData, vehicle_no: e.target.value })}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 bg-gray-50 text-xs font-mono"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1">Delivery / Transit Status *</label>
-                  <select
-                    value={editFormData.delivery_status || editFormData.status || 'Prepared'}
-                    onChange={(e) => setEditFormData({ ...editFormData, delivery_status: e.target.value, status: e.target.value })}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-purple-200 bg-purple-50/40 text-xs font-bold text-purple-950 focus:ring-2 focus:ring-purple-500"
-                  >
-                    <option value="Prepared">Prepared (Gate-Pass Issued)</option>
-                    <option value="Dispatched">Dispatched (Left Facility)</option>
-                    <option value="In Transit">In Transit (On Highway / En Route)</option>
-                    <option value="Delivered">Delivered (Client Site Handover)</option>
-                    <option value="On Hold">On Hold (Verification Hold)</option>
-                    <option value="Returned">Returned / RTO (Customer Rejection)</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1">E-Way Bill Number</label>
-                  <input
-                    type="text"
-                    value={editFormData.eway_bill_no || ''}
-                    onChange={(e) => setEditFormData({ ...editFormData, eway_bill_no: e.target.value })}
-                    placeholder="e.g. EWB-2938472910"
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 bg-gray-50 text-xs font-mono"
-                  />
-                </div>
-
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-bold text-gray-700 mb-1">Transit / Handover Remarks</label>
-                  <input
-                    type="text"
-                    value={editFormData.remarks || ''}
-                    onChange={(e) => setEditFormData({ ...editFormData, remarks: e.target.value })}
-                    placeholder="e.g. Signed LR copy uploaded, driver contact verified"
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 bg-gray-50 text-xs"
-                  />
-                </div>
-              </div>
-
-              <div className="flex items-center justify-end gap-3 pt-4 border-t border-gray-100">
-                <button
-                  type="button"
-                  onClick={() => setModalType(null)}
-                  className="px-4 py-2 rounded-full text-xs font-bold text-gray-600 hover:bg-gray-100 cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-6 py-2 rounded-full text-xs font-bold bg-[#7C3AED] text-white hover:bg-[#6D28D9] transition-all shadow-md active:scale-95 cursor-pointer"
-                >
-                  Save Changes
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* MODAL 4: GENERATE TAX INVOICE */}
-      {modalType === 'invoice-form' && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4" onClick={() => { setModalType(null); setBlockModalTarget(null); setDeleteTarget(null); }}>
-          <div className="bg-white rounded-3xl p-6 sm:p-7 max-w-xl w-full shadow-2xl border border-gray-100 animate-scaleIn max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between pb-4 border-b border-gray-100 mb-4">
-              <h3 className="text-base font-bold text-gray-900 flex items-center gap-2">
-                <CreditCard className="w-5 h-5 text-purple-700" />
-                <span>Generate GST Tax Invoice</span>
-              </h3>
-              <button onClick={() => setModalType(null)} className="text-gray-400 hover:text-black cursor-pointer">✕</button>
-            </div>
-
-            <form onSubmit={handleSaveInvoice} className="space-y-4">
-              <div>
-                <label className="block text-xs font-bold text-gray-700 mb-1">Select Delivery Challan (DC) *</label>
-                <select
-                  required
-                  value={invoiceForm.dispatch_no}
-                  onChange={(e) => {
-                    const dc = salesDispatches.find(d => (d.dispatch_no || d.dcNumber) === e.target.value);
-                    setInvoiceForm({
-                      ...invoiceForm,
-                      dispatch_no: e.target.value,
-                      so_no: dc?.so_no || 'SO-2026-SMP-0001',
-                      customer_name: dc?.customerName || 'Customer Client',
-                      customer_code: dc?.customer_code || 'CU-SMP-0001'
-                    });
-                  }}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 bg-gray-50 text-xs font-semibold"
-                >
-                  {salesDispatches.map(d => (
-                    <option key={d.dispatch_no || d.dcNumber} value={d.dispatch_no || d.dcNumber}>
-                      {d.dispatch_no || d.dcNumber} — {d.customerName || d.customer_name} ({d.pump_serial || d.pumpSerialNumber})
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1">Taxable Value (₹) *</label>
-                  <input
-                    type="number"
-                    required
-                    value={invoiceForm.taxable_value}
+                    min="100"
+                    value={editFormData.pricePerUnit || 18000}
                     onChange={(e) => {
-                      const val = Number(e.target.value);
-                      const tax = Math.round(val * 0.18);
-                      setInvoiceForm({ ...invoiceForm, taxable_value: val, tax: tax, total_amount: val + tax });
+                      const rate = Number(e.target.value || 0);
+                      const q = Number(editFormData.orderedQuantity || editFormData.qty || 1);
+                      setEditFormData({ ...editFormData, pricePerUnit: rate, grand_total: Math.round(q * rate * 1.18) });
                     }}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 bg-gray-50 text-xs font-mono font-bold"
+                    className="w-full px-3 py-2 rounded-xl border border-gray-200 font-mono"
                   />
                 </div>
-
                 <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1">GST Tax 18% (₹)</label>
+                  <label className="block font-bold text-gray-700 mb-1">OA Qty (Nos)</label>
                   <input
                     type="number"
-                    readOnly
-                    value={invoiceForm.tax}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 bg-gray-100 text-xs font-mono text-gray-600"
+                    min="1"
+                    value={editFormData.orderedQuantity || editFormData.qty || 1}
+                    onChange={(e) => {
+                      const q = Number(e.target.value || 1);
+                      const rate = Number(editFormData.pricePerUnit || 18000);
+                      setEditFormData({ ...editFormData, orderedQuantity: q, grand_total: Math.round(q * rate * 1.18) });
+                    }}
+                    className="w-full px-3 py-2 rounded-xl border border-gray-200 font-mono font-bold"
                   />
                 </div>
-
                 <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1">Invoice Total (₹)</label>
+                  <label className="block font-bold text-gray-700 mb-1">Grand Total incl. 18% GST (₹)</label>
                   <input
                     type="number"
-                    readOnly
-                    value={invoiceForm.total_amount}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 bg-purple-50 text-xs font-mono font-bold text-purple-900"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1">Due Date *</label>
-                  <input
-                    type="date"
-                    required
-                    value={invoiceForm.due_date}
-                    onChange={(e) => setInvoiceForm({ ...invoiceForm, due_date: e.target.value })}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 bg-gray-50 text-xs font-mono"
+                    value={editFormData.grand_total || 0}
+                    onChange={(e) => setEditFormData({ ...editFormData, grand_total: Number(e.target.value) })}
+                    className="w-full px-3 py-2 rounded-xl border border-gray-200 font-mono font-bold"
                   />
                 </div>
               </div>
-
-              <div className="flex items-center justify-end gap-3 pt-4 border-t border-gray-100">
-                <button
-                  type="button"
-                  onClick={() => setModalType(null)}
-                  className="px-4 py-2 rounded-full text-xs font-bold text-gray-600 hover:bg-gray-100 cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-6 py-2 rounded-full text-xs font-bold bg-[#7C3AED] text-white hover:bg-[#6D28D9] transition-all shadow-md active:scale-95 cursor-pointer"
-                >
-                  Issue Tax Invoice
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* MODAL 5: LOG WARRANTY CLAIM */}
-      {modalType === 'claim-form' && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4" onClick={() => { setModalType(null); setBlockModalTarget(null); setDeleteTarget(null); }}>
-          <div className="bg-white rounded-3xl p-6 sm:p-7 max-w-xl w-full shadow-2xl border border-gray-100 animate-scaleIn max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between pb-4 border-b border-gray-100 mb-4">
-              <h3 className="text-base font-bold text-gray-900 flex items-center gap-2">
-                <ShieldCheck className="w-5 h-5 text-emerald-700" />
-                <span>Register Pump Warranty RMA Claim</span>
-              </h3>
-              <button onClick={() => setModalType(null)} className="text-gray-400 hover:text-black cursor-pointer">✕</button>
-            </div>
-
-            <form onSubmit={handleSaveClaim} className="space-y-4">
               <div>
-                <label className="block text-xs font-bold text-gray-700 mb-1">Dispatched Pump Serial *</label>
-                <input
-                  type="text"
-                  required
-                  value={claimForm.pump_serial}
-                  onChange={(e) => setClaimForm({ ...claimForm, pump_serial: e.target.value })}
-                  placeholder="e.g. PUMP-2026-SMP-0001"
-                  className="w-full px-4 py-2.5 rounded-xl border border-gray-200 bg-gray-50 text-xs font-mono font-bold"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-gray-700 mb-1">Customer Name</label>
-                <input
-                  type="text"
-                  value={claimForm.customer_name}
-                  onChange={(e) => setClaimForm({ ...claimForm, customer_name: e.target.value })}
-                  className="w-full px-4 py-2.5 rounded-xl border border-gray-200 bg-gray-50 text-xs font-semibold"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-gray-700 mb-1">Reported Customer Issue *</label>
+                <label className="block font-bold text-gray-700 mb-1">OA Acknowledgement Terms</label>
                 <textarea
-                  rows="3"
-                  required
-                  value={claimForm.issue}
-                  onChange={(e) => setClaimForm({ ...claimForm, issue: e.target.value })}
-                  placeholder="Describe field failure, vibration, or leakage observation..."
-                  className="w-full px-4 py-2.5 rounded-xl border border-gray-200 bg-gray-50 text-xs"
+                  rows={2}
+                  value={editFormData.acknowledgement_terms || ''}
+                  onChange={(e) => setEditFormData({ ...editFormData, acknowledgement_terms: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-gray-200"
                 />
               </div>
-
-              <div className="flex items-center justify-end gap-3 pt-4 border-t border-gray-100">
-                <button
-                  type="button"
-                  onClick={() => setModalType(null)}
-                  className="px-4 py-2 rounded-full text-xs font-bold text-gray-600 hover:bg-gray-100 cursor-pointer"
-                >
+              <div className="flex justify-end gap-2 pt-3 border-t border-gray-100">
+                <button type="button" onClick={() => setModalType(null)} className="px-4 py-2 rounded-full border border-gray-200 font-bold text-gray-700 cursor-pointer">
                   Cancel
                 </button>
-                <button
-                  type="submit"
-                  className="px-6 py-2 rounded-full text-xs font-bold bg-[#7C3AED] text-white hover:bg-[#6D28D9] transition-all shadow-md active:scale-95 cursor-pointer"
-                >
-                  Register Claim
+                <button type="submit" className="px-5 py-2 rounded-full bg-[#7C3AED] text-white font-bold cursor-pointer">
+                  {isManager ? 'Save Changes' : 'Save & Resubmit to CEO'}
                 </button>
               </div>
             </form>
@@ -3288,586 +1726,166 @@ export const SalesPortal = ({
         </div>
       )}
 
-      {/* MODAL 6: DELETE CONFIRMATION DIALOG */}
+      {/* =================================================================== */}
+      {/* MODAL 3: DELETE CONFIRMATION                                        */}
+      {/* =================================================================== */}
       {modalType === 'delete-confirm' && deleteTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4" onClick={() => { setModalType(null); setBlockModalTarget(null); setDeleteTarget(null); }}>
-          <div className="bg-white rounded-3xl p-6 sm:p-7 max-w-md w-full shadow-2xl border border-gray-100 animate-scaleIn" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center gap-3 text-rose-600 mb-3">
-              <div className="w-10 h-10 rounded-2xl bg-rose-50 flex items-center justify-center border border-rose-200">
-                <Trash2 className="w-5 h-5 text-rose-600" />
-              </div>
-              <div>
-                <h3 className="text-base font-bold text-gray-900">Confirm Deletion</h3>
-                <p className="text-xs text-rose-700 font-medium">Manager authorization required</p>
-              </div>
-            </div>
-
-            <p className="text-xs text-gray-600 leading-relaxed">
-              Are you sure you want to permanently delete <strong className="text-gray-900">{deleteTarget.title || deleteTarget.id}</strong>? 
-              This action will be audited in the deletion registry.
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4"
+          onClick={() => setModalType(null)}
+        >
+          <div className="bg-white rounded-3xl p-6 max-w-md w-full shadow-2xl border border-gray-100 space-y-4" onClick={(e) => e.stopPropagation()}>
+            <h3 className="text-base font-bold text-rose-800">Archive Order Acknowledgement</h3>
+            <p className="text-xs text-gray-600">
+              Move <strong>{deleteTarget.title}</strong> to CEO Deleted Archive?
             </p>
-
-            <div className="mt-4">
-              <label className="block text-xs font-bold text-gray-700 mb-1">Reason for Deletion *</label>
-              <input
-                type="text"
-                required
-                value={deleteReason}
-                onChange={(e) => setDeleteReason(e.target.value)}
-                placeholder="e.g. Duplicate order / Customer cancelled / Audit removal"
-                className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 bg-gray-50 text-xs focus:bg-white focus:outline-none"
-              />
-            </div>
-
-            <div className="flex items-center justify-end gap-3 pt-5 mt-4 border-t border-gray-100">
-              <button
-                type="button"
-                onClick={() => { setModalType(null); setDeleteTarget(null); setDeleteReason(''); }}
-                className="px-4 py-2 rounded-full text-xs font-bold text-gray-600 hover:bg-gray-100 cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={handleConfirmDelete}
-                className="px-6 py-2 rounded-full text-xs font-bold bg-rose-600 text-white hover:bg-rose-700 transition-all shadow-md active:scale-95 cursor-pointer"
-              >
-                Delete Record
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* MODAL 7: BLOCK CUSTOMER CONFIRMATION DIALOG */}
-      {blockModalTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4" onClick={() => { setModalType(null); setBlockModalTarget(null); setDeleteTarget(null); }}>
-          <div className="bg-white rounded-3xl p-6 sm:p-7 max-w-md w-full shadow-2xl border border-gray-100 animate-scaleIn" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center gap-3 text-rose-600 mb-3">
-              <div className="w-10 h-10 rounded-2xl bg-rose-50 flex items-center justify-center border border-rose-200">
-                <Ban className="w-5 h-5 text-rose-600" />
-              </div>
-              <div>
-                <h3 className="text-base font-bold text-gray-900">Block Customer Account</h3>
-                <p className="text-xs text-rose-700 font-medium">Commercial hold & order booking restriction</p>
-              </div>
-            </div>
-
-            <p className="text-xs text-gray-600 leading-relaxed mb-4">
-              Are you sure you want to block <strong className="text-gray-900">{blockModalTarget.name}</strong> ({blockModalTarget.id})? New sales orders and dispatches will be held until unblocked.
-            </p>
-
-            <div className="mb-4">
-              <label className="block text-xs font-bold text-gray-700 mb-1">Reason for Blocking *</label>
-              <textarea
-                rows={3}
-                value={blockModalTarget.reason || ''}
-                onChange={(e) => setBlockModalTarget({ ...blockModalTarget, reason: e.target.value })}
-                placeholder="e.g. Overdue payment past credit terms, credit limit breached, commercial dispute..."
-                className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 bg-gray-50 text-xs text-gray-800 focus:outline-none focus:ring-2 focus:ring-rose-500 font-medium"
-              />
-            </div>
-
-            <div className="flex items-center justify-end gap-3 pt-3 border-t border-gray-100">
-              <button
-                type="button"
-                onClick={() => setBlockModalTarget(null)}
-                className="px-4 py-2 rounded-full text-xs font-bold text-gray-600 hover:bg-gray-100 transition-all cursor-pointer"
-              >
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setModalType(null)} className="px-4 py-2 rounded-full border border-gray-200 text-xs font-bold cursor-pointer">
                 Cancel
               </button>
               <button
                 type="button"
                 onClick={() => {
-                  try {
-                    blockCustomer(blockModalTarget.id, blockModalTarget.reason || 'Commercial credit hold placed by Sales Manager');
-                    setFeedback({ type: 'info', text: `Customer ${blockModalTarget.id} successfully blocked.` });
-                    setBlockModalTarget(null);
-                    if (modalType === 'detail-view') setModalType(null);
-                  } catch (err) {
-                    setFeedback({ type: 'error', text: err.message });
-                  }
+                  deleteSalesOrder(deleteTarget.id, 'Archived by CEO');
+                  setFeedback({ type: 'info', message: `${deleteTarget.title} moved to archive.` });
+                  setModalType(null);
                 }}
-                className="px-5 py-2 rounded-full text-xs font-bold bg-rose-600 text-white hover:bg-rose-700 transition-all shadow-md active:scale-95 cursor-pointer flex items-center gap-1.5"
+                className="px-4 py-2 rounded-full bg-rose-600 text-white text-xs font-bold cursor-pointer"
               >
-                <Ban className="w-3.5 h-3.5" />
-                <span>Confirm Block</span>
+                Archive OA
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* MODAL 7: BEAUTIFULLY FORMATTED 2-COLUMN SPECIFICATION & AUDIT MODAL (Eye Icon Click) */}
-      {modalType === 'detail-view' && selectedRecord && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4" onClick={() => { setModalType(null); setBlockModalTarget(null); setDeleteTarget(null); }}>
-          <div className="bg-white rounded-3xl p-6 sm:p-7 max-w-2xl w-full shadow-2xl border border-gray-100 animate-scaleIn max-h-[90vh] overflow-y-auto space-y-6" onClick={(e) => e.stopPropagation()}>
-            
-            {/* Modal Header */}
-            <div className="flex items-center justify-between pb-4 border-b border-gray-100">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-2xl bg-purple-100 text-purple-700 flex items-center justify-center border border-purple-200">
-                  {selectedRecord.type === 'customer' && <Building className="w-5 h-5" />}
-                  {selectedRecord.type === 'so' && <ShoppingCart className="w-5 h-5" />}
-                  {selectedRecord.type === 'dispatch' && <Truck className="w-5 h-5" />}
-                  {selectedRecord.type === 'invoice' && <CreditCard className="w-5 h-5" />}
-                  {selectedRecord.type === 'claim' && <ShieldCheck className="w-5 h-5" />}
+      {/* =================================================================== */}
+      {/* MODAL 4: VIEW / PRINT OA CERTIFICATE                                */}
+      {/* =================================================================== */}
+      {modalType === 'detail-view' && selectedRecord && (() => {
+        const oaDoc = selectedRecord.data;
+        const oaNo = oaDoc.oaNo || oaDoc.oa_no || 'OA';
+        const oaStatus = oaDoc.oaStatus || oaDoc.oa_status || 'Pending CEO Approval';
+        return (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4"
+            onClick={() => setModalType(null)}
+          >
+            <div
+              className="bg-white rounded-3xl max-w-2xl w-full shadow-2xl border border-gray-100 overflow-hidden max-h-[88vh] flex flex-col"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="px-6 py-4 border-b border-gray-100 flex items-center justify-between">
+                <div className="flex items-center gap-2.5">
+                  <span className="font-mono font-bold text-sm text-indigo-800">{oaNo}</span>
+                  <span
+                    className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
+                      oaStatus.includes('Acknowledged')
+                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                        : oaStatus.includes('Rejected')
+                        ? 'bg-rose-50 text-rose-700 border-rose-200'
+                        : 'bg-amber-50 text-amber-800 border-amber-200'
+                    }`}
+                  >
+                    {oaStatus}
+                  </span>
                 </div>
-                <div>
-                  <h3 className="text-base font-bold text-gray-900">
-                    {selectedRecord.type === 'customer' && `Customer Specification: ${selectedRecord.data.customer_code}`}
-                    {selectedRecord.type === 'so' && `Sales Order: ${selectedRecord.data.so_no || selectedRecord.data.soNumber}`}
-                    {selectedRecord.type === 'dispatch' && `Delivery Challan: ${selectedRecord.data.dispatch_no || selectedRecord.data.dcNumber}`}
-                    {selectedRecord.type === 'invoice' && `Tax Invoice: ${selectedRecord.data.invoice_no}`}
-                    {selectedRecord.type === 'claim' && `Warranty Claim: ${selectedRecord.data.claim_no}`}
-                  </h3>
-                  <p className="text-xs text-gray-500">Structured Specification & Maker-Checker Audit Trail</p>
-                </div>
+                <button type="button" onClick={() => setModalType(null)} className="text-gray-400 hover:text-black cursor-pointer">
+                  <X className="w-4 h-4" />
+                </button>
               </div>
-              <div className="flex items-center gap-2">
-                <span className={`px-2.5 py-1 rounded-full text-xs font-bold border ${getStatusBadge(selectedRecord.data.status || selectedRecord.data.delivery_status || selectedRecord.data.payment_status)}`}>
-                  {displayStatus(selectedRecord.data.status || selectedRecord.data.delivery_status || selectedRecord.data.payment_status)}
-                </span>
-                <button onClick={() => setModalType(null)} className="text-gray-400 hover:text-black p-1 cursor-pointer">✕</button>
-              </div>
-            </div>
-
-            {/* Structured 2-Column Content */}
-            <div className="space-y-5">
-              
-              {/* CUSTOMER DETAILS */}
-              {selectedRecord.type === 'customer' && (
-                <>
-                  <div className="bg-gray-50/80 p-4 rounded-2xl border border-gray-100">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-purple-700 block mb-3">Organization Profile</span>
-                    <div className="grid grid-cols-2 gap-4 text-xs">
-                      <div>
-                        <span className="text-gray-400 block text-[11px]">Company Name</span>
-                        <span className="font-semibold text-gray-900">{selectedRecord.data.name || selectedRecord.data.customer_name}</span>
-                      </div>
-                      <div>
-                        <span className="text-gray-400 block text-[11px]">Customer Code</span>
-                        <span className="font-mono font-bold text-purple-700">{selectedRecord.data.customer_code}</span>
-                      </div>
-                      <div>
-                        <span className="text-gray-400 block text-[11px]">Contact Person</span>
-                        <span className="font-semibold text-gray-800">{selectedRecord.data.contact_person}</span>
-                      </div>
-                      <div>
-                        <span className="text-gray-400 block text-[11px]">Phone & Email</span>
-                        <span className="text-gray-800">{selectedRecord.data.phone} • {selectedRecord.data.email}</span>
-                      </div>
-                      <div>
-                        <span className="text-gray-400 block text-[11px]">GSTIN</span>
-                        <span className="font-mono text-gray-800">{selectedRecord.data.gstin || 'N/A'}</span>
-                      </div>
-                      <div>
-                        <span className="text-gray-400 block text-[11px]">PAN</span>
-                        <span className="font-mono text-gray-800">{selectedRecord.data.pan || 'N/A'}</span>
-                      </div>
+              <div className="p-6 overflow-y-auto space-y-4 text-xs">
+                <div className="bg-indigo-50/80 p-4 rounded-2xl border border-indigo-200 space-y-3">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <div>
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-700 block">
+                        Order Acknowledgement (OA) Certificate
+                      </span>
+                      <span className="font-mono text-sm font-black text-indigo-950">{oaNo}</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => window.print()}
+                      className="px-3 py-1 rounded-full bg-white border border-indigo-200 text-indigo-800 text-[11px] font-bold hover:bg-indigo-100 cursor-pointer"
+                    >
+                      Print OA
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                    <div>
+                      <span className="text-indigo-500 block text-[10px]">OA Issue Date</span>
+                      <span className="font-mono font-bold text-gray-900">{oaDoc.oa_date || oaDoc.order_date || '—'}</span>
+                    </div>
+                    <div>
+                      <span className="text-indigo-500 block text-[10px]">Customer</span>
+                      <span className="font-semibold text-gray-900">{oaDoc.customerDisplay || oaDoc.customerName}</span>
+                    </div>
+                    <div>
+                      <span className="text-indigo-500 block text-[10px]">Customer PO</span>
+                      <span className="font-mono font-bold text-gray-900">{oaDoc.customer_po_no || 'N/A'}</span>
+                    </div>
+                    <div>
+                      <span className="text-indigo-500 block text-[10px]">FG Item &amp; Model</span>
+                      <span className="font-mono font-bold text-purple-800">{oaDoc.itemCode || oaDoc.item_code}</span>
+                    </div>
+                    <div>
+                      <span className="text-indigo-500 block text-[10px]">OA Quantity</span>
+                      <span className="font-mono font-bold text-gray-900">{oaDoc.qty || oaDoc.orderedQuantity} Nos</span>
+                    </div>
+                    <div>
+                      <span className="text-indigo-500 block text-[10px]">Grand Total</span>
+                      <span className="font-mono font-bold text-purple-900">
+                        ₹{Number(oaDoc.grand_total || oaDoc.total_amount || 0).toLocaleString()}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-indigo-500 block text-[10px]">Delivery Due</span>
+                      <span className="font-mono text-gray-900">{oaDoc.delivery_date || '—'}</span>
+                    </div>
+                    <div>
+                      <span className="text-indigo-500 block text-[10px]">CEO Sign-Off</span>
+                      <span className="font-semibold text-gray-900">{oaDoc.approved_by || 'Pending CEO Authorization'}</span>
                     </div>
                   </div>
-
-                  <div className="bg-gray-50/80 p-4 rounded-2xl border border-gray-100">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-purple-700 block mb-3">Commercial Terms & Address</span>
-                    <div className="grid grid-cols-2 gap-4 text-xs">
-                      <div>
-                        <span className="text-gray-400 block text-[11px]">Credit Limit</span>
-                        <span className="font-mono font-bold text-gray-900 text-sm">₹{Number(selectedRecord.data.credit_limit || 0).toLocaleString()}</span>
-                      </div>
-                      <div>
-                        <span className="text-gray-400 block text-[11px]">Payment Terms</span>
-                        <span className="font-bold text-gray-800">{selectedRecord.data.payment_terms || `${selectedRecord.data.credit_days || 30} Days`}</span>
-                      </div>
-                      <div className="col-span-2">
-                        <span className="text-gray-400 block text-[11px]">Billing Address</span>
-                        <span className="text-gray-800">{selectedRecord.data.billing_address || `${selectedRecord.data.city}, ${selectedRecord.data.state}`}</span>
-                      </div>
-                      <div className="col-span-2">
-                        <span className="text-gray-400 block text-[11px]">Shipping Address</span>
-                        <span className="text-gray-800">{selectedRecord.data.shipping_address || `${selectedRecord.data.city}, ${selectedRecord.data.state} - ${selectedRecord.data.postal_code || '600001'}`}</span>
-                      </div>
-                    </div>
-                  </div>
-                </>
-              )}
-
-              {/* SALES ORDER DETAILS */}
-              {selectedRecord.type === 'so' && (
-                <>
-                  <div className="bg-gray-50/80 p-4 rounded-2xl border border-gray-100">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-purple-700 block mb-3">Order & Customer Information</span>
-                    <div className="grid grid-cols-2 gap-4 text-xs">
-                      <div>
-                        <span className="text-gray-400 block text-[11px]">SO Number</span>
-                        <span className="font-mono font-bold text-purple-700">{selectedRecord.data.so_no || selectedRecord.data.soNumber}</span>
-                      </div>
-                      <div>
-                        <span className="text-gray-400 block text-[11px]">Customer</span>
-                        <span className="font-semibold text-gray-900">{selectedRecord.data.customerName || selectedRecord.data.customer_name}</span>
-                      </div>
-                      <div>
-                        <span className="text-gray-400 block text-[11px]">Customer PO Number</span>
-                        <span className="font-mono font-bold text-gray-800">{selectedRecord.data.customer_po_no || 'N/A'}</span>
-                      </div>
-                      <div>
-                        <span className="text-gray-400 block text-[11px]">Committed Delivery Date</span>
-                        <span className="font-mono text-gray-800">{selectedRecord.data.delivery_date}</span>
-                      </div>
-                      <div>
-                        <span className="text-gray-400 block text-[11px]">Credit Check</span>
-                        <span className="font-bold text-emerald-700">{selectedRecord.data.credit_check || 'OK'}</span>
-                      </div>
-                      <div>
-                        <span className="text-gray-400 block text-[11px]">Grand Total</span>
-                        <span className="font-mono font-bold text-purple-900 text-sm">₹{Number(selectedRecord.data.grand_total || selectedRecord.data.total_amount || 0).toLocaleString()}</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Line Items Table */}
-                  {selectedRecord.data.items && selectedRecord.data.items.length > 0 && (
-                    <div className="border border-gray-200 rounded-2xl overflow-hidden">
-                      <div className="bg-gray-100/80 px-4 py-2 font-bold text-xs text-gray-800">
-                        Ordered Line Items ({selectedRecord.data.items.length})
-                      </div>
-                      <table className="w-full text-left text-xs">
-                        <thead className="bg-gray-50 border-b border-gray-200 text-[10px] text-gray-500 uppercase">
-                          <tr>
-                            <th className="py-2.5 px-4 font-bold">Item Code</th>
-                            <th className="py-2.5 px-4 font-bold">Description</th>
-                            <th className="py-2.5 px-4 text-center font-bold">Qty</th>
-                            <th className="py-2.5 px-4 text-right font-bold">Unit Price</th>
-                            <th className="py-2.5 px-4 text-right font-bold">Total</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-gray-100">
-                          {selectedRecord.data.items.map((it, idx) => (
-                            <tr key={idx} className="hover:bg-gray-50">
-                              <td className="py-2 px-4 font-mono font-bold text-purple-700">{it.item_code}</td>
-                              <td className="py-2 px-4 text-gray-800">{it.item_description || it.item_code}</td>
-                              <td className="py-2 px-4 text-center font-mono font-bold">{it.ordered_quantity}</td>
-                              <td className="py-2 px-4 text-right font-mono">₹{Number(it.unit_price || 0).toLocaleString()}</td>
-                              <td className="py-2 px-4 text-right font-mono font-bold text-gray-900">₹{Number(it.line_total || (it.ordered_quantity * it.unit_price) || 0).toLocaleString()}</td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
+                  {oaDoc.acknowledgement_terms && (
+                    <div className="text-[11px] text-indigo-950 bg-white/80 p-2.5 rounded-xl border border-indigo-100">
+                      <span className="font-bold block text-[10px] text-indigo-600 uppercase">Acknowledgement Terms</span>
+                      {oaDoc.acknowledgement_terms}
                     </div>
                   )}
-                </>
-              )}
-
-              {/* DISPATCH DETAILS */}
-              {selectedRecord.type === 'dispatch' && (
-                <>
-                  <div className="bg-gray-50/80 p-4 rounded-2xl border border-gray-100">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-purple-700 block mb-3">Delivery Challan & Dispatch Logistics</span>
-                    <div className="grid grid-cols-2 gap-4 text-xs">
-                      <div>
-                        <span className="text-gray-400 block text-[11px]">DC Number</span>
-                        <span className="font-mono font-bold text-purple-700">{selectedRecord.data.dispatch_no || selectedRecord.data.dcNumber}</span>
-                      </div>
-                      <div>
-                        <span className="text-gray-400 block text-[11px]">Linked SO Reference</span>
-                        <span className="font-mono text-gray-800">{selectedRecord.data.so_no || selectedRecord.data.soNumber}</span>
-                      </div>
-                      <div>
-                        <span className="text-gray-400 block text-[11px]">Customer</span>
-                        <span className="font-semibold text-gray-900">{selectedRecord.data.customerName || selectedRecord.data.customer_name}</span>
-                      </div>
-                      <div>
-                        <span className="text-gray-400 block text-[11px]">Packed Pump Serial</span>
-                        <span className="font-mono font-bold text-blue-700 text-sm">{selectedRecord.data.pump_serial || selectedRecord.data.pumpSerialNumber}</span>
-                      </div>
-                      <div>
-                        <span className="text-gray-400 block text-[11px]">Transporter</span>
-                        <span className="text-gray-800 font-medium">{selectedRecord.data.transporter || 'VRL Logistics'}</span>
-                      </div>
-                      <div>
-                        <span className="text-gray-400 block text-[11px]">Vehicle Number</span>
-                        <span className="font-mono font-bold text-gray-800">{selectedRecord.data.vehicle_no || 'KA-05-AB-1234'}</span>
-                      </div>
-                      <div>
-                        <span className="text-gray-400 block text-[11px]">Dispatch Date</span>
-                        <span className="font-mono text-gray-800">{selectedRecord.data.dispatch_date || selectedRecord.data.dispatchDate}</span>
-                      </div>
-                      <div>
-                        <span className="text-gray-400 block text-[11px]">E-Way Bill Number</span>
-                        <span className="font-mono text-gray-800">{selectedRecord.data.eway_bill_no || 'EWB-2938472910'}</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  {selectedRecord.data.items && selectedRecord.data.items.length > 0 && (
-                    <div className="border border-gray-200 rounded-2xl overflow-hidden">
-                      <div className="bg-gray-100/80 px-4 py-2 font-bold text-xs text-gray-800">
-                        Dispatched Assemblies ({selectedRecord.data.items.length})
-                      </div>
-                      <table className="w-full text-left text-xs">
-                        <thead className="bg-gray-50 border-b border-gray-200 text-[10px] text-gray-500 uppercase">
-                          <tr>
-                            <th className="py-2.5 px-4 font-bold">Item Code</th>
-                            <th className="py-2.5 px-4 font-bold">Description</th>
-                            <th className="py-2.5 px-4 text-center font-bold">Qty</th>
-                            <th className="py-2.5 px-4 font-bold">Serial Number</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-gray-100">
-                          {selectedRecord.data.items.map((it, idx) => (
-                            <tr key={idx} className="hover:bg-gray-50">
-                              <td className="py-2 px-4 font-mono font-bold text-purple-700">{it.item_code}</td>
-                              <td className="py-2 px-4 text-gray-800">{it.item_description || it.item_code}</td>
-                              <td className="py-2 px-4 text-center font-mono font-bold">{it.quantity || 1}</td>
-                              <td className="py-2 px-4 font-mono font-bold text-blue-700">{it.serial_number || selectedRecord.data.pump_serial}</td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
+                  {oaDoc.rejection_reason && (
+                    <div className="text-[11px] text-rose-800 bg-rose-50 p-2.5 rounded-xl border border-rose-200">
+                      <span className="font-bold block text-[10px] uppercase">CEO Rejection Remarks</span>
+                      {oaDoc.rejection_reason}
                     </div>
                   )}
-                </>
-              )}
-
-              {/* INVOICE DETAILS */}
-              {selectedRecord.type === 'invoice' && (
-                <div className="bg-gray-50/80 p-4 rounded-2xl border border-gray-100">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-purple-700 block mb-3">Tax Invoice Specifications</span>
-                  <div className="grid grid-cols-2 gap-4 text-xs">
-                    <div>
-                      <span className="text-gray-400 block text-[11px]">Invoice Number</span>
-                      <span className="font-mono font-bold text-purple-700">{selectedRecord.data.invoice_no}</span>
-                    </div>
-                    <div>
-                      <span className="text-gray-400 block text-[11px]">Invoice Date</span>
-                      <span className="font-mono text-gray-800">{selectedRecord.data.invoice_date}</span>
-                    </div>
-                    <div>
-                      <span className="text-gray-400 block text-[11px]">Customer</span>
-                      <span className="font-semibold text-gray-900">{selectedRecord.data.customer_name}</span>
-                    </div>
-                    <div>
-                      <span className="text-gray-400 block text-[11px]">Delivery DC Ref</span>
-                      <span className="font-mono text-blue-700">{selectedRecord.data.dispatch_no}</span>
-                    </div>
-                    <div>
-                      <span className="text-gray-400 block text-[11px]">Taxable Value</span>
-                      <span className="font-mono font-semibold text-gray-900">₹{Number(selectedRecord.data.taxable_value || 0).toLocaleString()}</span>
-                    </div>
-                    <div>
-                      <span className="text-gray-400 block text-[11px]">GST 18%</span>
-                      <span className="font-mono text-gray-700">₹{Number(selectedRecord.data.tax || 0).toLocaleString()}</span>
-                    </div>
-                    <div>
-                      <span className="text-gray-400 block text-[11px]">Total Net Payable</span>
-                      <span className="font-mono font-bold text-purple-900 text-sm">₹{Number(selectedRecord.data.total_amount || 0).toLocaleString()}</span>
-                    </div>
-                    <div>
-                      <span className="text-gray-400 block text-[11px]">Payment Due Date</span>
-                      <span className="font-mono font-bold text-gray-800">{selectedRecord.data.due_date}</span>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* WARRANTY DETAILS */}
-              {selectedRecord.type === 'claim' && (
-                <div className="bg-gray-50/80 p-4 rounded-2xl border border-gray-100">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-purple-700 block mb-3">Warranty & RMA Claim Details</span>
-                  <div className="grid grid-cols-2 gap-4 text-xs">
-                    <div>
-                      <span className="text-gray-400 block text-[11px]">Claim Number</span>
-                      <span className="font-mono font-bold text-purple-700">{selectedRecord.data.claim_no}</span>
-                    </div>
-                    <div>
-                      <span className="text-gray-400 block text-[11px]">Pump Serial</span>
-                      <span className="font-mono font-bold text-blue-700 text-sm">{selectedRecord.data.pump_serial}</span>
-                    </div>
-                    <div>
-                      <span className="text-gray-400 block text-[11px]">Customer</span>
-                      <span className="font-semibold text-gray-900">{selectedRecord.data.customer_name}</span>
-                    </div>
-                    <div>
-                      <span className="text-gray-400 block text-[11px]">Registration Date</span>
-                      <span className="font-mono text-gray-800">{selectedRecord.data.created_date || selectedRecord.data.warranty_start}</span>
-                    </div>
-                    <div className="col-span-2">
-                      <span className="text-gray-400 block text-[11px]">Reported Field Issue</span>
-                      <span className="text-gray-800 font-medium">{selectedRecord.data.issue}</span>
-                    </div>
-                    {selectedRecord.data.resolution && (
-                      <div className="col-span-2">
-                        <span className="text-gray-400 block text-[11px]">Resolution & Actions Taken</span>
-                        <span className="text-emerald-800 font-semibold">{selectedRecord.data.resolution}</span>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              )}
-
-              {/* Maker-Checker Audit Footer */}
-              <div className="bg-purple-50/50 p-4 rounded-2xl border border-purple-100">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-purple-800 block mb-2">Maker-Checker Audit Trail</span>
-                <div className="grid grid-cols-2 gap-3 text-xs text-gray-700">
-                  <div>
-                    <span className="text-gray-400 block text-[10px]">Created By</span>
-                    <span className="font-semibold text-gray-900">{selectedRecord.data.created_by || 'Sales Staff'}</span>
-                  </div>
-                  <div>
-                    <span className="text-gray-400 block text-[10px]">Approved / Verified By</span>
-                    <span className="font-semibold text-gray-900">{selectedRecord.data.approved_by || (selectedRecord.data.status === 'Active' || selectedRecord.data.status === 'Confirmed' || selectedRecord.data.status === 'Delivered' ? 'Sales / Dispatch Manager' : 'Pending Authorization')}</span>
-                  </div>
                 </div>
               </div>
-
-            </div>
-
-            {/* Modal Actions */}
-            <div className="flex items-center justify-between pt-4 border-t border-gray-100 flex-wrap gap-2">
-              <div className="flex items-center gap-2 flex-wrap">
-                {selectedRecord.type === 'customer' && isManager && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setEditFormData({ ...selectedRecord.data });
-                      setModalType('edit-customer');
-                    }}
-                    className="flex items-center gap-1.5 px-3.5 py-1.5 bg-purple-50 text-purple-700 border border-purple-200 rounded-full text-xs font-bold hover:bg-purple-100 transition-all cursor-pointer shadow-2xs"
-                  >
-                    <Edit3 className="w-3.5 h-3.5" />
-                    <span>Edit Customer</span>
-                  </button>
-                )}
-                {isManager && selectedRecord.type === 'customer' && ((selectedRecord.data.status || '').toUpperCase() === 'DRAFT' || (selectedRecord.data.status || '').toUpperCase() === 'PENDING_APPROVAL' || (selectedRecord.data.status || '').toUpperCase() === 'PENDING APPROVAL') && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      approveCustomer(selectedRecord.data.customer_code);
-                      setFeedback({ type: 'success', text: `Customer ${selectedRecord.data.customer_code} Approved!` });
-                      setModalType(null);
-                    }}
-                    className="px-4 py-1.5 bg-emerald-700 text-white rounded-full text-xs font-bold hover:bg-emerald-800 transition-all cursor-pointer shadow-2xs"
-                  >
-                    Approve Customer
-                  </button>
-                )}
-                {isManager && selectedRecord.type === 'customer' && (selectedRecord.data.status === 'Active' || (selectedRecord.data.status || '').toUpperCase() === 'APPROVED') && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setBlockModalTarget({
-                        id: selectedRecord.data.customer_code,
-                        name: selectedRecord.data.name || selectedRecord.data.customer_name,
-                        reason: 'Commercial credit hold placed by Sales Manager'
-                      });
-                    }}
-                    className="flex items-center gap-1.5 px-3.5 py-1.5 bg-rose-50 text-rose-700 border border-rose-200 rounded-full text-xs font-bold hover:bg-rose-100 transition-all cursor-pointer"
-                  >
-                    <Ban className="w-3.5 h-3.5" />
-                    <span>Block Customer</span>
-                  </button>
-                )}
-                {isManager && selectedRecord.type === 'customer' && (selectedRecord.data.status || '').toUpperCase() === 'BLOCKED' && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      try {
-                        unblockCustomer(selectedRecord.data.customer_code);
-                        setFeedback({ type: 'success', text: `Customer ${selectedRecord.data.customer_code} unblocked & restored to Active.` });
-                        setModalType(null);
-                      } catch (err) {
-                        setFeedback({ type: 'error', text: err.message });
-                      }
-                    }}
-                    className="flex items-center gap-1.5 px-3.5 py-1.5 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-full text-xs font-bold hover:bg-emerald-100 transition-all cursor-pointer"
-                  >
-                    <Check className="w-3.5 h-3.5" />
-                    <span>Unblock Customer</span>
-                  </button>
-                )}
-                {isManager && selectedRecord.type === 'so' && ((selectedRecord.data.status || '').toUpperCase() === 'DRAFT' || (selectedRecord.data.status || '').toUpperCase() === 'PENDING_APPROVAL' || (selectedRecord.data.status || '').toUpperCase() === 'PENDING APPROVAL') && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      approveSalesOrder(selectedRecord.data.so_no || selectedRecord.data.soNumber);
-                      setFeedback({ type: 'success', text: `Sales Order Confirmed & Released!` });
-                      setModalType(null);
-                    }}
-                    className="px-4 py-1.5 bg-emerald-700 text-white rounded-full text-xs font-bold hover:bg-emerald-800 transition-all cursor-pointer shadow-2xs"
-                  >
-                    Approve Order
-                  </button>
-                )}
-                {selectedRecord.type === 'dispatch' && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setEditFormData({ ...selectedRecord.data });
-                      setModalType('edit-dispatch');
-                    }}
-                    className="flex items-center gap-1.5 px-3.5 py-1.5 bg-purple-50 text-purple-700 border border-purple-200 rounded-full text-xs font-bold hover:bg-purple-100 transition-all cursor-pointer shadow-2xs"
-                  >
-                    <Truck className="w-3.5 h-3.5" />
-                    <span>Update Status & Transit</span>
-                  </button>
-                )}
-                {selectedRecord.type === 'dispatch' && ((selectedRecord.data.status || selectedRecord.data.delivery_status || '').toUpperCase() === 'PREPARED') && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const dcNo = selectedRecord.data.dispatch_no || selectedRecord.data.dcNumber;
-                      updateDispatch(dcNo, { status: 'Dispatched', delivery_status: 'Dispatched' });
-                      setFeedback({ type: 'success', text: `DC ${dcNo} marked as Dispatched!` });
-                      setModalType(null);
-                    }}
-                    className="px-3.5 py-1.5 bg-blue-600 text-white rounded-full text-xs font-bold hover:bg-blue-700 transition-all cursor-pointer shadow-2xs"
-                  >
-                    Mark Dispatched
-                  </button>
-                )}
-                {selectedRecord.type === 'dispatch' && ((selectedRecord.data.status || selectedRecord.data.delivery_status || '').toUpperCase() === 'DISPATCHED') && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const dcNo = selectedRecord.data.dispatch_no || selectedRecord.data.dcNumber;
-                      updateDispatch(dcNo, { status: 'In Transit', delivery_status: 'In Transit' });
-                      setFeedback({ type: 'success', text: `DC ${dcNo} marked as In Transit!` });
-                      setModalType(null);
-                    }}
-                    className="px-3.5 py-1.5 bg-amber-600 text-white rounded-full text-xs font-bold hover:bg-amber-700 transition-all cursor-pointer shadow-2xs"
-                  >
-                    Mark In Transit
-                  </button>
-                )}
-                {selectedRecord.type === 'dispatch' && (((selectedRecord.data.status || selectedRecord.data.delivery_status || '').toUpperCase() === 'IN TRANSIT') || ((selectedRecord.data.status || selectedRecord.data.delivery_status || '').toUpperCase() === 'DISPATCHED')) && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const dcNo = selectedRecord.data.dispatch_no || selectedRecord.data.dcNumber;
-                      updateDispatch(dcNo, { status: 'Delivered', delivery_status: 'Delivered' });
-                      setFeedback({ type: 'success', text: `DC ${dcNo} marked as Delivered!` });
-                      setModalType(null);
-                    }}
-                    className="px-3.5 py-1.5 bg-emerald-600 text-white rounded-full text-xs font-bold hover:bg-emerald-700 transition-all cursor-pointer shadow-2xs"
-                  >
-                    Mark Delivered
-                  </button>
-                )}
+              <div className="px-6 py-4 border-t border-gray-100 flex items-center justify-end gap-2 bg-gray-50/70">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedOaNo(oaNo);
+                    setModalType(null);
+                    handleNav('forecast', 'ALL');
+                  }}
+                  className="px-4 py-2 rounded-full bg-purple-50 border border-purple-200 text-purple-800 text-xs font-bold hover:bg-purple-100 cursor-pointer inline-flex items-center gap-1.5"
+                >
+                  <Calendar className="w-3.5 h-3.5" />
+                  <span>Open Forecast Calendar</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setModalType(null)}
+                  className="px-5 py-2 rounded-full bg-[#272727] text-white text-xs font-bold cursor-pointer"
+                >
+                  Close
+                </button>
               </div>
-
-              <button
-                type="button"
-                onClick={() => setModalType(null)}
-                className="px-6 py-2 rounded-full text-xs font-bold bg-gray-100 text-gray-800 hover:bg-gray-200 transition-all cursor-pointer"
-              >
-                Close
-              </button>
             </div>
-
           </div>
-        </div>
-      )}
-
+        );
+      })()}
     </div>
   );
 };

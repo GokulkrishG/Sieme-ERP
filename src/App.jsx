@@ -18,6 +18,7 @@ import { ProtectedRoute } from './components/auth/ProtectedRoute';
 import { OverviewDashboard } from './components/dashboard/OverviewDashboard';
 import { SectionShell } from './components/layout/SectionShell';
 import { AdminPortal } from './components/portals/AdminPortal';
+import { CeoPortal } from './components/portals/CeoPortal';
 import { EngineeringPortal } from './components/portals/EngineeringPortal';
 import { PurchasePortal } from './components/portals/PurchasePortal';
 
@@ -45,7 +46,7 @@ function AppContent() {
 
   const activeRole = useErpStore((s) => s.activeRole);
   const isAdminRole = activeRole === 'SUPER_ADMIN' || activeRole === 'ADMIN';
-  const isAdmin = activeRole === 'CEO' || activeRole === 'MANAGEMENT_VIEWER' || activeRole === 'MANAGEMENT';
+  const isAdmin = activeRole === 'CEO' || activeRole === 'MANAGEMENT';
 
   // Real-time Cross-Tab Multi-Creator Concurrency Synchronization
   useEffect(() => {
@@ -106,6 +107,8 @@ function AppContent() {
               <ProtectedRoute>
                 {isAdminRole ? (
                   <Navigate to="/admin/users" replace />
+                ) : isAdmin ? (
+                  <OverviewDashboard {...sharedProps} />
                 ) : (
                   <SectionShell 
                     sectionKey="overview" 
@@ -336,12 +339,21 @@ function AppContent() {
             }
           />
 
-          {/* MANAGEMENT MODULE (KPIs & Executive Oversight — No Credentials) */}
+          {/* MANAGEMENT KPI DASHBOARD (Pure Executive KPIs — Always Separate) */}
           <Route
             path="/management"
             element={
               <ProtectedRoute>
                 <OverviewDashboard {...sharedProps} />
+              </ProtectedRoute>
+            }
+          />
+          {/* CEO APPROVALS PORTAL (Separate Sidebar Governance for Item, BOM & Dept Approvals) */}
+          <Route
+            path="/ceo-approvals"
+            element={
+              <ProtectedRoute>
+                <CeoPortal {...sharedProps} />
               </ProtectedRoute>
             }
           />
@@ -396,7 +408,7 @@ function AppContent() {
             }
           />
 
-          {/* Engineering Portal for Engineering Creator & Manager */}
+          {/* Engineering Portal for Engineering Staff */}
           <Route
             path="/engineering"
             element={
@@ -406,15 +418,15 @@ function AppContent() {
             }
           />
 
-          {/* Sales Portal */}
+          {/* Sales Portal (Order Acknowledgements OA & Calendar Delivery Forecast — Approved by CEO) */}
           <Route
             path="/sales"
             element={
               <ProtectedRoute>
                 <SectionShell 
                   sectionKey="sales" 
-                  title="Sales & Dispatch" 
-                  subtitle="Customers, Sales Orders & Customer Dispatches" 
+                  title="Order Acknowledgements (OA) & Forecast" 
+                  subtitle="Create Order Acknowledgements (OA) for CEO approval and plan calendar-based delivery forecasts" 
                   {...sharedProps} 
                 />
               </ProtectedRoute>

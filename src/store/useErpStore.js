@@ -445,6 +445,9 @@ const loadInitialState = () => {
       const seededBase = {
         ...initialErpState,
         ...INITIAL_ENTERPRISE_SEED,
+        employees: (INITIAL_ENTERPRISE_SEED.employees || []).filter(
+          (e) => e.role !== 'ENGINEERING_MANAGER' && e.role !== 'SALES_MANAGER' && e.role !== 'MANAGEMENT_VIEWER'
+        ),
         items: INITIAL_ENTERPRISE_SEED.items.map((it) => hydrateItemMrpFields(hydrateItemStatus(it))),
         boms: INITIAL_ENTERPRISE_SEED.boms.map(hydrateBomStatus),
         vendors: INITIAL_PARTNERS,
@@ -799,7 +802,11 @@ const loadInitialState = () => {
       ...initialErpState,
       ...INITIAL_ENTERPRISE_SEED,
       ...parsed,
-      employees: reconciledEmployees,
+      employees: reconciledEmployees.filter((e) => e.role !== 'ENGINEERING_MANAGER' && e.role !== 'MANAGEMENT_VIEWER' && e.role !== 'SALES_MANAGER'),
+      activeRole: (parsed.activeRole === 'ENGINEERING_MANAGER' || parsed.activeRole === 'MANAGEMENT_VIEWER' || parsed.activeRole === 'SALES_MANAGER') ? 'CEO' : parsed.activeRole,
+      currentEmployee: (parsed.currentEmployee?.role === 'ENGINEERING_MANAGER' || parsed.currentEmployee?.role === 'MANAGEMENT_VIEWER' || parsed.currentEmployee?.role === 'SALES_MANAGER')
+        ? { ...parsed.currentEmployee, role: 'CEO' }
+        : parsed.currentEmployee,
       deletedEmployees: Array.isArray(parsed.deletedEmployees) ? parsed.deletedEmployees : [],
       items: reconciledItems,
       boms: reconciledBoms,
@@ -855,6 +862,7 @@ const loadInitialState = () => {
         }
       },
       salesForecasts: (parsed.salesForecasts && parsed.salesForecasts.length > 0) ? parsed.salesForecasts : INITIAL_SALES_FORECASTS,
+      oaForecasts: parsed.oaForecasts || [],
       mrpDemandOrders: (parsed.mrpDemandOrders && parsed.mrpDemandOrders.length > 0) ? parsed.mrpDemandOrders : INITIAL_MRP_DEMAND_ORDERS,
       mrpManualPlanned: (parsed.mrpManualPlanned && parsed.mrpManualPlanned.length > 0) ? parsed.mrpManualPlanned : INITIAL_MRP_MANUAL_PLANNED,
       mrpRuns: parsed.mrpRuns || [],
@@ -862,6 +870,8 @@ const loadInitialState = () => {
       mrpDemands: parsed.mrpDemands || [],
       mrpSupplies: parsed.mrpSupplies || [],
       mrpNetRequirements: parsed.mrpNetRequirements || [],
+      mrpDateSchedule: parsed.mrpDateSchedule || [],
+  mrpItemSummaries: parsed.mrpItemSummaries || [],
       mrpProposals: parsed.mrpProposals || [],
       mrpPegging: parsed.mrpPegging || [],
       mrpExceptions: parsed.mrpExceptions || [],
@@ -949,12 +959,15 @@ const saveStateToStorage = (state) => {
       auditLogs: state.auditLogs,
       mrpConfig: state.mrpConfig,
       salesForecasts: state.salesForecasts,
+      oaForecasts: state.oaForecasts || [],
       mrpDemandOrders: state.mrpDemandOrders,
       mrpRuns: state.mrpRuns,
       mrpRunDetails: state.mrpRunDetails,
       mrpDemands: state.mrpDemands,
       mrpSupplies: state.mrpSupplies,
       mrpNetRequirements: state.mrpNetRequirements,
+      mrpDateSchedule: state.mrpDateSchedule || [],
+  mrpItemSummaries: state.mrpItemSummaries || [],
       mrpProposals: state.mrpProposals,
       mrpManualPlanned: state.mrpManualPlanned,
       mrpPegging: state.mrpPegging,
@@ -1178,10 +1191,33 @@ const propagateItemToDownstream = (state, updatedItem, prevItem = null) => {
     };
   });
 
-  const salesOrders = (state.salesOrders || []).map((so) =>
-    matchesItem(so.item_code || so.productCode, null) && !['Completed', 'Cancelled'].includes(so.status)
-      ? { ...so, item_code: nextCode, ...(nextModel ? { productModel: nextName || nextModel } : {}) }
-      : so
+  const salesOrders = (state.salesOrders || []).map((so) => {
+    const isHdr = matchesItem(so.item_code || so.productCode, null);
+    const hasLine = (so.items || []).some((it) => matchesItem(it.item_code, it.item_id));
+    if ((!isHdr && !hasLine) || ['Completed', 'Cancelled'].includes(so.status)) return so;
+    return {
+      ...so,
+      ...(isHdr ? { item_code: nextCode, productCode: nextCode, productModel: nextName || nextModel || so.productModel } : {}),
+      ...(so.items ? {
+        items: so.items.map((it) =>
+          matchesItem(it.item_code, it.item_id)
+            ? { ...it, item_code: nextCode, item_description: nextName || it.item_description }
+            : it
+        )
+      } : {})
+    };
+  });
+
+  const oaForecasts = (state.oaForecasts || []).map((fc) =>
+    matchesItem(fc.itemCode, null)
+      ? { ...fc, itemCode: nextCode, itemName: nextName || fc.itemName }
+      : fc
+  );
+
+  const salesForecasts = (state.salesForecasts || []).map((fc) =>
+    matchesItem(fc.itemCode, null)
+      ? { ...fc, itemCode: nextCode, itemName: nextName || fc.itemName }
+      : fc
   );
 
   return {
@@ -1203,7 +1239,9 @@ const propagateItemToDownstream = (state, updatedItem, prevItem = null) => {
     jobWorkReturns,
     pumpAssemblies: syncAssemblies(state.pumpAssemblies),
     assemblies: syncAssemblies(state.assemblies),
-    salesOrders
+    salesOrders,
+    oaForecasts,
+    salesForecasts
   };
 };
 
@@ -1457,6 +1495,7 @@ export const useErpStore = create((set, get) => ({
       serialGenealogies: refreshed.serialGenealogies || state.serialGenealogies || [],
       mrpConfig: refreshed.mrpConfig || state.mrpConfig,
       salesForecasts: refreshed.salesForecasts || state.salesForecasts,
+      oaForecasts: refreshed.oaForecasts || state.oaForecasts || [],
       mrpDemandOrders: refreshed.mrpDemandOrders || state.mrpDemandOrders,
       mrpRuns: refreshed.mrpRuns || state.mrpRuns,
       mrpProposals: refreshed.mrpProposals || state.mrpProposals,
@@ -1678,10 +1717,15 @@ export const useErpStore = create((set, get) => ({
     const cleanPass = (password || '').trim();
     const strippedUser = cleanUser.replace(/[-\s_]/g, '');
 
+    const REMOVED_ROLES = new Set(['ENGINEERING_MANAGER', 'SALES_MANAGER', 'MANAGEMENT_VIEWER']);
+    const effectiveUser = cleanUser === 'ceo@sieme.com' ? 'management@sieme.com' : cleanUser;
+    const strippedEffective = effectiveUser.replace(/[-\s_]/g, '');
+
     // Source of truth: sync with latest persisted employees from LocalStorage without dropping in-memory state
-    let allEmployees = [...(get().employees || (INITIAL_ENTERPRISE_SEED && INITIAL_ENTERPRISE_SEED.employees) || [])];
+    let allEmployees = [...(get().employees || (INITIAL_ENTERPRISE_SEED && INITIAL_ENTERPRISE_SEED.employees) || [])]
+      .filter((e) => !REMOVED_ROLES.has(e.role));
     if (allEmployees.length === 0 && INITIAL_ENTERPRISE_SEED && Array.isArray(INITIAL_ENTERPRISE_SEED.employees)) {
-      allEmployees = [...INITIAL_ENTERPRISE_SEED.employees];
+      allEmployees = INITIAL_ENTERPRISE_SEED.employees.filter((e) => !REMOVED_ROLES.has(e.role));
     }
     if (typeof window !== 'undefined') {
       try {
@@ -1691,7 +1735,7 @@ export const useErpStore = create((set, get) => ({
           if (parsed && Array.isArray(parsed.employees) && parsed.employees.length > 0) {
             const memoryEmails = new Set(allEmployees.map(e => e.email?.toLowerCase()));
             for (const pe of parsed.employees) {
-              if (!memoryEmails.has(pe.email?.toLowerCase())) {
+              if (!REMOVED_ROLES.has(pe.role) && !memoryEmails.has(pe.email?.toLowerCase())) {
                 allEmployees.push(pe);
               }
             }
@@ -1710,12 +1754,12 @@ export const useErpStore = create((set, get) => ({
       const ePass = (e.password || 'Sieme@123').trim();
 
       const matchesUser = 
-        eEmail === cleanUser ||
-        eCode === cleanUser ||
-        eId === cleanUser ||
-        eName === cleanUser ||
-        eId.replace(/[-\s_]/g, '') === strippedUser ||
-        eCode.replace(/[-\s_]/g, '') === strippedUser;
+        eEmail === effectiveUser ||
+        eCode === effectiveUser ||
+        eId === effectiveUser ||
+        eName === effectiveUser ||
+        eId.replace(/[-\s_]/g, '') === strippedEffective ||
+        eCode.replace(/[-\s_]/g, '') === strippedEffective;
 
       const matchesPass = ePass === cleanPass;
 
@@ -1724,23 +1768,25 @@ export const useErpStore = create((set, get) => ({
 
     // Fallback: check seed employees if not in current store array
     if (!employee) {
-      const seedEmp = INITIAL_ENTERPRISE_SEED.employees.find((e) => {
-        const sEmail = (e.email || '').trim().toLowerCase();
-        const sCode = (e.code || '').trim().toLowerCase();
-        const sId = (e.id || '').trim().toLowerCase();
-        const sName = (e.name || '').trim().toLowerCase();
-        const sPass = (e.password || 'Sieme@123').trim();
+      const seedEmp = INITIAL_ENTERPRISE_SEED.employees
+        .filter((e) => !REMOVED_ROLES.has(e.role))
+        .find((e) => {
+          const sEmail = (e.email || '').trim().toLowerCase();
+          const sCode = (e.code || '').trim().toLowerCase();
+          const sId = (e.id || '').trim().toLowerCase();
+          const sName = (e.name || '').trim().toLowerCase();
+          const sPass = (e.password || 'Sieme@123').trim();
 
-        const matchesUser = 
-          sEmail === cleanUser ||
-          sCode === cleanUser ||
-          sId === cleanUser ||
-          sName === cleanUser ||
-          sId.replace(/[-\s_]/g, '') === strippedUser ||
-          sCode.replace(/[-\s_]/g, '') === strippedUser;
+          const matchesUser = 
+            sEmail === effectiveUser ||
+            sCode === effectiveUser ||
+            sId === effectiveUser ||
+            sName === effectiveUser ||
+            sId.replace(/[-\s_]/g, '') === strippedEffective ||
+            sCode.replace(/[-\s_]/g, '') === strippedEffective;
 
-        return matchesUser && sPass === cleanPass;
-      });
+          return matchesUser && sPass === cleanPass;
+        });
 
       if (seedEmp) {
         employee = { ...seedEmp, password: seedEmp.password || 'Sieme@123' };
@@ -1930,8 +1976,8 @@ export const useErpStore = create((set, get) => ({
         {
           id: `NOTIF-${Date.now()}`,
           department: 'Engineering',
-          targetRole: 'ENGINEERING_MANAGER',
-          title: initialStatus === 'DRAFT' ? 'Item Master Draft Created' : 'Item Master Pending Approval',
+          targetRole: 'CEO',
+          title: initialStatus === 'DRAFT' ? 'Item Master Draft Created' : 'Item Master Pending CEO Approval',
           message: `${newItem.code} - ${newItem.name} (${initialStatus}) by ${newItem.createdBy}`,
           timestamp: new Date().toISOString(),
           read: false
@@ -1986,9 +2032,22 @@ export const useErpStore = create((set, get) => ({
         return i;
       });
       const synced = savedItem ? propagateItemToDownstream(state, savedItem, existing) : {};
+      const isCeoEdit = ['CEO', 'MANAGEMENT'].includes(String(get().activeRole || currentEmp?.role || '').toUpperCase());
       return {
         items: nextItems,
         ...synced,
+        notifications: [
+          {
+            id: `NOTIF-ITM-UPD-${Date.now()}`,
+            department: 'Engineering',
+            targetRole: isCeoEdit ? 'ENGINEERING_STAFF' : 'CEO',
+            title: isCeoEdit ? 'Item Updated by CEO' : 'Item Updated by Engineering Staff',
+            message: `Item ${savedItem?.code || existing.code} (${savedItem?.name || existing.name}) updated by ${currentEmp?.name || (isCeoEdit ? 'CEO' : 'Engineering Staff')}.`,
+            timestamp: new Date().toISOString(),
+            read: false
+          },
+          ...(state.notifications || [])
+        ],
         auditLogs: [
           {
             id: `AUD-${Date.now()}`,
@@ -2020,9 +2079,9 @@ export const useErpStore = create((set, get) => ({
         {
           id: `NOTIF-${Date.now()}`,
           department: 'Engineering',
-          targetRole: 'ENGINEERING_MANAGER',
-          title: 'Item Submitted For Approval',
-          message: `Item ${item.code} - ${item.name} submitted for review by ${currentEmp?.name || 'Engineering Creator'}`,
+          targetRole: 'CEO',
+          title: 'Item Submitted For CEO Approval',
+          message: `Item ${item.code} - ${item.name} submitted for Management / CEO approval by ${currentEmp?.name || 'Engineering Staff'}`,
           timestamp: new Date().toISOString(),
           read: false
         },
@@ -2045,7 +2104,7 @@ export const useErpStore = create((set, get) => ({
     const item = get().items.find(i => i.id === itemId || i.code === itemId);
     if (!item) throw new Error('Item not found.');
 
-    const approverName = approverEmployee?.name || (typeof approverEmployee === 'string' ? approverEmployee : 'Vikram Patel (Engineering Manager)');
+    const approverName = approverEmployee?.name || (typeof approverEmployee === 'string' ? approverEmployee : 'Executive Management (CEO)');
     const approverId = approverEmployee?.id || null;
 
     get()._updateAndSave((state) => ({
@@ -2058,6 +2117,18 @@ export const useErpStore = create((set, get) => ({
         approvalRemarks: remarks,
         rejectionReason: null
       } : i),
+      notifications: [
+        {
+          id: `NOTIF-ITM-APR-${Date.now()}`,
+          department: 'Engineering',
+          targetRole: 'ENGINEERING_STAFF',
+          title: 'Item Approved by CEO',
+          message: `Item ${item.code} (${item.name}) was approved by ${approverName} and released to MRP & Procurement.`,
+          timestamp: new Date().toISOString(),
+          read: false
+        },
+        ...(state.notifications || [])
+      ],
       auditLogs: [
         {
           id: `AUD-${Date.now()}`,
@@ -2075,7 +2146,7 @@ export const useErpStore = create((set, get) => ({
     const item = get().items.find(i => i.id === itemId || i.code === itemId);
     if (!item) throw new Error('Item not found.');
 
-    const rejecterName = approverEmployee?.name || (typeof approverEmployee === 'string' ? approverEmployee : 'Vikram Patel (Engineering Manager)');
+    const rejecterName = approverEmployee?.name || (typeof approverEmployee === 'string' ? approverEmployee : 'Executive Management (CEO)');
 
     get()._updateAndSave((state) => ({
       items: state.items.map(i => (i.id === itemId || i.code === itemId) ? {
@@ -2089,8 +2160,8 @@ export const useErpStore = create((set, get) => ({
         {
           id: `NOTIF-${Date.now()}`,
           department: 'Engineering',
-          targetRole: 'ENGINEERING_CREATOR',
-          title: 'Item Master Rejected',
+          targetRole: 'ENGINEERING_STAFF',
+          title: 'Item Master Rejected by CEO',
           message: `Item ${item.code} returned with reason: ${reason}`,
           timestamp: new Date().toISOString(),
           read: false
@@ -2128,7 +2199,7 @@ export const useErpStore = create((set, get) => ({
       status: 'DELETED',
       isDeleted: true,
       deletedAt: new Date().toISOString(),
-      deletedBy: get().currentEmployee ? get().currentEmployee.name : 'Engineering Manager',
+      deletedBy: get().currentEmployee ? get().currentEmployee.name : 'Executive Management (CEO)',
       deletionReason: reason || 'Deleted from Item Master',
       usageCount,
       usageSummary
@@ -2159,7 +2230,7 @@ export const useErpStore = create((set, get) => ({
       status: 'DRAFT', // Restores into Draft so Creator/Manager can review before re-activation
       isDeleted: false,
       restoredAt: new Date().toISOString(),
-      restoredBy: get().currentEmployee ? get().currentEmployee.name : 'Engineering Manager'
+      restoredBy: get().currentEmployee ? get().currentEmployee.name : 'Executive Management (CEO)'
     };
 
     get()._updateAndSave((state) => ({
@@ -2170,7 +2241,7 @@ export const useErpStore = create((set, get) => ({
           id: `AUD-${Date.now()}`,
           action: 'RESTORE_ITEM',
           details: `Restored deleted item ${restoredItem.code} back into Drafts`,
-          actor: state.currentEmployee ? state.currentEmployee.name : 'Engineering Manager',
+          actor: state.currentEmployee ? state.currentEmployee.name : 'Executive Management (CEO)',
           timestamp: new Date().toISOString()
         },
         ...state.auditLogs
@@ -2279,8 +2350,8 @@ export const useErpStore = create((set, get) => ({
         {
           id: `NOTIF-${Date.now()}`,
           department: 'Engineering',
-          targetRole: 'ENGINEERING_MANAGER',
-          title: initialStatus === 'DRAFT' ? 'BOM Draft Created' : 'BOM Pending Approval',
+          targetRole: 'CEO',
+          title: initialStatus === 'DRAFT' ? 'BOM Draft Created' : 'BOM Pending CEO Approval',
           message: `BOM ${newBOM.bomNumber} for ${newBOM.productModel} (${initialStatus}) by ${newBOM.createdBy}`,
           timestamp: new Date().toISOString(),
           read: false
@@ -2334,9 +2405,22 @@ export const useErpStore = create((set, get) => ({
         return b;
       });
       const synced = propagateBomToDownstream(state, savedBom);
+      const isCeoEdit = ['CEO', 'MANAGEMENT'].includes(String(get().activeRole || currentEmp?.role || '').toUpperCase());
       return {
         boms: nextBoms,
         ...synced,
+        notifications: [
+          {
+            id: `NOTIF-BOM-UPD-${Date.now()}`,
+            department: 'Engineering',
+            targetRole: isCeoEdit ? 'ENGINEERING_STAFF' : 'CEO',
+            title: isCeoEdit ? 'BOM Updated by CEO' : 'BOM Updated by Engineering Staff',
+            message: `BOM ${savedBom.bomNumber || existing.bomNumber} updated by ${currentEmp?.name || (isCeoEdit ? 'CEO' : 'Engineering Staff')}.`,
+            timestamp: new Date().toISOString(),
+            read: false
+          },
+          ...(state.notifications || [])
+        ],
         auditLogs: [
           {
             id: `AUD-${Date.now()}`,
@@ -2368,9 +2452,9 @@ export const useErpStore = create((set, get) => ({
         {
           id: `NOTIF-${Date.now()}`,
           department: 'Engineering',
-          targetRole: 'ENGINEERING_MANAGER',
-          title: 'BOM Submitted For Approval',
-          message: `BOM ${bom.bomNumber} for ${bom.productModel} submitted by ${currentEmp?.name || 'Engineering Creator'}`,
+          targetRole: 'CEO',
+          title: 'BOM Submitted For CEO Approval',
+          message: `BOM ${bom.bomNumber} for ${bom.productModel} submitted for Management / CEO approval by ${currentEmp?.name || 'Engineering Staff'}`,
           timestamp: new Date().toISOString(),
           read: false
         },
@@ -2393,7 +2477,7 @@ export const useErpStore = create((set, get) => ({
     const bom = get().boms.find(b => b.id === bomId || b.bomNumber === bomId);
     if (!bom) throw new Error('BOM not found.');
 
-    const approverName = approverEmployee?.name || (typeof approverEmployee === 'string' ? approverEmployee : 'Vikram Patel (Engineering Manager)');
+    const approverName = approverEmployee?.name || (typeof approverEmployee === 'string' ? approverEmployee : 'Executive Management (CEO)');
 
     get()._updateAndSave((state) => ({
       boms: state.boms.map(b => (b.id === bomId || b.bomNumber === bomId) ? {
@@ -2415,6 +2499,18 @@ export const useErpStore = create((set, get) => ({
         }
         return pr;
       }),
+      notifications: [
+        {
+          id: `NOTIF-BOM-APR-${Date.now()}`,
+          department: 'Engineering',
+          targetRole: 'ENGINEERING_STAFF',
+          title: 'BOM Approved by CEO',
+          message: `BOM ${bom.bomNumber} was approved by ${approverName} and released to Production & MRP.`,
+          timestamp: new Date().toISOString(),
+          read: false
+        },
+        ...(state.notifications || [])
+      ],
       auditLogs: [
         {
           id: `AUD-${Date.now()}`,
@@ -2432,7 +2528,7 @@ export const useErpStore = create((set, get) => ({
     const bom = get().boms.find(b => b.id === bomId || b.bomNumber === bomId);
     if (!bom) throw new Error('BOM not found.');
 
-    const rejecterName = approverEmployee?.name || (typeof approverEmployee === 'string' ? approverEmployee : 'Vikram Patel (Engineering Manager)');
+    const rejecterName = approverEmployee?.name || (typeof approverEmployee === 'string' ? approverEmployee : 'Executive Management (CEO)');
 
     get()._updateAndSave((state) => ({
       boms: state.boms.map(b => (b.id === bomId || b.bomNumber === bomId) ? {
@@ -2459,8 +2555,8 @@ export const useErpStore = create((set, get) => ({
         {
           id: `NOTIF-${Date.now()}`,
           department: 'Engineering',
-          targetRole: 'ENGINEERING_CREATOR',
-          title: 'BOM Rejected',
+          targetRole: 'ENGINEERING_STAFF',
+          title: 'BOM Rejected by CEO',
           message: `BOM ${bom.bomNumber} returned with reason: ${reason}`,
           timestamp: new Date().toISOString(),
           read: false
@@ -2489,7 +2585,7 @@ export const useErpStore = create((set, get) => ({
       status: 'DELETED',
       isDeleted: true,
       deletedAt: new Date().toISOString(),
-      deletedBy: get().currentEmployee ? get().currentEmployee.name : 'Engineering Manager',
+      deletedBy: get().currentEmployee ? get().currentEmployee.name : 'Executive Management (CEO)',
       deletionReason: reason || 'Deleted from BOM Master',
       componentsCount: bom.components?.length || 0
     };
@@ -2519,7 +2615,7 @@ export const useErpStore = create((set, get) => ({
       status: 'DRAFT',
       isDeleted: false,
       restoredAt: new Date().toISOString(),
-      restoredBy: get().currentEmployee ? get().currentEmployee.name : 'Engineering Manager'
+      restoredBy: get().currentEmployee ? get().currentEmployee.name : 'Executive Management (CEO)'
     };
 
     get()._updateAndSave((state) => ({
@@ -2530,7 +2626,7 @@ export const useErpStore = create((set, get) => ({
           id: `AUD-${Date.now()}`,
           action: 'RESTORE_BOM',
           details: `Restored deleted BOM ${restoredBom.bomNumber} back into Drafts`,
-          actor: state.currentEmployee ? state.currentEmployee.name : 'Engineering Manager',
+          actor: state.currentEmployee ? state.currentEmployee.name : 'Executive Management (CEO)',
           timestamp: new Date().toISOString()
         },
         ...state.auditLogs
@@ -4629,7 +4725,7 @@ export const useErpStore = create((set, get) => ({
     );
 
     const newMO = {
-      id: `MO-${Date.now()}`,
+      id: `MO-${Date.now()}-${count}`,
       moNumber,
       requisitionNo: moData.requisitionNo || `PR-${new Date().getFullYear()}-${String(count).padStart(4, '0')}`,
       productModel: moData.productModel || 'Centrifugal Process Pump CP-100',
@@ -6412,7 +6508,7 @@ export const useErpStore = create((set, get) => ({
             ...custData,
             name: resolvedName,
             customer_name: resolvedName,
-            modified_by: currentEmp ? currentEmp.name : 'Sales Manager',
+            modified_by: currentEmp ? currentEmp.name : 'Executive Management (CEO)',
             modified_at: new Date().toISOString()
           };
           return savedCustomer;
@@ -6437,7 +6533,7 @@ export const useErpStore = create((set, get) => ({
         return {
           ...c,
           status: isApproved ? 'Active' : 'Draft',
-          approved_by: currentEmp ? currentEmp.name : 'Sales Manager',
+          approved_by: currentEmp ? currentEmp.name : 'Executive Management (CEO)',
           approved_at: nowStr
         };
       }
@@ -6458,8 +6554,8 @@ export const useErpStore = create((set, get) => ({
         return {
           ...c,
           status: 'Blocked',
-          blocked_reason: reason || 'Commercial hold placed by Sales Manager',
-          blocked_by: currentEmp ? currentEmp.name : 'Sales Manager',
+          blocked_reason: reason || 'Commercial hold placed by CEO',
+          blocked_by: currentEmp ? currentEmp.name : 'Executive Management (CEO)',
           blocked_at: new Date().toISOString()
         };
       }
@@ -6481,7 +6577,7 @@ export const useErpStore = create((set, get) => ({
           ...c,
           status: 'Active',
           blocked_reason: null,
-          unblocked_by: currentEmp ? currentEmp.name : 'Sales Manager',
+          unblocked_by: currentEmp ? currentEmp.name : 'Executive Management (CEO)',
           unblocked_at: new Date().toISOString()
         };
       }
@@ -6503,8 +6599,8 @@ export const useErpStore = create((set, get) => ({
         return {
           ...c,
           status: 'Rejected',
-          rejection_reason: reason || 'Account KYC / commercial registration rejected by Sales Manager',
-          rejected_by: currentEmp ? currentEmp.name : 'Sales Manager',
+          rejection_reason: reason || 'Account KYC / commercial registration rejected by CEO',
+          rejected_by: currentEmp ? currentEmp.name : 'Executive Management (CEO)',
           rejected_at: nowStr
         };
       }
@@ -6528,7 +6624,7 @@ export const useErpStore = create((set, get) => ({
     const deletedRecord = {
       ...cust,
       deletedAt: new Date().toISOString(),
-      deletedBy: currentEmp ? currentEmp.name : 'Sales Manager',
+      deletedBy: currentEmp ? currentEmp.name : 'Executive Management (CEO)',
       deleteReason: reason || 'Archived by manager'
     };
 
@@ -6545,21 +6641,30 @@ export const useErpStore = create((set, get) => ({
   createSalesOrder: (soData) => {
     const currentEmp = get().currentEmployee;
     const count = (get().salesOrders?.length || 0) + 1;
-    const soNumber = soData.so_no || soData.soNumber || `SO-${new Date().getFullYear()}-SMP-${String(count).padStart(4, '0')}`;
+    const year = new Date().getFullYear();
+    const soNumber = soData.so_no || soData.soNumber || `SO-${year}-SMP-${String(count).padStart(4, '0')}`;
+    const oaNumber = soData.oa_no || soData.oaNumber || `OA-${year}-${String(count).padStart(4, '0')}`;
     const qty = Number(soData.orderedQuantity || soData.qty) || 1;
     const rate = Number(soData.pricePerUnit || soData.rate) || 18000;
     const subtotal = Number(soData.subtotal || (qty * rate));
     const tax = Number(soData.tax_amount || (subtotal * 0.18));
     const grand_total = Number(soData.grand_total || (subtotal + tax));
+    const initialStatus = soData.status || 'Pending Approval';
 
     const newSO = {
-      id: `SO-SMP-${String(count).padStart(4, '0')}`,
+      id: `SO-SMP-${Date.now()}-${String(count).padStart(4, '0')}`,
       so_no: soNumber,
       soNumber,
+      oa_no: oaNumber,
+      oaNumber,
+      oa_date: soData.oa_date || new Date().toISOString().slice(0, 10),
+      oa_status: String(initialStatus).toUpperCase() === 'DRAFT' ? 'Draft OA' : 'Pending CEO Approval',
+      acknowledgement_terms: soData.acknowledgement_terms || soData.delivery_terms || 'Order accepted subject to CEO confirmation & standard pump warranty terms.',
       customer_id: soData.customer_id || soData.customer_code || 'CUST-SMP-001',
       customer_code: soData.customer_code || 'CU-SMP-0001',
       customerName: soData.customerName || 'Customer Client',
-      customer_po_no: soData.customer_po_no || `PO/2026/${count}`,
+      customer_po_no: soData.customer_po_no || `PO/${year}/${count}`,
+      customer_po_date: soData.customer_po_date || new Date().toISOString().slice(0, 10),
       order_date: soData.order_date || new Date().toISOString().slice(0, 10),
       delivery_date: soData.delivery_date || new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10),
       currency: 'INR',
@@ -6579,39 +6684,115 @@ export const useErpStore = create((set, get) => ({
       total_amount: grand_total,
       credit_check: 'Pending',
       allocation_status: 'Unallocated',
-      status: soData.status || 'Pending Approval',
+      status: initialStatus,
       createdBy: currentEmp ? currentEmp.name : 'Sales Staff',
       createdAt: new Date().toISOString(),
-      remarks: soData.remarks || 'Standard customer sales order'
+      remarks: soData.remarks || 'Standard customer sales order with Order Acknowledgement (OA)'
     };
 
     get()._updateAndSave((state) => ({
-      salesOrders: [newSO, ...(state.salesOrders || [])]
+      salesOrders: [newSO, ...(state.salesOrders || [])],
+      notifications: [
+        {
+          id: `NOTIF-SO-${Date.now()}`,
+          department: 'Sales',
+          targetRole: 'CEO',
+          title: 'Sales Order & OA Pending CEO Approval',
+          message: `${newSO.so_no} / ${newSO.oa_no} for ${newSO.customerName} (₹${grand_total.toLocaleString('en-IN')}) submitted for CEO approval.`,
+          timestamp: new Date().toISOString(),
+          read: false
+        },
+        {
+          id: `NOTIF-SO-PLN-${Date.now() + 1}`,
+          department: 'Production',
+          targetRole: 'PRODUCTION_PLANNER',
+          title: `New Sales OA Logged: ${newSO.oa_no}`,
+          message: `Sales created ${newSO.oa_no} (${newSO.item_code} · ${qty} Nos, due ${newSO.delivery_date}) — awaiting CEO approval for MRP run.`,
+          timestamp: new Date().toISOString(),
+          read: false
+        },
+        ...(state.notifications || [])
+      ],
+      auditLogs: [
+        {
+          id: `AUD-SO-${Date.now()}`,
+          module: 'Sales & OA',
+          documentId: newSO.so_no,
+          action: 'CREATE_SALES_ORDER_OA',
+          details: `Created SO ${newSO.so_no} & Order Acknowledgement ${newSO.oa_no} (${initialStatus})`,
+          actor: newSO.createdBy,
+          timestamp: new Date().toISOString()
+        },
+        ...(state.auditLogs || [])
+      ]
     }));
     return newSO;
   },
 
   updateSalesOrder: (soNo, soData) => {
     const currentEmp = get().currentEmployee;
-    const updater = (list) => (list || []).map(s => {
-      if ((s.so_no && s.so_no.toUpperCase() === String(soNo).toUpperCase()) ||
-          (s.soNumber && s.soNumber.toUpperCase() === String(soNo).toUpperCase()) ||
-          (s.id && s.id.toUpperCase() === String(soNo).toUpperCase())) {
+    const isCeoActor = ['CEO', 'MANAGEMENT'].includes(String(get().activeRole || currentEmp?.role || '').toUpperCase());
+    const nowStr = new Date().toISOString();
+    const targetUpper = String(soNo).toUpperCase();
+    let prevRecord = null;
+    let updatedRecord = null;
+
+    get()._updateAndSave((state) => {
+      const nextSalesOrders = (state.salesOrders || []).map((s) => {
+        const matches =
+          (s.so_no && s.so_no.toUpperCase() === targetUpper) ||
+          (s.soNumber && s.soNumber.toUpperCase() === targetUpper) ||
+          (s.oa_no && s.oa_no.toUpperCase() === targetUpper) ||
+          (s.id && s.id.toUpperCase() === targetUpper);
+        if (!matches) return s;
+
+        prevRecord = s;
         const nextQty = Number(soData.orderedQuantity ?? soData.qty ?? s.orderedQuantity ?? s.qty ?? 1);
         const nextRate = Number(soData.pricePerUnit ?? soData.rate ?? s.pricePerUnit ?? s.rate ?? 18000);
-        const recalcSub = (soData.orderedQuantity !== undefined || soData.qty !== undefined || soData.pricePerUnit !== undefined || soData.rate !== undefined)
+        const qtyOrRateChanged =
+          (soData.orderedQuantity !== undefined && Number(soData.orderedQuantity) !== Number(s.orderedQuantity ?? s.qty)) ||
+          (soData.pricePerUnit !== undefined && Number(soData.pricePerUnit) !== Number(s.pricePerUnit ?? s.rate));
+        const recalcSub = qtyOrRateChanged
           ? nextQty * nextRate
-          : Number(soData.subtotal ?? s.subtotal ?? (nextQty * nextRate));
-        const recalcTax = (soData.tax_amount !== undefined)
-          ? Number(soData.tax_amount)
-          : Math.round(recalcSub * 0.18 * 100) / 100;
-        const recalcGrand = (soData.grand_total !== undefined && soData.orderedQuantity === undefined && soData.pricePerUnit === undefined)
+          : Number(soData.subtotal ?? s.subtotal ?? nextQty * nextRate);
+        const recalcTax = qtyOrRateChanged
+          ? Math.round(recalcSub * 0.18 * 100) / 100
+          : Number(soData.tax_amount ?? Math.round(recalcSub * 0.18 * 100) / 100);
+        const recalcGrand = soData.grand_total !== undefined && !qtyOrRateChanged
           ? Number(soData.grand_total)
-          : (recalcSub + recalcTax);
+          : Math.round((recalcSub + recalcTax) * 100) / 100;
 
-        return {
+        const nextOaNo = soData.oa_no || soData.oaNumber || s.oa_no || s.oaNumber;
+        const nextItemCode = (soData.item_code || soData.productCode || s.item_code || s.productCode || 'FT-1530-ASM').toUpperCase();
+        const nextModel = soData.productModel || s.productModel || 'Transformer Oil Pump Assembly';
+        const nextCustName = soData.customerName || soData.customer_name || s.customerName || s.customer_name;
+        const resubmit = Boolean(soData.resubmitForCeoApproval);
+
+        const nextItems = (s.items && s.items.length > 0)
+          ? s.items.map((it, idx) =>
+              idx === 0
+                ? {
+                    ...it,
+                    item_code: nextItemCode,
+                    item_description: nextModel,
+                    ordered_quantity: nextQty,
+                    unit_price: nextRate,
+                    line_total: recalcSub
+                  }
+                : it
+            )
+          : [{ item_code: nextItemCode, item_description: nextModel, ordered_quantity: nextQty, unit_price: nextRate, line_total: recalcSub }];
+
+        updatedRecord = {
           ...s,
           ...soData,
+          oa_no: nextOaNo,
+          oaNumber: nextOaNo,
+          customerName: nextCustName,
+          customer_name: nextCustName,
+          item_code: nextItemCode,
+          productCode: nextItemCode,
+          productModel: nextModel,
           qty: nextQty,
           orderedQuantity: nextQty,
           rate: nextRate,
@@ -6620,40 +6801,146 @@ export const useErpStore = create((set, get) => ({
           tax_amount: recalcTax,
           grand_total: recalcGrand,
           total_amount: recalcGrand,
-          modified_by: currentEmp ? currentEmp.name : 'Sales Manager',
-          modified_at: new Date().toISOString()
+          items: nextItems,
+          ...(resubmit
+            ? {
+                status: 'Pending Approval',
+                oa_status: 'Pending CEO Approval',
+                rejection_reason: null
+              }
+            : {}),
+          modified_by: currentEmp ? currentEmp.name : (isCeoActor ? 'Executive Management (CEO)' : 'Sales Staff'),
+          modified_at: nowStr
         };
-      }
-      return s;
-    });
+        return updatedRecord;
+      });
 
-    get()._updateAndSave((state) => ({
-      salesOrders: updater(state.salesOrders)
-    }));
+      // Propagate any OA / Item / Customer edits into OA Phased Calendar Forecasts
+      const oldOaUpper = String(prevRecord?.oa_no || prevRecord?.oaNumber || '').toUpperCase();
+      const oldSoUpper = String(prevRecord?.so_no || prevRecord?.soNumber || '').toUpperCase();
+      const nextOaForecasts = updatedRecord
+        ? (state.oaForecasts || []).map((fc) => {
+            const fcOaUpper = String(fc.oaNo || '').toUpperCase();
+            const fcSoUpper = String(fc.soNo || '').toUpperCase();
+            if ((oldOaUpper && fcOaUpper === oldOaUpper) || (oldSoUpper && fcSoUpper === oldSoUpper)) {
+              return {
+                ...fc,
+                oaNo: updatedRecord.oa_no || fc.oaNo,
+                customerName: updatedRecord.customerName || fc.customerName,
+                itemCode: updatedRecord.item_code || fc.itemCode,
+                itemName: updatedRecord.productModel || fc.itemName
+              };
+            }
+            return fc;
+          })
+        : state.oaForecasts;
+
+      return {
+        salesOrders: nextSalesOrders,
+        oaForecasts: nextOaForecasts,
+        notifications: updatedRecord
+          ? [
+              {
+                id: `NOTIF-SO-UPD-${Date.now()}`,
+                department: 'Sales',
+                targetRole: isCeoActor ? 'SALES_STAFF' : 'CEO',
+                title: updatedRecord.resubmitForCeoApproval
+                  ? 'Order Acknowledgement Resubmitted for CEO Approval'
+                  : isCeoActor
+                  ? 'Order Acknowledgement Updated by CEO'
+                  : 'Order Acknowledgement Updated',
+                message: `${updatedRecord.oa_no || soNo} (${updatedRecord.customerName}) updated by ${currentEmp?.name || (isCeoActor ? 'CEO' : 'Sales Staff')}.`,
+                timestamp: nowStr,
+                read: false
+              },
+              ...(state.notifications || [])
+            ]
+          : state.notifications,
+        auditLogs: updatedRecord
+          ? [
+              {
+                id: `AUD-SO-UPD-${Date.now()}`,
+                module: 'Sales & OA',
+                documentId: updatedRecord.so_no || String(soNo),
+                action: 'UPDATE_SALES_ORDER_OA',
+                details: `Updated OA ${updatedRecord.oa_no} (${updatedRecord.orderedQuantity} Nos, ₹${Number(updatedRecord.grand_total || 0).toLocaleString('en-IN')})`,
+                actor: currentEmp?.name || (isCeoActor ? 'Executive Management (CEO)' : 'Sales Staff'),
+                timestamp: nowStr
+              },
+              ...(state.auditLogs || [])
+            ]
+          : state.auditLogs
+      };
+    });
     return true;
   },
 
   approveSalesOrder: (soNo, isApproved = true) => {
     const currentEmp = get().currentEmployee;
     const nowStr = new Date().toISOString();
+    const approverName = currentEmp ? currentEmp.name : 'Executive Management (CEO)';
     const updater = (list) => (list || []).map(s => {
       if ((s.so_no && s.so_no.toUpperCase() === String(soNo).toUpperCase()) ||
           (s.soNumber && s.soNumber.toUpperCase() === String(soNo).toUpperCase()) ||
           (s.id && s.id.toUpperCase() === String(soNo).toUpperCase())) {
+        const oaNo = s.oa_no || s.oaNumber || `OA-${s.so_no || s.soNumber}`;
         return {
           ...s,
+          oa_no: oaNo,
+          oaNumber: oaNo,
+          oa_date: s.oa_date || nowStr.slice(0, 10),
+          oa_status: isApproved ? 'Acknowledged (CEO Approved)' : 'Draft OA',
           status: isApproved ? 'Confirmed' : 'Draft',
           credit_check: isApproved ? 'OK' : 'Pending',
           allocation_status: isApproved ? 'Allocated' : 'Unallocated',
-          approved_by: currentEmp ? currentEmp.name : 'Sales Manager',
-          approved_at: nowStr
+          approved_by: approverName,
+          approvedBy: approverName,
+          approved_at: nowStr,
+          rejection_reason: null
         };
       }
       return s;
     });
 
     get()._updateAndSave((state) => ({
-      salesOrders: updater(state.salesOrders)
+      salesOrders: updater(state.salesOrders),
+      notifications: [
+        {
+          id: `NOTIF-SO-APR-${Date.now()}`,
+          department: 'Sales',
+          targetRole: 'SALES_STAFF',
+          title: 'Order Acknowledgement Approved by CEO',
+          message: `OA for ${soNo} has been ${isApproved ? 'Acknowledged & Approved by CEO' : 'returned to Draft'}.`,
+          timestamp: nowStr,
+          read: false
+        },
+        ...(isApproved
+          ? [
+              {
+                id: `NOTIF-SO-PLN-APR-${Date.now() + 1}`,
+                department: 'Production',
+                targetRole: 'PRODUCTION_PLANNER',
+                title: `Sales OA Approved for MRP: ${soNo}`,
+                message: `CEO approved ${soNo}. Select this OA in MRP Run & Config to compute FG stock & 3-month material shortages.`,
+                timestamp: nowStr,
+                read: false
+              }
+            ]
+          : []),
+        ...(state.notifications || [])
+      ],
+      auditLogs: [
+        {
+          id: `AUD-SO-APR-${Date.now()}`,
+          module: 'Sales & OA',
+          documentId: String(soNo),
+          action: 'APPROVE_SALES_ORDER_OA',
+          details: `CEO ${approverName} approved Sales Order ${soNo} & issued Order Acknowledgement (OA)`,
+          actor: approverName,
+          timestamp: nowStr
+        },
+        ...(state.auditLogs || [])
+      ]
     }));
     return true;
   },
@@ -6661,6 +6948,8 @@ export const useErpStore = create((set, get) => ({
   rejectSalesOrder: (soNo, reason) => {
     const currentEmp = get().currentEmployee;
     const nowStr = new Date().toISOString();
+    const rejecterName = currentEmp ? currentEmp.name : 'Executive Management (CEO)';
+    const finalReason = reason || 'Sales Order & OA returned by CEO for commercial/delivery revision';
     const updater = (list) => (list || []).map(s => {
       if ((s.so_no && s.so_no.toUpperCase() === String(soNo).toUpperCase()) ||
           (s.soNumber && s.soNumber.toUpperCase() === String(soNo).toUpperCase()) ||
@@ -6668,8 +6957,9 @@ export const useErpStore = create((set, get) => ({
         return {
           ...s,
           status: 'Rejected',
-          rejection_reason: reason || 'Sales Order returned by Manager for specification/credit revision',
-          rejected_by: currentEmp ? currentEmp.name : 'Sales Manager',
+          oa_status: 'Rejected by CEO',
+          rejection_reason: finalReason,
+          rejected_by: rejecterName,
           rejected_at: nowStr
         };
       }
@@ -6677,7 +6967,61 @@ export const useErpStore = create((set, get) => ({
     });
 
     get()._updateAndSave((state) => ({
-      salesOrders: updater(state.salesOrders)
+      salesOrders: updater(state.salesOrders),
+      notifications: [
+        {
+          id: `NOTIF-SO-REJ-${Date.now()}`,
+          department: 'Sales',
+          targetRole: 'SALES_STAFF',
+          title: 'Sales Order & OA Rejected by CEO',
+          message: `Sales Order ${soNo} returned by CEO: ${finalReason}`,
+          timestamp: nowStr,
+          read: false
+        },
+        ...(state.notifications || [])
+      ],
+      auditLogs: [
+        {
+          id: `AUD-SO-REJ-${Date.now()}`,
+          module: 'Sales & OA',
+          documentId: String(soNo),
+          action: 'REJECT_SALES_ORDER_OA',
+          details: `CEO rejected Sales Order ${soNo}: ${finalReason}`,
+          actor: rejecterName,
+          timestamp: nowStr
+        },
+        ...(state.auditLogs || [])
+      ]
+    }));
+    return true;
+  },
+
+  restoreSalesOrder: (soNo) => {
+    const currentEmp = get().currentEmployee;
+    const target = (get().deletedSalesOrders || []).find(s =>
+      (s.so_no && s.so_no.toUpperCase() === String(soNo).toUpperCase()) ||
+      (s.soNumber && s.soNumber.toUpperCase() === String(soNo).toUpperCase()) ||
+      (s.id && s.id.toUpperCase() === String(soNo).toUpperCase())
+    );
+    if (!target) return false;
+    const restored = {
+      ...target,
+      status: 'Draft',
+      oa_status: 'Draft OA',
+      restoredAt: new Date().toISOString(),
+      restoredBy: currentEmp ? currentEmp.name : 'Executive Management (CEO)'
+    };
+    delete restored.deletedAt;
+    delete restored.deletedBy;
+    delete restored.deleteReason;
+
+    get()._updateAndSave((state) => ({
+      salesOrders: [restored, ...(state.salesOrders || [])],
+      deletedSalesOrders: (state.deletedSalesOrders || []).filter(s =>
+        s.so_no?.toUpperCase() !== String(soNo).toUpperCase() &&
+        s.soNumber?.toUpperCase() !== String(soNo).toUpperCase() &&
+        s.id?.toUpperCase() !== String(soNo).toUpperCase()
+      )
     }));
     return true;
   },
@@ -6694,7 +7038,7 @@ export const useErpStore = create((set, get) => ({
     const deletedRecord = {
       ...so,
       deletedAt: new Date().toISOString(),
-      deletedBy: currentEmp ? currentEmp.name : 'Sales Manager',
+      deletedBy: currentEmp ? currentEmp.name : 'Executive Management (CEO)',
       deleteReason: reason || 'Deleted by manager'
     };
 
@@ -7050,9 +7394,22 @@ export const useErpStore = create((set, get) => ({
         return savedItem;
       });
       const synced = savedItem ? propagateItemToDownstream(state, savedItem, prevItem) : {};
+      const isCeoEdit = ['CEO', 'MANAGEMENT'].includes(String(get().activeRole || currentEmp?.role || '').toUpperCase());
       return {
         items: nextItems,
         ...synced,
+        notifications: [
+          {
+            id: `NOTIF-ITM-UPD-${Date.now()}`,
+            department: 'Engineering',
+            targetRole: isCeoEdit ? 'ENGINEERING_STAFF' : 'CEO',
+            title: isCeoEdit ? 'Item Updated by CEO' : 'Item Updated by Engineering Staff',
+            message: `Item ${savedItem?.code || existing.code} (${savedItem?.name || existing.name}) updated by ${currentEmp?.name || (isCeoEdit ? 'CEO' : 'Engineering Staff')}.`,
+            timestamp: new Date().toISOString(),
+            read: false
+          },
+          ...(state.notifications || [])
+        ],
         auditLogs: [
           {
             id: `AUD-${Date.now()}`,
@@ -7129,6 +7486,155 @@ export const useErpStore = create((set, get) => ({
     get()._updateAndSave((state) => ({
       salesForecasts: (state.salesForecasts || []).filter((f) => f.id !== fcId)
     }));
+  },
+
+  // OA-Linked Calendar Forecast Schedules (Exact Date Phasing synced to MRP Monthly Forecasts)
+  saveOaForecastEntry: (entryData) => {
+    const actor = get().currentEmployee?.name || 'Sales Staff';
+    const oaNo = String(entryData.oaNo || '').trim().toUpperCase();
+    const soNo = String(entryData.soNo || oaNo || '').trim().toUpperCase();
+    const date = String(entryData.date || '').slice(0, 10);
+    const period = date.slice(0, 7);
+    const qty = Math.max(0, Number(entryData.qty || 0));
+    const itemCode = String(entryData.itemCode || 'FT-1530-ASM').trim().toUpperCase();
+    const itemObj = (get().items || []).find((i) => (i.code || i.item_code || '').toUpperCase() === itemCode);
+    const itemName = itemObj?.name || entryData.itemName || itemCode;
+    if (!oaNo || !date || period.length !== 7) {
+      throw new Error('OA Reference and valid Calendar Date (YYYY-MM-DD) are required.');
+    }
+
+    let savedEntry = null;
+    get()._updateAndSave((state) => {
+      const currentList = [...(state.oaForecasts || [])];
+      const matchIdx = currentList.findIndex(
+        (x) => (entryData.id && x.id === entryData.id) || (x.oaNo === oaNo && x.date === date)
+      );
+
+      if (qty === 0) {
+        if (matchIdx >= 0) currentList.splice(matchIdx, 1);
+      } else if (matchIdx >= 0) {
+        savedEntry = {
+          ...currentList[matchIdx],
+          ...entryData,
+          oaNo,
+          soNo,
+          itemCode,
+          itemName,
+          date,
+          period,
+          qty,
+          remarks: entryData.remarks || currentList[matchIdx].remarks || '',
+          updatedAt: new Date().toISOString()
+        };
+        currentList[matchIdx] = savedEntry;
+      } else {
+        savedEntry = {
+          id: `OAFC-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+          oaNo,
+          soNo,
+          customerName: entryData.customerName || 'Customer Client',
+          itemCode,
+          itemName,
+          date,
+          period,
+          qty,
+          remarks: entryData.remarks || '',
+          createdBy: actor,
+          createdAt: new Date().toISOString()
+        };
+        currentList.unshift(savedEntry);
+      }
+
+      // Sync monthly total for (itemCode, period) into salesForecasts for MRP
+      const monthTotal = currentList
+        .filter((x) => x.itemCode === itemCode && x.period === period)
+        .reduce((sum, x) => sum + Number(x.qty || 0), 0);
+
+      let nextForecasts = [...(state.salesForecasts || [])];
+      const fcIdx = nextForecasts.findIndex((f) => f.itemCode === itemCode && f.period === period);
+      if (monthTotal > 0) {
+        if (fcIdx >= 0) {
+          nextForecasts[fcIdx] = {
+            ...nextForecasts[fcIdx],
+            qty: monthTotal,
+            sourceOaPhased: true,
+            updatedAt: new Date().toISOString()
+          };
+        } else {
+          nextForecasts.unshift({
+            id: `FC-OA-${Date.now()}`,
+            itemCode,
+            itemName,
+            period,
+            qty: monthTotal,
+            plant: state.mrpConfig?.plant || 'Bangalore Plant',
+            strategyGroup: itemObj?.strategyGroup || 'MTS_CONSUMPTION',
+            sourceOaPhased: true,
+            status: 'ACTIVE',
+            createdBy: actor,
+            createdAt: new Date().toISOString()
+          });
+        }
+      } else if (fcIdx >= 0 && nextForecasts[fcIdx].sourceOaPhased) {
+        nextForecasts.splice(fcIdx, 1);
+      }
+
+      return {
+        oaForecasts: currentList,
+        salesForecasts: nextForecasts,
+        auditLogs: [
+          {
+            id: `AUD-OAFC-${Date.now()}`,
+            module: 'Sales & Forecast',
+            documentId: oaNo,
+            action: qty === 0 ? 'REMOVE_OA_FORECAST' : 'SAVE_OA_FORECAST',
+            details: `${oaNo} (${itemCode}) calendar date ${date} set to ${qty} Nos`,
+            actor,
+            timestamp: new Date().toISOString()
+          },
+          ...(state.auditLogs || [])
+        ]
+      };
+    });
+    return savedEntry;
+  },
+
+  deleteOaForecastEntry: (entryId) => {
+    const actor = get().currentEmployee?.name || 'Sales Staff';
+    get()._updateAndSave((state) => {
+      const target = (state.oaForecasts || []).find((x) => x.id === entryId);
+      const nextList = (state.oaForecasts || []).filter((x) => x.id !== entryId);
+      let nextForecasts = [...(state.salesForecasts || [])];
+      if (target) {
+        const monthTotal = nextList
+          .filter((x) => x.itemCode === target.itemCode && x.period === target.period)
+          .reduce((sum, x) => sum + Number(x.qty || 0), 0);
+        const fcIdx = nextForecasts.findIndex((f) => f.itemCode === target.itemCode && f.period === target.period);
+        if (fcIdx >= 0) {
+          if (monthTotal > 0) {
+            nextForecasts[fcIdx] = { ...nextForecasts[fcIdx], qty: monthTotal, updatedAt: new Date().toISOString() };
+          } else if (nextForecasts[fcIdx].sourceOaPhased) {
+            nextForecasts.splice(fcIdx, 1);
+          }
+        }
+      }
+      return {
+        oaForecasts: nextList,
+        salesForecasts: nextForecasts,
+        auditLogs: target ? [
+          {
+            id: `AUD-OAFC-DEL-${Date.now()}`,
+            module: 'Sales & Forecast',
+            documentId: target.oaNo,
+            action: 'DELETE_OA_FORECAST',
+            details: `Removed ${target.oaNo} forecast on ${target.date} (${target.qty} Nos)`,
+            actor,
+            timestamp: new Date().toISOString()
+          },
+          ...(state.auditLogs || [])
+        ] : state.auditLogs
+      };
+    });
   },
 
   createMrpDemandOrder: (dmdData) => {
@@ -7213,6 +7719,8 @@ export const useErpStore = create((set, get) => ({
           mrpRunDetails: result.runDetails,
           mrpDemands: result.demands,
           mrpNetRequirements: result.netRequirements,
+          mrpDateSchedule: result.mrpDateSchedule || [],
+          mrpItemSummaries: result.mrpItemSummaries || [],
           mrpProposals: result.proposals,
           mrpPegging: result.pegging,
           mrpExceptions: result.exceptions,

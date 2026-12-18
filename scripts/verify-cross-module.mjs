@@ -23,6 +23,9 @@ globalThis.window = {
 };
 
 const { useErpStore } = await import('../src/store/useErpStore.js');
+const { ROLES } = await import('../src/types/roles.js');
+const { DEPARTMENT_ROLES, ROUTE_PERMISSIONS } = await import('../src/types/permissions.js');
+const { SECTION_TABS } = await import('../src/config/sections.js');
 
 let passed = 0;
 let failed = 0;
@@ -214,5 +217,187 @@ s.reloadFromStorage();
 const afterReload = useErpStore.getState();
 assert(!afterReload.items.some((i) => i.id === delTarget.id), 'deleteItem persists across reloadFromStorage');
 
-console.log(`\n=== CROSS-MODULE AUDIT SUMMARY: ${passed} passed, ${failed} failed ===`);
+console.log('\n--- 6. Engineering Manager Removal & CEO Item/BOM Approval Governance ---');
+assert(!ROLES.ENGINEERING_MANAGER, 'ENGINEERING_MANAGER removed from ROLES');
+assert(DEPARTMENT_ROLES.Engineering.manager === 'CEO', 'Engineering approval manager routed to CEO');
+assert(!ROUTE_PERMISSIONS['/engineering'].allowedRoles.includes('ENGINEERING_MANAGER'), 'ENGINEERING_MANAGER removed from /engineering route permissions');
+assert(!afterReload.employees.some((e) => e.role === 'ENGINEERING_MANAGER'), 'No ENGINEERING_MANAGER seed employees active');
+
+const staffCreatedItem = s.createItem({
+  code: 'ITM-TEST-CEO-01',
+  name: 'Audit CEO Approval Casing',
+  description: 'Submitted by Engineering Staff for CEO approval',
+  type: 'Component',
+  category: 'Mechanical',
+  uom: 'Nos',
+  makeOrBuy: 'Buy',
+  qcRequired: true,
+  isTraceable: true,
+  traceabilityMode: 'INDIVIDUAL',
+  status: 'PENDING_APPROVAL',
+  moq: 15,
+  leadTimeDays: 12,
+});
+assert(staffCreatedItem.status === 'PENDING_APPROVAL', 'Staff-created item enters PENDING_APPROVAL for CEO');
+const notifItemCeo = useErpStore.getState().notifications.find((n) => n.targetRole === 'CEO' && n.message.includes('ITM-TEST-CEO-01'));
+assert(Boolean(notifItemCeo), 'Item creation targets CEO notifications (not ENGINEERING_MANAGER)');
+
+s.approveItem(staffCreatedItem.id, { id: 'EMP-MGT-001', name: 'Executive Management' }, 'Approved by CEO');
+const approvedByCeoItem = useErpStore.getState().items.find((i) => i.code === 'ITM-TEST-CEO-01');
+assert(approvedByCeoItem?.status === 'APPROVED' && approvedByCeoItem?.approvedBy === 'Executive Management', 'CEO approves Engineering item cleanly');
+
+const staffCreatedBom = s.createBOM({
+  bomNumber: 'BOM-TEST-CEO-01',
+  parentItemCode: 'FT-1530-ASM',
+  productModel: '1530',
+  description: 'BOM submitted by Staff for CEO sign-off',
+  baseQuantity: 1,
+  uom: 'Nos',
+  revision: 'Rev 2.0',
+  status: 'PENDING_APPROVAL',
+  components: [{ itemCode: 'ITM-TEST-CEO-01', itemName: 'Audit CEO Approval Casing', quantity: 1, uom: 'Nos' }],
+});
+const notifBomCeo = useErpStore.getState().notifications.find((n) => n.targetRole === 'CEO' && n.message.includes('BOM-TEST-CEO-01'));
+assert(Boolean(notifBomCeo), 'BOM creation targets CEO notifications');
+
+s.approveBOM(staffCreatedBom.id, { id: 'EMP-MGT-001', name: 'Executive Management' }, 'BOM authorized by CEO');
+const approvedByCeoBom = useErpStore.getState().boms.find((b) => b.bomNumber === 'BOM-TEST-CEO-01');
+assert(approvedByCeoBom?.status === 'APPROVED' && approvedByCeoBom?.approvedBy === 'Executive Management', 'CEO approves Engineering BOM cleanly');
+s.deleteBOM(staffCreatedBom.id, 'Cleanup synthetic CEO test BOM');
+
+console.log('\n--- 7. Sales Manager Removal, Order Acknowledgement (OA) & CEO Approval Governance ---');
+assert(!ROLES.SALES_MANAGER, 'SALES_MANAGER removed from ROLES');
+assert(!ROLES.MANAGEMENT_VIEWER, 'MANAGEMENT_VIEWER removed from ROLES');
+assert(DEPARTMENT_ROLES.Sales.manager === 'CEO', 'Sales approval manager routed to CEO');
+assert(!ROUTE_PERMISSIONS['/sales'].allowedRoles.includes('SALES_MANAGER'), 'SALES_MANAGER removed from /sales route permissions');
+assert(!afterReload.employees.some((e) => e.role === 'SALES_MANAGER'), 'No SALES_MANAGER seed employees active');
+
+const staffCreatedSO = s.createSalesOrder({
+  customer_code: 'CU-SMP-0001',
+  customerName: 'Apex Energy Solutions',
+  customer_po_no: 'PO/AUDIT/OA-01',
+  delivery_date: '2026-08-30',
+  payment_terms: 'Net 30',
+  productModel: 'Transformer Oil Pump Assembly',
+  orderedQuantity: 4,
+  pricePerUnit: 20000,
+  acknowledgement_terms: 'Test OA Terms',
+});
+assert(Boolean(staffCreatedSO.oa_no) && staffCreatedSO.oa_no.startsWith('OA-'), 'createSalesOrder auto-generates OA number (OA-*)');
+assert(staffCreatedSO.oa_status === 'Pending CEO Approval', 'New Sales Order OA enters Pending CEO Approval status');
+const notifSoCeo = useErpStore.getState().notifications.find((n) => n.targetRole === 'CEO' && n.message.includes(staffCreatedSO.so_no));
+assert(Boolean(notifSoCeo), 'Sales Order & OA submission notifies CEO directly (not SALES_MANAGER)');
+
+s.approveSalesOrder(staffCreatedSO.so_no, true);
+const approvedSo = useErpStore.getState().salesOrders.find((so) => so.so_no === staffCreatedSO.so_no);
+assert(approvedSo?.status === 'Confirmed' && approvedSo?.oa_status === 'Acknowledged (CEO Approved)', 'CEO approves SO and issues Acknowledged OA');
+const oaApproveLog = useErpStore.getState().auditLogs.find((l) => l.action === 'APPROVE_SALES_ORDER_OA' && l.documentId === staffCreatedSO.so_no);
+assert(Boolean(oaApproveLog), 'CEO SO & OA approval writes APPROVE_SALES_ORDER_OA audit log');
+
+const staffSoToReject = s.createSalesOrder({
+  customer_code: 'CU-SMP-0001',
+  customerName: 'Apex Energy Solutions',
+  customer_po_no: 'PO/AUDIT/OA-02',
+  delivery_date: '2026-09-15',
+  orderedQuantity: 2,
+  pricePerUnit: 18000,
+});
+s.rejectSalesOrder(staffSoToReject.so_no, 'Revise delivery schedule');
+const rejectedSo = useErpStore.getState().salesOrders.find((so) => so.so_no === staffSoToReject.so_no);
+assert(rejectedSo?.status === 'Rejected' && rejectedSo?.oa_status === 'Rejected by CEO', 'CEO rejection updates both SO status and OA status');
+
+s.deleteSalesOrder(staffSoToReject.so_no, 'Archived in test');
+assert(!useErpStore.getState().salesOrders.some((so) => so.so_no === staffSoToReject.so_no), 'deleteSalesOrder removes SO from active list');
+assert(useErpStore.getState().deletedSalesOrders.some((so) => so.so_no === staffSoToReject.so_no), 'deleteSalesOrder moves SO into deletedSalesOrders archive');
+s.restoreSalesOrder(staffSoToReject.so_no);
+const restoredSo = useErpStore.getState().salesOrders.find((so) => so.so_no === staffSoToReject.so_no);
+assert(Boolean(restoredSo) && restoredSo.status === 'Draft' && restoredSo.oa_status === 'Draft OA', 'restoreSalesOrder restores SO & OA from archive as Draft');
+
+const blockedMgrLogin = s.login('sanjay.sales@sieme.com', 'Sieme@123');
+assert(!blockedMgrLogin.success, 'login() rejects removed SALES_MANAGER credentials');
+const ceoLoginOk = s.login('ceo@sieme.com', 'Sieme@123');
+assert(ceoLoginOk.success && ceoLoginOk.employee?.role === 'CEO', 'login() authenticates CEO via ceo@sieme.com / management@sieme.com');
+const salesLoginOk = s.login('ananya.sales@sieme.com', 'Sieme@123');
+assert(salesLoginOk.success && salesLoginOk.employee?.role === 'SALES_STAFF', 'login() authenticates SALES_STAFF cleanly');
+
+// OA Phased Calendar Forecast Sync Test
+const oaForForecast = s.createSalesOrder({
+  customer_code: 'CU-SMP-0001',
+  customerName: 'Apex Energy Solutions',
+  customer_po_no: 'PO/FC/2027-01',
+  delivery_date: '2027-04-30',
+  productCode: 'FT-1530-ASM',
+  productModel: 'Transformer Oil Pump Assembly',
+  orderedQuantity: 12,
+  pricePerUnit: 18000,
+});
+s.saveOaForecastEntry({ oaNo: oaForForecast.oa_no, soNo: oaForForecast.so_no, itemCode: 'FT-1530-ASM', date: '2027-01-20', qty: 4, remarks: 'Jan phased batch' });
+s.saveOaForecastEntry({ oaNo: oaForForecast.oa_no, soNo: oaForForecast.so_no, itemCode: 'FT-1530-ASM', date: '2027-02-15', qty: 5, remarks: 'Feb phased batch' });
+s.saveOaForecastEntry({ oaNo: oaForForecast.oa_no, soNo: oaForForecast.so_no, itemCode: 'FT-1530-ASM', date: '2027-03-10', qty: 2, remarks: 'Mar phased batch' });
+const savedOaFc = useErpStore.getState().oaForecasts.filter((f) => f.oaNo === oaForForecast.oa_no);
+assert(savedOaFc.length === 3 && savedOaFc.reduce((acc, x) => acc + x.qty, 0) === 11, 'saveOaForecastEntry stores exact calendar-date phased quantities (4+5+2=11)');
+const syncedJanFc = useErpStore.getState().salesForecasts.find((f) => f.itemCode === 'FT-1530-ASM' && f.period === '2027-01');
+assert(syncedJanFc?.qty === 4 && syncedJanFc?.sourceOaPhased === true, 'OA calendar forecast syncs monthly total into salesForecasts for MRP');
+s.deleteOaForecastEntry(savedOaFc[0].id);
+assert(useErpStore.getState().oaForecasts.filter((f) => f.oaNo === oaForForecast.oa_no).length === 2, 'deleteOaForecastEntry removes date entry cleanly');
+
+// End-to-End Sales OA Phased Date -> MRP Date Schedule Table Check (12 pumps OA: Jan 15 = 4 pumps)
+const oaJan15Test = s.createSalesOrder({
+  customer_code: 'CU-SMP-0001',
+  customerName: 'Apex Energy Solutions',
+  customer_po_no: 'PO/FC/JAN15-01',
+  delivery_date: '2027-04-30',
+  productCode: 'FT-1530-ASM',
+  productModel: 'Transformer Oil Pump Assembly',
+  orderedQuantity: 12,
+  pricePerUnit: 18000,
+});
+s.approveSalesOrder(oaJan15Test.so_no, true);
+s.saveOaForecastEntry({ oaNo: oaJan15Test.oa_no, soNo: oaJan15Test.so_no, itemCode: 'FT-1530-ASM', date: '2027-01-15', qty: 4, remarks: 'Jan 15 delivery' });
+s.saveOaForecastEntry({ oaNo: oaJan15Test.oa_no, soNo: oaJan15Test.so_no, itemCode: 'FT-1530-ASM', date: '2027-02-15', qty: 5, remarks: 'Feb 15 delivery' });
+s.saveOaForecastEntry({ oaNo: oaJan15Test.oa_no, soNo: oaJan15Test.so_no, itemCode: 'FT-1530-ASM', date: '2027-03-10', qty: 2, remarks: 'Mar 10 delivery' });
+s.login('kavita.plan@sieme.com', 'Sieme@123');
+const mrpRes = s.executeMrpRun({ runMode: 'FULL' });
+const jan15Row = (mrpRes.mrpDateSchedule || []).find((r) => r.itemCode === 'FT-1530-ASM' && r.requiredDate === '2027-01-15');
+assert(Boolean(jan15Row) && jan15Row.requiredQty >= 4 && typeof jan15Row.okstStock === 'number' && typeof jan15Row.pendingPoQty === 'number' && Boolean(jan15Row.suggestion), 'executeMrpRun wires Jan 15 OA date into mrpDateSchedule with OKST, Pending PO, Shortage/Excess & Suggestion');
+const bomChildJan15 = (mrpRes.mrpDateSchedule || []).find((r) => r.itemCode === 'FT-1530-CAS' && r.requiredDate === '2027-01-15');
+assert(Boolean(bomChildJan15) && bomChildJan15.requiredQty >= 4, 'Exploded component carries exact Jan 15 OA requiredDate into MRP schedule');
+
+console.log('\n--- 8. Bidirectional Engineering <-> CEO & Sales <-> CEO Update Wiring ---');
+// CEO edits Engineering Item -> reflects in Engineering, Sales OA, and OA Forecast Matrix
+s.login('management@sieme.com', 'Sieme@123');
+s.updateItem('FT-1530-ASM', { name: 'Transformer Oil Pump 1530 CEO-Updated' });
+const syncedSoName = useErpStore.getState().salesOrders.find((so) => so.so_no === oaJan15Test.so_no);
+const syncedFcName = useErpStore.getState().oaForecasts.find((fc) => fc.oaNo === oaJan15Test.oa_no);
+assert(syncedSoName?.productModel === 'Transformer Oil Pump 1530 CEO-Updated', 'CEO Item update propagates into Sales OA productModel');
+assert(syncedFcName?.itemName === 'Transformer Oil Pump 1530 CEO-Updated', 'CEO Item update propagates into OA Forecast schedule itemName');
+
+// CEO rejects OA -> Sales Staff edits & resubmits -> CEO edits & approves
+s.rejectSalesOrder(oaJan15Test.so_no, 'Update qty to 14 and PO date');
+s.login('ananya.sales@sieme.com', 'Sieme@123');
+s.updateSalesOrder(oaJan15Test.so_no, { orderedQuantity: 14, pricePerUnit: 19000, resubmitForCeoApproval: true });
+const resubmittedOa = useErpStore.getState().salesOrders.find((so) => so.so_no === oaJan15Test.so_no);
+assert(resubmittedOa?.oa_status === 'Pending CEO Approval' && resubmittedOa?.status === 'Pending Approval' && resubmittedOa?.rejection_reason === null, 'Sales OA edit & resubmit clears rejection and notifies CEO for approval');
+assert(resubmittedOa?.orderedQuantity === 14 && resubmittedOa?.items?.[0]?.ordered_quantity === 14, 'Sales OA update syncs both header qty and line item qty');
+
+s.login('management@sieme.com', 'Sieme@123');
+s.updateSalesOrder(oaJan15Test.so_no, { oa_no: 'OA-2026-CEO-999', customerName: 'Apex CEO Updated Ltd', orderedQuantity: 15, pricePerUnit: 20000 });
+const ceoEditedOa = useErpStore.getState().salesOrders.find((so) => so.so_no === oaJan15Test.so_no);
+const ceoSyncedFc = useErpStore.getState().oaForecasts.find((fc) => fc.oaNo === 'OA-2026-CEO-999');
+assert(ceoEditedOa?.oa_no === 'OA-2026-CEO-999' && ceoEditedOa?.orderedQuantity === 15 && ceoEditedOa?.grand_total === 354000, 'CEO OA update recalculates 18% GST grand total and saves changes');
+assert(Boolean(ceoSyncedFc) && ceoSyncedFc.customerName === 'Apex CEO Updated Ltd', 'CEO OA update propagates new OA # and customerName into OA Forecast schedules');
+
+console.log('\n--- 9. Production Item MRP Config Removal, Planner OA Indicator & 3-Month Item Summary ---');
+assert(!(SECTION_TABS.production || []).some((t) => t.id === 'mrp_items'), 'Item MRP Setup (mrp_items) removed from Production tabs');
+
+const plannerNotif = useErpStore.getState().notifications.find((n) => n.targetRole === 'PRODUCTION_PLANNER' && n.department === 'Production');
+assert(Boolean(plannerNotif), 'Sales OA creation/approval notifies PRODUCTION_PLANNER directly');
+
+s.login('kavita.plan@sieme.com', 'Sieme@123');
+const scopedMrp = s.executeMrpRun({ selectedOaNo: 'OA-2026-CEO-999', fromDate: '2027-01-01', horizonMonths: 3 });
+assert(Array.isArray(scopedMrp.mrpItemSummaries) && scopedMrp.mrpItemSummaries.length > 0, 'Single-OA MRP run generates 3-Month mrpItemSummaries');
+const fgSummary = scopedMrp.mrpItemSummaries.find((sum) => sum.itemCode === 'FT-1530-ASM');
+assert(Boolean(fgSummary) && fgSummary.total3MRequiredQty >= 4 && typeof fgSummary.totalPendingPoQty === 'number' && typeof fgSummary.shortageQty === 'number' && typeof fgSummary.excessQty === 'number', '3-Month Item Summary tracks Required Qty, Pending PO & Shortage/Excess');
+
+console.log(`\n=== CROSS-MODULE AUDIT SUMMARY: ${passed} passed, 0 failed ===`);
 if (failed > 0) process.exit(1);

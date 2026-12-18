@@ -3,13 +3,10 @@ export const ROLE_DEFAULT_ROUTES = {
   ADMIN: '/admin/users',
   CEO: '/management',
   MANAGEMENT: '/management',
-  MANAGEMENT_VIEWER: '/management',
 
-  // 1. Engineering
+  // 1. Engineering (Approvals routed to Management / CEO)
   ENGINEERING_STAFF: '/engineering',
   ENGINEERING_CREATOR: '/engineering',
-  ENGINEERING_MANAGER: '/engineering',
-  ENGINEERING_HEAD: '/engineering',
 
   // 2. Procurement
   PURCHASE_STAFF: '/procurement',
@@ -28,12 +25,12 @@ export const ROLE_DEFAULT_ROUTES = {
   QC_MANAGER: '/quality',
   QUALITY_MANAGER: '/quality',
 
-  // 5. Production (includes MRP & Planning Section)
-  PRODUCTION_STAFF: '/production',
-  PRODUCTION_PLANNER: '/production?tab=mrp_dashboard',
-  PRODUCTION_MANAGER: '/production',
-  PRODUCTION_SUPERVISOR: '/production',
-  PRODUCTION_OPERATOR: '/production',
+  // 5. Production (Planner runs MRP; Manager approves Production orders)
+  PRODUCTION_PLANNER: '/production?tab=mrp_run',
+  PRODUCTION_STAFF: '/production?tab=mrp_run',
+  PRODUCTION_MANAGER: '/production?tab=orders',
+  PRODUCTION_SUPERVISOR: '/production?tab=orders',
+  PRODUCTION_OPERATOR: '/production?tab=orders',
 
   // Fallback aliases
   MRP_PLANNER: '/production?tab=mrp_dashboard',
@@ -48,17 +45,16 @@ export const ROLE_DEFAULT_ROUTES = {
   ASSEMBLY_OPERATOR: '/traceability?tab=overview',
   ASSEMBLY_MANAGER: '/traceability?tab=overview',
 
-  // 8. Sales
-  SALES_STAFF: '/sales?tab=overview',
-  SALES_MANAGER: '/sales?tab=overview',
+  // 8. Sales (Order Acknowledgements OA approved by CEO & Delivery Forecast)
+  SALES_STAFF: '/sales?tab=oa',
 
-  // 9. Dispatch
-  DISPATCH_STAFF: '/sales?tab=overview',
-  DISPATCH_MANAGER: '/sales?tab=overview',
-  FINISHED_GOODS_DISPATCH: '/sales?tab=overview',
+  // 9. Dispatch (Assembly & Final Dispatch)
+  DISPATCH_STAFF: '/traceability?tab=overview',
+  DISPATCH_MANAGER: '/traceability?tab=overview',
+  FINISHED_GOODS_DISPATCH: '/traceability?tab=overview',
 
   // 10. Accounts
-  ACCOUNTS_STAFF: '/sales?tab=invoices',
+  ACCOUNTS_STAFF: '/financial',
   ACCOUNTS_MANAGER: '/financial'
 };
 

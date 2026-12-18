@@ -59,7 +59,6 @@ export const SECTION_TABS = {
     { id: 'slips', label: 'Material requisition slips (MRS)' },
     { id: 'reports', label: 'Production reports' },
     { id: 'mrp_dashboard', label: 'MRP Overview' },
-    { id: 'mrp_items', label: 'Item MRP Setup' },
     { id: 'mrp_run', label: 'MRP Run & Config' },
     { id: 'mrp_pump', label: 'Pump & Demand View' },
     { id: 'mrp_md04', label: 'Stock & Requirements' },
@@ -83,13 +82,10 @@ export const SECTION_TABS = {
     { id: 'reports', label: 'Job Work reports' }
   ],
 
-  // 8. Sales > Customers, Sales orders, Dispatches
+  // 8. Sales > Order Acknowledgements (OA) & Calendar Delivery Forecast (CEO approves OA)
   sales: [
-    { id: 'customers', label: 'Customers' },
-    { id: 'orders', label: 'Sales orders' },
-    { id: 'dispatches', label: 'Dispatches' },
-    { id: 'invoices', label: 'Invoices' },
-    { id: 'warranty', label: 'Warranty and claims' }
+    { id: 'oa', label: 'Order Acknowledgements (OA)' },
+    { id: 'forecast', label: 'Forecast & Delivery Calendar' }
   ],
 
   financial: [

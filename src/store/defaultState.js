@@ -74,12 +74,15 @@ export const initialErpState = {
   // Department 5B: SIEME BEE MRP & Planning
   mrpConfig: INITIAL_MRP_CONFIG,
   salesForecasts: INITIAL_SALES_FORECASTS || [],
+  oaForecasts: [], // Calendar-date phased forecast schedules linked to Order Acknowledgements (OA)
   mrpDemandOrders: INITIAL_MRP_DEMAND_ORDERS || [],
   mrpRuns: [], // MRP_RUN_HEADER
   mrpRunDetails: [], // MRP_RUN_DETAILS
   mrpDemands: [], // MRP_DEMAND
   mrpSupplies: [], // MRP_SUPPLY
   mrpNetRequirements: [], // MRP_NET_REQUIREMENTS
+  mrpDateSchedule: [], // Exact date-wise OKST, Pending PO, Shortage/Excess & Suggestions
+  mrpItemSummaries: [], // 3-Month Item Summary rows (Required, Pending PO, Shortage/Excess)
   mrpProposals: [], // MRP_PLANNED_ORDERS
   mrpManualPlanned: INITIAL_MRP_MANUAL_PLANNED || [],
   mrpPegging: [], // MRP_PEGGING

@@ -201,7 +201,7 @@ const BOM_TABLE_COLUMNS = [
   { key: 'lifecycle', label: 'Lifecycle & Usages' }
 ];
 
-// Available Optional Field Definitions matching the screenshot categories
+// Available Optional Field Definitions matching Engineering Staff Additional Information
 const OPTIONAL_FIELDS_CONFIG = {
   engineering: {
     title: 'Engineering Details',
@@ -212,10 +212,7 @@ const OPTIONAL_FIELDS_CONFIG = {
       { id: 'drawingNumber', label: 'Drawing No', type: 'text', placeholder: 'e.g. DWG-1530-01' },
       { id: 'drawingRevision', label: 'Drawing Revision', type: 'text', placeholder: 'e.g. Rev B' },
       { id: 'technicalSpecification', label: 'Specification', type: 'text', placeholder: 'e.g. Cast Iron FG260 / SS304' },
-      { id: 'technicalRemarks', label: 'Technical Remarks', type: 'text', placeholder: 'Special machining notes' },
-      { id: 'longDescription', label: 'Long Description', type: 'text', placeholder: 'Detailed technical item description' },
       { id: 'materialGroup', label: 'Material Group', type: 'text', placeholder: 'e.g. PUMP-COMP / FASTENERS' },
-      { id: 'alternativeUom', label: 'Alternative UOM', type: 'text', placeholder: 'e.g. Box / Set' },
       { id: 'revisionDate', label: 'Revision Date', type: 'date' }
     ]
   },
@@ -225,28 +222,19 @@ const OPTIONAL_FIELDS_CONFIG = {
     color: 'blue',
     icon: ShoppingCart,
     fields: [
-      { id: 'hsnCode', label: 'HSN Code', type: 'text', placeholder: 'e.g. 841370' },
-      { id: 'gstRate', label: 'GST Rate (%)', type: 'select', options: ['18', '12', '5', '28', '0'] },
       { id: 'purchaseUom', label: 'Purchase UOM', type: 'text', placeholder: 'Nos / Sets' },
+      { id: 'leadTimeDays', label: 'Lead Time (Days)', type: 'text', inputMode: 'decimal', placeholder: 'e.g. 15' },
       { id: 'preferredSupplier', label: 'Preferred Supplier', type: 'text', placeholder: 'e.g. Lakshmi CNC Works (VEN001)' },
-      { id: 'leadTimeDays', label: 'Lead Time (Days)', type: 'text', inputMode: 'decimal', placeholder: '15' },
       { id: 'supplierTransitDays', label: 'Supplier Transit (Days)', type: 'text', inputMode: 'decimal', placeholder: '2' },
       { id: 'receivingInspectionDays', label: 'GR + IQC Processing (Days)', type: 'text', inputMode: 'decimal', placeholder: '2' },
       { id: 'moq', label: 'Minimum Order Qty (MOQ)', type: 'text', inputMode: 'decimal', placeholder: '10' },
       { id: 'orderMultiple', label: 'Order Multiple / Rounding', type: 'text', inputMode: 'decimal', placeholder: '5' },
       { id: 'maxOrderQty', label: 'Max Order Qty (0 = Unlimited)', type: 'text', inputMode: 'decimal', placeholder: '500' },
-      { id: 'uomConversionFactor', label: 'Purchase UOM Factor', type: 'text', inputMode: 'decimal', placeholder: '1' },
-      { id: 'supplierPartNo', label: 'Supplier Part No', type: 'text', placeholder: 'e.g. LC-1530-CAS' },
-      { id: 'vendorItemNo', label: 'Vendor Item Number', type: 'text', placeholder: 'Supplier SKU reference' },
       { id: 'purchasePrice', label: 'Purchase Price (₹)', type: 'text', inputMode: 'decimal', placeholder: '0' },
       { id: 'priceUnit', label: 'Price Unit', type: 'text', inputMode: 'decimal', placeholder: '1' },
-      { id: 'priceValidFrom', label: 'Price Valid From', type: 'date' },
-      { id: 'priceValidTo', label: 'Price Valid To', type: 'date' },
       { id: 'purchasingGroup', label: 'Purchasing Group', type: 'text', placeholder: 'e.g. PG-01 (Mechanical)' },
-      { id: 'incoterms', label: 'Incoterms', type: 'select', options: ['FOR Plant', 'EXW', 'FOB', 'CIF', 'DDP'] },
       { id: 'paymentTerms', label: 'Payment Terms', type: 'select', options: ['Net 30', 'Net 45', 'Net 60', 'Advance', 'On Delivery'] },
-      { id: 'grnOverTolerancePct', label: 'GRN Over Tolerance (%)', type: 'text', inputMode: 'decimal', placeholder: '5' },
-      { id: 'grnUnderTolerancePct', label: 'GRN Under Tolerance (%)', type: 'text', inputMode: 'decimal', placeholder: '5' }
+      { id: 'incoterms', label: 'Incoterms', type: 'select', options: ['FOR Plant', 'EXW', 'FOB', 'CIF', 'DDP'] }
     ]
   },
   inventory: {
@@ -260,21 +248,18 @@ const OPTIONAL_FIELDS_CONFIG = {
       { id: 'reorderLevel', label: 'Reorder Level', type: 'text', inputMode: 'decimal', placeholder: '25' },
       { id: 'defaultRack', label: 'Default Rack', type: 'text', placeholder: 'e.g. RCK-01-A' },
       { id: 'defaultBin', label: 'Default Bin / Location', type: 'text', placeholder: 'e.g. BIN-04' },
-      { id: 'inventoryAgeingDays', label: 'Inventory Ageing (Days)', type: 'text', inputMode: 'decimal', placeholder: '90' },
       { id: 'expiryHandling', label: 'Expiry / Issue Policy', type: 'select', options: ['FIFO', 'FEFO', 'NONE'] }
     ]
   },
   identification: {
     title: 'Identification Details',
-    subtitle: 'Serial, lot and marking information',
+    subtitle: 'Marking, barcode and lot details',
     color: 'amber',
     icon: Barcode,
     fields: [
-      { id: 'serialPrefix', label: 'Serial Prefix', type: 'text', placeholder: 'e.g. SN-CAS' },
       { id: 'markingRequired', label: 'Marking Required', type: 'select', options: ['Yes', 'No'] },
-      { id: 'markingStage', label: 'Marking Stage', type: 'text', placeholder: 'Laser DPM Post-Machining' },
-      { id: 'lotBatchRequired', label: 'Lot / Batch Required', type: 'select', options: ['Yes', 'No'] },
-      { id: 'barcodeFormat', label: 'Barcode / QR Format', type: 'text', placeholder: 'DataMatrix ECC 200' }
+      { id: 'barcodeFormat', label: 'Barcode / QR Format', type: 'text', placeholder: 'DataMatrix ECC 200' },
+      { id: 'lotBatchRequired', label: 'Lot / Batch Required', type: 'select', options: ['Yes', 'No'] }
     ]
   },
   quality: {
@@ -283,12 +268,8 @@ const OPTIONAL_FIELDS_CONFIG = {
     color: 'red',
     icon: ShieldCheck,
     fields: [
-      { id: 'inspectionType', label: 'Inspection Type', type: 'text', placeholder: 'Visual & CMM Dimensional' },
-      { id: 'samplingPlan', label: 'Sampling Plan', type: 'text', placeholder: '100% Critical Dimensions' },
-      { id: 'criticalPart', label: 'Critical Part (Yes/No)', type: 'select', options: ['No', 'Yes'] },
       { id: 'incomingQcRequired', label: 'Incoming QC Required', type: 'select', options: ['Yes', 'No'] },
-      { id: 'inProcessQcRequired', label: 'In-process QC Required', type: 'select', options: ['No', 'Yes'] },
-      { id: 'finalQcRequired', label: 'Final QC Required', type: 'select', options: ['Yes', 'No'] }
+      { id: 'criticalPart', label: 'Critical Part (Yes/No)', type: 'select', options: ['No', 'Yes'] }
     ]
   },
   costing: {
@@ -298,12 +279,8 @@ const OPTIONAL_FIELDS_CONFIG = {
     icon: Coins,
     fields: [
       { id: 'standardCost', label: 'Standard Cost', type: 'text', inputMode: 'decimal', placeholder: '14500' },
-      { id: 'valuationMethod', label: 'Valuation Method', type: 'select', options: ['FIFO', 'Weighted Average', 'Standard Cost'] },
-      { id: 'valuationClass', label: 'Valuation Class', type: 'text', placeholder: 'e.g. 3000 - Raw Materials' },
-      { id: 'priceControl', label: 'Price Control', type: 'select', options: ['Standard Price (S)', 'Moving Average (V)'] },
       { id: 'shelfLifeDays', label: 'Shelf Life (Days)', type: 'text', inputMode: 'numeric', placeholder: '365' },
       { id: 'warrantyMonths', label: 'Warranty (Months)', type: 'text', inputMode: 'numeric', placeholder: '24' },
-      { id: 'weightKg', label: 'Weight (Kg/Piece)', type: 'text', inputMode: 'decimal', placeholder: '18.5' },
       { id: 'additionalRemarks', label: 'Additional Remarks', type: 'text', placeholder: 'General notes...' }
     ]
   }
@@ -404,10 +381,10 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
   const deleteBOM = useErpStore((s) => s.deleteBOM);
   const restoreBOM = useErpStore((s) => s.restoreBOM);
 
-  // User Permission Checks
-  const effectiveRole = activeRole || currentEmployee?.role || 'ENGINEERING_CREATOR';
-  const isManager = effectiveRole === 'ENGINEERING_MANAGER' || effectiveRole === 'ENGINEERING_HEAD' || effectiveRole === 'ADMIN' || effectiveRole === 'SUPER_ADMIN' || effectiveRole === 'CEO';
-  const isCreator = effectiveRole === 'ENGINEERING_CREATOR' || isManager;
+  // User Permission Checks (Engineering Manager removed; ONLY CEO acts as Engineering Manager/Approver)
+  const effectiveRole = activeRole || currentEmployee?.role || 'ENGINEERING_STAFF';
+  const isManager = effectiveRole === 'CEO';
+  const isCreator = effectiveRole === 'ENGINEERING_STAFF' || effectiveRole === 'ENGINEERING_CREATOR' || isManager;
   const canCreate = isCreator || isManager;
 
   // Dedicated Creator / Manager Sidebar Navigation state
@@ -568,7 +545,7 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
         module: 'Engineering',
         reportName: activeReportConfig.title,
         generatedAt: new Date().toLocaleString(),
-        generatedBy: `${currentEmployee?.name || 'Engineer'} (${isManager ? 'Engineering Manager' : 'Engineering Staff'})`
+        generatedBy: `${currentEmployee?.name || 'Engineer'} (${isManager ? 'Management / CEO' : 'Engineering Staff'})`
       };
       const columnsToExport = activeReportConfig.columns.filter(c =>
         reportVisibleColumns.length === 0 || reportVisibleColumns.includes(c.key)
@@ -1352,49 +1329,20 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
   const handleSaveItem = (isDraft) => {
     setItemModalError('');
     if (!itemForm.name?.trim()) {
-      setItemModalStep('basic');
-      setItemModalError('Item Name is mandatory. Please enter an Item Name in Basic Info.');
+      setItemModalError('Item Name is mandatory. Please enter an Item Name in Basic Information.');
       setFeedback({ type: 'error', message: 'Item Name is mandatory.' });
       return;
     }
-    if (!isDraft) {
-      const mrpErrs = validateMrpSectionFields(itemForm);
-      if (Object.keys(mrpErrs).length > 0) {
-        setItemMrpErrors(mrpErrs);
-        const firstKey = Object.keys(mrpErrs)[0];
-        if (['mrpController', 'fixedLotSize', 'periodMonths', 'safetyStock', 'safetyTimeDays', 'dampenerQty', 'dampenerDays'].includes(firstKey)) setItemModalStep('mrp1');
-        else if (['manufacturingLeadTimeDays', 'jobWorkLeadTimeDays', 'schedulingMarginDays', 'openingPeriodDays', 'floatBeforeProdDays', 'floatAfterProdDays', 'internalHandlingDays', 'planningTimeFenceDays', 'reschedulingHorizonDays', 'planningCalendar'].includes(firstKey)) setItemModalStep('mrp2');
-        else if (['forecastAvgMonths', 'productionBatchSize', 'yieldPct', 'scrapPct', 'preferredSubcontractor'].includes(firstKey)) setItemModalStep('mrp3');
-        else setItemModalStep('mrp4');
-        setItemModalError('Please fix the highlighted MRP parameter errors before submitting.');
-        return;
-      }
+    if (!itemForm.description?.trim()) {
+      setItemModalError('Description is mandatory. Please enter item description & specifications.');
+      setFeedback({ type: 'error', message: 'Description is mandatory.' });
+      return;
     }
-
-    // Statutory HSN Code validation: 4, 6, or 8 digits
-    const rawHsn = itemForm.optionalValues?.hsnCode;
-    if (rawHsn && String(rawHsn).trim()) {
-      const cleanHsn = String(rawHsn).trim();
-      if (!/^\d{4}(\d{2})?(\d{2})?$/.test(cleanHsn)) {
-        setFeedback({ 
-          type: 'error', 
-          message: 'Invalid HSN Code: Must be 4, 6, or 8 numeric digits (e.g. 8413 or 841370).' 
-        });
-        return;
-      }
-    }
-
-    // Statutory GST Rate validation
-    const rawGst = itemForm.optionalValues?.gstRate;
-    if (rawGst !== undefined && rawGst !== null && rawGst !== '') {
-      const validGst = [0, 5, 12, 18, 28];
-      if (!validGst.includes(Number(rawGst))) {
-        setFeedback({
-          type: 'error',
-          message: 'Invalid GST Rate: Must be a standard statutory rate (0%, 5%, 12%, 18%, or 28%).'
-        });
-        return;
-      }
+    const leadDaysRaw = String(itemForm.optionalValues?.leadTimeDays ?? '').trim();
+    if (leadDaysRaw !== '' && Number(leadDaysRaw) < 1) {
+      setItemModalError('Lead Time (Days) must be at least 1 day.');
+      setFeedback({ type: 'error', message: 'Lead Time (Days) must be at least 1 day.' });
+      return;
     }
 
     try {
@@ -1475,13 +1423,13 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
         setStatusFilter('DRAFT');
         setFeedback({ 
           type: 'success', 
-          message: `Item ${itemForm.code} saved to Drafts. You can verify and submit to Manager anytime.` 
+          message: `Item ${itemForm.code} saved to Drafts. Submit to Management / CEO for approval when ready.` 
         });
       } else {
         setStatusFilter('PENDING_APPROVAL');
         setFeedback({ 
           type: 'success', 
-          message: `Item ${itemForm.code} submitted directly for Engineering Manager approval.` 
+          message: `Item ${itemForm.code} submitted directly for Management / CEO approval.` 
         });
       }
     } catch (err) {
@@ -1639,7 +1587,7 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
         setStatusFilter('PENDING_APPROVAL');
         setFeedback({ 
           type: 'success', 
-          message: `BOM ${bomForm.bomNumber} submitted for Engineering Manager approval.` 
+          message: `BOM ${bomForm.bomNumber} submitted for Management / CEO approval.` 
         });
       }
     } catch (err) {
@@ -1817,10 +1765,10 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
     if (!deleteConfirmData) return;
     try {
       if (deleteConfirmData.type === 'item') {
-        deleteItem(deleteConfirmData.id, 'Archived by Engineering Manager');
+        deleteItem(deleteConfirmData.id, 'Archived by Management / CEO');
         setFeedback({ type: 'info', message: `Item ${deleteConfirmData.code} archived to Deleted Tracking.` });
       } else {
-        deleteBOM(deleteConfirmData.id, 'Archived by Engineering Manager');
+        deleteBOM(deleteConfirmData.id, 'Archived by Management / CEO');
         setFeedback({ type: 'info', message: `BOM ${deleteConfirmData.code} archived to Deleted Tracking.` });
       }
     } catch (err) {
@@ -2052,7 +2000,7 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
                       <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" title="Active Module"></span>
                     </div>
                     <span className="text-[10px] text-purple-700 font-semibold leading-none mt-1 block truncate">
-                      {isManager ? 'Engineering Manager' : 'Engineering Staff'}
+                      {isManager ? 'Management / CEO' : 'Engineering Staff'}
                     </span>
                   </div>
                 </div>
@@ -2638,7 +2586,7 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
                     </div>
                     <div>
                       <p className="text-xs font-black text-amber-900">
-                        Action Required: {itemCounts.pending + bomCounts.pending} Specification(s) Awaiting Manager Authorization
+                        Action Required: {itemCounts.pending + bomCounts.pending} Specification(s) Awaiting Management / CEO Authorization
                       </p>
                       <p className="text-[11px] text-amber-700 font-medium mt-0.5">
                         Engineering Staff submitted item masters & bills of materials. Review in Approval Queue to authorize or return.
@@ -2682,7 +2630,7 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
                         {bomCounts.rejected > 0 ? `${bomCounts.rejected} Rejected BOM(s)` : ''}
                       </p>
                       <p className="text-[11px] text-rose-700 font-medium mt-0.5">
-                        Engineering Manager returned items with audit remarks. Open the rejected sections to review remarks, rectify, and resubmit for approval.
+                        Management / CEO returned items with audit remarks. Open the rejected sections to review remarks, rectify, and resubmit for approval.
                       </p>
                     </div>
                   </div>
@@ -2718,10 +2666,10 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
                   <div className="space-y-1">
                     <div className="flex items-center gap-2.5 flex-wrap">
                       <h1 className="text-xl sm:text-2xl font-black text-gray-900 tracking-tight">
-                        {getGreeting(currentTime)}, {currentEmployee?.name || (isManager ? 'Vikram Malhotra' : 'Rajesh Sharma')}!
+                        {getGreeting(currentTime)}, {currentEmployee?.name || (isManager ? 'Executive Management' : 'Rajesh Sharma')}!
                       </h1>
                       <span className="px-3 py-1 rounded-full bg-purple-100 text-purple-800 text-xs font-bold border border-purple-200">
-                        {isManager ? 'Engineering Manager' : 'Engineering Staff'}
+                        {isManager ? 'Management / CEO' : 'Engineering Staff'}
                       </span>
                     </div>
                     <p className="text-xs text-gray-500">
@@ -2801,7 +2749,7 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
                   className="bg-white rounded-3xl border border-amber-200/80 p-5 shadow-xs hover:border-amber-300 hover:shadow-md transition-all cursor-pointer group flex flex-col justify-between"
                 >
                   <div className="flex items-start justify-between">
-                    <span className="text-xs font-bold text-gray-900">Awaiting Manager Approval</span>
+                    <span className="text-xs font-bold text-gray-900">Awaiting CEO Approval</span>
                     <div className="w-9 h-9 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
                       <Clock className="w-4 h-4" />
                     </div>
@@ -4137,33 +4085,6 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
               </button>
             </div>
 
-            {/* 5-Step Wizard Tabs: Basic Info -> MRP 1 -> MRP 2 -> MRP 3 -> MRP 4 */}
-            <div className="px-4 sm:px-6 py-2.5 border-b border-gray-100 bg-gray-50/70 flex items-center gap-1.5 overflow-x-auto shrink-0">
-              {[
-                { id: 'basic', label: '1. Basic Info' },
-                { id: 'mrp1', label: '2. MRP 1 · Planning' },
-                { id: 'mrp2', label: '3. MRP 2 · Lead Times' },
-                { id: 'mrp3', label: '4. MRP 3 · Production' },
-                { id: 'mrp4', label: '5. MRP 4 · Stock & Control' },
-              ].map((st) => (
-                <button
-                  key={st.id}
-                  type="button"
-                  onClick={() => {
-                    setItemModalError('');
-                    setItemModalStep(st.id);
-                  }}
-                  className={`px-3 py-1.5 rounded-xl text-[11px] font-bold whitespace-nowrap cursor-pointer transition-colors shrink-0 ${
-                    itemModalStep === st.id
-                      ? 'bg-purple-700 text-white shadow-2xs'
-                      : 'bg-white text-gray-600 border border-gray-200 hover:bg-gray-100'
-                  }`}
-                >
-                  {st.label}
-                </button>
-              ))}
-            </div>
-
             {/* Modal Body */}
             <div className="p-4 sm:p-6 space-y-5 flex-1 min-h-0 overflow-y-auto">
               {itemModalError && (
@@ -4172,39 +4093,7 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
                   <span>{itemModalError}</span>
                 </div>
               )}
-              {itemModalStep !== 'basic' ? (
-                <div className="p-4 sm:p-5 rounded-2xl bg-indigo-50/30 border border-indigo-100 space-y-4">
-                  <div className="flex items-center justify-between border-b border-indigo-100 pb-2">
-                    <span className="text-xs font-extrabold text-indigo-950 uppercase tracking-wider">
-                      {itemModalStep === 'mrp1' && 'MRP 1 · Planning Method, Procurement & Lot Sizing'}
-                      {itemModalStep === 'mrp2' && 'MRP 2 · Lead Times, Scheduling & Planning Fence'}
-                      {itemModalStep === 'mrp3' && 'MRP 3 · Production Stage, Routing & Demand Strategy'}
-                      {itemModalStep === 'mrp4' && 'MRP 4 · Stock Location, Batch & Serial Control'}
-                    </span>
-                    <span className="text-[11px] font-mono font-bold text-indigo-700">{itemForm.code}</span>
-                  </div>
-                  <MrpSectionsFields
-                    section={itemModalStep}
-                    form={itemForm}
-                    fieldErrors={itemMrpErrors}
-                    onChange={(k, v) => {
-                      if (itemMrpErrors[k]) {
-                        setItemMrpErrors((prev) => {
-                          const copy = { ...prev };
-                          delete copy[k];
-                          return copy;
-                        });
-                      }
-                      setItemForm((prev) => ({
-                        ...prev,
-                        [k]: v,
-                        ...(k === 'procurementType' ? { makeOrBuy: v } : {}),
-                      }));
-                    }}
-                  />
-                </div>
-              ) : (
-                <>
+              <>
               
               {/* SECTION: Basic Information */}
               <div className="p-5 rounded-2xl bg-purple-50/40 border border-purple-100/70 space-y-4">
@@ -4307,7 +4196,7 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                   {/* Stock UOM */}
                   <div>
                     <label className="block text-[11px] font-bold text-gray-700 mb-1">
@@ -4318,19 +4207,6 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
                       onChange={(val) => setItemForm({ ...itemForm, uom: val })}
                       options={UOM_SUGGESTIONS}
                       placeholder="e.g. Nos, Sets, Kg"
-                    />
-                  </div>
-
-                  {/* Product Model */}
-                  <div>
-                    <label className="block text-[11px] font-bold text-gray-700 mb-1">
-                      Product Model
-                    </label>
-                    <FreeTextSelectInput
-                      value={itemForm.productModel}
-                      onChange={(val) => setItemForm({ ...itemForm, productModel: val })}
-                      options={bomModelOptions.map((m) => ({ value: m, label: `Model ${m}` }))}
-                      placeholder="e.g. 1575"
                     />
                   </div>
 
@@ -4477,229 +4353,125 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
               <div className="p-5 rounded-2xl bg-white border border-gray-200/80 space-y-4">
                 <div className="flex items-center justify-between pb-1 border-b border-gray-100">
                   <div className="flex items-center gap-2 text-gray-800 font-bold text-xs">
-                    <Plus className="w-4 h-4 text-purple-600" />
+                    <Settings className="w-4 h-4 text-purple-600" />
                     <span>Additional Information</span>
                   </div>
                   <span className="text-[10px] font-bold text-purple-700 bg-purple-50 px-2 py-0.5 rounded-md">
-                    Optional
+                    Engineering · Purchase · Inventory · Identification · Quality · Costing
                   </span>
                 </div>
 
-                {/* Add Field Button Container (Dashed box matching screenshot 2) */}
-                <div className="p-4 border-2 border-dashed border-purple-200/80 rounded-2xl bg-purple-50/20 text-center space-y-2">
-                  <button
-                    type="button"
-                    onClick={handleOpenAddFields}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white text-purple-700 font-bold text-xs border border-purple-200 hover:bg-purple-50 shadow-sm transition-all cursor-pointer active:scale-95"
-                  >
-                    <Plus className="w-4 h-4" />
-                    <span>Add Field</span>
-                  </button>
-                  <p className="text-[11px] text-gray-500">
-                    Optional fields will appear here when selected. Users can remove optional fields before saving.
-                  </p>
-                </div>
-
-                {/* Display rendered optional field inputs */}
-                {selectedOptionalFieldIds.length > 0 && (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
-                    {selectedOptionalFieldIds.map(fId => {
-                      let fieldMeta = null;
-                      Object.values(OPTIONAL_FIELDS_CONFIG).forEach(cat => {
-                        const found = cat.fields.find(f => f.id === fId);
-                        if (found) fieldMeta = found;
-                      });
-
-                      if (!fieldMeta) return null;
-
-                      return (
-                        <div key={fId} className="relative p-3 rounded-xl bg-gray-50 border border-gray-200">
-                          <div className="flex items-center justify-between mb-1">
-                            <label className="text-[11px] font-bold text-gray-700">{fieldMeta.label}</label>
-                            <button
-                              type="button"
-                              onClick={() => handleRemoveOptionalField(fId)}
-                              title="Remove field"
-                              className="text-gray-400 hover:text-red-500 p-0.5"
-                            >
-                              <X className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-
-                          {fieldMeta.type === 'select' ? (
-                            <select
-                              value={itemForm.optionalValues[fId] || fieldMeta.options[0]}
-                              onChange={(e) => setItemForm({
-                                ...itemForm,
-                                optionalValues: { ...itemForm.optionalValues, [fId]: e.target.value }
-                              })}
-                              className="w-full px-2.5 py-1.5 bg-white rounded-lg text-xs border border-gray-200 focus:ring-1 focus:ring-purple-500"
-                            >
-                              {fieldMeta.options.map(opt => (
-                                <option key={opt} value={opt}>{opt}</option>
-                              ))}
-                            </select>
-                          ) : fieldMeta.id === 'revisionDate' ? (
-                            <div className="space-y-1">
-                              <input
-                                type="date"
-                                max={todayIso}
-                                value={itemForm.optionalValues[fId] || ''}
-                                onChange={(e) => setItemForm({
-                                  ...itemForm,
-                                  optionalValues: { ...itemForm.optionalValues, [fId]: e.target.value }
-                                })}
-                                className="w-full px-2.5 py-1.5 bg-white rounded-lg text-xs border border-gray-200 focus:outline-none focus:ring-1 focus:ring-purple-500"
-                              />
-                              <span className="block text-[10px] text-gray-500">Signoff date (Today or past)</span>
-                            </div>
-                          ) : fieldMeta.id === 'leadTimeDays' ? (
-                            <div className="space-y-1">
-                              <input
-                                type="text"
-                                inputMode="decimal"
-                                value={itemForm.optionalValues[fId] ?? ''}
-                                onChange={(e) => setItemForm({
-                                  ...itemForm,
-                                  optionalValues: { ...itemForm.optionalValues, [fId]: e.target.value }
-                                })}
-                                placeholder="e.g. 15"
-                                className="w-full px-2.5 py-1.5 bg-white rounded-lg text-xs border border-gray-200 focus:outline-none focus:ring-1 focus:ring-purple-500"
-                              />
-                              <span className="block text-[10px] text-gray-500">Minimum 1 day</span>
-                            </div>
-                          ) : fieldMeta.id === 'hsnCode' ? (
-                            <div className="space-y-1">
-                              <input
-                                type="text"
-                                maxLength={8}
-                                value={itemForm.optionalValues[fId] || ''}
-                                onChange={(e) => {
-                                  const numeric = e.target.value.replace(/\D/g, '').slice(0, 8);
-                                  setItemForm({
+                {/* Render all Additional Information sections & fields directly (no Add Field popup) */}
+                <div className="space-y-4 pt-1">
+                  {Object.entries(OPTIONAL_FIELDS_CONFIG).map(([catKey, cat]) => (
+                    <div key={catKey} className="space-y-2.5 p-3.5 rounded-2xl bg-gray-50/70 border border-gray-200/80">
+                      <div className="flex items-center justify-between border-b border-gray-200/70 pb-1.5">
+                        <span className="text-[11px] font-extrabold uppercase tracking-wider text-purple-900">
+                          {cat.title}
+                        </span>
+                        <span className="text-[10px] text-gray-500">{cat.subtitle}</span>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        {cat.fields.map((fieldMeta) => {
+                          const fId = fieldMeta.id;
+                          return (
+                            <div key={fId} className="space-y-1">
+                              <label className="text-[11px] font-bold text-gray-700 block">{fieldMeta.label}</label>
+                              {fieldMeta.type === 'select' ? (
+                                <select
+                                  value={itemForm.optionalValues[fId] || fieldMeta.options[0]}
+                                  onChange={(e) => setItemForm({
                                     ...itemForm,
-                                    optionalValues: { ...itemForm.optionalValues, [fId]: numeric }
-                                  });
-                                }}
-                                placeholder="e.g. 841370"
-                                className="w-full px-2.5 py-1.5 bg-white rounded-lg text-xs font-mono border border-gray-200 focus:outline-none focus:ring-1 focus:ring-purple-500"
-                              />
-                              <span className="block text-[10px] text-purple-700 font-medium">✓ 4, 6, or 8 numeric digits</span>
+                                    optionalValues: { ...itemForm.optionalValues, [fId]: e.target.value }
+                                  })}
+                                  className="w-full px-2.5 py-1.5 bg-white rounded-lg text-xs border border-gray-200 focus:ring-1 focus:ring-purple-500"
+                                >
+                                  {fieldMeta.options.map(opt => (
+                                    <option key={opt} value={opt}>{opt}</option>
+                                  ))}
+                                </select>
+                              ) : fId === 'revisionDate' ? (
+                                <div className="space-y-0.5">
+                                  <input
+                                    type="date"
+                                    max={todayIso}
+                                    value={itemForm.optionalValues[fId] || ''}
+                                    onChange={(e) => setItemForm({
+                                      ...itemForm,
+                                      optionalValues: { ...itemForm.optionalValues, [fId]: e.target.value }
+                                    })}
+                                    className="w-full px-2.5 py-1.5 bg-white rounded-lg text-xs border border-gray-200 focus:outline-none focus:ring-1 focus:ring-purple-500"
+                                  />
+                                  <span className="block text-[10px] text-gray-500">Signoff date (Today or past)</span>
+                                </div>
+                              ) : fId === 'leadTimeDays' ? (
+                                <div className="space-y-0.5">
+                                  <input
+                                    type="text"
+                                    inputMode="decimal"
+                                    value={itemForm.optionalValues[fId] ?? ''}
+                                    onChange={(e) => setItemForm({
+                                      ...itemForm,
+                                      optionalValues: { ...itemForm.optionalValues, [fId]: e.target.value }
+                                    })}
+                                    placeholder="e.g. 15"
+                                    className="w-full px-2.5 py-1.5 bg-white rounded-lg text-xs border border-gray-200 focus:outline-none focus:ring-1 focus:ring-purple-500"
+                                  />
+                                  <span className="block text-[10px] text-gray-500">Minimum 1 day</span>
+                                </div>
+                              ) : (
+                                <input
+                                  type={fieldMeta.type === 'number' ? 'text' : fieldMeta.type}
+                                  inputMode={fieldMeta.inputMode}
+                                  value={itemForm.optionalValues[fId] ?? ''}
+                                  onChange={(e) => setItemForm({
+                                    ...itemForm,
+                                    optionalValues: { ...itemForm.optionalValues, [fId]: e.target.value }
+                                  })}
+                                  placeholder={fieldMeta.placeholder}
+                                  className="w-full px-2.5 py-1.5 bg-white rounded-lg text-xs border border-gray-200 focus:outline-none focus:ring-1 focus:ring-purple-500"
+                                />
+                              )}
                             </div>
-                          ) : fieldMeta.id === 'gstRate' ? (
-                            <div className="space-y-1">
-                              <select
-                                value={itemForm.optionalValues[fId] || 18}
-                                onChange={(e) => setItemForm({
-                                  ...itemForm,
-                                  optionalValues: { ...itemForm.optionalValues, [fId]: Number(e.target.value) }
-                                })}
-                                className="w-full px-2.5 py-1.5 bg-white rounded-lg text-xs border border-gray-200 focus:ring-1 focus:ring-purple-500"
-                              >
-                                {[0, 5, 12, 18, 28].map(r => (
-                                  <option key={r} value={r}>{r}% GST</option>
-                                ))}
-                              </select>
-                              <span className="block text-[10px] text-gray-500">Standard statutory rate</span>
-                            </div>
-                          ) : (
-                            <input
-                              type={fieldMeta.type === 'number' ? 'text' : fieldMeta.type}
-                              inputMode={fieldMeta.inputMode}
-                              value={itemForm.optionalValues[fId] ?? ''}
-                              onChange={(e) => setItemForm({
-                                ...itemForm,
-                                optionalValues: { ...itemForm.optionalValues, [fId]: e.target.value }
-                              })}
-                              placeholder={fieldMeta.placeholder}
-                              className="w-full px-2.5 py-1.5 bg-white rounded-lg text-xs border border-gray-200 focus:outline-none focus:ring-1 focus:ring-purple-500"
-                            />
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ))}
+                </div>
               </div>
-                </>
-              )}
-
+              </>
             </div>
 
-            {/* Modal Footer: Next/Back across Basic -> MRP1..4, Save/Submit only on MRP 4 */}
-            {(() => {
-              const stepOrder = ['basic', 'mrp1', 'mrp2', 'mrp3', 'mrp4'];
-              const idx = stepOrder.indexOf(itemModalStep);
-              const isFirst = idx <= 0;
-              const isLast = idx >= stepOrder.length - 1;
-              return (
-                <div className="px-4 sm:px-6 py-3.5 border-t border-gray-100 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-2.5 bg-gray-50/80 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => setIsItemModalOpen(false)}
-                    className="w-full sm:w-auto px-4 py-2 rounded-xl text-xs font-semibold text-gray-600 bg-white border border-gray-200 hover:bg-gray-100 transition-colors cursor-pointer"
-                  >
-                    Cancel
-                  </button>
+            {/* Modal Footer: Direct Save Draft or Submit for CEO / Management Approval */}
+            <div className="px-4 sm:px-6 py-3.5 border-t border-gray-100 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-2.5 bg-gray-50/80 shrink-0">
+              <button
+                type="button"
+                onClick={() => setIsItemModalOpen(false)}
+                className="w-full sm:w-auto px-4 py-2 rounded-xl text-xs font-semibold text-gray-600 bg-white border border-gray-200 hover:bg-gray-100 transition-colors cursor-pointer"
+              >
+                Cancel
+              </button>
 
-                  <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center gap-2">
-                    {!isFirst && (
-                      <button
-                        key="item-prev-btn"
-                        type="button"
-                        onClick={(e) => {
-                          e.preventDefault();
-                          e.stopPropagation();
-                          setItemModalError('');
-                          setItemModalStep(stepOrder[idx - 1]);
-                        }}
-                        className="w-full sm:w-auto px-4 py-2 rounded-xl text-xs font-bold text-gray-700 bg-white border border-gray-300 hover:bg-gray-100 transition-colors cursor-pointer"
-                      >
-                        ← Previous
-                      </button>
-                    )}
-                    {!isLast ? (
-                      <button
-                        key="item-next-btn"
-                        type="button"
-                        onClick={(e) => {
-                          e.preventDefault();
-                          e.stopPropagation();
-                          if (itemModalStep === 'basic' && !itemForm.name?.trim()) {
-                            setItemModalError('Please enter Item Name before proceeding to MRP sections.');
-                            return;
-                          }
-                          setItemModalError('');
-                          setItemModalStep(stepOrder[idx + 1]);
-                        }}
-                        className="w-full sm:w-auto px-5 py-2 rounded-xl text-xs font-bold text-white bg-purple-700 hover:bg-purple-800 transition-all shadow-sm cursor-pointer"
-                      >
-                        Next Section →
-                      </button>
-                    ) : (
-                      <>
-                        <button
-                          key="item-draft-btn"
-                          type="button"
-                          onClick={() => handleSaveItem(true)}
-                          className="w-full sm:w-auto px-4 py-2 rounded-xl text-xs font-bold text-purple-700 bg-white border border-purple-300 hover:bg-purple-50 transition-colors shadow-sm cursor-pointer"
-                        >
-                          Save Draft
-                        </button>
-                        <button
-                          key="item-submit-btn"
-                          type="button"
-                          onClick={() => handleSaveItem(false)}
-                          className="w-full sm:w-auto px-5 py-2 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 transition-all shadow-md shadow-purple-500/20 active:scale-95 cursor-pointer"
-                        >
-                          Submit for Approval
-                        </button>
-                      </>
-                    )}
-                  </div>
-                </div>
-              );
-            })()}
+              <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center gap-2">
+                <button
+                  key="item-draft-btn"
+                  type="button"
+                  onClick={() => handleSaveItem(true)}
+                  className="w-full sm:w-auto px-4 py-2 rounded-xl text-xs font-bold text-purple-700 bg-white border border-purple-300 hover:bg-purple-50 transition-colors shadow-sm cursor-pointer"
+                >
+                  Save Draft
+                </button>
+                <button
+                  key="item-submit-btn"
+                  type="button"
+                  onClick={() => handleSaveItem(false)}
+                  className="w-full sm:w-auto px-5 py-2 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 transition-all shadow-md shadow-purple-500/20 active:scale-95 cursor-pointer"
+                >
+                  Submit for CEO Approval
+                </button>
+              </div>
+            </div>
 
           </div>
         </div>
@@ -6221,7 +5993,7 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div>
-                  <label className="block text-[11px] font-bold text-gray-700 mb-1">Stock UOM</label>
+                  <label className="block text-[11px] font-bold text-gray-700 mb-1">Stock UOM *</label>
                   <FreeTextSelectInput
                     value={editItemForm.uom ?? ''}
                     onChange={(val) => setEditItemForm({ ...editItemForm, uom: val })}
@@ -6231,50 +6003,97 @@ export const EngineeringPortal = ({ onOpenScanner, onOpenRoleModal, onOpenBackup
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-bold text-gray-700 mb-1">Make / Buy</label>
+                  <label className="block text-[11px] font-bold text-gray-700 mb-1">Make or Buy *</label>
                   <select
                     value={editItemForm.makeOrBuy}
                     onChange={(e) => setEditItemForm({ ...editItemForm, makeOrBuy: e.target.value })}
                     className="w-full px-3 py-2 bg-white rounded-xl text-xs border border-gray-200 focus:outline-none focus:ring-2 focus:ring-blue-500"
                   >
-                    <option value="Buy">Buy</option>
-                    <option value="Make">Make</option>
-                    <option value="Subcontract">Subcontract</option>
+                    <option value="Buy">Buy (Procured Externally)</option>
+                    <option value="Make">Make (In-House Manufactured)</option>
+                    <option value="Subcontract">Subcontract (Job Work)</option>
                   </select>
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-bold text-gray-700 mb-1">Standard Cost (₹)</label>
-                  <input
-                    type="text"
-                    inputMode="decimal"
-                    value={editItemForm.standardCost ?? ''}
-                    onChange={(e) => setEditItemForm({ ...editItemForm, standardCost: e.target.value })}
-                    className="w-full px-3 py-2 bg-white rounded-xl text-xs border border-gray-200 focus:outline-none focus:ring-2 focus:ring-blue-500 font-mono"
-                  />
+                  <label className="block text-[11px] font-bold text-gray-700 mb-1">QC Required *</label>
+                  <select
+                    value={editItemForm.qcRequired ? 'Yes' : 'No'}
+                    onChange={(e) => setEditItemForm({ ...editItemForm, qcRequired: e.target.value === 'Yes' })}
+                    className="w-full px-3 py-2 bg-white rounded-xl text-xs border border-gray-200 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  >
+                    <option value="Yes">Yes (Mandatory Quality Inspection)</option>
+                    <option value="No">No (Direct Stores Release)</option>
+                  </select>
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-[11px] font-bold text-gray-700 mb-1">Product Family</label>
-                  <input
-                    type="text"
-                    value={editItemForm.productFamily}
-                    onChange={(e) => setEditItemForm({ ...editItemForm, productFamily: e.target.value })}
-                    className="w-full px-3.5 py-2 bg-white rounded-xl text-xs border border-gray-200 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  />
+              {/* Additional Information (Optional) inside Edit Modal */}
+              <div className="p-4 rounded-2xl bg-gray-50 border border-gray-200/80 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-gray-800">Additional Information (Optional)</span>
+                  <button
+                    type="button"
+                    onClick={handleOpenAddFields}
+                    className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-white text-purple-700 font-bold text-[11px] border border-purple-200 hover:bg-purple-50 cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Add / Manage Fields</span>
+                  </button>
                 </div>
-
-                <div>
-                  <label className="block text-[11px] font-bold text-gray-700 mb-1">Product Model</label>
-                  <input
-                    type="text"
-                    value={editItemForm.productModel}
-                    onChange={(e) => setEditItemForm({ ...editItemForm, productModel: e.target.value })}
-                    className="w-full px-3.5 py-2 bg-white rounded-xl text-xs border border-gray-200 focus:outline-none focus:ring-2 focus:ring-blue-500 font-mono"
-                  />
-                </div>
+                {(() => {
+                  const editKeys = Array.from(new Set([
+                    ...selectedOptionalFieldIds,
+                    ...Object.keys(editItemForm.optionalValues || {})
+                  ]));
+                  if (editKeys.length === 0) {
+                    return <p className="text-[11px] text-gray-500">No optional fields selected.</p>;
+                  }
+                  return (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      {editKeys.map((fId) => {
+                        let fieldMeta = null;
+                        Object.values(OPTIONAL_FIELDS_CONFIG).forEach((cat) => {
+                          const found = cat.fields.find((f) => f.id === fId);
+                          if (found) fieldMeta = found;
+                        });
+                        if (!fieldMeta) return null;
+                        return (
+                          <div key={fId} className="p-2.5 rounded-xl bg-white border border-gray-200">
+                            <label className="block text-[11px] font-bold text-gray-700 mb-1">{fieldMeta.label}</label>
+                            {fieldMeta.type === 'select' ? (
+                              <select
+                                value={editItemForm.optionalValues?.[fId] ?? fieldMeta.options[0]}
+                                onChange={(e) => setEditItemForm({
+                                  ...editItemForm,
+                                  optionalValues: { ...(editItemForm.optionalValues || {}), [fId]: e.target.value }
+                                })}
+                                className="w-full px-2.5 py-1.5 bg-white rounded-lg text-xs border border-gray-200"
+                              >
+                                {fieldMeta.options.map((opt) => (
+                                  <option key={opt} value={opt}>{opt}</option>
+                                ))}
+                              </select>
+                            ) : (
+                              <input
+                                type={fieldMeta.type === 'number' ? 'text' : fieldMeta.type}
+                                inputMode={fieldMeta.inputMode}
+                                value={editItemForm.optionalValues?.[fId] ?? ''}
+                                onChange={(e) => setEditItemForm({
+                                  ...editItemForm,
+                                  optionalValues: { ...(editItemForm.optionalValues || {}), [fId]: e.target.value },
+                                  ...(fId === 'standardCost' ? { standardCost: e.target.value } : {})
+                                })}
+                                placeholder={fieldMeta.placeholder}
+                                className="w-full px-2.5 py-1.5 bg-white rounded-lg text-xs border border-gray-200"
+                              />
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  );
+                })()}
               </div>
             </div>
 
