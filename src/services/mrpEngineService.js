@@ -511,6 +511,7 @@ export const computeInventorySnapshot = (state, config = INITIAL_MRP_CONFIG) => 
         docNo: po.poNumber || po.id,
         itemCode: code,
         qty: openQty,
+        orderDate: (po.poDate || po.orderDate || po.createdAt || '').slice(0, 10),
         expectedDate: expDate,
         requiredDate: ln.requiredDate || po.expectedDeliveryDate || expDate,
         period: expDate ? expDate.slice(0, 7) : '',
@@ -614,30 +615,96 @@ export const computeInventorySnapshot = (state, config = INITIAL_MRP_CONFIG) => 
 export const collectAndConsumeDemands = (state, periods, config = INITIAL_MRP_CONFIG) => {
   const salesOrders = state.salesOrders || [];
   const salesForecasts = state.salesForecasts || [];
+  const oaForecasts = state.oaForecasts || [];
   const manufacturingOrders = state.manufacturingOrders || [];
   const demandOrders = state.mrpDemandOrders || [];
   const itemsByCode = new Map(
     (state.items || []).map((i) => [(i.code || i.item_code || '').toUpperCase(), hydrateItemMrpFields(i)])
   );
 
+  // Index Sales OA phased calendar dates (e.g. OA-2026-0001 -> 2027-01-15: 4 Nos)
+  const oaPhasedByRef = new Map();
+  oaForecasts.forEach((fc) => {
+    const k1 = String(fc.oaNo || '').toUpperCase();
+    const k2 = String(fc.soNo || '').toUpperCase();
+    if (k1) {
+      if (!oaPhasedByRef.has(k1)) oaPhasedByRef.set(k1, []);
+      oaPhasedByRef.get(k1).push(fc);
+    }
+    if (k2 && k2 !== k1) {
+      if (!oaPhasedByRef.has(k2)) oaPhasedByRef.set(k2, []);
+      oaPhasedByRef.get(k2).push(fc);
+    }
+  });
+
   const periodKeys = new Set(periods.map((p) => p.key));
   const todayStr = toIsoDate(new Date());
   const demands = []; // MRP_DEMAND rows
   const forecastConsumptionLog = [];
 
-  // 1. Confirmed Sales Orders (Exclude Cancelled, Draft, Quotation)
+  // Optional Single-OA Scope (when Planner selects a specific OA before running MRP)
+  const selectedOaUpper = config.selectedOaNo && config.selectedOaNo !== 'ALL'
+    ? String(config.selectedOaNo).trim().toUpperCase()
+    : null;
+  let selectedOaItemUpper = null;
+
+  // 1. Confirmed Sales Orders / OAs (Exclude Cancelled, Draft, Quotation unless explicitly selected)
   const validSoStatuses = new Set(['CONFIRMED', 'PARTIALLY DISPATCHED', 'APPROVED', 'OPEN']);
   const soByItemPeriod = {};
 
   salesOrders.forEach((so) => {
+    const oaRef = String(so.oa_no || so.oaNumber || so.so_no || so.soNumber || so.id || '').toUpperCase();
+    const soRef = String(so.so_no || so.soNumber || so.id || '').toUpperCase();
+    if (selectedOaUpper && oaRef !== selectedOaUpper && soRef !== selectedOaUpper) return;
     const st = String(so.status || '').toUpperCase();
-    if (!validSoStatuses.has(st)) return;
+    if (selectedOaUpper) {
+      if (st === 'CANCELLED' || st === 'REJECTED') return;
+    } else if (!validSoStatuses.has(st)) {
+      return;
+    }
     const code = (so.item_code || so.productCode || '').toUpperCase();
     if (!code) return;
+    if (selectedOaUpper) selectedOaItemUpper = code;
     const ordered = Number(so.orderedQuantity ?? so.qty ?? 0);
     const dispatched = Number(so.dispatchedQuantity ?? 0);
-    const openQty = Math.max(0, ordered - dispatched);
+    let openQty = Math.max(0, ordered - dispatched);
     if (openQty <= 0) return;
+
+    const phasedDates = (oaPhasedByRef.get(oaRef) || oaPhasedByRef.get(String(so.so_no || '').toUpperCase()) || []).filter(
+      (x) => Number(x.qty || 0) > 0
+    );
+
+    if (phasedDates.length > 0) {
+      let scheduledUsed = 0;
+      phasedDates.forEach((ph, idx) => {
+        const phQty = Math.min(openQty - scheduledUsed, Number(ph.qty || 0));
+        if (phQty <= 0) return;
+        scheduledUsed += phQty;
+        const reqDate = ph.date || periods[0]?.startDate || todayStr;
+        let periodKey = reqDate.slice(0, 7);
+        if (!periodKeys.has(periodKey) && periods.length > 0) {
+          if (reqDate < periods[0].startDate) periodKey = periods[0].key;
+          else return;
+        }
+        const isOverdue = reqDate < todayStr;
+        soByItemPeriod[`${code}|${periodKey}`] = (soByItemPeriod[`${code}|${periodKey}`] || 0) + phQty;
+        demands.push({
+          id: `DMD-OA-${oaRef}-${idx + 1}`,
+          sourceType: 'SALES_ORDER',
+          sourceRef: `${so.oa_no || so.so_no || oaRef}`,
+          customer: so.customerName || '',
+          itemCode: code,
+          itemName: itemsByCode.get(code)?.name || so.productModel || code,
+          qty: phQty,
+          requiredDate: reqDate,
+          period: periodKey,
+          priority: isOverdue ? 1 : 2,
+          priorityLabel: isOverdue ? 'P1 · Overdue OA Schedule' : `P2 · OA Scheduled (${reqDate})`
+        });
+      });
+      openQty = Math.max(0, openQty - scheduledUsed);
+      if (openQty <= 0) return;
+    }
 
     const reqDate = so.delivery_date || so.requiredDate || (so.month ? `${so.month}-01` : periods[0]?.startDate || todayStr);
     let periodKey = reqDate.slice(0, 7);
@@ -654,7 +721,7 @@ export const collectAndConsumeDemands = (state, periods, config = INITIAL_MRP_CO
     demands.push({
       id: `DMD-SO-${so.id || so.so_no}`,
       sourceType: 'SALES_ORDER',
-      sourceRef: so.soNumber || so.so_no || so.id,
+      sourceRef: so.oa_no || so.soNumber || so.so_no || so.id,
       customer: so.customerName || '',
       itemCode: code,
       itemName: itemsByCode.get(code)?.name || so.productModel || code,
@@ -667,7 +734,7 @@ export const collectAndConsumeDemands = (state, periods, config = INITIAL_MRP_CO
   });
 
   // 2. Released / Approved Production Orders (MOs) needing components
-  manufacturingOrders.forEach((mo) => {
+  if (!selectedOaUpper) manufacturingOrders.forEach((mo) => {
     const st = String(mo.status || '').toUpperCase();
     if (!['APPROVED', 'RELEASED', 'IN_PROGRESS'].includes(st)) return;
     const code = (mo.productCode || mo.itemCode || '').toUpperCase();
@@ -697,7 +764,7 @@ export const collectAndConsumeDemands = (state, periods, config = INITIAL_MRP_CO
   });
 
   // 3. Spare Parts / Internal / Project Demand Orders
-  demandOrders.forEach((d) => {
+  if (!selectedOaUpper) demandOrders.forEach((d) => {
     const st = String(d.status || '').toUpperCase();
     if (st === 'CANCELLED' || st === 'DRAFT') return;
     const code = (d.itemCode || '').toUpperCase();
@@ -726,6 +793,7 @@ export const collectAndConsumeDemands = (state, periods, config = INITIAL_MRP_CO
   salesForecasts.forEach((fc) => {
     if (String(fc.status || 'ACTIVE').toUpperCase() === 'INACTIVE') return;
     const code = (fc.itemCode || '').toUpperCase();
+    if (selectedOaItemUpper && code !== selectedOaItemUpper) return;
     if (!code || !periodKeys.has(fc.period)) return;
     const fcQty = Math.max(0, Number(fc.qty || 0));
     const it = itemsByCode.get(code);
@@ -763,18 +831,56 @@ export const collectAndConsumeDemands = (state, periods, config = INITIAL_MRP_CO
     });
 
     if (remainingForecast > 0) {
-      demands.push({
-        id: `DMD-FC-${fc.id || `${code}-${fc.period}`}`,
-        sourceType: 'FORECAST',
-        sourceRef: fc.id || `FC-${fc.period}`,
-        itemCode: code,
-        itemName: itemsByCode.get(code)?.name || fc.itemName || code,
-        qty: remainingForecast,
-        requiredDate: `${fc.period}-01`,
-        period: fc.period,
-        priority: 6,
-        priorityLabel: 'P6 · Unconsumed Forecast'
-      });
+      const exactEntries = fc.sourceOaPhased
+        ? oaForecasts.filter((x) => String(x.itemCode || '').toUpperCase() === code && x.period === fc.period && Number(x.qty || 0) > 0)
+        : [];
+      if (exactEntries.length > 0) {
+        let left = remainingForecast;
+        exactEntries.forEach((ent, eIdx) => {
+          const take = Math.min(left, Number(ent.qty || 0));
+          if (take <= 0) return;
+          left -= take;
+          demands.push({
+            id: `DMD-OAFC-${ent.id || `${code}-${ent.date}-${eIdx}`}`,
+            sourceType: 'FORECAST',
+            sourceRef: ent.oaNo || fc.id || `FC-${fc.period}`,
+            itemCode: code,
+            itemName: itemsByCode.get(code)?.name || fc.itemName || code,
+            qty: take,
+            requiredDate: ent.date || `${fc.period}-01`,
+            period: fc.period,
+            priority: 6,
+            priorityLabel: `P6 · OA Calendar Forecast (${ent.oaNo})`
+          });
+        });
+        if (left > 0) {
+          demands.push({
+            id: `DMD-FC-${fc.id || `${code}-${fc.period}`}-REM`,
+            sourceType: 'FORECAST',
+            sourceRef: fc.id || `FC-${fc.period}`,
+            itemCode: code,
+            itemName: itemsByCode.get(code)?.name || fc.itemName || code,
+            qty: left,
+            requiredDate: `${fc.period}-01`,
+            period: fc.period,
+            priority: 6,
+            priorityLabel: 'P6 · Unconsumed Forecast'
+          });
+        }
+      } else {
+        demands.push({
+          id: `DMD-FC-${fc.id || `${code}-${fc.period}`}`,
+          sourceType: 'FORECAST',
+          sourceRef: fc.id || `FC-${fc.period}`,
+          itemCode: code,
+          itemName: itemsByCode.get(code)?.name || fc.itemName || code,
+          qty: remainingForecast,
+          requiredDate: `${fc.period}-01`,
+          period: fc.period,
+          priority: 6,
+          priorityLabel: 'P6 · Unconsumed Forecast'
+        });
+      }
     }
   });
 
@@ -1061,6 +1167,24 @@ export const runSiemeMrpEngine = (state, runOverrides = {}) => {
     return requirements.get(k);
   };
 
+  const dateRequirementMap = new Map();
+  const recordDateReq = (itemCode, reqDateStr, periodIdx, qty, sourceRef) => {
+    if (!(qty > 0)) return;
+    const k = `${itemCode}|${reqDateStr}`;
+    if (!dateRequirementMap.has(k)) {
+      dateRequirementMap.set(k, {
+        itemCode,
+        requiredDate: reqDateStr,
+        periodIdx,
+        rawQty: 0,
+        sources: new Set()
+      });
+    }
+    const row = dateRequirementMap.get(k);
+    row.rawQty += qty;
+    if (sourceRef) row.sources.add(sourceRef);
+  };
+
   // Recursive BOM explosion helper (with cycle protection and BR-013 non-double-counting scrap)
   const explodeDemand = (itemCode, netUsableQty, periodIdx, rootDemand, level, visitedPath, frozenBomNo = null) => {
     const code = String(itemCode || '').toUpperCase();
@@ -1074,7 +1198,7 @@ export const runSiemeMrpEngine = (state, runOverrides = {}) => {
     if (!it || val?.excluded || it.planningMethod === 'Excluded') return;
     if (selectiveItem && level === 0 && code !== selectiveItem) return;
 
-    const reqDate = periods[periodIdx]?.startDate || todayStr;
+    const reqDate = rootDemand.requiredDate || periods[periodIdx]?.startDate || todayStr;
     const reqEntry = ensureReq(code);
 
     // Apply item-level yield if manufactured/subcontracted at top level
@@ -1091,10 +1215,12 @@ export const runSiemeMrpEngine = (state, runOverrides = {}) => {
         sourceType: rootDemand.sourceType,
         sourceRef: rootDemand.sourceRef,
         parentItemCode: rootDemand.itemCode,
+        requiredDate: reqDate,
         qty: grossForItem,
         priority: rootDemand.priority,
         priorityLabel: rootDemand.priorityLabel
       });
+      recordDateReq(code, reqDate, periodIdx, grossForItem, `${rootDemand.sourceRef || rootDemand.itemCode} (${rootDemand.itemCode})`);
     }
 
     // Explode children if Make or Subcontract or Phantom (or has approved BOM)
@@ -1576,6 +1702,149 @@ export const runSiemeMrpEngine = (state, runOverrides = {}) => {
     });
   });
 
+  // Build Exact Date-Wise Material Requirement, OKST Stock, Pending PO, Shortage/Excess & Suggestions Rows
+  // Plus 3-Month Item Summary Rows for Planner visibility
+  const mrpDateSchedule = [];
+  const mrpItemSummaries = [];
+  const threeMonthPeriods = periods.slice(0, 3);
+  const threeMonthKeys = new Set(threeMonthPeriods.map((p) => p.key));
+  const threeMonthLabel = threeMonthPeriods.length > 0
+    ? `${threeMonthPeriods[0].label} – ${threeMonthPeriods[threeMonthPeriods.length - 1].label}`
+    : '3-Month Horizon';
+
+  requirements.forEach((reqEntry, code) => {
+    const it = itemMap.get(code);
+    if (!it || it.planningMethod === 'Excluded' || !it.isActive) return;
+    const inv = inventory.byItem[code] || { usableStock: 0, netUsableStock: 0, openPoQty: 0, scheduledReceipts: [] };
+    const uomUpper = String(it.uom || 'NOS').toUpperCase();
+    const isDiscrete = uomUpper === 'NOS' || uomUpper === 'PCS' || uomUpper === 'SET';
+    const poReceipts = (inv.scheduledReceipts || []).filter((r) => r.sourceType === 'PO');
+    const totalPendingPo = Math.round(poReceipts.reduce((s, r) => s + Number(r.qty || 0), 0) * 1000) / 1000;
+    const poRefs = [...new Set(poReceipts.map((r) => r.docNo).filter(Boolean))];
+    const pendingPoDetails = poReceipts.map((r) => ({
+      docNo: r.docNo,
+      qty: r.qty,
+      orderDate: r.orderDate || '',
+      expectedDate: r.expectedDate || ''
+    }));
+    const vendorName = it.procurementType === 'Make'
+      ? 'In-House Production'
+      : (it.preferredSubcontractor || it.preferredSupplier || 'Approved Vendor');
+
+    const rowsForItem = [...dateRequirementMap.values()]
+      .filter((r) => r.itemCode === code)
+      .sort((a, b) => String(a.requiredDate).localeCompare(String(b.requiredDate)));
+
+    if (rowsForItem.length === 0) {
+      rowsForItem.push({
+        itemCode: code,
+        requiredDate: periods[0]?.startDate || todayStr,
+        periodIdx: 0,
+        rawQty: 0,
+        sources: new Set(['Safety / Reorder'])
+      });
+    }
+
+    let remOkst = Number(inv.netUsableStock ?? inv.usableStock ?? 0);
+    let remPo = totalPendingPo;
+    let total3MRequired = 0;
+
+    rowsForItem.forEach((dr) => {
+      const reqQty = isDiscrete ? Math.ceil(dr.rawQty - 1e-9) : Math.round(dr.rawQty * 1000) / 1000;
+      const drPeriod = String(dr.requiredDate || '').slice(0, 7);
+      if (threeMonthKeys.size === 0 || threeMonthKeys.has(drPeriod) || dr.periodIdx < 3) {
+        total3MRequired += reqQty;
+      }
+      const availableBefore = remOkst + remPo;
+      const netVar = Math.round((availableBefore - reqQty) * 1000) / 1000;
+      const shortageQty = netVar < 0 ? Math.abs(netVar) : 0;
+      const excessQty = netVar >= 0 ? netVar : 0;
+
+      // Consume OKST first, then PO pool across chronological dates
+      let need = reqQty;
+      const usedOkst = Math.min(remOkst, need);
+      remOkst = Math.max(0, remOkst - usedOkst);
+      need -= usedOkst;
+      const usedPo = Math.min(remPo, need);
+      remPo = Math.max(0, remPo - usedPo);
+
+      // Check if any Pending PO arrives AFTER the requirement date
+      const latePo = pendingPoDetails.find((p) => p.expectedDate && dr.requiredDate && p.expectedDate > dr.requiredDate);
+      const onTimePo = pendingPoDetails.find((p) => p.expectedDate && dr.requiredDate && p.expectedDate <= dr.requiredDate);
+
+      const sched = calculateBackwardSchedule(it, dr.requiredDate, config);
+      let suggestion = 'Sufficient OKST Stock — No order needed';
+      if (shortageQty > 0) {
+        if (it.procurementType === 'Make') {
+          suggestion = `Schedule MO for ${shortageQty} ${it.uom} · Start by ${sched.releaseDate}`;
+        } else if (it.procurementType === 'Subcontract') {
+          suggestion = `Issue Job Work DC for ${shortageQty} ${it.uom} · By ${sched.releaseDate} (${vendorName})`;
+        } else {
+          suggestion = `Raise Purchase Order for ${shortageQty} ${it.uom} · Release by ${sched.releaseDate} (${vendorName})`;
+        }
+      } else if (usedPo > 0) {
+        suggestion = latePo && !onTimePo
+          ? `Expedite ${latePo.docNo} (Due ${latePo.expectedDate} > Req ${dr.requiredDate})`
+          : `Covered by OKST + Pending PO (${poRefs.slice(0, 2).join(', ') || 'Open PO'})`;
+      }
+
+      mrpDateSchedule.push({
+        id: `DS-${code}-${dr.requiredDate}`,
+        itemCode: code,
+        itemName: it.name,
+        okstStock: Number(inv.usableStock ?? 0),
+        uom: it.uom,
+        procurementType: it.procurementType,
+        requiredDate: dr.requiredDate,
+        sources: [...dr.sources],
+        requiredQty: reqQty,
+        pendingPoQty: totalPendingPo,
+        pendingPoRefs: poRefs,
+        pendingPoDetails,
+        variance: netVar,
+        shortageQty,
+        excessQty,
+        releaseDate: sched.releaseDate,
+        suggestion
+      });
+    });
+
+    const okstVal = Number(inv.usableStock ?? 0);
+    const sumReq = Math.round(total3MRequired * 1000) / 1000;
+    const sumVariance = Math.round(((okstVal + totalPendingPo) - sumReq) * 1000) / 1000;
+    const sumShortage = sumVariance < 0 ? Math.abs(sumVariance) : 0;
+    const sumExcess = sumVariance >= 0 ? sumVariance : 0;
+    const isFgItem = String(it.type || '').toLowerCase().includes('finished') || code.endsWith('-ASM');
+
+    mrpItemSummaries.push({
+      id: `SUM-3M-${code}`,
+      itemCode: code,
+      itemName: it.name,
+      uom: it.uom,
+      procurementType: it.procurementType,
+      isFgItem,
+      horizonLabel: threeMonthLabel,
+      okstStock: okstVal,
+      total3MRequiredQty: sumReq,
+      totalPendingPoQty: totalPendingPo,
+      pendingPoRefs: poRefs,
+      pendingPoDetails,
+      netVariance: sumVariance,
+      shortageQty: sumShortage,
+      excessQty: sumExcess,
+      summarySuggestion: sumShortage > 0
+        ? (it.procurementType === 'Make'
+            ? `3-Month Net Shortage: Produce ${sumShortage} ${it.uom}`
+            : it.procurementType === 'Subcontract'
+            ? `3-Month Net Shortage: Subcontract ${sumShortage} ${it.uom} (${vendorName})`
+            : `3-Month Net Shortage: Procure ${sumShortage} ${it.uom} (${vendorName})`)
+        : (totalPendingPo > 0
+            ? `3-Month Covered by OKST (${okstVal}) + Pending PO (${totalPendingPo})`
+            : `3-Month Fully Covered by OKST Stock (${okstVal} ${it.uom})`)
+    });
+  });
+  mrpDateSchedule.sort((a, b) => String(a.requiredDate).localeCompare(String(b.requiredDate)) || b.shortageQty - a.shortageQty);
+
   // CRP Capacity Hook (EX-009) when enabled
   if (config.enableCapacityCheck) {
     const makeCount = newProposals.filter((p) => p.proposalType === 'PRODUCTION').length;
@@ -1712,6 +1981,8 @@ export const runSiemeMrpEngine = (state, runOverrides = {}) => {
     inventory,
     bomExplosionRows,
     runDetails,
+    mrpDateSchedule,
+    mrpItemSummaries,
     netRequirements: netRequirementsList,
     proposals: newProposals,
     pegging: peggingRows,

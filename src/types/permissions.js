@@ -33,7 +33,7 @@ export const DEPARTMENT_KEYS = [
 export const DEPARTMENT_ROLES = {
   Engineering: {
     staff: 'ENGINEERING_STAFF',
-    manager: 'ENGINEERING_MANAGER',
+    manager: 'CEO',
     menus: ['Item Master', 'Bill of Materials', 'Engineering reports']
   },
   Procurement: {
@@ -52,7 +52,7 @@ export const DEPARTMENT_ROLES = {
     menus: ['QC inspections', 'Accepted and rejected stock', 'Serial register']
   },
   Production: {
-    staff: 'PRODUCTION_STAFF',
+    staff: null,
     planner: 'PRODUCTION_PLANNER',
     manager: 'PRODUCTION_MANAGER',
     menus: ['Manufacturing orders', 'Material requisition slips', 'MRP & Planning (Section)']
@@ -69,8 +69,8 @@ export const DEPARTMENT_ROLES = {
   },
   Sales: {
     staff: 'SALES_STAFF',
-    manager: 'SALES_MANAGER',
-    menus: ['Customers', 'Sales orders', 'Invoices', 'Warranty and claims']
+    manager: 'CEO',
+    menus: ['Order Acknowledgements (OA)', 'Forecast & Delivery Calendar']
   },
   Dispatch: {
     staff: 'DISPATCH_STAFF',
@@ -97,47 +97,47 @@ export const DEPARTMENT_ROLES = {
 // Route Access Matrix
 export const ROUTE_PERMISSIONS = {
   '/': {
-    allowedRoles: ['SUPER_ADMIN', 'ADMIN', 'CEO', 'MANAGEMENT_VIEWER'],
+    allowedRoles: ['SUPER_ADMIN', 'ADMIN', 'CEO'],
     label: 'Operations Command Center'
   },
   '/overview': {
-    allowedRoles: ['SUPER_ADMIN', 'ADMIN', 'CEO', 'MANAGEMENT_VIEWER'],
+    allowedRoles: ['SUPER_ADMIN', 'ADMIN', 'CEO'],
     label: 'Executive Command Center'
   },
   '/engineering': {
-    allowedRoles: ['SUPER_ADMIN', 'ADMIN', 'CEO', 'ENGINEERING_STAFF', 'ENGINEERING_CREATOR', 'ENGINEERING_MANAGER', 'MANAGEMENT_VIEWER'],
+    allowedRoles: ['SUPER_ADMIN', 'ADMIN', 'CEO', 'ENGINEERING_STAFF', 'ENGINEERING_CREATOR'],
     label: 'Engineering & BOM Portal'
   },
   '/procurement': {
-    allowedRoles: ['SUPER_ADMIN', 'ADMIN', 'CEO', 'PURCHASE_STAFF', 'PURCHASE_CREATOR', 'PURCHASE_MANAGER', 'MANAGEMENT_VIEWER'],
+    allowedRoles: ['SUPER_ADMIN', 'ADMIN', 'CEO', 'PURCHASE_STAFF', 'PURCHASE_CREATOR', 'PURCHASE_MANAGER'],
     label: 'Procurement & Purchase Portal'
   },
   '/purchase': {
-    allowedRoles: ['SUPER_ADMIN', 'ADMIN', 'CEO', 'PURCHASE_STAFF', 'PURCHASE_CREATOR', 'PURCHASE_MANAGER', 'MANAGEMENT_VIEWER'],
+    allowedRoles: ['SUPER_ADMIN', 'ADMIN', 'CEO', 'PURCHASE_STAFF', 'PURCHASE_CREATOR', 'PURCHASE_MANAGER'],
     label: 'Purchase Portal'
   },
   '/purchase/reports/requisitions': {
-    allowedRoles: ['SUPER_ADMIN', 'ADMIN', 'CEO', 'PURCHASE_STAFF', 'PURCHASE_CREATOR', 'PURCHASE_MANAGER', 'MANAGEMENT_VIEWER'],
+    allowedRoles: ['SUPER_ADMIN', 'ADMIN', 'CEO', 'PURCHASE_STAFF', 'PURCHASE_CREATOR', 'PURCHASE_MANAGER'],
     label: 'Purchase Requisition Report'
   },
   '/purchase/reports/commitments': {
-    allowedRoles: ['SUPER_ADMIN', 'ADMIN', 'CEO', 'PURCHASE_STAFF', 'PURCHASE_CREATOR', 'PURCHASE_MANAGER', 'MANAGEMENT_VIEWER'],
+    allowedRoles: ['SUPER_ADMIN', 'ADMIN', 'CEO', 'PURCHASE_STAFF', 'PURCHASE_CREATOR', 'PURCHASE_MANAGER'],
     label: 'Purchase Commitments Report'
   },
   '/purchase/reports/supplier-spend': {
-    allowedRoles: ['SUPER_ADMIN', 'ADMIN', 'CEO', 'PURCHASE_STAFF', 'PURCHASE_CREATOR', 'PURCHASE_MANAGER', 'MANAGEMENT_VIEWER'],
+    allowedRoles: ['SUPER_ADMIN', 'ADMIN', 'CEO', 'PURCHASE_STAFF', 'PURCHASE_CREATOR', 'PURCHASE_MANAGER'],
     label: 'Supplier Spend Report'
   },
   '/purchase/reports/audit': {
-    allowedRoles: ['SUPER_ADMIN', 'ADMIN', 'CEO', 'PURCHASE_STAFF', 'PURCHASE_CREATOR', 'PURCHASE_MANAGER', 'MANAGEMENT_VIEWER'],
+    allowedRoles: ['SUPER_ADMIN', 'ADMIN', 'CEO', 'PURCHASE_STAFF', 'PURCHASE_CREATOR', 'PURCHASE_MANAGER'],
     label: 'Purchase Audit Report'
   },
   '/inventory': {
-    allowedRoles: ['SUPER_ADMIN', 'ADMIN', 'CEO', 'STORES_STAFF', 'STORES_INWARD', 'STORES_MANAGER', 'QC_INSPECTOR', 'QC_MANAGER', 'MANAGEMENT_VIEWER'],
+    allowedRoles: ['SUPER_ADMIN', 'ADMIN', 'CEO', 'STORES_STAFF', 'STORES_INWARD', 'STORES_MANAGER', 'QC_INSPECTOR', 'QC_MANAGER'],
     label: 'Inventory & Stores Portal'
   },
   '/quality': {
-    allowedRoles: ['SUPER_ADMIN', 'ADMIN', 'CEO', 'QC_INSPECTOR', 'IQC_INSPECTOR', 'QC_MANAGER', 'QUALITY_MANAGER', 'MANAGEMENT_VIEWER'],
+    allowedRoles: ['SUPER_ADMIN', 'ADMIN', 'CEO', 'QC_INSPECTOR', 'IQC_INSPECTOR', 'QC_MANAGER', 'QUALITY_MANAGER'],
     label: 'Quality & Inward Inspection Portal'
   },
   '/production': {
@@ -146,53 +146,52 @@ export const ROUTE_PERMISSIONS = {
       'PRODUCTION_STAFF', 'PRODUCTION_PLANNER', 'PRODUCTION_OPERATOR', 'PRODUCTION_MANAGER',
       'PURCHASE_STAFF', 'PURCHASE_CREATOR', 'PURCHASE_MANAGER',
       'JOB_WORK_STAFF', 'JOB_WORK_MANAGER',
-      'ENGINEERING_MANAGER', 'STORES_MANAGER', 'QC_MANAGER',
-      'MANAGEMENT_VIEWER'
+      'STORES_MANAGER', 'QC_MANAGER'
     ],
     label: 'Production & MRP Planning Portal'
   },
   '/job-work': {
-    allowedRoles: ['SUPER_ADMIN', 'ADMIN', 'CEO', 'JOB_WORK_STAFF', 'JOB_WORK_MANAGER', 'PURCHASE_MANAGER', 'MANAGEMENT_VIEWER'],
+    allowedRoles: ['SUPER_ADMIN', 'ADMIN', 'CEO', 'JOB_WORK_STAFF', 'JOB_WORK_MANAGER', 'PURCHASE_MANAGER'],
     label: 'Job Work & Subcontracting Portal'
   },
   '/traceability': {
     allowedRoles: [
       'SUPER_ADMIN', 'ADMIN', 'CEO',
       'ASSEMBLY_STAFF', 'ASSEMBLY_OPERATOR', 'ASSEMBLY_MANAGER',
-      'ENGINEERING_STAFF', 'ENGINEERING_MANAGER',
+      'ENGINEERING_STAFF',
       'STORES_STAFF', 'STORES_MANAGER',
       'QC_INSPECTOR', 'QC_MANAGER',
       'PRODUCTION_STAFF', 'PRODUCTION_MANAGER',
-      'DISPATCH_STAFF', 'DISPATCH_MANAGER',
-      'MANAGEMENT_VIEWER'
+      'DISPATCH_STAFF', 'DISPATCH_MANAGER', 'FINISHED_GOODS_DISPATCH'
     ],
     label: 'Traceability & Genealogy Explorer'
   },
   '/sales': {
     allowedRoles: [
       'SUPER_ADMIN', 'ADMIN', 'CEO',
-      'SALES_STAFF', 'SALES_MANAGER',
-      'DISPATCH_STAFF', 'DISPATCH_MANAGER', 'FINISHED_GOODS_DISPATCH',
-      'ACCOUNTS_STAFF', 'ACCOUNTS_MANAGER',
-      'MANAGEMENT_VIEWER'
+      'SALES_STAFF'
     ],
-    label: 'Sales & Dispatch Portal'
+    label: 'Sales Orders & Order Acknowledgement (OA) Portal'
   },
   '/financial': {
-    allowedRoles: ['SUPER_ADMIN', 'ADMIN', 'CEO', 'ACCOUNTS_STAFF', 'ACCOUNTS_MANAGER', 'PURCHASE_MANAGER', 'MANAGEMENT_VIEWER'],
+    allowedRoles: ['SUPER_ADMIN', 'ADMIN', 'CEO', 'ACCOUNTS_STAFF', 'ACCOUNTS_MANAGER', 'PURCHASE_MANAGER'],
     label: 'Financial Exposure & Valuation'
   },
   '/alerts': {
-    allowedRoles: ['SUPER_ADMIN', 'ADMIN', 'CEO', 'PURCHASE_MANAGER', 'STORES_MANAGER', 'QC_MANAGER', 'PRODUCTION_MANAGER', 'ENGINEERING_MANAGER', 'SALES_MANAGER', 'MANAGEMENT_VIEWER'],
+    allowedRoles: ['SUPER_ADMIN', 'ADMIN', 'CEO', 'PURCHASE_MANAGER', 'STORES_MANAGER', 'QC_MANAGER', 'PRODUCTION_MANAGER'],
     label: 'Open Alerts & Notifications'
   },
   '/accountability': {
-    allowedRoles: ['SUPER_ADMIN', 'ADMIN', 'CEO', 'ENGINEERING_MANAGER', 'PURCHASE_MANAGER', 'STORES_MANAGER', 'QC_MANAGER', 'PRODUCTION_MANAGER', 'SALES_MANAGER', 'DISPATCH_MANAGER', 'MANAGEMENT_VIEWER'],
+    allowedRoles: ['SUPER_ADMIN', 'ADMIN', 'CEO', 'PURCHASE_MANAGER', 'STORES_MANAGER', 'QC_MANAGER', 'PRODUCTION_MANAGER', 'DISPATCH_MANAGER'],
     label: 'Accountability & Maker-Checker Queue'
   },
   '/management': {
-    allowedRoles: ['SUPER_ADMIN', 'ADMIN', 'CEO', 'MANAGEMENT_VIEWER'],
+    allowedRoles: ['SUPER_ADMIN', 'ADMIN', 'CEO'],
     label: 'Executive KPI Dashboard'
+  },
+  '/ceo-approvals': {
+    allowedRoles: ['SUPER_ADMIN', 'ADMIN', 'CEO'],
+    label: 'CEO Item, BOM, Sales & Executive Approvals'
   },
   '/settings': {
     allowedRoles: ['SUPER_ADMIN', 'ADMIN'],
@@ -293,24 +292,22 @@ export const evaluatePermission = (role, targetDepartment, action, context = {})
       return { allowed: false, reason: 'Can only submit records in your own department.' };
 
     case 'APPROVE_RECORD':
+      if (isCEO) return { allowed: true, reason: 'CEO full executive authorization' };
       if (context.created_by && context.currentUserId === context.created_by) {
         return { allowed: false, reason: 'Maker-checker rule: You cannot approve your own record.' };
       }
-      if (isCEO) {
-        if (context.isAboveLimit || context.requiresCeoApproval) return { allowed: true };
-        return { allowed: true, reason: 'Executive authorization' };
-      }
       if (isOwnDepartment && isManager) return { allowed: true };
-      return { allowed: false, reason: 'Only department managers can approve records.' };
+      return { allowed: false, reason: 'Only department managers or CEO can approve records.' };
 
     case 'EDIT_OPEN_RECORD':
+      if (isCEO) return { allowed: true };
       if (isOwnDepartment && isManager) {
         if (!context.reason || context.reason.trim().length === 0) {
           return { allowed: false, reason: 'Reason is required to edit an open record.' };
         }
         return { allowed: true };
       }
-      return { allowed: false, reason: 'Only department managers with a documented reason can edit open records.' };
+      return { allowed: false, reason: 'Only department managers or CEO with a documented reason can edit open records.' };
 
     case 'CANCEL_RECORD':
       if (!context.reason || context.reason.trim().length === 0) {
@@ -321,6 +318,7 @@ export const evaluatePermission = (role, targetDepartment, action, context = {})
       return { allowed: false, reason: 'Only department managers or CEO can cancel records.' };
 
     case 'DELETE_DRAFT':
+      if (isCEO) return { allowed: true };
       if (isOwnDepartment && context.isDraft && context.isUnused) {
         if (isStaff && context.isOwnRecord) return { allowed: true };
         if (isManager) return { allowed: true };
@@ -360,7 +358,7 @@ export const hasPermission = (activeRole, action, context = {}) => {
 
 export const hasDepartmentAccess = (activeRole, department) => {
   if (!activeRole) return false;
-  if (activeRole === 'SUPER_ADMIN' || activeRole === 'ADMIN' || activeRole === 'CEO' || activeRole === 'MANAGEMENT_VIEWER') return true;
+  if (activeRole === 'SUPER_ADMIN' || activeRole === 'ADMIN' || activeRole === 'CEO') return true;
   const deptRoles = DEPARTMENT_ROLES[department];
   if (!deptRoles) return false;
   return deptRoles.staff === activeRole || deptRoles.manager === activeRole || deptRoles.planner === activeRole;
@@ -388,7 +386,7 @@ export const getMrpRoleColumn = (activeRole) => {
   if (activeRole === 'PRODUCTION_PLANNER' || activeRole === 'PRODUCTION_STAFF' || activeRole === 'MRP_PLANNER') return 'PLANNER';
   if (activeRole === 'PRODUCTION_MANAGER' || activeRole === 'PRODUCTION_OPERATOR' || activeRole === 'JOB_WORK_MANAGER' || activeRole === 'JOB_WORK_STAFF') return 'PRODUCTION';
   if (activeRole.startsWith('PURCHASE_') || activeRole.startsWith('PROCUREMENT_')) return 'PURCHASE';
-  if (activeRole === 'ENGINEERING_MANAGER' || activeRole === 'STORES_MANAGER' || activeRole === 'QC_MANAGER') return 'LINKED_VIEW';
+  if (activeRole === 'STORES_MANAGER' || activeRole === 'QC_MANAGER') return 'LINKED_VIEW';
   return 'NONE';
 };
 

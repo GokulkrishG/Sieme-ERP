@@ -386,10 +386,10 @@ export const ProductionPortal = ({
   const greeting = getTimeBasedGreeting(currentTime);
   const formattedTime = formatTimestamp(currentTime);
 
-  const navigateToTab = (tabId) => {
+  const navigateToTab = (tabId, extraParams = {}) => {
     setActiveTab(tabId);
     if (isEmbedded) {
-      setSearchParams({ tab: tabId });
+      setSearchParams({ tab: tabId, ...extraParams });
     }
   };
 
@@ -464,11 +464,13 @@ export const ProductionPortal = ({
   const componentIdentities = useErpStore((s) => s.componentIdentities) || [];
   const items = useErpStore((s) => s.items) || [];
   const racks = useErpStore((s) => s.racks) || [];
+  const oaForecasts = useErpStore((s) => s.oaForecasts) || [];
+  const salesOrders = useErpStore((s) => s.salesOrders) || [];
   const activeRole = useErpStore((s) => s.activeRole);
   const currentEmployee = useErpStore((s) => s.currentEmployee);
 
   // Role permissions
-  const effectiveRole = (activeRole || currentEmployee?.role || 'PRODUCTION_STAFF').replace(/_CREATOR/g, '_STAFF');
+  const effectiveRole = (activeRole || currentEmployee?.role || 'PRODUCTION_PLANNER').replace(/_CREATOR/g, '_STAFF');
   const isManager = effectiveRole === 'PRODUCTION_MANAGER' || effectiveRole === 'PLANT_MANAGER' || effectiveRole === 'ADMIN' || effectiveRole === 'SUPER_ADMIN' || effectiveRole === 'CEO' || effectiveRole?.includes('MANAGER') || effectiveRole?.includes('LEAD');
   const isStaff = !isManager;
   const isPlannerOrManager =
@@ -1103,7 +1105,6 @@ export const ProductionPortal = ({
     { id: 'wip', label: 'Machining & WIP Moves', icon: Cog },
     { id: 'assembly', label: 'Pump Assembly Build', icon: Wrench },
     { id: 'tests', label: 'Performance Testing', icon: Gauge },
-    ...(isPlannerOrManager ? [{ id: 'mrp_items', label: 'Item MRP Setup', icon: Sliders }] : []),
     { id: 'reports', label: 'Production Reports', icon: FileSpreadsheet }
   ];
 
@@ -1190,11 +1191,11 @@ export const ProductionPortal = ({
                         ? 'bg-emerald-500/20 text-emerald-200 border-emerald-400/30' 
                         : 'bg-blue-500/20 text-blue-200 border-blue-400/30'
                     }`}>
-                      {isManager ? 'Production Manager Authorized' : 'Production Staff (Maker Mode)'}
+                      {isManager ? 'Production Manager Authorized' : 'Production Planner'}
                     </span>
                   </div>
                   <h2 className="text-2xl sm:text-3xl font-black tracking-tight text-white">
-                    {greeting}, {currentEmployee?.name || (isManager ? 'Production Lead' : 'Production Staff')} 👋
+                    {greeting}, {currentEmployee?.name || (isManager ? 'Production Lead' : 'Production Planner')} 👋
                   </h2>
                   <p className="text-sm text-purple-200/80 mt-1 max-w-2xl">
                     Pump assembly scheduling, BOM component readiness verification, and shop floor execution command center.
@@ -1261,6 +1262,102 @@ export const ProductionPortal = ({
                   <span>Review Rejected Orders</span>
                   <ArrowRight className="w-3.5 h-3.5" />
                 </button>
+              </div>
+            )}
+
+            {/* Production Planner Indicator: Live Sales Order Acknowledgements (OA) & FG Stock Readiness */}
+            {salesOrders.filter((s) => String(s.status || '').toUpperCase() !== 'REJECTED' && String(s.status || '').toUpperCase() !== 'CANCELLED').length > 0 && (
+              <div className="bg-gradient-to-r from-indigo-50/90 via-white to-purple-50/70 rounded-[24px] border border-indigo-200 p-5 shadow-xs space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div>
+                    <span className="text-[10px] font-extrabold uppercase tracking-wider text-indigo-700 block">
+                      Sales Portal → Production Planner Indicator
+                    </span>
+                    <h3 className="text-sm font-extrabold text-gray-900">
+                      Active Sales Order Acknowledgements (OA) &amp; FG Stock Readiness
+                    </h3>
+                  </div>
+                  {effectiveRole !== 'PRODUCTION_MANAGER' && (
+                    <button
+                      type="button"
+                      onClick={() => navigateToTab('mrp_run')}
+                      className="px-4 py-2 rounded-full bg-indigo-700 hover:bg-indigo-800 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-xs cursor-pointer self-start sm:self-auto"
+                    >
+                      <Activity className="w-3.5 h-3.5" />
+                      <span>Open MRP Run &amp; Select OA</span>
+                    </button>
+                  )}
+                </div>
+                <div className="overflow-x-auto rounded-2xl border border-indigo-100 bg-white">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-indigo-50/70 border-b border-indigo-100 text-[10px] uppercase text-indigo-900">
+                      <tr>
+                        <th className="py-2.5 px-3 font-bold">OA / SO #</th>
+                        <th className="py-2.5 px-3 font-bold">Customer &amp; Status</th>
+                        <th className="py-2.5 px-3 font-bold">FG Item</th>
+                        <th className="py-2.5 px-3 text-right font-bold">OA Qty</th>
+                        <th className="py-2.5 px-3 text-right font-bold">FG OKST Stock</th>
+                        <th className="py-2.5 px-3 text-right font-bold">Net FG Needed</th>
+                        <th className="py-2.5 px-3 font-bold">Delivery Date(s)</th>
+                        {effectiveRole !== 'PRODUCTION_MANAGER' && <th className="py-2.5 px-3 text-right font-bold">Action</th>}
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-100">
+                      {salesOrders
+                        .filter((s) => !['REJECTED', 'CANCELLED'].includes(String(s.status || '').toUpperCase()))
+                        .slice(0, 6)
+                        .map((so) => {
+                          const oaNo = so.oa_no || so.oaNumber || so.so_no;
+                          const fgCode = so.item_code || so.productCode || 'FT-1530-ASM';
+                          const fgItem = items.find((i) => (i.code || i.item_code) === fgCode);
+                          const fgOkst = Number(fgItem?.currentStock ?? 0);
+                          const oaQty = Number(so.orderedQuantity || so.qty || 0);
+                          const netNeeded = Math.max(0, oaQty - fgOkst);
+                          const oaDates = oaForecasts.filter((f) => f.oaNo === oaNo).sort((a, b) => String(a.date).localeCompare(String(b.date)));
+                          return (
+                            <tr key={so.so_no || so.id} className="hover:bg-indigo-50/30">
+                              <td className="py-2.5 px-3 font-mono font-bold text-indigo-800">{oaNo}</td>
+                              <td className="py-2.5 px-3">
+                                <div className="font-semibold text-gray-800">{so.customerName || so.customer_name}</div>
+                                <span className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                  String(so.oa_status || '').includes('Acknowledged') ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
+                                }`}>
+                                  {so.oa_status || so.status}
+                                </span>
+                              </td>
+                              <td className="py-2.5 px-3 font-mono text-purple-800">
+                                {fgCode}
+                                <div className="font-sans text-[11px] text-gray-500">{so.productModel || fgItem?.name || ''}</div>
+                              </td>
+                              <td className="py-2.5 px-3 text-right font-mono font-bold text-gray-900">{oaQty} Nos</td>
+                              <td className="py-2.5 px-3 text-right font-mono font-bold text-emerald-700">{fgOkst} Nos</td>
+                              <td className="py-2.5 px-3 text-right font-mono font-extrabold">
+                                <span className={netNeeded > 0 ? 'text-rose-700' : 'text-emerald-700'}>
+                                  {netNeeded > 0 ? `${netNeeded} Nos` : '0 (Stock OK)'}
+                                </span>
+                              </td>
+                              <td className="py-2.5 px-3 font-mono text-[11px] text-gray-700">
+                                {oaDates.length > 0
+                                  ? oaDates.slice(0, 3).map((d) => `${d.date} (${d.qty})`).join(', ')
+                                  : (so.delivery_date || '—')}
+                              </td>
+                              {effectiveRole !== 'PRODUCTION_MANAGER' && (
+                                <td className="py-2.5 px-3 text-right">
+                                  <button
+                                    type="button"
+                                    onClick={() => navigateToTab('mrp_run', { oaNo })}
+                                    className="px-3 py-1 rounded-full bg-purple-700 hover:bg-purple-800 text-white text-[11px] font-bold cursor-pointer"
+                                  >
+                                    Run MRP
+                                  </button>
+                                </td>
+                              )}
+                            </tr>
+                          );
+                        })}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             )}
 
@@ -1876,6 +1973,73 @@ export const ProductionPortal = ({
         {/* ======================================================== */}
         {activeTab === 'orders' && (
           <div className="space-y-6">
+            {/* Sales OA Scheduled Delivery Dates Wired to Production */}
+            {(oaForecasts.length > 0 || salesOrders.length > 0) && (
+              <div className="bg-gradient-to-r from-indigo-50/80 via-white to-purple-50/70 rounded-[28px] border border-indigo-200 p-5 shadow-2xs space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div>
+                    <span className="text-[10px] font-extrabold uppercase tracking-wider text-indigo-700 block">
+                      Sales OA &amp; Forecast Commitments Wired to Production
+                    </span>
+                    <h3 className="text-sm font-extrabold text-gray-900">
+                      Required Pump Quantities by Calendar Delivery Date
+                    </h3>
+                  </div>
+                  {isPlannerOrManager && effectiveRole !== 'PRODUCTION_MANAGER' && (
+                    <button
+                      type="button"
+                      onClick={() => navigateToTab('mrp_run')}
+                      className="px-4 py-2 rounded-full bg-indigo-700 hover:bg-indigo-800 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-xs cursor-pointer self-start sm:self-auto"
+                    >
+                      <Activity className="w-3.5 h-3.5" />
+                      <span>Run MRP for Sales Dates</span>
+                    </button>
+                  )}
+                </div>
+                <div className="overflow-x-auto rounded-2xl border border-indigo-100 bg-white">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-indigo-50/70 border-b border-indigo-100 text-[10px] uppercase text-indigo-900">
+                      <tr>
+                        <th className="py-2.5 px-3 font-bold">OA Reference</th>
+                        <th className="py-2.5 px-3 font-bold">Customer</th>
+                        <th className="py-2.5 px-3 font-bold">FG Item &amp; Model</th>
+                        <th className="py-2.5 px-3 font-bold">Committed Date</th>
+                        <th className="py-2.5 px-3 text-right font-bold">Required Pumps</th>
+                        <th className="py-2.5 px-3 font-bold">Schedule Note</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-100">
+                      {(oaForecasts.length > 0
+                        ? [...oaForecasts].sort((a, b) => String(a.date).localeCompare(String(b.date))).slice(0, 8)
+                        : salesOrders
+                            .filter((s) => String(s.status || '').toUpperCase() !== 'REJECTED')
+                            .slice(0, 5)
+                            .map((s) => ({
+                              id: s.so_no || s.id,
+                              oaNo: s.oa_no || s.so_no,
+                              customerName: s.customerName || s.customer_name,
+                              itemCode: s.item_code || s.productCode || 'FT-1530-ASM',
+                              itemName: s.productModel || 'Transformer Oil Pump',
+                              date: s.delivery_date,
+                              qty: s.orderedQuantity || s.qty || 1,
+                              remarks: s.oa_status || s.status
+                            }))
+                      ).map((row) => (
+                        <tr key={row.id} className="hover:bg-indigo-50/30">
+                          <td className="py-2 px-3 font-mono font-bold text-indigo-800">{row.oaNo}</td>
+                          <td className="py-2 px-3 font-semibold text-gray-800">{row.customerName}</td>
+                          <td className="py-2 px-3 font-mono text-purple-800">{row.itemCode} · <span className="font-sans text-gray-600">{row.itemName}</span></td>
+                          <td className="py-2 px-3 font-mono font-bold text-gray-900">{row.date}</td>
+                          <td className="py-2 px-3 text-right font-mono font-extrabold text-emerald-800">{row.qty} Nos</td>
+                          <td className="py-2 px-3 text-gray-500">{row.remarks || 'Sales OA Schedule'}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
             <div className="bg-white rounded-[28px] border border-[#EBEBEB] p-6 shadow-finsera space-y-4">
               {/* Header */}
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-gray-100">
@@ -1908,7 +2072,7 @@ export const ProductionPortal = ({
                 <div className="flex items-center gap-2 flex-wrap">
                   <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-gray-100 text-xs font-semibold text-gray-600">
                     <span className={`w-2 h-2 rounded-full ${isManager ? 'bg-purple-600 animate-pulse' : 'bg-blue-600'}`} />
-                    <span>Role: {isManager ? 'Production Manager (Authorized)' : 'Production Staff (Maker)'}</span>
+                    <span>Role: {isManager ? 'Production Manager (Authorized)' : 'Production Planner'}</span>
                   </div>
                   <button
                     onClick={() => setIsCreateMoModalOpen(true)}
@@ -2724,13 +2888,6 @@ export const ProductionPortal = ({
               </div>
             )}
           </div>
-        )}
-
-        {activeTab === 'mrp_items' && isPlannerOrManager && (
-          <ItemMrpSetupPanel
-            canEdit={isPlannerOrManager}
-            onNotify={(text) => setFeedback({ type: 'success', text })}
-          />
         )}
 
         {/* ======================================================== */}

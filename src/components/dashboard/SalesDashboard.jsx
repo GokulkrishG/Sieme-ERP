@@ -238,7 +238,7 @@ export const SalesDashboard = ({ onSelectTab }) => {
           </div>
 
           <div className="mt-4 pt-3 border-t border-gray-100 flex items-center justify-between text-xs text-gray-500">
-            <span>Maker-Checker enforcement active: SOs require Sales Manager sign-off before allocation</span>
+            <span>Maker-Checker enforcement active: SOs &amp; OAs require CEO sign-off before allocation</span>
             <button
               type="button"
               onClick={() => onSelectTab && onSelectTab('orders')}
@@ -256,7 +256,7 @@ export const SalesDashboard = ({ onSelectTab }) => {
           <div className="bg-white rounded-3xl p-5 border border-gray-200/80 shadow-2xs">
             <h3 className="text-xs font-extrabold uppercase tracking-wider text-gray-600 mb-3 flex items-center gap-1.5">
               <Sparkles className="w-3.5 h-3.5 text-purple-600" />
-              <span>Sales & Dispatch Actions</span>
+              <span>Sales &amp; OA Actions</span>
             </h3>
             <div className="space-y-2">
               <button

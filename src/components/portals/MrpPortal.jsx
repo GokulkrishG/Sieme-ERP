@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Play,
   Sliders,
@@ -83,6 +83,7 @@ const RouteBadge = ({ type }) => {
 
 export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const store = useErpStore();
   const activeRole = store.activeRole || 'PRODUCTION_PLANNER';
   const currentEmployee = store.currentEmployee;
@@ -90,6 +91,7 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
   const roleCol = getMrpRoleColumn(activeRole);
 
   const isAdminUser = activeRole === 'ADMIN' || activeRole === 'SUPER_ADMIN';
+  const isPureProdManager = activeRole === 'PRODUCTION_MANAGER' || activeRole === 'PLANT_MANAGER' || activeRole === 'PRODUCTION_HEAD';
   const isAdminReadOnly = !isAdminUser && (activeRole === 'CEO' || activeRole === 'MANAGEMENT_VIEWER');
 
   const canRunMrp = evaluateMrpPermission(activeRole, 'EXECUTE_MRP', mrpConfig, { employee: currentEmployee }).allowed;
@@ -138,17 +140,25 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
     setRunDraft(mrpConfig);
   }, [mrpConfig]);
 
+  const [selectedOaNo, setSelectedOaNo] = useState(() => searchParams.get('oaNo') || 'ALL');
+  useEffect(() => {
+    const paramOa = searchParams.get('oaNo');
+    if (paramOa) setSelectedOaNo(paramOa);
+  }, [searchParams]);
+
   // Live preview/run calculation (reuses latest persisted run or computes live preview cleanly)
   const [simulationOutput, setSimulationOutput] = useState(null);
   const liveCalcOutput = useMemo(() => {
     if (simulationOutput) return simulationOutput;
-    return runSiemeMrpEngine(store, { runMode: 'SIMULATION' });
+    return runSiemeMrpEngine(store, { runMode: 'SIMULATION', selectedOaNo });
   }, [
     simulationOutput,
+    selectedOaNo,
     store.items,
     store.boms,
     store.salesOrders,
     store.salesForecasts,
+    store.oaForecasts,
     store.manufacturingOrders,
     store.mrpDemandOrders,
     store.purchaseOrders,
@@ -190,6 +200,8 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
   const [exDeptFilter, setExDeptFilter] = useState('ALL');
   const [exSearch, setExSearch] = useState('');
   const [auditSearch, setAuditSearch] = useState('');
+  const [runScheduleSearch, setRunScheduleSearch] = useState('');
+  const [runShortageOnly, setRunShortageOnly] = useState(false);
   const [tablePages, setTablePages] = useState({});
   const [expandedFlowStage, setExpandedFlowStage] = useState(null);
   const getTablePage = (key) => tablePages[key] || 1;
@@ -230,6 +242,12 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
   const activeMessages = (store.mrpActionMessages && store.mrpActionMessages.length > 0)
     ? store.mrpActionMessages
     : liveCalcOutput.actionMessages;
+  const activeDateSchedule = (store.mrpDateSchedule && store.mrpDateSchedule.length > 0 && !simulationOutput && selectedOaNo === 'ALL')
+    ? store.mrpDateSchedule
+    : (liveCalcOutput.mrpDateSchedule || []);
+  const activeItemSummaries = (store.mrpItemSummaries && store.mrpItemSummaries.length > 0 && !simulationOutput && selectedOaNo === 'ALL')
+    ? store.mrpItemSummaries
+    : (liveCalcOutput.mrpItemSummaries || []);
 
   // Execute MRP Run handler
   const handleRunMrp = (modeOverride = null) => {
@@ -238,7 +256,11 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
       return;
     }
     try {
-      const overrides = modeOverride ? { ...runDraft, runMode: modeOverride } : runDraft;
+      const overrides = {
+        ...runDraft,
+        selectedOaNo,
+        ...(modeOverride ? { runMode: modeOverride } : {})
+      };
       const out = store.executeMrpRun(overrides);
       if (out.runHeader.isSimulation) {
         setSimulationOutput(out);
@@ -339,9 +361,9 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
       )}
 
       {/* ==================================================================== */}
-      {/* TAB 1: MRP OVERVIEW & 9-STEP VERTICAL FLOW                           */}
+      {/* TAB 1: MRP OVERVIEW & 9-STEP VERTICAL FLOW (Hidden for Prod Manager) */}
       {/* ==================================================================== */}
-      {activeTab === 'dashboard' && (
+      {activeTab === 'dashboard' && !isPureProdManager && (
         <div className="space-y-6">
           {/* 8 KPI Cards */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
@@ -423,10 +445,10 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
                 {
                   n: 1,
                   title: 'Engineering (Items & Approved BOMs)',
-                  desc: 'Approved engineering items & multi-level BOM structures (MRP parameters managed in Production)',
+                  desc: 'Approved engineering items, MRP parameters & multi-level BOM structures',
                   metric: `${items.length} items · ${(store.boms || []).length} BOMs`,
-                  actionLabel: 'Configure Item MRP Setup',
-                  onAction: () => goTab('items'),
+                  actionLabel: 'Open Engineering Item Master',
+                  onAction: () => navigate('/engineering'),
                   rows: items.map((it) => ({
                     col1: it.code,
                     col2: it.name,
@@ -678,6 +700,105 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
               )}
             </div>
 
+            {/* Sales OA Selector & Auto-Fetch from Sales Portal (Before Running MRP) */}
+            {(() => {
+              const activeOas = (store.salesOrders || []).filter(
+                (so) => !['CANCELLED', 'REJECTED'].includes(String(so.status || '').toUpperCase())
+              );
+              const selectedSo = selectedOaNo !== 'ALL'
+                ? activeOas.find((so) => String(so.oa_no || so.oaNumber || so.so_no || '').toUpperCase() === String(selectedOaNo).toUpperCase())
+                : null;
+              const selFgCode = selectedSo ? (selectedSo.item_code || selectedSo.productCode || 'FT-1530-ASM') : null;
+              const selFgItem = selFgCode ? items.find((i) => String(i.code || '').toUpperCase() === String(selFgCode).toUpperCase()) : null;
+              const selFgOkst = selFgCode ? Number(liveCalcOutput.inventory?.byItem?.[selFgCode.toUpperCase()]?.usableStock ?? selFgItem?.currentStock ?? 0) : 0;
+              const selOaQty = selectedSo ? Number(selectedSo.orderedQuantity ?? selectedSo.qty ?? 0) : 0;
+              const selNetFgNeeded = Math.max(0, selOaQty - selFgOkst);
+              const selOaDates = selectedSo
+                ? (store.oaForecasts || [])
+                    .filter((f) => String(f.oaNo || '').toUpperCase() === String(selectedSo.oa_no || selectedSo.so_no || '').toUpperCase())
+                    .sort((a, b) => String(a.date).localeCompare(String(b.date)))
+                : [];
+              return (
+                <div className="p-4 rounded-2xl bg-gradient-to-r from-purple-50/90 via-indigo-50/70 to-white border border-purple-200 space-y-3">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 items-end">
+                    <label className="space-y-1 block text-xs">
+                      <span className="font-extrabold text-purple-950 uppercase tracking-wider text-[10px] block">
+                        1. Select Sales OA (Auto-Fetch from Sales Portal)
+                      </span>
+                      <select
+                        value={selectedOaNo}
+                        onChange={(e) => {
+                          setSelectedOaNo(e.target.value);
+                          setSimulationOutput(null);
+                          setTablePage('mrpDateSchedule', 1);
+                        }}
+                        className="w-full px-3 py-2.5 rounded-xl border border-purple-300 bg-white font-bold text-gray-900"
+                      >
+                        <option value="ALL">All Active Sales OAs &amp; 3-Month Forecasts ({activeOas.length} OAs)</option>
+                        {activeOas.map((so) => {
+                          const oaRef = so.oa_no || so.oaNumber || so.so_no;
+                          const fgCode = so.item_code || so.productCode || 'FT-1530-ASM';
+                          const qty = so.orderedQuantity || so.qty || 0;
+                          return (
+                            <option key={so.so_no || so.id} value={oaRef}>
+                              {oaRef} · {so.customerName || so.customer_name} · {fgCode} ({qty} Nos) · {so.oa_status || so.status}
+                            </option>
+                          );
+                        })}
+                      </select>
+                    </label>
+
+                    <div className="text-xs text-purple-900 bg-white/80 rounded-xl border border-purple-200 px-3.5 py-2.5 flex items-center justify-between gap-3">
+                      <div>
+                        <span className="text-[10px] font-bold uppercase text-purple-600 block">Selected Scope</span>
+                        <span className="font-extrabold">
+                          {selectedSo ? `${selectedSo.oa_no || selectedSo.so_no} (${selectedSo.customerName})` : 'All Active OAs + 3-Month Forecasts'}
+                        </span>
+                      </div>
+                      <span className="px-2.5 py-1 rounded-full bg-purple-100 text-purple-800 font-bold text-[11px]">
+                        3-Month Horizon
+                      </span>
+                    </div>
+                  </div>
+
+                  {selectedSo && (
+                    <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 pt-1">
+                      <div className="p-2.5 rounded-xl bg-white border border-indigo-100">
+                        <span className="text-[10px] font-bold uppercase text-gray-400 block">FG Item</span>
+                        <span className="font-mono font-extrabold text-purple-800 text-xs">{selFgCode}</span>
+                        <span className="text-[11px] text-gray-600 block truncate">{selectedSo.productModel || selFgItem?.name}</span>
+                      </div>
+                      <div className="p-2.5 rounded-xl bg-white border border-indigo-100">
+                        <span className="text-[10px] font-bold uppercase text-gray-400 block">OA Ordered Qty</span>
+                        <span className="font-mono font-extrabold text-gray-900 text-sm">{formatNum(selOaQty)} Nos</span>
+                        <span className="text-[10px] text-gray-500 block">{selectedSo.oa_status || selectedSo.status}</span>
+                      </div>
+                      <div className="p-2.5 rounded-xl bg-white border border-emerald-200">
+                        <span className="text-[10px] font-bold uppercase text-emerald-700 block">FG OKST Stock</span>
+                        <span className="font-mono font-extrabold text-emerald-800 text-sm">{formatNum(selFgOkst)} Nos</span>
+                        <span className="text-[10px] text-emerald-700 block">Available in Stores</span>
+                      </div>
+                      <div className="p-2.5 rounded-xl bg-white border border-rose-200">
+                        <span className="text-[10px] font-bold uppercase text-rose-700 block">Net FG Needed</span>
+                        <span className={`font-mono font-extrabold text-sm ${selNetFgNeeded > 0 ? 'text-rose-700' : 'text-emerald-700'}`}>
+                          {formatNum(selNetFgNeeded)} Nos
+                        </span>
+                        <span className="text-[10px] text-gray-500 block">OA Qty − FG OKST</span>
+                      </div>
+                      <div className="p-2.5 rounded-xl bg-white border border-indigo-100">
+                        <span className="text-[10px] font-bold uppercase text-indigo-700 block">Sales Delivery Dates</span>
+                        <span className="font-mono font-bold text-indigo-900 text-[11px] block">
+                          {selOaDates.length > 0
+                            ? selOaDates.map((d) => `${d.date} (${d.qty})`).join(', ')
+                            : `${selectedSo.delivery_date || '—'} (${selOaQty})`}
+                        </span>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
+
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs">
               <label className="space-y-1 block">
                 <span className="font-bold text-gray-600">Execution Mode</span>
@@ -891,6 +1012,287 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
                 </span>
               )}
             </div>
+
+            {/* Live Sales OA Scheduled Delivery Dates Wired to MRP */}
+            {(store.oaForecasts || []).length > 0 && (
+              <div className="p-3.5 rounded-2xl bg-indigo-50/70 border border-indigo-200 space-y-2">
+                <div className="flex items-center justify-between flex-wrap gap-2">
+                  <span className="text-[11px] font-extrabold uppercase tracking-wider text-indigo-900">
+                    Sales OA Scheduled Delivery Dates Wired to MRP ({(store.oaForecasts || []).length} entries)
+                  </span>
+                  <span className="text-[10px] font-semibold text-indigo-700">
+                    Exact dates planned by Sales automatically drive component dates &amp; shortages below
+                  </span>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {[...(store.oaForecasts || [])]
+                    .sort((a, b) => String(a.date).localeCompare(String(b.date)))
+                    .slice(0, 8)
+                    .map((fc) => (
+                      <div key={fc.id} className="px-3 py-1.5 rounded-xl bg-white border border-indigo-200 text-xs flex items-center gap-2">
+                        <span className="font-mono font-bold text-indigo-800">{fc.date}</span>
+                        <span className="text-gray-400">·</span>
+                        <span className="font-mono font-bold text-purple-800">{fc.itemCode}</span>
+                        <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-900 font-mono font-extrabold text-[10px]">
+                          {fc.qty} Nos
+                        </span>
+                        <span className="text-[10px] text-gray-500">({fc.oaNo})</span>
+                      </div>
+                    ))}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* MRP RUN RESULT: DATE-WISE REQUIREMENT, OKST STOCK, PENDING PO, SHORTAGE/EXCESS & SUGGESTIONS */}
+          <div className="bg-white rounded-[24px] border border-[#EBEBEB] p-6 shadow-2xs space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-gray-100">
+              <div>
+                <h3 className="text-sm font-extrabold text-gray-900">
+                  MRP Run Output — Date-Wise Requirement, OKST Stock, Pending PO &amp; Suggestions
+                </h3>
+                <p className="text-xs text-gray-500">
+                  Column 1 stacks Item No, Description &amp; live OKST Stock; remaining columns track Requirement Date, Required Qty, Pending PO, Shortage/Excess &amp; Actionable Suggestions.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={runScheduleSearch}
+                    onChange={(e) => setRunScheduleSearch(e.target.value)}
+                    placeholder="Filter item, OA, date..."
+                    className="pl-8 pr-3 py-1.5 rounded-xl border border-gray-200 bg-gray-50 text-xs w-48"
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setRunShortageOnly((v) => !v)}
+                  className={`px-3 py-1.5 rounded-full text-xs font-bold border cursor-pointer ${
+                    runShortageOnly
+                      ? 'bg-rose-600 text-white border-rose-600'
+                      : 'bg-white text-gray-700 border-gray-200 hover:bg-gray-50'
+                  }`}
+                >
+                  {runShortageOnly ? 'Showing Shortages Only' : 'Shortages Only'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    exportTableToExcel(
+                      activeDateSchedule.map((r) => ({
+                        'Item No': r.itemCode,
+                        Description: r.itemName,
+                        'OKST Stock': `${r.okstStock} ${r.uom}`,
+                        Date: r.requiredDate,
+                        'Required Qty': r.requiredQty,
+                        'Pending PO': r.pendingPoQty,
+                        'Shortage / Excess': r.shortageQty > 0 ? `Shortage -${r.shortageQty}` : `Excess +${r.excessQty}`,
+                        Suggestions: r.suggestion
+                      })),
+                      `MRP_Date_Requirements_${new Date().toISOString().slice(0, 10)}`
+                    )
+                  }
+                  className="px-3 py-1.5 rounded-full border border-gray-200 text-xs font-bold text-gray-700 hover:bg-gray-50 inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>Export Excel</span>
+                </button>
+              </div>
+            </div>
+
+            {(() => {
+              const q = runScheduleSearch.trim().toLowerCase();
+              const filteredRows = activeDateSchedule.filter((r) => {
+                if (runShortageOnly && !(r.shortageQty > 0)) return false;
+                if (!q) return true;
+                return (
+                  String(r.itemCode || '').toLowerCase().includes(q) ||
+                  String(r.itemName || '').toLowerCase().includes(q) ||
+                  String(r.requiredDate || '').toLowerCase().includes(q) ||
+                  (r.sources || []).some((s) => String(s).toLowerCase().includes(q)) ||
+                  String(r.suggestion || '').toLowerCase().includes(q)
+                );
+              });
+
+              // Group rows by Item Code (FG items first, then components) and attach each item's 3-Month Summary Row
+              const summaryByCode = new Map(activeItemSummaries.map((s) => [s.itemCode, s]));
+              const groupMap = new Map();
+              filteredRows.forEach((r) => {
+                if (!groupMap.has(r.itemCode)) {
+                  const sumObj = summaryByCode.get(r.itemCode);
+                  groupMap.set(r.itemCode, {
+                    itemCode: r.itemCode,
+                    isFg: Boolean(sumObj?.isFgItem || String(r.itemCode || '').endsWith('-ASM')),
+                    rows: [],
+                    summary: sumObj || null
+                  });
+                }
+                groupMap.get(r.itemCode).rows.push(r);
+              });
+              const itemGroups = [...groupMap.values()].sort((a, b) => Number(b.isFg) - Number(a.isFg));
+              const pageInfo = paginateList(itemGroups, getTablePage('mrpDateSchedule'), 6);
+              return (
+                <>
+                  <div className="overflow-x-auto border border-gray-100 rounded-2xl">
+                    <table className="w-full text-xs text-left border-collapse">
+                      <thead className="bg-gray-50 border-b border-gray-200 text-gray-600 uppercase text-[10px] tracking-wider">
+                        <tr>
+                          <th className="py-3 px-4 font-bold min-w-[240px]">Item No / Description / OKST Stock</th>
+                          <th className="py-3 px-3 font-bold min-w-[145px]">Date &amp; Source</th>
+                          <th className="py-3 px-3 text-right font-bold">Required Qty</th>
+                          <th className="py-3 px-3 text-right font-bold">Pending PO</th>
+                          <th className="py-3 px-3 text-center font-bold">Shortage / Excess</th>
+                          <th className="py-3 px-4 font-bold min-w-[260px]">Suggestions</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-gray-100">
+                        {pageInfo.items.length === 0 ? (
+                          <tr>
+                            <td colSpan={6} className="py-10 text-center text-gray-400">
+                              No MRP date requirements match the filter. Select an OA and click Execute SIEME BEE MRP above.
+                            </td>
+                          </tr>
+                        ) : (
+                          pageInfo.items.map((grp) => (
+                            <React.Fragment key={grp.itemCode}>
+                              {grp.rows.map((r) => (
+                                <tr key={r.id} className="hover:bg-purple-50/30 transition-colors">
+                                  {/* Col 1: 3 stacked rows: Item No, Description, OKST Stock */}
+                                  <td className="py-3 px-4 align-top">
+                                    <div className="space-y-1">
+                                      <div className="font-mono font-extrabold text-purple-800 text-xs leading-tight flex items-center gap-1.5">
+                                        <span>{r.itemCode}</span>
+                                        {grp.isFg && (
+                                          <span className="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800 text-[9px] font-bold">FG</span>
+                                        )}
+                                      </div>
+                                      <div className="text-[11px] font-medium text-gray-700 leading-tight">
+                                        {r.itemName}
+                                      </div>
+                                      <div>
+                                        <span
+                                          className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-mono font-bold border ${
+                                            r.okstStock > 0
+                                              ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                                              : 'bg-rose-50 text-rose-700 border-rose-200'
+                                          }`}
+                                        >
+                                          OKST Stock: {formatNum(r.okstStock)} {r.uom}
+                                        </span>
+                                      </div>
+                                    </div>
+                                  </td>
+
+                                  {/* Col 2: Exact Date */}
+                                  <td className="py-3 px-3 align-top">
+                                    <div className="font-mono font-bold text-indigo-800">{r.requiredDate}</div>
+                                    <div className="text-[10px] text-gray-500 mt-0.5 truncate max-w-[165px]" title={(r.sources || []).join(', ')}>
+                                      {(r.sources || []).slice(0, 2).join(', ')}
+                                    </div>
+                                  </td>
+
+                                  {/* Col 3: Required Qty */}
+                                  <td className="py-3 px-3 text-right font-mono font-extrabold text-gray-900 align-top">
+                                    {formatNum(r.requiredQty)} {r.uom}
+                                  </td>
+
+                                  {/* Col 4: Pending PO (with order date & arrival date) */}
+                                  <td className="py-3 px-3 text-right align-top">
+                                    <div className="font-mono font-bold text-blue-800">
+                                      {formatNum(r.pendingPoQty)} {r.uom}
+                                    </div>
+                                    {(r.pendingPoDetails || []).slice(0, 2).map((poDet, idx) => (
+                                      <div key={`${poDet.docNo}-${idx}`} className="text-[10px] font-mono text-gray-500">
+                                        {poDet.docNo}{poDet.orderDate ? ` (${poDet.orderDate.slice(5)}→${(poDet.expectedDate || '').slice(5)})` : ''}
+                                      </div>
+                                    ))}
+                                  </td>
+
+                                  {/* Col 5: Shortage or Excess (in same column) */}
+                                  <td className="py-3 px-3 text-center align-top">
+                                    {r.shortageQty > 0 ? (
+                                      <span className="inline-flex px-2.5 py-1 rounded-full bg-rose-100 text-rose-800 border border-rose-200 font-mono font-extrabold text-[11px]">
+                                        Shortage: -{formatNum(r.shortageQty)} {r.uom}
+                                      </span>
+                                    ) : (
+                                      <span className="inline-flex px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 font-mono font-extrabold text-[11px]">
+                                        Excess: +{formatNum(r.excessQty)} {r.uom}
+                                      </span>
+                                    )}
+                                  </td>
+
+                                  {/* Col 6: Suggestions */}
+                                  <td className="py-3 px-4 align-top">
+                                    <div className="flex items-start justify-between gap-2">
+                                      <span className={`text-xs font-semibold ${r.shortageQty > 0 ? 'text-rose-900' : 'text-gray-700'}`}>
+                                        {r.suggestion}
+                                      </span>
+                                      {r.shortageQty > 0 && (
+                                        <button
+                                          type="button"
+                                          onClick={() => { setProposalSearch(r.itemCode); goTab('proposals'); }}
+                                          className="px-2 py-0.5 rounded-lg bg-purple-50 hover:bg-purple-100 text-purple-800 border border-purple-200 text-[10px] font-bold shrink-0 cursor-pointer"
+                                        >
+                                          View Proposal
+                                        </button>
+                                      )}
+                                    </div>
+                                  </td>
+                                </tr>
+                              ))}
+                              {grp.summary && (
+                                <tr className="bg-purple-50/80 border-t border-b-2 border-purple-200">
+                                  <td className="py-2.5 px-4 align-middle">
+                                    <div className="text-[11px] font-extrabold text-purple-950 uppercase tracking-wide">
+                                      3-Month Summary · {grp.itemCode}
+                                    </div>
+                                    <div className="text-[10px] font-mono text-purple-800">
+                                      OKST Stock: {formatNum(grp.summary.okstStock)} {grp.summary.uom}
+                                    </div>
+                                  </td>
+                                  <td className="py-2.5 px-3 align-middle">
+                                    <div className="text-[11px] font-bold text-purple-900">{grp.summary.horizonLabel}</div>
+                                    <div className="text-[10px] text-purple-700">3-Month Forecast Total</div>
+                                  </td>
+                                  <td className="py-2.5 px-3 text-right font-mono font-extrabold text-purple-950 align-middle">
+                                    {formatNum(grp.summary.total3MRequiredQty)} {grp.summary.uom}
+                                  </td>
+                                  <td className="py-2.5 px-3 text-right font-mono font-extrabold text-blue-900 align-middle">
+                                    {formatNum(grp.summary.totalPendingPoQty)} {grp.summary.uom}
+                                  </td>
+                                  <td className="py-2.5 px-3 text-center align-middle">
+                                    {grp.summary.shortageQty > 0 ? (
+                                      <span className="inline-flex px-2.5 py-1 rounded-full bg-rose-600 text-white font-mono font-extrabold text-[11px]">
+                                        Shortage: -{formatNum(grp.summary.shortageQty)} {grp.summary.uom}
+                                      </span>
+                                    ) : (
+                                      <span className="inline-flex px-2.5 py-1 rounded-full bg-emerald-600 text-white font-mono font-extrabold text-[11px]">
+                                        Excess: +{formatNum(grp.summary.excessQty)} {grp.summary.uom}
+                                      </span>
+                                    )}
+                                  </td>
+                                  <td className="py-2.5 px-4 align-middle text-[11px] font-bold text-purple-950">
+                                    {grp.summary.summarySuggestion}
+                                  </td>
+                                </tr>
+                              )}
+                            </React.Fragment>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                  <PaginationBar
+                    totalItems={itemGroups.length}
+                    currentPage={getTablePage('mrpDateSchedule')}
+                    pageSize={6}
+                    onPageChange={(p) => setTablePage('mrpDateSchedule', p)}
+                  />
+                </>
+              );
+            })()}
           </div>
 
           {/* Run Summary & History */}

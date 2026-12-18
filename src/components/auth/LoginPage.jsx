@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useErpStore } from '../../store/useErpStore';
 import { getRoleDefaultRoute } from './RoleRedirect';
+import { hasRouteAccess } from '../../types/permissions';
 import {
   Mail,
   Lock,
@@ -227,8 +228,13 @@ export const LoginPage = () => {
       setIsSuccess(true);
       setTimeout(() => {
         const fromLoc = location.state?.from;
-        const fromPath = fromLoc?.pathname ? `${fromLoc.pathname}${fromLoc.search || ''}` : null;
-        const dest = fromPath && fromPath !== '/login' ? fromPath : getRoleDefaultRoute(result.employee?.role);
+        const fromPathname = fromLoc?.pathname || '';
+        const fromSearch = fromLoc?.search || '';
+        const fromPath = fromPathname ? `${fromPathname}${fromSearch}` : null;
+        const isObsoleteSalesTab = fromPathname === '/sales' && /tab=(dispatches|invoices|warranty|approvals|deleted|overview)/i.test(fromSearch);
+        const roleHome = getRoleDefaultRoute(result.employee?.role);
+        const canVisitFrom = fromPath && fromPath !== '/login' && !isObsoleteSalesTab && hasRouteAccess(result.employee?.role, fromPathname);
+        const dest = canVisitFrom ? fromPath : roleHome;
         navigate(dest, { replace: true });
       }, 500);
     } else {
@@ -492,7 +498,17 @@ export const LoginPage = () => {
         </div>
 
         {/* Demo Credentials Card — Properly aligned below Sign-In Card */}
-        {employees.length > 0 && (
+        {(() => {
+          const REMOVED_ROLES = new Set(['ENGINEERING_MANAGER', 'SALES_MANAGER', 'MANAGEMENT_VIEWER', 'PRODUCTION_STAFF', 'PRODUCTION_OPERATOR']);
+          const visibleDemoEmployees = employees.filter((e) => !REMOVED_ROLES.has(e.role));
+          const formatRoleBadge = (role) => {
+            if (role === 'CEO' || role === 'MANAGEMENT') return 'CEO / MANAGEMENT';
+            if (role === 'SALES_STAFF') return 'SALES STAFF (OA & FORECAST)';
+            if (role === 'PRODUCTION_PLANNER') return 'PRODUCTION PLANNER (MRP)';
+            if (role === 'ENGINEERING_STAFF') return 'ENGINEERING STAFF';
+            return (role || '').replace(/_/g, ' ');
+          };
+          return visibleDemoEmployees.length > 0 && (
           <div className="max-w-[440px] w-full mt-5 bg-white/95 backdrop-blur-md rounded-[24px] border border-gray-200/80 p-5 shadow-[0_12px_36px_rgba(0,0,0,0.05)]">
             <div className="flex items-center justify-between gap-2 mb-3">
               <div>
@@ -504,12 +520,12 @@ export const LoginPage = () => {
                 </p>
               </div>
               <span className="px-2.5 py-1 rounded-full bg-orange-50 text-[#EA580C] border border-orange-200 text-[10px] font-bold whitespace-nowrap">
-                {employees.length} Roles
+                {visibleDemoEmployees.length} Roles
               </span>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-[240px] overflow-y-auto pr-1">
-              {employees.map((emp) => (
+              {visibleDemoEmployees.map((emp) => (
                 <button
                   key={emp.id || emp.email}
                   type="button"
@@ -523,7 +539,7 @@ export const LoginPage = () => {
                 >
                   <div className="flex items-center justify-between gap-1.5 mb-1">
                     <span className="text-[10px] font-extrabold uppercase tracking-wide text-[#EA580C] truncate">
-                      {emp.role === 'CEO' ? 'MANAGEMENT' : (emp.role || '').replace(/_/g, ' ')}
+                      {formatRoleBadge(emp.role)}
                     </span>
                   </div>
                   <div className="text-xs font-bold text-gray-900 truncate group-hover:text-black">
@@ -539,7 +555,8 @@ export const LoginPage = () => {
               ))}
             </div>
           </div>
-        )}
+          );
+        })()}
 
       </div>
 

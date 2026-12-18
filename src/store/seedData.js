@@ -40,17 +40,6 @@ export const INITIAL_ENTERPRISE_SEED = {
       "createdAt": "2026-02-01T10:30:00.000Z"
     },
     {
-      "id": "EMP-003",
-      "code": "ENG-MGR-01",
-      "name": "Vikram Patel",
-      "email": "vikram.m@sieme.com",
-      "password": "Sieme@123",
-      "role": "ENGINEERING_MANAGER",
-      "department": "Engineering & Design",
-      "status": "ACTIVE",
-      "createdAt": "2026-02-01T10:30:00.000Z"
-    },
-    {
       "id": "EMP-004",
       "code": "PUR-01",
       "name": "Anand Verma",
@@ -117,17 +106,6 @@ export const INITIAL_ENTERPRISE_SEED = {
       "createdAt": "2026-03-10T10:00:00.000Z"
     },
     {
-      "id": "EMP-010",
-      "code": "PRD-01",
-      "name": "Manoj Kumar",
-      "email": "manoj.prod@sieme.com",
-      "password": "Sieme@123",
-      "role": "PRODUCTION_OPERATOR",
-      "department": "Production Floor",
-      "status": "ACTIVE",
-      "createdAt": "2026-04-05T07:30:00.000Z"
-    },
-    {
       "id": "EMP-011",
       "code": "PLN-01",
       "name": "Kavita Krishnan",
@@ -183,17 +161,6 @@ export const INITIAL_ENTERPRISE_SEED = {
       "createdAt": "2026-04-15T08:30:00.000Z"
     },
     {
-      "id": "EMP-016",
-      "code": "EXEC-01",
-      "name": "Meenakshi Sundaram",
-      "email": "viewer.exec@sieme.com",
-      "password": "Sieme@123",
-      "role": "MANAGEMENT_VIEWER",
-      "department": "Executive Leadership",
-      "status": "ACTIVE",
-      "createdAt": "2026-04-20T10:00:00.000Z"
-    },
-    {
       "id": "EMP-017",
       "code": "ENG-02",
       "name": "Ramesh Kumar",
@@ -236,17 +203,6 @@ export const INITIAL_ENTERPRISE_SEED = {
       "department": "Purchase & Sourcing",
       "status": "ACTIVE",
       "createdAt": "2026-04-21T09:45:00.000Z"
-    },
-    {
-      "id": "EMP-021",
-      "code": "SALES-01",
-      "name": "Sanjay Kapoor",
-      "email": "sanjay.sales@sieme.com",
-      "password": "Sieme@123",
-      "role": "SALES_MANAGER",
-      "department": "Sales & Customer Accounts",
-      "status": "ACTIVE",
-      "createdAt": "2026-04-22T09:00:00.000Z"
     },
     {
       "id": "EMP-022",
