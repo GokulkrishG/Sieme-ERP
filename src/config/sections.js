@@ -56,12 +56,12 @@ export const SECTION_TABS = {
     { id: 'reports', label: 'Assembly reports' }
   ],
 
-  // 6. Production > Overview, Approval queue, Production orders (MO), Material requisition slips (MRS), Production reports + MRP & Planning Section
+  // 6. Production > Overview, Approval queue, Material requisition slips (MRS), Production Stages, Production reports + MRP & Planning Section
   production: [
     { id: 'overview', label: 'Overview' },
     { id: 'approvals', label: 'Approval queue' },
-    { id: 'orders', label: 'Production orders (MO)' },
     { id: 'slips', label: 'Material requisition slips (MRS)' },
+    { id: 'stages', label: 'Production Stages' },
     { id: 'reports', label: 'Production reports' },
     { id: 'mrp_dashboard', label: 'MRP Overview' },
     { id: 'mrp_run', label: 'MRP Run & Config' },
@@ -86,10 +86,11 @@ export const SECTION_TABS = {
     { id: 'reports', label: 'Job Work reports' }
   ],
 
-  // 8. Sales > Order Acknowledgements (OA) & Sale Order Forecast Projection (CEO approves OA)
+  // 8. Sales > Order Acknowledgements (OA), Sale Order Forecast Projection & Dispatch (from Production Stage 8)
   sales: [
     { id: 'oa', label: 'Order Acknowledgements (OA)' },
-    { id: 'forecast', label: 'Sale Order Forecast Projection' }
+    { id: 'forecast', label: 'Sale Order Forecast Projection' },
+    { id: 'dispatch', label: 'Dispatch' }
   ],
 
   financial: [

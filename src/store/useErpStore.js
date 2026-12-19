@@ -5308,6 +5308,8 @@ export const useErpStore = create((set, get) => ({
       moNumber: slipData.moNumber,
       productModel: slipData.productModel || '',
       productCode: slipData.productCode || '',
+      oaNo: slipData.oaNo || slipData.moNumber || '',
+      customerName: slipData.customerName || '',
       itemCode: slipData.itemCode,
       itemName: slipData.itemName,
       requestedQuantity: Number(slipData.requestedQuantity) || 1,
@@ -5324,7 +5326,31 @@ export const useErpStore = create((set, get) => ({
     };
 
     get()._updateAndSave((state) => ({
-      materialRequisitions: [newSlip, ...(state.materialRequisitions || [])]
+      materialRequisitions: [newSlip, ...(state.materialRequisitions || [])],
+      notifications: [
+        {
+          id: `NOTIF-MRS-${Date.now()}`,
+          department: 'Production',
+          targetRole: 'PRODUCTION_MANAGER',
+          title: 'MRS Pending Production Manager Approval',
+          message: `${newSlip.slipNumber} (${newSlip.itemCode} × ${newSlip.requestedQuantity} ${newSlip.uom}) awaits Production Manager approval to unlock the 8 Production Stages.`,
+          timestamp: newSlip.createdAt,
+          read: false
+        },
+        ...(state.notifications || [])
+      ],
+      auditLogs: [
+        {
+          id: `AUD-MRS-CREATE-${Date.now()}`,
+          action: 'CREATE_MRS',
+          module: 'Production',
+          documentId: newSlip.slipNumber,
+          details: `Created MRS ${newSlip.slipNumber} for ${newSlip.itemCode} × ${newSlip.requestedQuantity} (Pending Production Manager Approval)`,
+          actor: newSlip.createdBy,
+          timestamp: newSlip.createdAt
+        },
+        ...(state.auditLogs || [])
+      ]
     }));
 
     return newSlip;
@@ -5332,7 +5358,9 @@ export const useErpStore = create((set, get) => ({
 
   approveMaterialRequisitionSlip: (slipId, managerEmp) => {
     const emp = managerEmp || get().currentEmployee;
-    const approverName = emp ? `${emp.name} (${emp.role || 'Plant Manager'})` : 'Plant Manager';
+    const approverName = emp ? `${emp.name} (${emp.role || 'Production Manager'})` : 'Production Manager';
+    const targetSlip = (get().materialRequisitions || []).find(s => s.id === slipId || s.slipNumber === slipId);
+    const ts = new Date().toISOString();
 
     get()._updateAndSave((state) => ({
       materialRequisitions: (state.materialRequisitions || []).map(s => {
@@ -5340,13 +5368,193 @@ export const useErpStore = create((set, get) => ({
           return {
             ...s,
             status: 'APPROVED',
+            currentStage: s.currentStage || 1,
+            stageName: s.stageName || (PUMP_PRODUCTION_STAGES.find(st => st.stageNo === (s.currentStage || 1))?.name || 'Machining & Prep'),
+            stageStatus: s.stageStatus || 'IN_PROGRESS',
             approvedBy: approverName,
-            approvedAt: new Date().toISOString()
+            approvedAt: ts
           };
         }
         return s;
-      })
+      }),
+      notifications: [
+        {
+          id: `NOTIF-MRS-APR-${Date.now()}`,
+          department: 'Stores',
+          targetRole: 'STORES_STAFF',
+          title: 'MRS Approved — Ready for OKST Issue',
+          message: `${targetSlip?.slipNumber || slipId} approved by ${approverName}. Open Stores → Issue to Material to release OKST into Production Stages.`,
+          timestamp: ts,
+          read: false
+        },
+        {
+          id: `NOTIF-MRS-APR-PL-${Date.now()}`,
+          department: 'Production',
+          targetRole: 'PRODUCTION_PLANNER',
+          title: 'MRS Approved — Production Stages Unlocked',
+          message: `${targetSlip?.slipNumber || slipId} approved by ${approverName}. All 8 Production Stages are now unlocked for tracking.`,
+          timestamp: ts,
+          read: false
+        },
+        ...(state.notifications || [])
+      ],
+      auditLogs: [
+        {
+          id: `AUD-MRS-APR-${Date.now()}`,
+          action: 'APPROVE_MRS',
+          module: 'Production',
+          documentId: targetSlip?.slipNumber || slipId,
+          details: `MRS ${targetSlip?.slipNumber || slipId} approved by ${approverName} — Production Stages unlocked & released to Stores`,
+          actor: approverName,
+          timestamp: ts
+        },
+        ...(state.auditLogs || [])
+      ]
     }));
+  },
+
+  advanceMrsStage: (slipId, nextStage, remarks = '') => {
+    const slip = (get().materialRequisitions || []).find(s => s.id === slipId || s.slipNumber === slipId);
+    if (!slip) throw new Error('Material Requisition Slip (MRS) not found.');
+    const statusUpper = String(slip.status || '').toUpperCase();
+    if (!['APPROVED', 'ISSUED'].includes(statusUpper)) {
+      throw new Error(`MRS ${slip.slipNumber || slipId} must be approved by Production Manager before entering Production Stages.`);
+    }
+    const targetStageNo = Math.min(8, Math.max(1, Number(nextStage || ((Number(slip.currentStage || 1)) + 1))));
+    const stageMeta = PUMP_PRODUCTION_STAGES.find(s => s.stageNo === targetStageNo) || {
+      stageNo: targetStageNo,
+      name: `Stage ${targetStageNo}`
+    };
+    const emp = get().currentEmployee;
+    const actor = emp ? `${emp.name} (${emp.role || 'Production'})` : (get().activeRole || 'Production');
+    const ts = new Date().toISOString();
+    const isFinished = targetStageNo >= 8;
+
+    const existingDispatch = (get().salesDispatches || []).find(
+      (d) => d.sourceMrsNumber && d.sourceMrsNumber === (slip.slipNumber || slip.id)
+    );
+    let createdDispatch = existingDispatch || null;
+
+    if (isFinished && !existingDispatch) {
+      const nextCount = (get().salesDispatches?.length || 0) + 1;
+      const year = new Date().getFullYear();
+      const dcNumber = `DSP-${year}-${String(nextCount).padStart(4, '0')}`;
+      const matchedSO = (get().salesOrders || []).find(
+        (so) =>
+          (slip.moNumber && (so.oa_no === slip.moNumber || so.so_no === slip.moNumber || so.id === slip.moNumber)) ||
+          (slip.itemCode && (so.item_code === slip.itemCode || so.productCode === slip.itemCode))
+      );
+      const qty = Number(slip.issuedQuantity || slip.requestedQuantity || 1);
+      createdDispatch = {
+        id: `DSP-STG8-${Date.now()}`,
+        dispatch_no: dcNumber,
+        dcNumber,
+        sourceType: 'PRODUCTION_STAGE_8',
+        sourceMrsNumber: slip.slipNumber || slip.id,
+        sales_order_id: matchedSO?.id || slip.moNumber || 'PROD-STAGE-8',
+        so_no: matchedSO?.oa_no || matchedSO?.so_no || slip.moNumber || 'READY-FG',
+        oaNo: matchedSO?.oa_no || '',
+        customer_id: matchedSO?.customer_id || 'CUST-GEN',
+        customer_code: matchedSO?.customer_code || 'CU-PROD',
+        customerName: matchedSO?.customerName || matchedSO?.customer_name || 'Sales Dispatch Queue',
+        dispatch_date: ts.slice(0, 10),
+        dispatchDate: ts.slice(0, 10),
+        warehouse_id: 'WH-BLR-FG-01',
+        ship_to_address: matchedSO?.shipping_address || 'Customer Delivery Address',
+        transporter: 'Pending Assignment',
+        courierOrDriver: 'Pending Assignment',
+        vehicle_no: 'TBD',
+        vehicleNumber: 'TBD',
+        lr_tracking_no: `LR-${year}-${String(nextCount).padStart(5, '0')}`,
+        lr_number: `LR-${year}-${String(nextCount).padStart(5, '0')}`,
+        eway_bill_no: '',
+        dispatch_status: 'Ready for Dispatch',
+        status: 'Ready for Dispatch',
+        total_packages: 1,
+        total_qty: qty,
+        uom: slip.uom || 'NOS',
+        pump_serial: `${slip.itemCode || 'PUMP'}-${year}-${String(nextCount).padStart(4, '0')}`,
+        pumpSerialNumber: `${slip.itemCode || 'PUMP'}-${year}-${String(nextCount).padStart(4, '0')}`,
+        item_code: slip.itemCode || 'FT-1530-ASM',
+        item_name: slip.itemName || 'Finished Pump Unit',
+        packing_type: 'Standard Crate',
+        gross_weight_kg: 12.5,
+        net_weight_kg: 11.0,
+        delivery_status: 'Ready from Production Stage 8',
+        delivery_date: ts.slice(0, 10),
+        received_by: '',
+        stage8CompletedAt: ts,
+        stage8CompletedBy: actor,
+        createdBy: actor,
+        createdAt: ts,
+        remarks: `Auto-moved from Production Stages (Stage 8 Complete) · MRS ${slip.slipNumber || slip.id}`
+      };
+    }
+
+    get()._updateAndSave((state) => ({
+      materialRequisitions: (state.materialRequisitions || []).map(s => {
+        if (s.id !== slip.id && s.slipNumber !== slip.slipNumber) return s;
+        const prevHistory = Array.isArray(s.stageHistory) ? s.stageHistory : [];
+        return {
+          ...s,
+          currentStage: targetStageNo,
+          stageName: stageMeta.name,
+          stageStatus: isFinished ? 'COMPLETED' : 'IN_PROGRESS',
+          completedAt: isFinished ? ts : s.completedAt || null,
+          dispatchNumber: createdDispatch ? createdDispatch.dispatch_no : (s.dispatchNumber || null),
+          transferredToDispatchAt: isFinished ? (s.transferredToDispatchAt || ts) : (s.transferredToDispatchAt || null),
+          stageHistory: [
+            ...prevHistory,
+            {
+              stageNo: targetStageNo,
+              stageName: stageMeta.name,
+              updatedAt: ts,
+              updatedBy: actor,
+              remarks: remarks || `Moved to Stage ${targetStageNo}: ${stageMeta.name}`
+            }
+          ]
+        };
+      }),
+      salesDispatches: (isFinished && !existingDispatch && createdDispatch)
+        ? [createdDispatch, ...(state.salesDispatches || [])]
+        : state.salesDispatches,
+      notifications: (isFinished && !existingDispatch && createdDispatch)
+        ? [
+            {
+              id: `NOTIF-DSP-${Date.now()}`,
+              department: 'Sales',
+              targetRole: 'SALES_STAFF',
+              title: 'Production Stage 8 Complete — Ready for Dispatch',
+              message: `MRS ${slip.slipNumber || slip.id} (${slip.itemCode} × ${createdDispatch.total_qty} ${createdDispatch.uom}) completed all 8 Production Stages and moved to Sales → Dispatch (${createdDispatch.dispatch_no}).`,
+              timestamp: ts,
+              read: false
+            },
+            ...(state.notifications || [])
+          ]
+        : state.notifications,
+      auditLogs: [
+        {
+          id: `AUD-MRS-STG-${Date.now()}`,
+          action: isFinished ? 'AUTO_TRANSFER_TO_DISPATCH' : 'ADVANCE_MRS_STAGE',
+          module: 'Production',
+          documentId: slip.slipNumber || slip.id,
+          details: isFinished && createdDispatch
+            ? `MRS ${slip.slipNumber || slip.id} completed Stage 8 (${stageMeta.name}) and auto-moved to Sales Dispatch ${createdDispatch.dispatch_no}`
+            : `MRS ${slip.slipNumber || slip.id} moved to Stage ${targetStageNo}/8 (${stageMeta.name})`,
+          actor,
+          timestamp: ts
+        },
+        ...(state.auditLogs || [])
+      ]
+    }));
+
+    return {
+      slipNumber: slip.slipNumber || slip.id,
+      stageNo: targetStageNo,
+      stageName: stageMeta.name,
+      isFinished,
+      dispatchNumber: createdDispatch?.dispatch_no || null
+    };
   },
 
   deleteMaterialRequisitionSlip: (slipId, reason) => {

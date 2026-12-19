@@ -182,8 +182,8 @@ export const SECTION_METADATA = {
       subtitle: 'Real-time floor loading, manufacturing order pipeline & assembly metrics'
     },
     approvals: {
-      title: 'Manager Authorization & Production Approval Queue',
-      subtitle: 'Maker-checker sign-off for manufacturing orders (MO) and material requisition slips (MRS)'
+      title: 'Manager Authorization & MRS Approval Queue',
+      subtitle: 'Production Manager sign-off for material requisition slips (MRS) — unlocks the 8 Production Stages'
     },
     orders: {
       title: 'Manufacturing Orders (MO) Register',
@@ -191,7 +191,11 @@ export const SECTION_METADATA = {
     },
     slips: {
       title: 'Material Requisition Slips (MRS)',
-      subtitle: 'Stores-to-WIP material requests, component picking scans & rack deductions'
+      subtitle: 'Direct MRS requests approved by Production Manager, then issued from Stores OKST into 8-Stage Production'
+    },
+    stages: {
+      title: 'Production Stages (Stage 1–8 · MRS Approved Only)',
+      subtitle: 'Unlocked automatically once an MRS is approved by Production Manager — shared by Production Planner & Production Manager'
     },
     wip: {
       title: 'Machining Moves & Shop Floor WIP',
@@ -634,7 +638,8 @@ export const SectionShell = ({
   // State for collapsible accordion dropdowns in Sales module
   const [openSalesMenus, setOpenSalesMenus] = useState({
     oa: true,
-    forecast: true
+    forecast: true,
+    dispatch: true
   });
 
   const toggleSalesMenu = (menuKey) => {
@@ -698,6 +703,8 @@ export const SectionShell = ({
 
       totalPending: customersDraft + ordersDraft + dispatchesPrepared,
       oaForecastsCount: (store.oaForecasts || []).length,
+      readyForDispatchCount: dsps.filter(d => String(d.status || d.dispatch_status || '').toUpperCase() === 'READY FOR DISPATCH').length,
+      dispatchTotalCount: dsps.length,
       deletedTotal: (store.deletedCustomers?.length || 0) + 
                     (store.deletedSalesOrders?.length || 0) + 
                     (store.deletedDispatches?.length || 0)
@@ -1026,13 +1033,15 @@ export const SectionShell = ({
           { label: 'STOCK LEDGER', value: `${storesCounts?.ledgerTotal || 85} Events`, badge: `+${storesCounts?.surplusLedger || 14} In / -${storesCounts?.shortageLedger || 6} Out`, icon: Database, color: 'emerald', onClick: () => handleTabChange('ledger') },
           { label: 'STOCK ADJUSTMENTS', value: `${storesCounts?.saTotal || 3} Audits`, badge: `${storesCounts?.saApproved || 2} Approved`, icon: Edit3, color: 'amber', onClick: () => handleTabChange('adjustments') }
         ];
-      case 'production':
+      case 'production': {
+        const unlockedMrsCount = (store.materialRequisitions || []).filter(s => ['APPROVED', 'ISSUED'].includes(String(s.status || '').toUpperCase())).length;
         return [
-          { label: 'TOTAL ORDERS', value: `${productionCounts?.totalMos || 12} MOs`, badge: `${productionCounts?.approvedMos || 4} Approved`, icon: Factory, color: 'purple', onClick: () => handleTabChange('orders', 'all') },
-          { label: 'IN-FLIGHT DRAFTS', value: `${productionCounts?.draftMos || 2}`, badge: 'Editable Drafts', icon: Pencil, color: 'blue', onClick: () => handleTabChange('orders', 'draft') },
-          { label: 'MRP PROPOSALS', value: `${(store.mrpProposals || []).filter(p => !p.converted).length}`, badge: `${(store.mrpExceptions || []).filter(e => e.status !== 'Resolved').length} Exceptions`, icon: Calculator, color: 'amber', onClick: () => handleTabChange(isPureProductionManager ? 'mrp_proposals' : 'mrp_dashboard') },
-          { label: 'SHOP FLOOR WIP', value: `${productionCounts?.inProgressMos || 5} Batches`, badge: 'Active Floor', icon: Cog, color: 'emerald', onClick: () => handleTabChange('orders', 'in_progress') }
+          { label: 'TOTAL MRS SLIPS', value: `${store.materialRequisitions?.length || 0} MRS`, badge: `${unlockedMrsCount} Approved`, icon: FileSpreadsheet, color: 'purple', onClick: () => handleTabChange('slips', 'all') },
+          { label: 'PENDING SIGN-OFF', value: `${productionCounts?.pendingSlips || 0}`, badge: 'Awaiting Manager', icon: Clock, color: 'amber', onClick: () => handleTabChange('approvals', 'pending-mrs') },
+          { label: 'MRP PROPOSALS', value: `${(store.mrpProposals || []).filter(p => !p.converted).length}`, badge: `${(store.mrpExceptions || []).filter(e => e.status !== 'Resolved').length} Exceptions`, icon: Calculator, color: 'blue', onClick: () => handleTabChange(isPureProductionManager ? 'mrp_proposals' : 'mrp_dashboard') },
+          { label: 'PRODUCTION STAGES', value: `${unlockedMrsCount} Active`, badge: 'Stages 1–8', icon: Layers, color: 'emerald', onClick: () => handleTabChange('stages') }
         ];
+      }
       case 'job-work':
         return [
           { label: 'JW MANUFACTURING', value: store.jwManufacturingOrders?.length || 0, badge: 'Active Orders', icon: Factory, color: 'purple' },
@@ -1146,14 +1155,16 @@ export const SectionShell = ({
       case 'sales':
         return {
           title: `${greeting}, ${currentEmployee?.name || userDisplayName || (isSalesManager ? 'CEO' : 'Sales Staff')}!`,
-          subtitle: 'Order Acknowledgements (OA) & Sale Order Forecast Projection — Create customer Order Acknowledgements for CEO approval and manage balance-tracked forecast projections.',
+          subtitle: 'Order Acknowledgements (OA), Sale Order Forecast Projection & Dispatch — Create OAs for CEO approval, manage forecasts, and dispatch Stage-8 completed pumps.',
           buttons: [
             { label: 'Create Order Acknowledgement (OA)', onClick: () => handleTabChange('oa', 'CREATE_OA') },
-            { label: 'Sale Order Forecast Projection', onClick: () => handleTabChange('forecast', 'ALL') }
+            { label: 'Sale Order Forecast Projection', onClick: () => handleTabChange('forecast', 'ALL') },
+            { label: 'Dispatch', onClick: () => handleTabChange('dispatch', 'ALL') }
           ],
           quickActions: [
             { label: 'Create OA', desc: 'Draft Order Acknowledgement for CEO sign-off', icon: Plus, onClick: () => handleTabChange('oa', 'CREATE_OA') },
-            { label: 'Sale Order Forecast Projection', desc: 'Phased monthly projection linked to OA & balance', icon: Calendar, onClick: () => handleTabChange('forecast', 'ALL') }
+            { label: 'Sale Order Forecast Projection', desc: 'Phased monthly projection linked to OA & balance', icon: Calendar, onClick: () => handleTabChange('forecast', 'ALL') },
+            { label: 'Dispatch', desc: 'Ready pumps from Production Stage 8', icon: Truck, onClick: () => handleTabChange('dispatch', 'ALL') }
           ]
         };
       case 'procurement':
@@ -1213,15 +1224,15 @@ export const SectionShell = ({
           subtitle: 'Production Dashboard summary — Manage Sales-scheduled demand dates, MRP runs, shop floor batches, and BOM requisitions.',
           buttons: [
             ...(!isPureProductionManager ? [{ label: 'Run MRP', onClick: () => handleTabChange('mrp_run') }] : []),
-            { label: 'Create MO', onClick: () => handleTabChange('orders', `CREATE_MO_${Date.now()}`) },
+            { label: 'Production Stages', onClick: () => handleTabChange('stages') },
             { label: 'Create MRS', onClick: () => handleTabChange('slips', `CREATE_MRS_${Date.now()}`) }
           ],
           quickActions: [
             ...(!isPureProductionManager
               ? [{ label: 'MRP & Planning', desc: 'Run MRP, pegging & proposals', icon: Calculator, onClick: () => handleTabChange('mrp_run') }]
-              : [{ label: 'MRP Proposals', desc: 'Review & approve Production proposals', icon: Calculator, onClick: () => handleTabChange('mrp_proposals') }]),
-            { label: 'New MO', desc: 'Create production order', icon: Plus, onClick: () => handleTabChange('orders', `CREATE_MO_${Date.now()}`) },
+              : [{ label: 'Approval Queue', desc: 'Approve pending MRS slips', icon: ShieldCheck, onClick: () => handleTabChange('approvals', 'pending-mrs') }]),
             { label: 'New MRS', desc: 'Material requisition slip', icon: FileText, onClick: () => handleTabChange('slips', `CREATE_MRS_${Date.now()}`) },
+            { label: 'Production Stages', desc: 'Stages 1–8 (Approved MRS)', icon: Layers, onClick: () => handleTabChange('stages') },
             { label: 'Production Reports', desc: 'Shop floor execution & velocity', icon: FileSpreadsheet, onClick: () => handleTabChange('reports') }
           ]
         };
@@ -2664,6 +2675,37 @@ export const SectionShell = ({
               </div>
               )}
 
+              {/* 0. DEDICATED PRODUCTION STAGES (Visible to BOTH Production Planner & Manager — Unlocked on Approved MRS) */}
+              {isProductionTeam && (
+                <div className="space-y-1 pb-1 border-b border-gray-100">
+                  {isSidebarOpen && (
+                    <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-indigo-700">
+                      Production Stages
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => handleTabChange('stages')}
+                    title="Production Stages (Approved MRS Only)"
+                    className={`w-full flex items-center ${isSidebarOpen ? 'justify-between px-3' : 'justify-center px-2'} py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${
+                      activeTab === 'stages'
+                        ? 'bg-indigo-100 text-indigo-950 font-bold shadow-2xs border border-indigo-200'
+                        : 'text-gray-700 hover:bg-indigo-50/70 hover:text-indigo-900'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2 truncate">
+                      <Layers className="w-3.5 h-3.5 text-indigo-700 shrink-0" />
+                      {isSidebarOpen && <span className="truncate font-semibold">Production Stages</span>}
+                    </div>
+                    {isSidebarOpen && (
+                      <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-indigo-50 text-indigo-800 border border-indigo-200 shrink-0">
+                        {(store.materialRequisitions || []).filter((s) => ['APPROVED', 'ISSUED'].includes(String(s.status || '').toUpperCase())).length}
+                      </span>
+                    )}
+                  </button>
+                </div>
+              )}
+
               {/* 1. APPROVAL QUEUE (Production Manager Exclusive) */}
               {isProductionTeam && isProductionManager && (
                 <div className="space-y-1">
@@ -2679,7 +2721,7 @@ export const SectionShell = ({
                       </div>
                       <div className="flex items-center gap-1">
                         <span className="text-[9px] font-black px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200">
-                          {productionCounts?.totalPending || 0}
+                          {productionCounts?.pendingSlips || 0}
                         </span>
                         <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${openProductionMenus.approvalQueue ? 'rotate-180 text-amber-700' : 'text-gray-400'}`} />
                       </div>
@@ -2687,7 +2729,7 @@ export const SectionShell = ({
                   ) : (
                     <button
                       type="button"
-                      onClick={() => handleTabChange('approvals', 'pending-mos')}
+                      onClick={() => handleTabChange('approvals', 'pending-mrs')}
                       title="Approval Queue"
                       className={`w-full flex justify-center p-2 rounded-xl text-xs transition-all cursor-pointer relative ${
                         activeTab === 'approvals'
@@ -2696,7 +2738,7 @@ export const SectionShell = ({
                       }`}
                     >
                       <ShieldCheck className="w-4 h-4 text-amber-600" />
-                      {(productionCounts?.totalPending || 0) > 0 && (
+                      {(productionCounts?.pendingSlips || 0) > 0 && (
                         <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-amber-500 animate-pulse" />
                       )}
                     </button>
@@ -2706,27 +2748,9 @@ export const SectionShell = ({
                     <div className="space-y-0.5 pl-2 border-l-2 border-amber-300 ml-3">
                       <button
                         type="button"
-                        onClick={() => handleTabChange('approvals', 'pending-mos')}
-                        className={`w-full flex items-center justify-between px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${
-                          activeTab === 'approvals' && (activeFilter === 'pending-mos' || activeFilter === 'ALL')
-                            ? 'bg-amber-100 text-amber-950 font-bold shadow-2xs border border-amber-300/60'
-                            : 'text-gray-700 hover:bg-amber-50 hover:text-amber-900'
-                        }`}
-                      >
-                        <div className="flex items-center gap-2 truncate">
-                          <Clock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                          <span className="truncate font-medium text-amber-900">Pending MOs</span>
-                        </div>
-                        <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-amber-100 text-amber-800 border border-amber-200 shrink-0">
-                          {productionCounts?.pendingMos || 0}
-                        </span>
-                      </button>
-
-                      <button
-                        type="button"
                         onClick={() => handleTabChange('approvals', 'pending-mrs')}
                         className={`w-full flex items-center justify-between px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${
-                          activeTab === 'approvals' && activeFilter === 'pending-mrs'
+                          activeTab === 'approvals'
                             ? 'bg-amber-100 text-amber-950 font-bold shadow-2xs border border-amber-300/60'
                             : 'text-gray-700 hover:bg-amber-50 hover:text-amber-900'
                         }`}
@@ -2744,170 +2768,9 @@ export const SectionShell = ({
                 </div>
               )}
 
-              {/* 2. MANUFACTURING ORDERS (Production Team Only) */}
+              {/* 2. MATERIAL REQUISITIONS (MRS ONLY — NO MO) */}
               {isProductionTeam && (
               <>
-              <div className="space-y-1">
-                {isSidebarOpen ? (
-                  <button
-                    type="button"
-                    onClick={() => toggleProductionMenu('orders')}
-                    className="w-full flex items-center justify-between px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-gray-500 hover:text-purple-700 transition-colors cursor-pointer text-left"
-                  >
-                    <div className="flex items-center gap-1.5">
-                      <Factory className="w-3.5 h-3.5 text-purple-700" />
-                      <span>Manufacturing Orders</span>
-                    </div>
-                    <div className="flex items-center gap-1">
-                      <span className="text-[9px] font-bold text-gray-400">
-                        {productionCounts?.totalMos || 0}
-                      </span>
-                      <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${openProductionMenus.orders ? 'rotate-180 text-purple-700' : 'text-gray-400'}`} />
-                    </div>
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => handleTabChange('orders', 'all')}
-                    title="Manufacturing Orders"
-                    className={`w-full flex justify-center p-2 rounded-xl text-xs transition-all cursor-pointer ${
-                      activeTab === 'orders'
-                        ? 'bg-purple-100/70 text-purple-900 font-bold'
-                        : 'text-gray-600 hover:bg-gray-50'
-                    }`}
-                  >
-                    <Factory className="w-4 h-4 text-purple-700" />
-                  </button>
-                )}
-
-                {isSidebarOpen && openProductionMenus.orders && (
-                  <div className="space-y-0.5 pl-2 border-l-2 border-purple-200/60 ml-3">
-                    {/* + Create MO Button (matching + Create PR in Picture 1 & 2) */}
-                    <button
-                      type="button"
-                      onClick={() => handleTabChange('orders', `CREATE_MO_${Date.now()}`)}
-                      className="w-full flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-bold text-purple-700 hover:bg-purple-50 transition-all cursor-pointer text-left group"
-                    >
-                      <Plus className="w-3.5 h-3.5 text-purple-600 group-hover:scale-110 transition-transform" />
-                      <span>+ Create MO</span>
-                    </button>
-
-                    {/* MO List */}
-                    <button
-                      type="button"
-                      onClick={() => handleTabChange('orders', 'all')}
-                      className={`w-full flex items-center justify-between px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${
-                        activeTab === 'orders' && (activeFilter === 'all' || activeFilter === 'ALL' || !activeFilter)
-                          ? 'bg-purple-100/80 text-purple-900 font-bold shadow-2xs'
-                          : 'text-gray-700 hover:bg-gray-50 hover:text-gray-900'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2 truncate">
-                        <ClipboardList className="w-3.5 h-3.5 text-gray-400 shrink-0" />
-                        <span className="truncate">MO List</span>
-                      </div>
-                      <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-gray-100 text-gray-600 shrink-0">
-                        {productionCounts?.totalMos || 0}
-                      </span>
-                    </button>
-
-                    {/* Drafts */}
-                    <button
-                      type="button"
-                      onClick={() => handleTabChange('orders', 'draft')}
-                      className={`w-full flex items-center justify-between px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${
-                        activeTab === 'orders' && activeFilter === 'draft'
-                          ? 'bg-purple-100/80 text-purple-900 font-bold shadow-2xs'
-                          : 'text-gray-700 hover:bg-gray-50 hover:text-gray-900'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2 truncate">
-                        <Pencil className="w-3.5 h-3.5 text-blue-500 shrink-0" />
-                        <span className="truncate">Drafts</span>
-                      </div>
-                      <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-blue-50 text-blue-700 shrink-0">
-                        {productionCounts?.draftMos || 0}
-                      </span>
-                    </button>
-
-                    {/* Pending Approval */}
-                    <button
-                      type="button"
-                      onClick={() => handleTabChange('orders', 'pending')}
-                      className={`w-full flex items-center justify-between px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${
-                        activeTab === 'orders' && activeFilter === 'pending'
-                          ? 'bg-amber-100/80 text-amber-900 font-bold shadow-2xs'
-                          : 'text-gray-700 hover:bg-gray-50 hover:text-gray-900'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2 truncate">
-                        <Clock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                        <span className="truncate">Pending Approval</span>
-                      </div>
-                      <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-amber-100 text-amber-800 shrink-0">
-                        {productionCounts?.pendingMos || 0}
-                      </span>
-                    </button>
-
-                    {/* Approved */}
-                    <button
-                      type="button"
-                      onClick={() => handleTabChange('orders', 'approved')}
-                      className={`w-full flex items-center justify-between px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${
-                        activeTab === 'orders' && activeFilter === 'approved'
-                          ? 'bg-emerald-100/80 text-emerald-900 font-bold shadow-2xs'
-                          : 'text-gray-700 hover:bg-gray-50 hover:text-gray-900'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2 truncate">
-                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                        <span className="truncate">Approved</span>
-                      </div>
-                      <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-emerald-100 text-emerald-800 shrink-0">
-                        {productionCounts?.approvedMos || 4}
-                      </span>
-                    </button>
-
-                    {/* In Progress */}
-                    <button
-                      type="button"
-                      onClick={() => handleTabChange('orders', 'in_progress')}
-                      className={`w-full flex items-center justify-between px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${
-                        activeTab === 'orders' && activeFilter === 'in_progress'
-                          ? 'bg-blue-100/80 text-blue-900 font-bold shadow-2xs'
-                          : 'text-gray-700 hover:bg-gray-50 hover:text-gray-900'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2 truncate">
-                        <Cog className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-                        <span className="truncate">In Progress</span>
-                      </div>
-                      <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-blue-100 text-blue-800 shrink-0">
-                        {productionCounts?.inProgressMos || 0}
-                      </span>
-                    </button>
-
-                    {/* Rejected */}
-                    <button
-                      type="button"
-                      onClick={() => handleTabChange('orders', 'rejected')}
-                      className={`w-full flex items-center justify-between px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${
-                        activeTab === 'orders' && activeFilter === 'rejected'
-                          ? 'bg-rose-100/80 text-rose-900 font-bold shadow-2xs'
-                          : 'text-gray-700 hover:bg-gray-50 hover:text-gray-900'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2 truncate">
-                        <XCircle className="w-3.5 h-3.5 text-rose-600 shrink-0" />
-                        <span className="truncate">Rejected</span>
-                      </div>
-                      <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-rose-100 text-rose-800 shrink-0">
-                        {productionCounts?.rejectedMos || 0}
-                      </span>
-                    </button>
-                  </div>
-                )}
-              </div>
 
               {/* 3. MATERIAL REQUISITIONS (Accordion - Matching Picture 1 & 2) */}
               <div className="space-y-1">
@@ -3764,6 +3627,68 @@ export const SectionShell = ({
                       </div>
                       <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-purple-100 text-purple-800 shrink-0">
                         {salesCounts?.oaForecastsCount || 0}
+                      </span>
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {/* 3. DISPATCH (Auto-populated from Production Stage 8 completion) */}
+              <div className="space-y-1">
+                {isSidebarOpen ? (
+                  <button
+                    type="button"
+                    onClick={() => toggleSalesMenu('dispatch')}
+                    className="w-full flex items-center justify-between px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-emerald-700 hover:text-emerald-900 transition-colors cursor-pointer text-left"
+                  >
+                    <div className="flex items-center gap-1.5">
+                      <Truck className="w-3.5 h-3.5 text-emerald-600" />
+                      <span>Dispatch</span>
+                    </div>
+                    <div className="flex items-center gap-1">
+                      {(salesCounts?.readyForDispatchCount || 0) > 0 && (
+                        <span className="text-[9px] font-black px-1.5 py-0.2 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">
+                          {salesCounts.readyForDispatchCount} Ready
+                        </span>
+                      )}
+                      <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${openSalesMenus.dispatch ? 'rotate-180 text-emerald-700' : 'text-gray-400'}`} />
+                    </div>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => handleTabChange('dispatch', 'ALL')}
+                    title="Dispatch (Ready from Production Stage 8)"
+                    className={`w-full flex justify-center p-2 rounded-xl text-xs transition-all cursor-pointer relative ${
+                      activeTab === 'dispatch'
+                        ? 'bg-emerald-100 text-emerald-900 font-bold'
+                        : 'text-gray-600 hover:bg-gray-50'
+                    }`}
+                  >
+                    <Truck className="w-4 h-4 text-emerald-600" />
+                    {(salesCounts?.readyForDispatchCount || 0) > 0 && (
+                      <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                    )}
+                  </button>
+                )}
+
+                {isSidebarOpen && openSalesMenus.dispatch && (
+                  <div className="space-y-0.5 pl-2 border-l-2 border-emerald-200 ml-3">
+                    <button
+                      type="button"
+                      onClick={() => handleTabChange('dispatch', 'ALL')}
+                      className={`w-full flex items-center justify-between px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${
+                        activeTab === 'dispatch'
+                          ? 'bg-emerald-100 text-emerald-950 font-bold shadow-2xs border border-emerald-200'
+                          : 'text-gray-700 hover:bg-emerald-50 hover:text-emerald-900'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2 truncate">
+                        <Truck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                        <span className="truncate">Dispatch Register</span>
+                      </div>
+                      <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 shrink-0">
+                        {salesCounts?.dispatchTotalCount || 0}
                       </span>
                     </button>
                   </div>

@@ -515,7 +515,8 @@ export const LoginPage = () => {
             if (r.startsWith('PURCHASE')) return 'PURCHASE';
             if (r.startsWith('STORES')) return 'STORES';
             if (r.startsWith('QC_') || r.startsWith('QUALITY')) return 'QUALITY';
-            if (r.startsWith('PRODUCTION')) return 'PRODUCTION';
+            if (r === 'PRODUCTION_MANAGER' || r === 'PLANT_MANAGER' || r === 'PRODUCTION_HEAD') return 'PRODUCTION_MANAGER';
+            if (r.startsWith('PRODUCTION')) return 'PRODUCTION_PLANNER';
             if (r.startsWith('SALES')) return 'SALES';
             if (r.startsWith('DISPATCH')) return 'DISPATCH';
             if (r === 'CEO' || r === 'MANAGEMENT') return 'CEO';
@@ -525,6 +526,7 @@ export const LoginPage = () => {
           const bucketPriority = (emp) => {
             const em = String(emp.email || '').toLowerCase();
             if (em === 'kavita.plan@sieme.com') return 0; // Canonical Production Planner
+            if (em === 'arun.prod@sieme.com') return 0; // Canonical Production Manager
             if (em === 'ravi.kumar@sieme.com') return 0; // Canonical Stores Staff
             if (em === 'meena.iyer@sieme.com') return 0; // Canonical IQC Inspector
             if (em === 'management@sieme.com') return 0;
@@ -542,7 +544,7 @@ export const LoginPage = () => {
                 seenBuckets.set(bucket, e);
               }
             });
-          const bucketOrder = ['ENGINEERING', 'PURCHASE', 'STORES', 'QUALITY', 'PRODUCTION', 'SALES', 'DISPATCH', 'CEO', 'ADMIN'];
+          const bucketOrder = ['ENGINEERING', 'PURCHASE', 'STORES', 'QUALITY', 'PRODUCTION_PLANNER', 'PRODUCTION_MANAGER', 'SALES', 'DISPATCH', 'CEO', 'ADMIN'];
           const visibleDemoEmployees = [...seenBuckets.entries()]
             .sort((a, b) => {
               const ai = bucketOrder.indexOf(a[0]);
@@ -557,7 +559,8 @@ export const LoginPage = () => {
             if (b === 'PURCHASE') return 'PURCHASE STAFF';
             if (b === 'STORES') return 'STORES STAFF';
             if (b === 'QUALITY') return 'IQC (QUALITY)';
-            if (b === 'PRODUCTION') return 'PRODUCTION PLANNER';
+            if (b === 'PRODUCTION_PLANNER') return 'PRODUCTION PLANNER';
+            if (b === 'PRODUCTION_MANAGER') return 'PRODUCTION MANAGER';
             if (b === 'SALES') return 'SALES STAFF';
             if (b === 'DISPATCH') return 'DISPATCH STAFF';
             if (b === 'CEO') return 'CEO / MANAGEMENT';

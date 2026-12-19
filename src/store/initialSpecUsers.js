@@ -85,6 +85,22 @@ export const SPEC_SAMPLE_USERS = [
     invitationStatus: "Accepted"
   },
   {
+    id: "EMP-012",
+    code: "PRD-MGR-01",
+    name: "Arunachalam Murthy",
+    email: "arun.prod@sieme.com",
+    password: "Sieme@123",
+    phone: "+91 98450 50303",
+    department: "Production",
+    role: "PRODUCTION_MANAGER",
+    reportingManager: "Executive Management (CEO)",
+    startDate: "2026-04-05",
+    status: "Active",
+    twoFactorEnabled: false,
+    lastSignIn: "21 Nov 2026, 09:50:00",
+    invitationStatus: "Accepted"
+  },
+  {
     id: "EMP-601",
     code: "EMP-601",
     name: "Sales Staff (sample)",

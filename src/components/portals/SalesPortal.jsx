@@ -20,7 +20,8 @@ import {
   Trash2,
   Package,
   FileCheck,
-  Check
+  Check,
+  Truck
 } from 'lucide-react';
 import { useErpStore } from '../../store/useErpStore';
 import { exportTableToExcel } from '../../services/excelExportService';
@@ -234,9 +235,10 @@ export const SalesPortal = ({
   externalFilter = 'ALL',
   onNavigateTab
 }) => {
-  // Strictly 2 tabs in Sales Portal: 'oa' & 'forecast'
-  const normalizeSalesTab = (t) => (t === 'forecast' ? 'forecast' : 'oa');
+  // 3 tabs in Sales Portal: 'oa', 'forecast' & 'dispatch'
+  const normalizeSalesTab = (t) => (t === 'forecast' ? 'forecast' : t === 'dispatch' ? 'dispatch' : 'oa');
   const [activeTab, setActiveTab] = useState(() => normalizeSalesTab(externalTab));
+  const [dispatchFilter, setDispatchFilter] = useState('ALL'); // 'ALL' | 'READY' | 'PREPARED' | 'DISPATCHED'
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [feedback, setFeedback] = useState(null);
@@ -244,6 +246,7 @@ export const SalesPortal = ({
   // Store State & Actions
   const customers = useErpStore((s) => s.customers) || [];
   const salesOrders = useErpStore((s) => s.salesOrders) || [];
+  const salesDispatches = useErpStore((s) => s.salesDispatches) || [];
   const oaForecasts = useErpStore((s) => s.oaForecasts) || [];
   const items = useErpStore((s) => s.items) || [];
   const finishedGoods = useErpStore((s) => s.finishedGoods) || [];
@@ -255,6 +258,7 @@ export const SalesPortal = ({
   const updateSalesOrder = useErpStore((s) => s.updateSalesOrder);
   const approveSalesOrder = useErpStore((s) => s.approveSalesOrder);
   const deleteSalesOrder = useErpStore((s) => s.deleteSalesOrder);
+  const approveDispatch = useErpStore((s) => s.approveDispatch);
   const saveOaForecastEntry = useErpStore((s) => s.saveOaForecastEntry);
   const deleteOaForecastEntry = useErpStore((s) => s.deleteOaForecastEntry);
   const setOaForecastHorizon = useErpStore((s) => s.setOaForecastHorizon);
@@ -707,6 +711,24 @@ export const SalesPortal = ({
   };
 
   const handleExportExcel = () => {
+    if (activeTab === 'dispatch') {
+      exportTableToExcel(
+        salesDispatches.map((d) => ({
+          'Dispatch No': d.dispatch_no || d.dcNumber || d.id,
+          'Source': d.sourceType === 'PRODUCTION_STAGE_8' ? `Production Stage 8 (${d.sourceMrsNumber})` : (d.so_no || d.sales_order_id || 'Manual'),
+          'Customer': d.customerName || 'Sales Dispatch Queue',
+          'Item Code': d.item_code || '',
+          'Item Name': d.item_name || '',
+          'Qty': Number(d.total_qty || d.dispatch_qty || 1),
+          'UOM': d.uom || 'NOS',
+          'Status': d.status || d.dispatch_status || 'Prepared',
+          'Date': d.dispatch_date || d.dispatchDate || '',
+          'Remarks': d.remarks || ''
+        })),
+        `Sales_Dispatch_Register_${new Date().toISOString().slice(0, 10)}`
+      );
+      return;
+    }
     if (activeTab === 'oa') {
       exportTableToExcel(
         filteredOas.map((o) => ({
@@ -800,15 +822,23 @@ export const SalesPortal = ({
                 <h3 className="text-lg font-bold text-[#1F1F1F]">
                   {activeTab === 'oa'
                     ? 'Order Acknowledgements (OA) Register'
+                    : activeTab === 'dispatch'
+                    ? 'Sales Dispatch Register'
                     : 'Sale Order Forecast Projection'}
                 </h3>
                 <span className="px-2.5 py-0.5 rounded-full bg-indigo-100 text-indigo-800 text-xs font-bold border border-indigo-200">
-                  {activeTab === 'oa' ? `${filteredOas.length} OAs` : `${oaForecasts.length} Date Entries`}
+                  {activeTab === 'oa'
+                    ? `${filteredOas.length} OAs`
+                    : activeTab === 'dispatch'
+                    ? `${salesDispatches.length} Dispatches`
+                    : `${oaForecasts.length} Date Entries`}
                 </span>
               </div>
               <p className="text-xs text-gray-500 mt-0.5">
                 {activeTab === 'oa'
                   ? 'Create customer Order Acknowledgements (OA) and submit directly for CEO approval.'
+                  : activeTab === 'dispatch'
+                  ? 'Pumps completing all 8 Production Stages automatically appear here ready for customer dispatch.'
                   : 'Plan Sale Order Forecast Projection across exact dates with live Current FG Stock and auto-deducted balance.'}
               </p>
             </div>
@@ -869,7 +899,7 @@ export const SalesPortal = ({
             </div>
           </div>
 
-          {/* 2-Tab Switcher Bar inside Card */}
+          {/* 3-Tab Switcher Bar inside Card */}
           <div className="flex items-center gap-2 flex-wrap">
             <button
               type="button"
@@ -894,6 +924,25 @@ export const SalesPortal = ({
             >
               <Calendar className="w-3.5 h-3.5" />
               <span>Sale Order Forecast Projection</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleNav('dispatch', 'ALL')}
+              className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs font-bold transition-all cursor-pointer ${
+                activeTab === 'dispatch'
+                  ? 'bg-emerald-700 text-white shadow-sm'
+                  : 'bg-emerald-50 text-emerald-900 border border-emerald-200 hover:bg-emerald-100'
+              }`}
+            >
+              <Truck className="w-3.5 h-3.5" />
+              <span>Dispatch</span>
+              {salesDispatches.filter((d) => String(d.status || d.dispatch_status || '').toUpperCase() === 'READY FOR DISPATCH').length > 0 && (
+                <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-black ${
+                  activeTab === 'dispatch' ? 'bg-white text-emerald-800' : 'bg-emerald-600 text-white'
+                }`}>
+                  {salesDispatches.filter((d) => String(d.status || d.dispatch_status || '').toUpperCase() === 'READY FOR DISPATCH').length} Ready
+                </span>
+              )}
             </button>
           </div>
         </div>
@@ -1736,6 +1785,180 @@ export const SalesPortal = ({
             </div>
           </div>
         )}
+
+        {/* =============================================================== */}
+        {/* TAB 3: DISPATCH (AUTO-RECEIVED FROM PRODUCTION STAGE 8)         */}
+        {/* =============================================================== */}
+        {activeTab === 'dispatch' && (() => {
+          const isReadyStatus = (d) => String(d.status || d.dispatch_status || '').toUpperCase() === 'READY FOR DISPATCH';
+          const isDispatchedStatus = (d) => {
+            const st = String(d.status || d.dispatch_status || '').toUpperCase();
+            return st === 'DISPATCHED' || st === 'SHIPPED' || st === 'DELIVERED';
+          };
+          const isPreparedStatus = (d) => !isReadyStatus(d) && !isDispatchedStatus(d);
+
+          const readyCount = salesDispatches.filter(isReadyStatus).length;
+          const preparedCount = salesDispatches.filter(isPreparedStatus).length;
+          const dispatchedCount = salesDispatches.filter(isDispatchedStatus).length;
+
+          const q = searchQuery.trim().toLowerCase();
+          const filteredDispatches = salesDispatches.filter((d) => {
+            if (dispatchFilter === 'READY' && !isReadyStatus(d)) return false;
+            if (dispatchFilter === 'PREPARED' && !isPreparedStatus(d)) return false;
+            if (dispatchFilter === 'DISPATCHED' && !isDispatchedStatus(d)) return false;
+            if (!q) return true;
+            return [
+              d.dispatch_no,
+              d.dcNumber,
+              d.sourceMrsNumber,
+              d.so_no,
+              d.oaNo,
+              d.customerName,
+              d.item_code,
+              d.item_name
+            ].some((val) => String(val || '').toLowerCase().includes(q));
+          });
+
+          return (
+            <div className="space-y-5">
+              {/* Summary KPIs */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="p-4 rounded-2xl bg-emerald-50/70 border border-emerald-200">
+                  <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-700">Ready from Production Stage 8</div>
+                  <div className="text-2xl font-black font-mono text-emerald-900 mt-1">{readyCount}</div>
+                  <div className="text-[11px] text-emerald-700 mt-0.5">Auto-transferred upon Stage 8 completion</div>
+                </div>
+                <div className="p-4 rounded-2xl bg-amber-50/70 border border-amber-200">
+                  <div className="text-[10px] font-bold uppercase tracking-wider text-amber-700">Prepared / Pending</div>
+                  <div className="text-2xl font-black font-mono text-amber-900 mt-1">{preparedCount}</div>
+                  <div className="text-[11px] text-amber-700 mt-0.5">Awaiting carrier &amp; dispatch confirmation</div>
+                </div>
+                <div className="p-4 rounded-2xl bg-blue-50/70 border border-blue-200">
+                  <div className="text-[10px] font-bold uppercase tracking-wider text-blue-700">Dispatched / Shipped</div>
+                  <div className="text-2xl font-black font-mono text-blue-900 mt-1">{dispatchedCount}</div>
+                  <div className="text-[11px] text-blue-700 mt-0.5">Handed over for customer delivery</div>
+                </div>
+              </div>
+
+              {/* Filter Pills */}
+              <div className="flex items-center gap-2 flex-wrap">
+                {[
+                  { id: 'ALL', label: `All (${salesDispatches.length})` },
+                  { id: 'READY', label: `Ready from Stage 8 (${readyCount})` },
+                  { id: 'PREPARED', label: `Prepared (${preparedCount})` },
+                  { id: 'DISPATCHED', label: `Dispatched (${dispatchedCount})` }
+                ].map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => setDispatchFilter(f.id)}
+                    className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer border ${
+                      dispatchFilter === f.id
+                        ? 'bg-[#272727] text-white border-[#272727]'
+                        : 'bg-white text-gray-700 border-gray-200 hover:bg-gray-50'
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+
+              {/* Dispatch Table */}
+              <div className="overflow-x-auto rounded-2xl border border-gray-200">
+                <table className="w-full text-left text-xs bg-white">
+                  <thead className="bg-gray-50 border-b border-gray-200 text-[10px] uppercase tracking-wider text-gray-600">
+                    <tr>
+                      <th className="py-3 px-4 font-bold">Dispatch / DC No</th>
+                      <th className="py-3 px-3 font-bold">Source</th>
+                      <th className="py-3 px-3 font-bold">Customer</th>
+                      <th className="py-3 px-3 font-bold">Item &amp; Model</th>
+                      <th className="py-3 px-3 text-right font-bold">Qty &amp; UOM</th>
+                      <th className="py-3 px-3 font-bold">Date</th>
+                      <th className="py-3 px-3 font-bold">Status</th>
+                      <th className="py-3 px-4 text-right font-bold">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-100">
+                    {filteredDispatches.length === 0 ? (
+                      <tr>
+                        <td colSpan={8} className="py-12 text-center text-gray-400">
+                          No dispatch records match this filter. Complete Stage 8 in Production Stages to auto-transfer items here.
+                        </td>
+                      </tr>
+                    ) : (
+                      filteredDispatches.map((d, idx) => {
+                        const ready = isReadyStatus(d);
+                        const done = isDispatchedStatus(d);
+                        const dcNo = d.dispatch_no || d.dcNumber || d.id;
+                        return (
+                          <tr key={`${dcNo}-${idx}`} className="hover:bg-emerald-50/30 transition-colors">
+                            <td className="py-3 px-4 font-mono font-bold text-gray-900">{dcNo}</td>
+                            <td className="py-3 px-3">
+                              {d.sourceType === 'PRODUCTION_STAGE_8' ? (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-purple-50 text-purple-800 border border-purple-200 text-[10px] font-bold">
+                                  Stage 8 · {d.sourceMrsNumber}
+                                </span>
+                              ) : (
+                                <span className="font-mono text-gray-600">{d.so_no || d.sales_order_id || '—'}</span>
+                              )}
+                            </td>
+                            <td className="py-3 px-3 font-semibold text-gray-800">{d.customerName || 'Sales Dispatch Queue'}</td>
+                            <td className="py-3 px-3">
+                              <div className="font-mono font-bold text-purple-800">{d.item_code || '—'}</div>
+                              {d.item_name && <div className="text-[11px] text-gray-500">{d.item_name}</div>}
+                            </td>
+                            <td className="py-3 px-3 text-right font-mono font-bold text-gray-900 whitespace-nowrap">
+                              {Number(d.total_qty || d.dispatch_qty || 1)} {d.uom || 'NOS'}
+                            </td>
+                            <td className="py-3 px-3 font-mono text-gray-600 whitespace-nowrap">
+                              {String(d.stage8CompletedAt || d.dispatch_date || d.dispatchDate || '—').slice(0, 10)}
+                            </td>
+                            <td className="py-3 px-3">
+                              <span
+                                className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
+                                  ready
+                                    ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                                    : done
+                                    ? 'bg-blue-50 text-blue-800 border-blue-200'
+                                    : 'bg-amber-50 text-amber-800 border-amber-200'
+                                }`}
+                              >
+                                {d.status || d.dispatch_status || 'Prepared'}
+                              </span>
+                            </td>
+                            <td className="py-3 px-4 text-right whitespace-nowrap">
+                              {!done ? (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    approveDispatch(dcNo);
+                                    setFeedback({
+                                      type: 'success',
+                                      text: `${dcNo} confirmed as Dispatched & Shipped!`
+                                    });
+                                  }}
+                                  className="px-3 py-1 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold cursor-pointer inline-flex items-center gap-1"
+                                >
+                                  <Check className="w-3 h-3" />
+                                  <span>Confirm Dispatch</span>
+                                </button>
+                              ) : (
+                                <span className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-700">
+                                  <CheckCircle2 className="w-3.5 h-3.5" />
+                                  <span>Shipped</span>
+                                </span>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          );
+        })()}
       </div>
 
       {/* =================================================================== */}
