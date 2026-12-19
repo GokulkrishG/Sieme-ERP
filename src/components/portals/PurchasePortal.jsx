@@ -2,13 +2,13 @@ import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { useSearchParams, useNavigate, useLocation } from 'react-router-dom';
 import {
   ArrowLeft,
-  ShoppingCart, 
-  Plus, 
-  CheckCircle2, 
-  XCircle, 
-  Building2, 
-  FileText, 
-  Link2, 
+  ShoppingCart,
+  Plus,
+  CheckCircle2,
+  XCircle,
+  Building2,
+  FileText,
+  Link2,
   AlertCircle,
   Truck,
   DollarSign,
@@ -37,16 +37,16 @@ import {
   ShieldAlert,
   SlidersHorizontal
 } from 'lucide-react';
-import { 
-  LayoutGrid, 
-  Boxes, 
-  ArrowRight, 
-  FileSpreadsheet, 
-  Download, 
-  BarChart3, 
-  TrendingUp, 
-  User, 
-  Tag 
+import {
+  LayoutGrid,
+  Boxes,
+  ArrowRight,
+  FileSpreadsheet,
+  Download,
+  BarChart3,
+  TrendingUp,
+  User,
+  Tag
 } from 'lucide-react';
 import { StatusBadge } from '../common/StatusBadge';
 import { DateRangePicker } from '../common/DateRangePicker';
@@ -92,11 +92,10 @@ const ColumnVisibilityDropdown = ({
       <button
         type="button"
         onClick={() => setIsOpen(!isOpen)}
-        className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-bold transition-all active:scale-95 cursor-pointer flex-shrink-0 ${
-          allVisible
-            ? 'bg-purple-600 text-white border-purple-600 shadow-2xs'
-            : 'bg-white border-gray-200 text-gray-700 hover:bg-gray-50 hover:text-purple-700 shadow-2xs'
-        }`}
+        className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-bold transition-all active:scale-95 cursor-pointer flex-shrink-0 ${allVisible
+          ? 'bg-purple-600 text-white border-purple-600 shadow-2xs'
+          : 'bg-white border-gray-200 text-gray-700 hover:bg-gray-50 hover:text-purple-700 shadow-2xs'
+          }`}
         title="Show or hide table columns"
       >
         <SlidersHorizontal className="w-3.5 h-3.5" />
@@ -394,10 +393,10 @@ export const PATH_TO_REPORT = {
   '/procurement/reports/audit': 'audit-authorization'
 };
 
-export const PurchasePortal = ({ 
-  onOpenScanner, 
-  onOpenRoleModal, 
-  onOpenBackupModal, 
+export const PurchasePortal = ({
+  onOpenScanner,
+  onOpenRoleModal,
+  onOpenBackupModal,
   onOpenTestGuide,
   isEmbedded = false,
   externalTab = 'orders',
@@ -526,7 +525,7 @@ export const PurchasePortal = ({
     }
   };
 
-  
+
   // Inline Reports Workspace State (replaces floating popup modal)
   const [activeReportType, setActiveReportType] = useState(() => currentRouteReport || 'po-commitments');
   const [reportDateRange, setReportDateRange] = useState('ALL');
@@ -653,16 +652,16 @@ export const PurchasePortal = ({
 
   const isAdmin = effectiveRole === 'SUPER_ADMIN' || effectiveRole === 'ADMIN' || effectiveRole === 'CEO';
   const isViewer = effectiveRole === 'MANAGEMENT_VIEWER';
-  
+
   // Governance & Role Enforcement:
-  // - Purchase Staff creates, drafts & submits PRs, POs, and Vendor registrations.
-  // - Purchase Manager reviews, approves or rejects PRs, POs, and Vendors.
-  // - Admin / CEO has universal governance oversight to test, create and approve.
-  const isPurchaseManager = !isViewer && (isAdmin || effectiveRole === 'PURCHASE_MANAGER' || effectiveRole === 'PURCHASE_HEAD');
-  const isPurchaseStaff = !isViewer && (isAdmin || effectiveRole === 'PURCHASE_STAFF' || effectiveRole === 'PURCHASE_CREATOR');
+  // - Purchase Staff creates, drafts, submits & revises PRs, POs, and Vendor registrations.
+  // - CEO / Management reviews, approves or rejects ALL PRs, POs, and Vendors (bidirectional sync).
+  const isPurchaseManager = !isViewer && (effectiveRole === 'CEO' || effectiveRole === 'MANAGEMENT');
+  const isPurchaseStaff = !isViewer && (isAdmin || effectiveRole === 'PURCHASE_STAFF' || effectiveRole === 'PURCHASE_CREATOR' || effectiveRole === 'PURCHASE_MANAGER' || effectiveRole === 'PURCHASE_HEAD');
   const isPurchaseCreator = isPurchaseStaff;
   const canCreate = !isViewer && (isAdmin || effectiveRole === 'PURCHASE_STAFF' || effectiveRole === 'PURCHASE_CREATOR' || effectiveRole === 'PURCHASE_MANAGER' || effectiveRole === 'PURCHASE_HEAD');
-  const canApprove = !isViewer && (isAdmin || effectiveRole === 'PURCHASE_MANAGER' || effectiveRole === 'PURCHASE_HEAD');
+  const canApprove = !isViewer && (effectiveRole === 'CEO' || effectiveRole === 'MANAGEMENT');
+  const canApprovePo = canApprove; // All PRs, POs & Vendors approved/rejected exclusively by CEO
   const isManager = isPurchaseManager;
 
   // Realistic enterprise seed records for overview verification
@@ -785,7 +784,7 @@ export const PurchasePortal = ({
     }
     if (poSearchQuery.trim()) {
       const q = poSearchQuery.toLowerCase();
-      res = res.filter(p => 
+      res = res.filter(p =>
         (p.poNumber || '').toLowerCase().includes(q) ||
         (p.id || '').toLowerCase().includes(q) ||
         (p.requisitionId || '').toLowerCase().includes(q) ||
@@ -794,7 +793,7 @@ export const PurchasePortal = ({
         (p.vendorCode || '').toLowerCase().includes(q) ||
         (p.buyer || '').toLowerCase().includes(q) ||
         (p.shipTo || '').toLowerCase().includes(q) ||
-        (p.lines || []).some(l => 
+        (p.lines || []).some(l =>
           (l.itemCode || '').toLowerCase().includes(q) ||
           (l.itemName || '').toLowerCase().includes(q)
         )
@@ -907,13 +906,13 @@ export const PurchasePortal = ({
         itemId: b.itemCode || b.id
       };
     });
-    const fromItems = (items || []).filter(i => 
-      (i.type || i.item_type) === 'Finished Good' || 
+    const fromItems = (items || []).filter(i =>
+      (i.type || i.item_type) === 'Finished Good' ||
       (i.category || i.item_category) === 'Pump' ||
       (i.code || '').endsWith('-ASM')
     ).map(i => {
       const code = i.code || i.item_code;
-      const matchedBom = (boms || []).find(b => 
+      const matchedBom = (boms || []).find(b =>
         (b.productModel && i.productModel && b.productModel.toUpperCase() === i.productModel.toUpperCase()) ||
         (b.itemCode && b.itemCode.toUpperCase() === code.toUpperCase()) ||
         (b.bomNumber && b.bomNumber.includes(code.replace('-ASM', '')))
@@ -950,7 +949,7 @@ export const PurchasePortal = ({
   };
 
   const currentPrLines = useMemo(() => {
-    const matchedBom = (boms || []).find(b => 
+    const matchedBom = (boms || []).find(b =>
       (b.bomNumber && prForm.bomId && b.bomNumber.toUpperCase() === prForm.bomId.toUpperCase()) ||
       (b.id && prForm.bomId && b.id.toUpperCase() === prForm.bomId.toUpperCase()) ||
       (b.itemCode && prForm.parentItemCode && b.itemCode.toUpperCase() === prForm.parentItemCode.toUpperCase()) ||
@@ -976,7 +975,7 @@ export const PurchasePortal = ({
     const prodQty = Math.max(1, Number(prForm.productionQty) || 1);
     return baseLines.map((line, idx) => {
       // Live wiring: automatically synchronize with updated Item Master from Engineering
-      const liveItem = (items || []).find(i => 
+      const liveItem = (items || []).find(i =>
         (i.code && line.itemCode && i.code.toUpperCase() === line.itemCode.toUpperCase()) ||
         (i.id === line.itemId)
       );
@@ -1033,7 +1032,7 @@ export const PurchasePortal = ({
     try {
       const saved = localStorage.getItem('flowtech_customized_pr_fields');
       if (saved) setSelectedPrOptionalFieldIds(JSON.parse(saved));
-    } catch (e) {}
+    } catch (e) { }
 
     if (existingDraft) {
       setPrForm({
@@ -1153,7 +1152,7 @@ export const PurchasePortal = ({
       setIsCreatePrModalOpen(false);
       setFeedback({
         type: 'success',
-        text: asStatus === 'DRAFT' 
+        text: asStatus === 'DRAFT'
           ? `Purchase Requisition ${newPr.requisitionNo} saved to Drafts!`
           : `Purchase Requisition ${newPr.requisitionNo} submitted for Purchase Manager approval!`
       });
@@ -1203,7 +1202,7 @@ export const PurchasePortal = ({
     }
   };
 
-  
+
   // -------------------------------------------------------------
   // PROCUREMENT INLINE REPORTS DATASETS & EXPORT
   // -------------------------------------------------------------
@@ -1512,7 +1511,7 @@ export const PurchasePortal = ({
 
   const filteredPRs = useMemo(() => {
     let list = prFilter === 'DELETED' ? deletedPurchaseRequisitions : purchaseRequisitions;
-    
+
     if (prFilter !== 'ALL' && prFilter !== 'DELETED') {
       list = list.filter(pr => (pr.status || '').toUpperCase() === prFilter);
     } else if (prFilter === 'ALL') {
@@ -1522,7 +1521,7 @@ export const PurchasePortal = ({
 
     if (prSearchQuery.trim()) {
       const q = prSearchQuery.toLowerCase();
-      list = list.filter(pr => 
+      list = list.filter(pr =>
         (pr.requisitionNo || '').toLowerCase().includes(q) ||
         (pr.parentItemCode || '').toLowerCase().includes(q) ||
         (pr.parentItemName || '').toLowerCase().includes(q) ||
@@ -1695,13 +1694,13 @@ export const PurchasePortal = ({
 
     // Auto-match item
     const itemCode = firstLine?.itemCode || selectedPr.parentItemCode || '';
-    const matchedItem = items.find(i => 
-      (i.code && itemCode && i.code.toUpperCase() === itemCode.toUpperCase()) || 
+    const matchedItem = items.find(i =>
+      (i.code && itemCode && i.code.toUpperCase() === itemCode.toUpperCase()) ||
       (i.id === firstLine?.itemId)
     ) || approvedItems[0];
 
     // Auto-match vendor
-    const matchedMapping = (vendorItemMappings || []).find(m => 
+    const matchedMapping = (vendorItemMappings || []).find(m =>
       (m.itemCode && itemCode && m.itemCode.toUpperCase() === itemCode.toUpperCase()) ||
       (m.itemId === matchedItem?.id)
     );
@@ -1730,16 +1729,16 @@ export const PurchasePortal = ({
       const firstLine = pr.lines?.[0];
       const totalQty = pr.lines?.reduce((s, l) => s + (Number(l.requestedQty) || 0), 0) || 10;
       const estRate = firstLine?.unitCostEstimate ? Number(firstLine.unitCostEstimate) : 450;
-      
+
       // Auto-match item
       const itemCode = firstLine?.itemCode || pr.parentItemCode || '';
-      const matchedItem = items.find(i => 
-        (i.code && itemCode && i.code.toUpperCase() === itemCode.toUpperCase()) || 
+      const matchedItem = items.find(i =>
+        (i.code && itemCode && i.code.toUpperCase() === itemCode.toUpperCase()) ||
         (i.id === firstLine?.itemId)
       ) || approvedItems[0];
 
       // Auto-match vendor
-      const matchedMapping = (vendorItemMappings || []).find(m => 
+      const matchedMapping = (vendorItemMappings || []).find(m =>
         (m.itemCode && itemCode && m.itemCode.toUpperCase() === itemCode.toUpperCase()) ||
         (m.itemId === matchedItem?.id)
       );
@@ -1787,7 +1786,7 @@ export const PurchasePortal = ({
       setPoFilter('ALL');
       try {
         setSearchParams({ tab: 'orders' });
-      } catch {}
+      } catch { }
       setFeedback({
         type: 'success',
         text: `Purchase Order ${po.poNumber} created and routed to Purchase Manager for sign-off! Requisition ${pr.requisitionNo} moved to Ordered archive.`
@@ -1852,7 +1851,7 @@ export const PurchasePortal = ({
       approvePO(poId, currentEmployee);
       setFeedback({ type: 'success', text: 'Purchase Order approved! Stores department notified for goods receipt.' });
       if (selectedPoDetails && (selectedPoDetails.id === poId || selectedPoDetails.poNumber === poId)) {
-        setSelectedPoDetails(prev => prev ? { ...prev, status: 'APPROVED', approvedBy: currentEmployee?.name || 'Purchase Manager' } : null);
+        setSelectedPoDetails(prev => prev ? { ...prev, status: 'APPROVED', approvedBy: currentEmployee?.name || 'Executive Management (CEO)' } : null);
       }
     } catch (err) {
       setFeedback({ type: 'error', text: err.message });
@@ -1899,14 +1898,13 @@ export const PurchasePortal = ({
     <div className="min-h-screen bg-[#F4F4F4] flex flex-col font-sans p-4 sm:p-6 pb-24">
       {/* Main Container: Full-Height Sidebar + Flex-1 Content Area */}
       <div className="flex-1 min-h-0 flex gap-5 items-stretch relative">
-        
+
         {/* =================================================================== */}
         {/* LEFT SIDEBAR (Matching Engineering Layout & Design Tokens Exactly) */}
         {/* =================================================================== */}
-        <aside className={`${
-          isSidebarOpen ? 'w-64 sm:w-72 min-w-[256px]' : 'w-16 min-w-[64px]'
-        } bg-white rounded-3xl border border-gray-200/80 shadow-xs flex flex-col transition-all duration-300 relative z-20 shrink-0 h-full overflow-hidden`}>
-          
+        <aside className={`${isSidebarOpen ? 'w-64 sm:w-72 min-w-[256px]' : 'w-16 min-w-[64px]'
+          } bg-white rounded-3xl border border-gray-200/80 shadow-xs flex flex-col transition-all duration-300 relative z-20 shrink-0 h-full overflow-hidden`}>
+
           {/* Sidebar Header with Workspace Brand + Collapse Arrow */}
           <div className="p-3.5 border-b border-gray-100 flex items-center justify-between bg-gradient-to-r from-purple-50/50 via-white to-white shrink-0">
             {isSidebarOpen ? (
@@ -1927,7 +1925,7 @@ export const PurchasePortal = ({
                     </span>
                   </div>
                 </div>
-                
+
                 <button
                   type="button"
                   onClick={() => setIsSidebarOpen(false)}
@@ -1956,7 +1954,7 @@ export const PurchasePortal = ({
 
           {/* Navigation Body */}
           <div className="p-4 flex-1 space-y-4 overflow-y-auto">
-            
+
             {/* Section 1: WORKSPACE */}
             <div className="space-y-1">
               {isSidebarOpen && (
@@ -1968,11 +1966,10 @@ export const PurchasePortal = ({
                 type="button"
                 onClick={() => handleCreatorNav('overview')}
                 title="Overview"
-                className={`w-full flex items-center ${isSidebarOpen ? 'gap-3 px-3.5' : 'justify-center px-2'} py-2.5 rounded-2xl text-xs font-bold transition-all cursor-pointer text-left ${
-                  creatorNavSection === 'overview'
-                    ? 'bg-purple-100/70 text-purple-900 shadow-2xs font-extrabold'
-                    : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
-                }`}
+                className={`w-full flex items-center ${isSidebarOpen ? 'gap-3 px-3.5' : 'justify-center px-2'} py-2.5 rounded-2xl text-xs font-bold transition-all cursor-pointer text-left ${creatorNavSection === 'overview'
+                  ? 'bg-purple-100/70 text-purple-900 shadow-2xs font-extrabold'
+                  : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
+                  }`}
               >
                 <LayoutGrid className="w-4 h-4 text-purple-700 shrink-0" />
                 {isSidebarOpen && <span>Overview</span>}
@@ -2004,9 +2001,8 @@ export const PurchasePortal = ({
                     type="button"
                     onClick={() => handleCreatorNav('approvals', 'pending-prs')}
                     title="Approval Queue"
-                    className={`w-full flex justify-center p-2.5 rounded-2xl text-xs transition-all cursor-pointer relative ${
-                      creatorNavSection === 'approvals' ? 'bg-amber-100 text-amber-900' : 'text-gray-600 hover:bg-gray-100'
-                    }`}
+                    className={`w-full flex justify-center p-2.5 rounded-2xl text-xs transition-all cursor-pointer relative ${creatorNavSection === 'approvals' ? 'bg-amber-100 text-amber-900' : 'text-gray-600 hover:bg-gray-100'
+                      }`}
                   >
                     <ShieldCheck className="w-4 h-4 text-amber-600" />
                     {(prCounts.pending + poCounts.pending) > 0 && (
@@ -2020,11 +2016,10 @@ export const PurchasePortal = ({
                     <button
                       type="button"
                       onClick={() => handleCreatorNav('approvals', 'pending-prs')}
-                      className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${
-                        creatorNavSection === 'approvals' && creatorSubSection === 'pending-prs'
-                          ? 'bg-amber-100/80 text-amber-900 font-bold'
-                          : 'text-gray-700 hover:bg-gray-50'
-                      }`}
+                      className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${creatorNavSection === 'approvals' && creatorSubSection === 'pending-prs'
+                        ? 'bg-amber-100/80 text-amber-900 font-bold'
+                        : 'text-gray-700 hover:bg-gray-50'
+                        }`}
                     >
                       <div className="flex items-center gap-2">
                         <Clock className="w-3.5 h-3.5 text-amber-600" />
@@ -2038,11 +2033,10 @@ export const PurchasePortal = ({
                     <button
                       type="button"
                       onClick={() => handleCreatorNav('approvals', 'pending-pos')}
-                      className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${
-                        creatorNavSection === 'approvals' && creatorSubSection === 'pending-pos'
-                          ? 'bg-amber-100/80 text-amber-900 font-bold'
-                          : 'text-gray-700 hover:bg-gray-50'
-                      }`}
+                      className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${creatorNavSection === 'approvals' && creatorSubSection === 'pending-pos'
+                        ? 'bg-amber-100/80 text-amber-900 font-bold'
+                        : 'text-gray-700 hover:bg-gray-50'
+                        }`}
                     >
                       <div className="flex items-center gap-2">
                         <Clock className="w-3.5 h-3.5 text-amber-600" />
@@ -2057,159 +2051,152 @@ export const PurchasePortal = ({
               </div>
             )}
 
-{/* Section 3: PURCHASE REQUISITIONS (Removed — Direct PO only) */}
+            {/* Section 3: PURCHASE REQUISITIONS (Removed — Direct PO only) */}
             {false && (
-            <div className="space-y-1">
-              {isSidebarOpen ? (
-                <button
-                  type="button"
-                  onClick={() => toggleSidebarMenu('requisitions')}
-                  className="w-full flex items-center justify-between px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-gray-400 hover:text-gray-600 transition-colors cursor-pointer text-left"
-                >
-                  <span>Purchase Requisitions</span>
-                  <div className="flex items-center gap-1">
-                    <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-gray-100 text-gray-600">
-                      {purchaseRequisitions.length}
-                    </span>
-                    <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${openSidebarMenus.requisitions ? 'rotate-180 text-purple-600' : 'text-gray-400'}`} />
-                  </div>
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => handleCreatorNav('requisitions', 'all')}
-                  title="Purchase Requisitions"
-                  className={`w-full flex justify-center p-2.5 rounded-2xl text-xs transition-all cursor-pointer ${
-                    creatorNavSection === 'requisitions' ? 'bg-purple-100 text-purple-900' : 'text-gray-600 hover:bg-gray-100'
-                  }`}
-                >
-                  <FileText className="w-4 h-4 text-purple-600" />
-                </button>
-              )}
-
-              {isSidebarOpen && openSidebarMenus.requisitions && (
-                <div className="space-y-0.5 pl-2 border-l-2 border-purple-100 ml-3">
-                  {canCreate && (
-                    <button
-                      type="button"
-                      onClick={() => handleCreatorNav('requisitions', 'create')}
-                      className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold text-purple-700 hover:bg-purple-50 transition-all cursor-pointer text-left"
-                    >
-                      <Plus className="w-3.5 h-3.5 text-purple-600" />
-                      <span>Create PR</span>
-                    </button>
-                  )}
-
+              <div className="space-y-1">
+                {isSidebarOpen ? (
+                  <button
+                    type="button"
+                    onClick={() => toggleSidebarMenu('requisitions')}
+                    className="w-full flex items-center justify-between px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-gray-400 hover:text-gray-600 transition-colors cursor-pointer text-left"
+                  >
+                    <span>Purchase Requisitions</span>
+                    <div className="flex items-center gap-1">
+                      <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-gray-100 text-gray-600">
+                        {purchaseRequisitions.length}
+                      </span>
+                      <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${openSidebarMenus.requisitions ? 'rotate-180 text-purple-600' : 'text-gray-400'}`} />
+                    </div>
+                  </button>
+                ) : (
                   <button
                     type="button"
                     onClick={() => handleCreatorNav('requisitions', 'all')}
-                    className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${
-                      creatorNavSection === 'requisitions' && creatorSubSection === 'all'
+                    title="Purchase Requisitions"
+                    className={`w-full flex justify-center p-2.5 rounded-2xl text-xs transition-all cursor-pointer ${creatorNavSection === 'requisitions' ? 'bg-purple-100 text-purple-900' : 'text-gray-600 hover:bg-gray-100'
+                      }`}
+                  >
+                    <FileText className="w-4 h-4 text-purple-600" />
+                  </button>
+                )}
+
+                {isSidebarOpen && openSidebarMenus.requisitions && (
+                  <div className="space-y-0.5 pl-2 border-l-2 border-purple-100 ml-3">
+                    {canCreate && (
+                      <button
+                        type="button"
+                        onClick={() => handleCreatorNav('requisitions', 'create')}
+                        className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold text-purple-700 hover:bg-purple-50 transition-all cursor-pointer text-left"
+                      >
+                        <Plus className="w-3.5 h-3.5 text-purple-600" />
+                        <span>Create PR</span>
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => handleCreatorNav('requisitions', 'all')}
+                      className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${creatorNavSection === 'requisitions' && creatorSubSection === 'all'
                         ? 'bg-purple-100/70 text-purple-900 font-bold'
                         : 'text-gray-700 hover:bg-gray-50'
-                    }`}
-                  >
-                    <div className="flex items-center gap-2">
-                      <ShoppingCart className="w-3.5 h-3.5 text-purple-600" />
-                      <span>PR List</span>
-                    </div>
-                    <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-gray-100 text-gray-700">
-                      {purchaseRequisitions.length}
-                    </span>
-                  </button>
+                        }`}
+                    >
+                      <div className="flex items-center gap-2">
+                        <ShoppingCart className="w-3.5 h-3.5 text-purple-600" />
+                        <span>PR List</span>
+                      </div>
+                      <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-gray-100 text-gray-700">
+                        {purchaseRequisitions.length}
+                      </span>
+                    </button>
 
-                  <button
-                    type="button"
-                    onClick={() => handleCreatorNav('requisitions', 'draft')}
-                    className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${
-                      creatorNavSection === 'requisitions' && creatorSubSection === 'draft'
+                    <button
+                      type="button"
+                      onClick={() => handleCreatorNav('requisitions', 'draft')}
+                      className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${creatorNavSection === 'requisitions' && creatorSubSection === 'draft'
                         ? 'bg-purple-100/70 text-purple-900 font-bold'
                         : 'text-gray-700 hover:bg-gray-50'
-                    }`}
-                  >
-                    <div className="flex items-center gap-2">
-                      <Edit3 className="w-3.5 h-3.5 text-indigo-600" />
-                      <span>Drafts</span>
-                    </div>
-                    <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-indigo-50 text-indigo-700">
-                      {prCounts.draft}
-                    </span>
-                  </button>
+                        }`}
+                    >
+                      <div className="flex items-center gap-2">
+                        <Edit3 className="w-3.5 h-3.5 text-indigo-600" />
+                        <span>Drafts</span>
+                      </div>
+                      <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-indigo-50 text-indigo-700">
+                        {prCounts.draft}
+                      </span>
+                    </button>
 
-                  <button
-                    type="button"
-                    onClick={() => handleCreatorNav('requisitions', 'pending')}
-                    className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${
-                      creatorNavSection === 'requisitions' && creatorSubSection === 'pending'
+                    <button
+                      type="button"
+                      onClick={() => handleCreatorNav('requisitions', 'pending')}
+                      className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${creatorNavSection === 'requisitions' && creatorSubSection === 'pending'
                         ? 'bg-purple-100/70 text-purple-900 font-bold'
                         : 'text-gray-700 hover:bg-gray-50'
-                    }`}
-                  >
-                    <div className="flex items-center gap-2">
-                      <Clock className="w-3.5 h-3.5 text-amber-600" />
-                      <span>Pending Approval</span>
-                    </div>
-                    <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-amber-50 text-amber-700">
-                      {prCounts.pending}
-                    </span>
-                  </button>
+                        }`}
+                    >
+                      <div className="flex items-center gap-2">
+                        <Clock className="w-3.5 h-3.5 text-amber-600" />
+                        <span>Pending Approval</span>
+                      </div>
+                      <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-amber-50 text-amber-700">
+                        {prCounts.pending}
+                      </span>
+                    </button>
 
-                  <button
-                    type="button"
-                    onClick={() => handleCreatorNav('requisitions', 'approved')}
-                    className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${
-                      creatorNavSection === 'requisitions' && creatorSubSection === 'approved'
+                    <button
+                      type="button"
+                      onClick={() => handleCreatorNav('requisitions', 'approved')}
+                      className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${creatorNavSection === 'requisitions' && creatorSubSection === 'approved'
                         ? 'bg-purple-100/70 text-purple-900 font-bold'
                         : 'text-gray-700 hover:bg-gray-50'
-                    }`}
-                  >
-                    <div className="flex items-center gap-2">
-                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                      <span>Approved</span>
-                    </div>
-                    <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-emerald-50 text-emerald-700">
-                      {prCounts.approved}
-                    </span>
-                  </button>
+                        }`}
+                    >
+                      <div className="flex items-center gap-2">
+                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                        <span>Approved</span>
+                      </div>
+                      <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-emerald-50 text-emerald-700">
+                        {prCounts.approved}
+                      </span>
+                    </button>
 
-                  <button
-                    type="button"
-                    onClick={() => handleCreatorNav('requisitions', 'ordered')}
-                    className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${
-                      creatorNavSection === 'requisitions' && creatorSubSection === 'ordered'
+                    <button
+                      type="button"
+                      onClick={() => handleCreatorNav('requisitions', 'ordered')}
+                      className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${creatorNavSection === 'requisitions' && creatorSubSection === 'ordered'
                         ? 'bg-purple-100/70 text-purple-900 font-bold'
                         : 'text-gray-700 hover:bg-gray-50'
-                    }`}
-                  >
-                    <div className="flex items-center gap-2">
-                      <Package className="w-3.5 h-3.5 text-blue-600" />
-                      <span>Ordered</span>
-                    </div>
-                    <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-blue-50 text-blue-700">
-                      {prCounts.ordered}
-                    </span>
-                  </button>
+                        }`}
+                    >
+                      <div className="flex items-center gap-2">
+                        <Package className="w-3.5 h-3.5 text-blue-600" />
+                        <span>Ordered</span>
+                      </div>
+                      <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-blue-50 text-blue-700">
+                        {prCounts.ordered}
+                      </span>
+                    </button>
 
-                  <button
-                    type="button"
-                    onClick={() => handleCreatorNav('requisitions', 'rejected')}
-                    className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${
-                      creatorNavSection === 'requisitions' && creatorSubSection === 'rejected'
+                    <button
+                      type="button"
+                      onClick={() => handleCreatorNav('requisitions', 'rejected')}
+                      className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${creatorNavSection === 'requisitions' && creatorSubSection === 'rejected'
                         ? 'bg-rose-100/80 text-rose-900 font-bold'
                         : 'text-gray-700 hover:bg-gray-50'
-                    }`}
-                  >
-                    <div className="flex items-center gap-2">
-                      <XCircle className="w-3.5 h-3.5 text-rose-500" />
-                      <span>Rejected</span>
-                    </div>
-                    <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-rose-50 text-rose-700">
-                      {prCounts.rejected}
-                    </span>
-                  </button>
-                </div>
-              )}
-            </div>
+                        }`}
+                    >
+                      <div className="flex items-center gap-2">
+                        <XCircle className="w-3.5 h-3.5 text-rose-500" />
+                        <span>Rejected</span>
+                      </div>
+                      <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-rose-50 text-rose-700">
+                        {prCounts.rejected}
+                      </span>
+                    </button>
+                  </div>
+                )}
+              </div>
             )}
 
             {/* Section 4: PURCHASE ORDERS (Accordion) */}
@@ -2233,9 +2220,8 @@ export const PurchasePortal = ({
                   type="button"
                   onClick={() => handleCreatorNav('orders', 'all')}
                   title="Purchase Orders"
-                  className={`w-full flex justify-center p-2.5 rounded-2xl text-xs transition-all cursor-pointer ${
-                    creatorNavSection === 'orders' ? 'bg-purple-100 text-purple-900' : 'text-gray-600 hover:bg-gray-100'
-                  }`}
+                  className={`w-full flex justify-center p-2.5 rounded-2xl text-xs transition-all cursor-pointer ${creatorNavSection === 'orders' ? 'bg-purple-100 text-purple-900' : 'text-gray-600 hover:bg-gray-100'
+                    }`}
                 >
                   <Package className="w-4 h-4 text-purple-600" />
                 </button>
@@ -2257,11 +2243,10 @@ export const PurchasePortal = ({
                   <button
                     type="button"
                     onClick={() => handleCreatorNav('orders', 'all')}
-                    className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${
-                      creatorNavSection === 'orders' && creatorSubSection === 'all'
-                        ? 'bg-purple-100/70 text-purple-900 font-bold'
-                        : 'text-gray-700 hover:bg-gray-50'
-                    }`}
+                    className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${creatorNavSection === 'orders' && creatorSubSection === 'all'
+                      ? 'bg-purple-100/70 text-purple-900 font-bold'
+                      : 'text-gray-700 hover:bg-gray-50'
+                      }`}
                   >
                     <div className="flex items-center gap-2">
                       <FileText className="w-3.5 h-3.5 text-purple-600" />
@@ -2275,11 +2260,10 @@ export const PurchasePortal = ({
                   <button
                     type="button"
                     onClick={() => handleCreatorNav('orders', 'pending')}
-                    className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${
-                      creatorNavSection === 'orders' && creatorSubSection === 'pending'
-                        ? 'bg-purple-100/70 text-purple-900 font-bold'
-                        : 'text-gray-700 hover:bg-gray-50'
-                    }`}
+                    className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${creatorNavSection === 'orders' && creatorSubSection === 'pending'
+                      ? 'bg-purple-100/70 text-purple-900 font-bold'
+                      : 'text-gray-700 hover:bg-gray-50'
+                      }`}
                   >
                     <div className="flex items-center gap-2">
                       <Clock className="w-3.5 h-3.5 text-amber-600" />
@@ -2293,11 +2277,10 @@ export const PurchasePortal = ({
                   <button
                     type="button"
                     onClick={() => handleCreatorNav('orders', 'approved')}
-                    className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${
-                      creatorNavSection === 'orders' && creatorSubSection === 'approved'
-                        ? 'bg-purple-100/70 text-purple-900 font-bold'
-                        : 'text-gray-700 hover:bg-gray-50'
-                    }`}
+                    className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${creatorNavSection === 'orders' && creatorSubSection === 'approved'
+                      ? 'bg-purple-100/70 text-purple-900 font-bold'
+                      : 'text-gray-700 hover:bg-gray-50'
+                      }`}
                   >
                     <div className="flex items-center gap-2">
                       <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
@@ -2311,11 +2294,10 @@ export const PurchasePortal = ({
                   <button
                     type="button"
                     onClick={() => handleCreatorNav('orders', 'rejected')}
-                    className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${
-                      creatorNavSection === 'orders' && creatorSubSection === 'rejected'
-                        ? 'bg-rose-100/80 text-rose-900 font-bold'
-                        : 'text-gray-700 hover:bg-gray-50'
-                    }`}
+                    className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${creatorNavSection === 'orders' && creatorSubSection === 'rejected'
+                      ? 'bg-rose-100/80 text-rose-900 font-bold'
+                      : 'text-gray-700 hover:bg-gray-50'
+                      }`}
                   >
                     <div className="flex items-center gap-2">
                       <XCircle className="w-3.5 h-3.5 text-rose-500" />
@@ -2350,9 +2332,8 @@ export const PurchasePortal = ({
                   type="button"
                   onClick={() => handleCreatorNav('partners', 'all')}
                   title="Partners & Suppliers"
-                  className={`w-full flex justify-center p-2.5 rounded-2xl text-xs transition-all cursor-pointer ${
-                    creatorNavSection === 'partners' ? 'bg-purple-100 text-purple-900' : 'text-gray-600 hover:bg-gray-100'
-                  }`}
+                  className={`w-full flex justify-center p-2.5 rounded-2xl text-xs transition-all cursor-pointer ${creatorNavSection === 'partners' ? 'bg-purple-100 text-purple-900' : 'text-gray-600 hover:bg-gray-100'
+                    }`}
                 >
                   <Building2 className="w-4 h-4 text-purple-600" />
                 </button>
@@ -2374,11 +2355,10 @@ export const PurchasePortal = ({
                   <button
                     type="button"
                     onClick={() => handleCreatorNav('partners', 'all')}
-                    className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${
-                      creatorNavSection === 'partners' && creatorSubSection === 'all'
-                        ? 'bg-purple-100/70 text-purple-900 font-bold'
-                        : 'text-gray-700 hover:bg-gray-50'
-                    }`}
+                    className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${creatorNavSection === 'partners' && creatorSubSection === 'all'
+                      ? 'bg-purple-100/70 text-purple-900 font-bold'
+                      : 'text-gray-700 hover:bg-gray-50'
+                      }`}
                   >
                     <div className="flex items-center gap-2">
                       <Building2 className="w-3.5 h-3.5 text-purple-600" />
@@ -2392,11 +2372,10 @@ export const PurchasePortal = ({
                   <button
                     type="button"
                     onClick={() => handleCreatorNav('partners', 'mapping')}
-                    className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${
-                      creatorNavSection === 'partners' && creatorSubSection === 'mapping'
-                        ? 'bg-purple-100/70 text-purple-900 font-bold'
-                        : 'text-gray-700 hover:bg-gray-50'
-                    }`}
+                    className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${creatorNavSection === 'partners' && creatorSubSection === 'mapping'
+                      ? 'bg-purple-100/70 text-purple-900 font-bold'
+                      : 'text-gray-700 hover:bg-gray-50'
+                      }`}
                   >
                     <div className="flex items-center gap-2">
                       <Link2 className="w-3.5 h-3.5 text-purple-600" />
@@ -2410,7 +2389,7 @@ export const PurchasePortal = ({
               )}
             </div>
 
-            
+
             {/* Section 6: DELETED ITEMS & AUDIT TRACKING (Manager Exclusive) */}
             {isPurchaseManager && (
               <div className="space-y-1">
@@ -2436,9 +2415,8 @@ export const PurchasePortal = ({
                     type="button"
                     onClick={() => handleCreatorNav('deleted', 'prs')}
                     title="Deleted Items"
-                    className={`w-full flex justify-center p-2.5 rounded-2xl text-xs transition-all cursor-pointer ${
-                      creatorNavSection === 'deleted' ? 'bg-rose-100 text-rose-900' : 'text-gray-600 hover:bg-gray-100'
-                    }`}
+                    className={`w-full flex justify-center p-2.5 rounded-2xl text-xs transition-all cursor-pointer ${creatorNavSection === 'deleted' ? 'bg-rose-100 text-rose-900' : 'text-gray-600 hover:bg-gray-100'
+                      }`}
                   >
                     <Trash2 className="w-4 h-4 text-rose-600" />
                   </button>
@@ -2449,11 +2427,10 @@ export const PurchasePortal = ({
                     <button
                       type="button"
                       onClick={() => handleCreatorNav('deleted', 'prs')}
-                      className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${
-                        creatorNavSection === 'deleted' && creatorSubSection === 'prs'
-                          ? 'bg-rose-100/80 text-rose-900 font-bold'
-                          : 'text-gray-700 hover:bg-gray-50'
-                      }`}
+                      className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${creatorNavSection === 'deleted' && creatorSubSection === 'prs'
+                        ? 'bg-rose-100/80 text-rose-900 font-bold'
+                        : 'text-gray-700 hover:bg-gray-50'
+                        }`}
                     >
                       <div className="flex items-center gap-2">
                         <ShoppingCart className="w-3.5 h-3.5 text-rose-500" />
@@ -2467,11 +2444,10 @@ export const PurchasePortal = ({
                     <button
                       type="button"
                       onClick={() => handleCreatorNav('deleted', 'pos')}
-                      className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${
-                        creatorNavSection === 'deleted' && creatorSubSection === 'pos'
-                          ? 'bg-rose-100/80 text-rose-900 font-bold'
-                          : 'text-gray-700 hover:bg-gray-50'
-                      }`}
+                      className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${creatorNavSection === 'deleted' && creatorSubSection === 'pos'
+                        ? 'bg-rose-100/80 text-rose-900 font-bold'
+                        : 'text-gray-700 hover:bg-gray-50'
+                        }`}
                     >
                       <div className="flex items-center gap-2">
                         <Package className="w-3.5 h-3.5 text-rose-500" />
@@ -2495,9 +2471,8 @@ export const PurchasePortal = ({
                     toggleSidebarMenu('reports');
                     handleCreatorNav('reports', 'requisitions-summary');
                   }}
-                  className={`w-full flex items-center justify-between px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider transition-colors cursor-pointer text-left ${
-                    creatorNavSection === 'reports' ? 'text-purple-700 font-extrabold' : 'text-gray-400 hover:text-gray-600'
-                  }`}
+                  className={`w-full flex items-center justify-between px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider transition-colors cursor-pointer text-left ${creatorNavSection === 'reports' ? 'text-purple-700 font-extrabold' : 'text-gray-400 hover:text-gray-600'
+                    }`}
                 >
                   <div className="flex items-center gap-1.5">
                     <FileSpreadsheet className={`w-3.5 h-3.5 ${creatorNavSection === 'reports' ? 'text-purple-600' : 'text-gray-400'}`} />
@@ -2510,9 +2485,8 @@ export const PurchasePortal = ({
                   type="button"
                   onClick={() => handleCreatorNav('reports', 'requisitions-summary')}
                   title="Reports"
-                  className={`w-full flex justify-center p-2.5 rounded-2xl text-xs transition-all cursor-pointer ${
-                    creatorNavSection === 'reports' ? 'bg-purple-100 text-purple-900' : 'text-gray-600 hover:bg-gray-100'
-                  }`}
+                  className={`w-full flex justify-center p-2.5 rounded-2xl text-xs transition-all cursor-pointer ${creatorNavSection === 'reports' ? 'bg-purple-100 text-purple-900' : 'text-gray-600 hover:bg-gray-100'
+                    }`}
                 >
                   <FileSpreadsheet className="w-4 h-4 text-purple-600" />
                 </button>
@@ -2523,11 +2497,10 @@ export const PurchasePortal = ({
                   <button
                     type="button"
                     onClick={() => handleCreatorNav('reports', 'requisitions-summary')}
-                    className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${
-                      creatorNavSection === 'reports' && activeReportType === 'requisitions-summary'
-                        ? 'bg-purple-100/70 text-purple-900 font-bold'
-                        : 'text-gray-700 hover:bg-purple-50 hover:text-purple-800'
-                    }`}
+                    className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${creatorNavSection === 'reports' && activeReportType === 'requisitions-summary'
+                      ? 'bg-purple-100/70 text-purple-900 font-bold'
+                      : 'text-gray-700 hover:bg-purple-50 hover:text-purple-800'
+                      }`}
                   >
                     <div className="flex items-center gap-2">
                       <FileSpreadsheet className="w-3.5 h-3.5 text-purple-600" />
@@ -2537,11 +2510,10 @@ export const PurchasePortal = ({
                   <button
                     type="button"
                     onClick={() => handleCreatorNav('reports', 'po-commitments')}
-                    className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${
-                      creatorNavSection === 'reports' && activeReportType === 'po-commitments'
-                        ? 'bg-purple-100/70 text-purple-900 font-bold'
-                        : 'text-gray-700 hover:bg-purple-50 hover:text-purple-800'
-                    }`}
+                    className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${creatorNavSection === 'reports' && activeReportType === 'po-commitments'
+                      ? 'bg-purple-100/70 text-purple-900 font-bold'
+                      : 'text-gray-700 hover:bg-purple-50 hover:text-purple-800'
+                      }`}
                   >
                     <div className="flex items-center gap-2">
                       <Package className="w-3.5 h-3.5 text-blue-600" />
@@ -2551,11 +2523,10 @@ export const PurchasePortal = ({
                   <button
                     type="button"
                     onClick={() => handleCreatorNav('reports', 'supplier-spend')}
-                    className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${
-                      creatorNavSection === 'reports' && activeReportType === 'supplier-spend'
-                        ? 'bg-purple-100/70 text-purple-900 font-bold'
-                        : 'text-gray-700 hover:bg-purple-50 hover:text-purple-800'
-                    }`}
+                    className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${creatorNavSection === 'reports' && activeReportType === 'supplier-spend'
+                      ? 'bg-purple-100/70 text-purple-900 font-bold'
+                      : 'text-gray-700 hover:bg-purple-50 hover:text-purple-800'
+                      }`}
                   >
                     <div className="flex items-center gap-2">
                       <Building2 className="w-3.5 h-3.5 text-emerald-600" />
@@ -2565,11 +2536,10 @@ export const PurchasePortal = ({
                   <button
                     type="button"
                     onClick={() => handleCreatorNav('reports', 'audit-authorization')}
-                    className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${
-                      creatorNavSection === 'reports' && activeReportType === 'audit-authorization'
-                        ? 'bg-purple-100/70 text-purple-900 font-bold'
-                        : 'text-gray-700 hover:bg-purple-50 hover:text-purple-800'
-                    }`}
+                    className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${creatorNavSection === 'reports' && activeReportType === 'audit-authorization'
+                      ? 'bg-purple-100/70 text-purple-900 font-bold'
+                      : 'text-gray-700 hover:bg-purple-50 hover:text-purple-800'
+                      }`}
                   >
                     <div className="flex items-center gap-2">
                       <ShieldCheck className="w-3.5 h-3.5 text-amber-600" />
@@ -2606,7 +2576,7 @@ export const PurchasePortal = ({
           {creatorNavSection === 'overview' ? (
             /* OVERVIEW DASHBOARD */
             <div className="space-y-6 animate-in fade-in duration-200">
-              
+
               {/* Modern SaaS Greeting Banner */}
               {/* Purchase Manager: Pending Approvals Alert Banner */}
               {isPurchaseManager && (prCounts.pending > 0 || poCounts.pending > 0) && (
@@ -2714,20 +2684,10 @@ export const PurchasePortal = ({
                   {canCreate && (
                     <button
                       type="button"
-                      onClick={() => handleCreatorNav('requisitions', 'create')}
+                      onClick={() => handleOpenCreatePO()}
                       className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-purple-700 text-white text-xs font-bold hover:bg-purple-800 transition-all shadow-sm active:scale-95 cursor-pointer"
                     >
                       <Plus className="w-3.5 h-3.5" />
-                      <span>Create PR</span>
-                    </button>
-                  )}
-                  {canCreate && (
-                    <button
-                      type="button"
-                      onClick={() => handleOpenCreatePO()}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white border border-gray-200 text-gray-700 text-xs font-bold hover:bg-gray-50 transition-all shadow-2xs active:scale-95 cursor-pointer"
-                    >
-                      <Package className="w-3.5 h-3.5 text-blue-600" />
                       <span>Create PO</span>
                     </button>
                   )}
@@ -2736,7 +2696,7 @@ export const PurchasePortal = ({
 
               {/* 4 TOP KPI CARDS */}
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
-                <div 
+                <div
                   onClick={() => handleCreatorNav('requisitions', 'all')}
                   className="bg-white rounded-3xl p-5 border border-gray-200/80 shadow-2xs hover:shadow-md transition-all cursor-pointer group flex flex-col justify-between"
                 >
@@ -2761,7 +2721,7 @@ export const PurchasePortal = ({
                   </div>
                 </div>
 
-                <div 
+                <div
                   onClick={() => handleCreatorNav('requisitions', 'draft')}
                   className="bg-white rounded-3xl p-5 border border-gray-200/80 shadow-2xs hover:shadow-md transition-all cursor-pointer group flex flex-col justify-between"
                 >
@@ -2786,7 +2746,7 @@ export const PurchasePortal = ({
                   </div>
                 </div>
 
-                <div 
+                <div
                   onClick={() => handleCreatorNav(isPurchaseManager ? 'approvals' : 'requisitions', isPurchaseManager ? 'pending-prs' : 'pending')}
                   className="bg-white rounded-3xl p-5 border border-gray-200/80 shadow-2xs hover:shadow-md transition-all cursor-pointer group flex flex-col justify-between"
                 >
@@ -2811,7 +2771,7 @@ export const PurchasePortal = ({
                   </div>
                 </div>
 
-                <div 
+                <div
                   onClick={() => handleCreatorNav('orders', 'all')}
                   className="bg-white rounded-3xl p-5 border border-gray-200/80 shadow-2xs hover:shadow-md transition-all cursor-pointer group flex flex-col justify-between"
                 >
@@ -2991,9 +2951,8 @@ export const PurchasePortal = ({
                             {topRejectedPurchaseItems.map((item, idx) => (
                               <tr key={idx} className="hover:bg-rose-50/30 transition-colors">
                                 <td className="py-2.5 px-3">
-                                  <span className={`px-2 py-0.5 rounded-full font-black text-[10px] ${
-                                    item.type === 'PR' ? 'bg-purple-100 text-purple-800' : 'bg-blue-100 text-blue-800'
-                                  }`}>
+                                  <span className={`px-2 py-0.5 rounded-full font-black text-[10px] ${item.type === 'PR' ? 'bg-purple-100 text-purple-800' : 'bg-blue-100 text-blue-800'
+                                    }`}>
                                     {item.type}
                                   </span>
                                 </td>
@@ -3172,21 +3131,21 @@ export const PurchasePortal = ({
                         </span>
                       </div>
                       <div className="space-y-2 text-xs">
-                        <div 
+                        <div
                           onClick={() => handleCreatorNav('requisitions', 'draft')}
                           className="p-2 rounded-xl bg-white border border-blue-100 hover:border-blue-300 transition-all flex items-center justify-between cursor-pointer"
                         >
                           <span className="font-medium text-gray-700">My Unsubmitted Drafts</span>
                           <span className="font-mono font-bold text-indigo-700">{prCounts.draft} Drafts</span>
                         </div>
-                        <div 
+                        <div
                           onClick={() => handleCreatorNav('requisitions', 'pending')}
                           className="p-2 rounded-xl bg-white border border-blue-100 hover:border-amber-300 transition-all flex items-center justify-between cursor-pointer"
                         >
                           <span className="font-medium text-gray-700">Submitted For Approval</span>
                           <span className="font-mono font-bold text-amber-700">{prCounts.pending} Under Review</span>
                         </div>
-                        <div 
+                        <div
                           onClick={() => handleCreatorNav('requisitions', 'approved')}
                           className="p-2 rounded-xl bg-white border border-blue-100 hover:border-emerald-300 transition-all flex items-center justify-between cursor-pointer"
                         >
@@ -3197,10 +3156,10 @@ export const PurchasePortal = ({
                       <div className="mt-3 pt-2 border-t border-blue-100 flex items-center justify-between">
                         <button
                           type="button"
-                          onClick={() => handleCreatorNav('requisitions', 'create')}
+                          onClick={() => handleOpenCreatePO()}
                           className="text-xs font-bold text-blue-700 hover:text-blue-900 flex items-center gap-1 cursor-pointer"
                         >
-                          <span>+ Create New Requisition</span>
+                          <span>+ Create Purchase Order</span>
                           <ArrowRight className="w-3.5 h-3.5" />
                         </button>
                       </div>
@@ -3219,14 +3178,14 @@ export const PurchasePortal = ({
                       </span>
                     </div>
                     <div className="space-y-2 text-xs">
-                      <div 
+                      <div
                         onClick={() => handleCreatorNav('requisitions', 'approved')}
                         className="p-2 rounded-xl bg-white border border-gray-200/60 hover:border-emerald-300 hover:bg-emerald-50/30 transition-all flex items-center justify-between cursor-pointer"
                       >
                         <span className="font-medium text-gray-700">Released to PO (Approved)</span>
                         <span className="font-mono font-bold text-emerald-700">{prCounts.approved}</span>
                       </div>
-                      <div 
+                      <div
                         onClick={() => handleCreatorNav(isPurchaseManager ? 'approvals' : 'requisitions', 'pending')}
                         className="p-2 rounded-xl bg-white border border-amber-200/80 hover:bg-amber-50/50 transition-all flex items-center justify-between cursor-pointer"
                       >
@@ -3235,14 +3194,14 @@ export const PurchasePortal = ({
                           {prCounts.pending}
                         </span>
                       </div>
-                      <div 
+                      <div
                         onClick={() => handleCreatorNav('requisitions', 'draft')}
                         className="p-2 rounded-xl bg-white border border-gray-200/60 hover:border-indigo-300 hover:bg-indigo-50/30 transition-all flex items-center justify-between cursor-pointer"
                       >
                         <span className="font-medium text-gray-700">In-Flight Requisitions (Draft)</span>
                         <span className="font-mono font-bold text-indigo-700">{prCounts.draft}</span>
                       </div>
-                      <div 
+                      <div
                         onClick={() => handleCreatorNav('orders', 'approved')}
                         className="p-2 rounded-xl bg-white border border-gray-200/60 hover:border-blue-300 hover:bg-blue-50/30 transition-all flex items-center justify-between cursor-pointer"
                       >
@@ -3257,7 +3216,7 @@ export const PurchasePortal = ({
                 <div className="pt-4 border-t border-gray-100">
                   <h3 className="text-sm font-bold text-gray-900 mb-3">Quick Actions</h3>
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                    <div 
+                    <div
                       onClick={() => handleCreatorNav('requisitions', 'create')}
                       className="p-4 rounded-2xl border border-gray-200/80 hover:border-purple-300 hover:shadow-sm transition-all cursor-pointer flex items-center justify-between group"
                     >
@@ -3273,7 +3232,7 @@ export const PurchasePortal = ({
                       <ArrowRight className="w-4 h-4 text-gray-400 group-hover:text-purple-600 group-hover:translate-x-1 transition-all" />
                     </div>
 
-                    <div 
+                    <div
                       onClick={() => handleCreatorNav('requisitions', 'all')}
                       className="p-4 rounded-2xl border border-gray-200/80 hover:border-purple-300 hover:shadow-sm transition-all cursor-pointer flex items-center justify-between group"
                     >
@@ -3289,7 +3248,7 @@ export const PurchasePortal = ({
                       <ArrowRight className="w-4 h-4 text-gray-400 group-hover:text-purple-600 group-hover:translate-x-1 transition-all" />
                     </div>
 
-                    <div 
+                    <div
                       onClick={() => handleCreatorNav('orders', 'all')}
                       className="p-4 rounded-2xl border border-gray-200/80 hover:border-purple-300 hover:shadow-sm transition-all cursor-pointer flex items-center justify-between group"
                     >
@@ -3305,7 +3264,7 @@ export const PurchasePortal = ({
                       <ArrowRight className="w-4 h-4 text-gray-400 group-hover:text-purple-600 group-hover:translate-x-1 transition-all" />
                     </div>
 
-                    <div 
+                    <div
                       onClick={() => handleCreatorNav('partners', 'all')}
                       className="p-4 rounded-2xl border border-gray-200/80 hover:border-purple-300 hover:shadow-sm transition-all cursor-pointer flex items-center justify-between group"
                     >
@@ -3321,7 +3280,7 @@ export const PurchasePortal = ({
                       <ArrowRight className="w-4 h-4 text-gray-400 group-hover:text-purple-600 group-hover:translate-x-1 transition-all" />
                     </div>
 
-                    <div 
+                    <div
                       onClick={() => handleCreatorNav('reports', 'requisitions-summary')}
                       className="p-4 rounded-2xl border border-gray-200/80 hover:border-purple-300 hover:shadow-sm transition-all cursor-pointer flex items-center justify-between group bg-purple-50/20"
                     >
@@ -3345,1660 +3304,232 @@ export const PurchasePortal = ({
           ) : (
             /* TABLE VIEWS (Pure White Card, Simple, Clean, No Back to Overview button!) */
             <div className="space-y-6 animate-in fade-in duration-200">
-        
-        {/* Feedback Alert */}
-        {feedback && (
-          <div className={`p-4 rounded-2xl text-xs font-semibold flex items-center justify-between shadow-sm animate-fadeIn ${
-            feedback.type === 'error' ? 'bg-rose-50 text-rose-800 border border-rose-200' : 'bg-emerald-50 text-emerald-800 border border-emerald-200'
-          }`}>
-            <div className="flex items-center gap-2">
-              {feedback.type === 'error' ? <AlertCircle className="w-4 h-4" /> : <CheckCircle2 className="w-4 h-4" />}
-              <span>{feedback.text}</span>
-            </div>
-            <button onClick={() => setFeedback(null)} className="text-gray-400 hover:text-black">✕</button>
-          </div>
-        )}
 
-        {/* =================================================================== */}
-        {/* DEDICATED APPROVAL QUEUE: ONLY PENDING APPROVALS                    */}
-        {/* =================================================================== */}
-        {creatorNavSection === 'approvals' ? (
-          <div className="bg-white rounded-[28px] border border-[#EBEBEB] p-4 sm:p-6 shadow-finsera space-y-4 animate-in fade-in duration-200">
-            {/* Row 1: Back Navigation */}
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => handleCreatorNav('overview')}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-bold transition-all shadow-2xs active:scale-95 cursor-pointer shrink-0"
-                title="Back to Overview Dashboard"
-              >
-                <ArrowLeft className="w-3.5 h-3.5 text-gray-600" />
-                <span>Back to Overview</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => handleCreatorNav('requisitions', 'all')}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-purple-50 hover:bg-purple-100 text-purple-900 border border-purple-200 text-xs font-bold transition-all shadow-2xs active:scale-95 cursor-pointer shrink-0"
-                title="Back to Purchase Requisitions"
-              >
-                <FileText className="w-3.5 h-3.5 text-purple-700" />
-                <span>Back to PRs</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => handleCreatorNav('orders', 'all')}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-indigo-50 hover:bg-indigo-100 text-indigo-900 border border-indigo-200 text-xs font-bold transition-all shadow-2xs active:scale-95 cursor-pointer shrink-0"
-                title="Back to Purchase Orders"
-              >
-                <ShoppingCart className="w-3.5 h-3.5 text-indigo-700" />
-                <span>Back to POs</span>
-              </button>
-            </div>
-
-            {/* Row 2: Header with Title, Badge, Subtitle & Subtab Controls */}
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3 border-b border-gray-100">
-              <div className="flex items-start gap-3">
-                <div className="w-10 h-10 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center border border-amber-200 shadow-2xs shrink-0 mt-0.5">
-                  <ShieldCheck className="w-5 h-5" />
-                </div>
-                <div>
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <h3 className="text-base sm:text-lg font-bold text-gray-900">
-                      Manager Authorization & Approval Queue
-                    </h3>
-                    <span className="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[11px] font-black border border-amber-200">
-                      {prCounts.pending + poCounts.pending} Pending Total
-                    </span>
+              {/* Feedback Alert */}
+              {feedback && (
+                <div className={`p-4 rounded-2xl text-xs font-semibold flex items-center justify-between shadow-sm animate-fadeIn ${feedback.type === 'error' ? 'bg-rose-50 text-rose-800 border border-rose-200' : 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                  }`}>
+                  <div className="flex items-center gap-2">
+                    {feedback.type === 'error' ? <AlertCircle className="w-4 h-4" /> : <CheckCircle2 className="w-4 h-4" />}
+                    <span>{feedback.text}</span>
                   </div>
-                  <p className="text-xs text-gray-500 mt-0.5">
-                    Maker-Checker authorization. Approving authorizes records; rejected records are returned to staff with audit remarks.
-                  </p>
+                  <button onClick={() => setFeedback(null)} className="text-gray-400 hover:text-black">✕</button>
                 </div>
-              </div>
+              )}
 
-              <div className="flex items-center gap-2 flex-wrap">
-                {/* Subtab Toggle Buttons */}
-                <div className="flex items-center gap-1.5 bg-gray-100 p-1 rounded-xl">
-                  <button
-                    type="button"
-                    onClick={() => setCreatorSubSection('pending-prs')}
-                    className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
-                      creatorSubSection !== 'pending-pos'
-                        ? 'bg-white text-amber-900 shadow-2xs'
-                        : 'text-gray-600 hover:text-gray-900'
-                    }`}
-                  >
-                    <Clock className="w-3.5 h-3.5 text-amber-600" />
-                    <span>Pending PRs ({prCounts.pending})</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setCreatorSubSection('pending-pos')}
-                    className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
-                      creatorSubSection === 'pending-pos'
-                        ? 'bg-white text-amber-900 shadow-2xs'
-                        : 'text-gray-600 hover:text-gray-900'
-                    }`}
-                  >
-                    <Clock className="w-3.5 h-3.5 text-amber-600" />
-                    <span>Pending POs ({poCounts.pending})</span>
-                  </button>
-                </div>
-                <ColumnVisibilityDropdown
-                  columns={creatorSubSection === 'pending-pos' ? PO_COLUMNS_DEF : PR_COLUMNS_DEF}
-                  visibleKeys={creatorSubSection === 'pending-pos' ? poVisibleColumns : prVisibleColumns}
-                  onToggleKey={(key) => {
-                    if (creatorSubSection === 'pending-pos') {
-                      setPoVisibleColumns(prev => prev.includes(key) ? (prev.length > 1 ? prev.filter(k => k !== key) : prev) : [...prev, key]);
-                    } else {
-                      setPrVisibleColumns(prev => prev.includes(key) ? (prev.length > 1 ? prev.filter(k => k !== key) : prev) : [...prev, key]);
-                    }
-                  }}
-                  onShowAll={() => {
-                    if (creatorSubSection === 'pending-pos') setPoVisibleColumns(PO_COLUMNS_DEF.map(c => c.key));
-                    else setPrVisibleColumns(PR_COLUMNS_DEF.map(c => c.key));
-                  }}
-                  onReset={() => {
-                    if (creatorSubSection === 'pending-pos') setPoVisibleColumns(PO_COLUMNS_DEF.map(c => c.key));
-                    else setPrVisibleColumns(PR_COLUMNS_DEF.map(c => c.key));
-                  }}
-                  label="Filter Columns"
-                />
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    useErpStore.getState().reloadFromStorage();
-                    setFeedback({ type: 'success', text: 'Approval queue refreshed from live store.' });
-                  }}
-                  className="p-2 border border-gray-200 rounded-xl hover:bg-gray-50 text-gray-600 transition-all cursor-pointer shadow-2xs"
-                  title="Refresh Queue"
-                >
-                  <RotateCw className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-
-            {/* TAB: PENDING PURCHASE ORDERS TABLE */}
-            {creatorSubSection === 'pending-pos' ? (
-              <div className="space-y-4">
-                {pendingPos.length === 0 ? (
-                  <EmptyState
-                    title="No Pending Purchase Orders"
-                    description="All purchase orders have been authorized and dispatched to supplier pipelines."
-                    icon={ShieldCheck}
-                  />
-                ) : (
-                  <div className="overflow-x-auto rounded-2xl border border-gray-200/80">
-                    <table className="w-full text-left text-xs">
-                      <thead className="bg-gray-50/80 text-gray-600 font-bold uppercase text-[10px] tracking-wider border-b border-gray-200/80">
-                        <tr>
-                          {poVisibleColumns.includes('poNumber') && <th className="py-3 px-4">PO Number & Date</th>}
-                          {poVisibleColumns.includes('requisitionRef') && <th className="py-3 px-4">Linked Requisition</th>}
-                          {poVisibleColumns.includes('vendor') && <th className="py-3 px-4">Vendor / Supplier</th>}
-                          {poVisibleColumns.includes('qtyRate') && <th className="py-3 px-4">Lines & Total Qty</th>}
-                          {poVisibleColumns.includes('netAmount') && <th className="py-3 px-4">Total Amount (INR)</th>}
-                          {poVisibleColumns.includes('deliveryDue') && <th className="py-3 px-4">Delivery Due</th>}
-                          {poVisibleColumns.includes('buyer') && <th className="py-3 px-4">Buyer</th>}
-                          {poVisibleColumns.includes('status') && <th className="py-3 px-4">Status</th>}
-                          {poVisibleColumns.includes('actions') && <th className="py-3 px-4 text-right">Actions</th>}
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-gray-100 text-gray-700 font-medium">
-                        {pendingPos.map((po) => {
-                          const totalAmt = Number(po.totalAmount) || (Number(po.quantity || 0) * Number(po.rate || 0));
-                          const linesCount = po.lines?.length || 4;
-                          const totalQty = po.totalQuantity || po.lines?.reduce((sum, l) => sum + (l.orderedQty || 0), 0) || po.quantity || 24;
-                          return (
-                            <tr key={po.id || po.poNumber} className="hover:bg-amber-50/40 transition-colors">
-                              {poVisibleColumns.includes('poNumber') && (
-                                <td className="py-3 px-4">
-                                  <div className="font-bold text-blue-900">{po.poNumber}</div>
-                                  <div className="text-[10px] text-gray-400 mt-0.5">{po.orderDate ? new Date(po.orderDate).toLocaleDateString('en-IN') : 'Recent'}</div>
-                                </td>
-                              )}
-                              {poVisibleColumns.includes('requisitionRef') && (
-                                <td className="py-3 px-4 font-mono font-bold text-purple-700 text-[11px]">
-                                  {po.requisitionNo || po.requisitionId || po.prNumber || 'Direct Requirement'}
-                                </td>
-                              )}
-                              {poVisibleColumns.includes('vendor') && (
-                                <td className="py-3 px-4">
-                                  <div className="font-bold text-gray-900">{po.vendorName || 'Apex Mechanical Works'}</div>
-                                  <div className="text-[10px] font-mono text-gray-400">{po.vendorCode || 'VEN002'}</div>
-                                </td>
-                              )}
-                              {poVisibleColumns.includes('qtyRate') && (
-                                <td className="py-3 px-4">
-                                  <div className="font-bold text-gray-900">{linesCount} Line Items</div>
-                                  <div className="text-[10px] text-gray-500 font-mono mt-0.5">{totalQty} NOS Total</div>
-                                </td>
-                              )}
-                              {poVisibleColumns.includes('netAmount') && (
-                                <td className="py-3 px-4 font-bold text-blue-900">
-                                  ₹{totalAmt.toLocaleString('en-IN')}
-                                </td>
-                              )}
-                              {poVisibleColumns.includes('deliveryDue') && (
-                                <td className="py-3 px-4 text-gray-600 font-mono text-[11px]">
-                                  {po.expectedDeliveryDate || '2026-02-19'}
-                                </td>
-                              )}
-                              {poVisibleColumns.includes('buyer') && (
-                                <td className="py-3 px-4 font-medium text-gray-800">
-                                  {po.createdBy || po.buyer || 'Purchase Staff'}
-                                </td>
-                              )}
-                              {poVisibleColumns.includes('status') && (
-                                <td className="py-3 px-4">
-                                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200">
-                                    <Clock className="w-3 h-3" />
-                                    Pending Approval
-                                  </span>
-                                </td>
-                              )}
-                              {poVisibleColumns.includes('actions') && (
-                                <td className="py-3 px-4 text-right">
-                                  <div className="flex items-center justify-end gap-1.5">
-                                    <button
-                                      type="button"
-                                      onClick={() => setSelectedPoDetails(po)}
-                                      title="View Full PO Breakdown"
-                                      className="p-1.5 text-gray-500 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-all cursor-pointer"
-                                    >
-                                      <Eye className="w-4 h-4" />
-                                    </button>
-                                    {canApprove && (
-                                      <>
-                                        <button
-                                          type="button"
-                                          onClick={() => handleApprovePO(po.id || po.poNumber)}
-                                          className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold flex items-center gap-1 shadow-2xs transition-all cursor-pointer"
-                                        >
-                                          <Check className="w-3.5 h-3.5" />
-                                          <span>Approve</span>
-                                        </button>
-                                        <button
-                                          type="button"
-                                          onClick={() => { setRejectPoModalData(po); setPoRejectionReasonInput(''); }}
-                                          className="px-2.5 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg text-xs font-semibold flex items-center gap-1 transition-all cursor-pointer"
-                                        >
-                                          <X className="w-3.5 h-3.5" />
-                                          <span>Reject</span>
-                                        </button>
-                                      </>
-                                    )}
-                                  </div>
-                                </td>
-                              )}
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-              </div>
-            ) : (
-              /* TAB: PENDING REQUISITIONS TABLE */
-              <div className="space-y-4">
-                {pendingPrs.length === 0 ? (
-                  <EmptyState
-                    title="No Pending Requisitions"
-                    description="All material requisitions have been reviewed and authorized by the Purchase Manager."
-                    icon={ShieldCheck}
-                  />
-                ) : (
-                  <div className="overflow-x-auto rounded-2xl border border-gray-200/80">
-                    <table className="w-full text-left text-xs">
-                      <thead className="bg-gray-50/80 text-gray-600 font-bold uppercase text-[10px] tracking-wider border-b border-gray-200/80">
-                        <tr>
-                          {prVisibleColumns.includes('prNumber') && <th className="py-3 px-4">PR Number & Date</th>}
-                          {prVisibleColumns.includes('parentAssembly') && <th className="py-3 px-4">Parent Assembly & BOM</th>}
-                          {prVisibleColumns.includes('department') && <th className="py-3 px-4">Department & Plant</th>}
-                          {prVisibleColumns.includes('priority') && <th className="py-3 px-4">Priority</th>}
-                          {prVisibleColumns.includes('linesValue') && <th className="py-3 px-4">Lines & Est. Value</th>}
-                          {prVisibleColumns.includes('status') && <th className="py-3 px-4">Status</th>}
-                          {prVisibleColumns.includes('requestedBy') && <th className="py-3 px-4">Requested By</th>}
-                          {prVisibleColumns.includes('actions') && <th className="py-3 px-4 text-right">Actions</th>}
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-gray-100 text-gray-700 font-medium">
-                        {pendingPrs.map((pr) => {
-                          const totalAmt = (pr.lines || []).reduce((acc, l) => acc + (Number(l.totalAmountEstimate || l.estimatedTotal || 0) || (Number(l.requestedQty || 0) * Number(l.unitCostEstimate || 0))), 0);
-                          const totalQty = (pr.lines || []).reduce((acc, l) => acc + (Number(l.requestedQty) || 0), 0);
-                          return (
-                            <tr key={pr.id || pr.requisitionNo} className="hover:bg-amber-50/40 transition-colors">
-                              {prVisibleColumns.includes('prNumber') && (
-                                <td className="py-3 px-4">
-                                  <div className="font-bold text-gray-900">{pr.requisitionNo}</div>
-                                  <div className="text-[10px] text-gray-400 mt-0.5">Need: {pr.requiredDate || 'Immediate'}</div>
-                                </td>
-                              )}
-                              {prVisibleColumns.includes('parentAssembly') && (
-                                <td className="py-3 px-4">
-                                  <div className="font-bold text-purple-900">{pr.parentBomCode || 'BOM-PUMP-1530'}</div>
-                                  <div className="text-[10px] text-gray-500 truncate max-w-xs">{pr.productModel || pr.purpose || 'Production Assembly'}</div>
-                                </td>
-                              )}
-                              {prVisibleColumns.includes('department') && (
-                                <td className="py-3 px-4">
-                                  <span className="font-semibold text-gray-800">{pr.department || 'Production'}</span>
-                                  <div className="mt-0.5">
-                                    <span className="text-[10px] text-gray-400">{pr.plant || 'Bangalore Plant'}</span>
-                                  </div>
-                                </td>
-                              )}
-                              {prVisibleColumns.includes('priority') && (
-                                <td className="py-3 px-4">
-                                  <span className={`text-[9px] font-black px-1.5 py-0.2 rounded-full uppercase ${
-                                    (pr.priority || '').toUpperCase() === 'HIGH' || (pr.priority || '').toUpperCase() === 'URGENT'
-                                      ? 'bg-rose-100 text-rose-800'
-                                      : 'bg-blue-100 text-blue-800'
-                                  }`}>
-                                    {pr.priority || 'NORMAL'}
-                                  </span>
-                                </td>
-                              )}
-                              {prVisibleColumns.includes('linesValue') && (
-                                <td className="py-3 px-4">
-                                  <div className="font-mono font-bold text-gray-900">₹{totalAmt.toLocaleString('en-IN')}</div>
-                                  <div className="text-[10px] text-gray-400">{(pr.lines || []).length} items • {totalQty} units</div>
-                                </td>
-                              )}
-                              {prVisibleColumns.includes('status') && (
-                                <td className="py-3 px-4">
-                                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200">
-                                    <Clock className="w-3 h-3" />
-                                    Pending Approval
-                                  </span>
-                                </td>
-                              )}
-                              {prVisibleColumns.includes('requestedBy') && (
-                                <td className="py-3 px-4">
-                                  <div className="font-semibold text-gray-900">{pr.createdBy || 'Purchase Staff'}</div>
-                                  <div className="text-[10px] text-gray-400">{pr.createdAt ? new Date(pr.createdAt).toLocaleDateString('en-IN') : 'Recent'}</div>
-                                </td>
-                              )}
-                              {prVisibleColumns.includes('actions') && (
-                                <td className="py-3 px-4 text-right">
-                                  <div className="flex items-center justify-end gap-1.5">
-                                    <button
-                                      type="button"
-                                      onClick={() => setSelectedPrDetails(pr)}
-                                      title="View Full Requisition Specs"
-                                      className="p-1.5 text-gray-500 hover:text-purple-700 hover:bg-purple-50 rounded-lg transition-all cursor-pointer"
-                                    >
-                                      <Eye className="w-4 h-4" />
-                                    </button>
-                                    {canApprove && (
-                                      <>
-                                        <button
-                                          type="button"
-                                          onClick={() => handleApprovePrAction(pr)}
-                                          className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold flex items-center gap-1 shadow-2xs transition-all cursor-pointer"
-                                        >
-                                          <Check className="w-3.5 h-3.5" />
-                                          <span>Approve</span>
-                                        </button>
-                                        <button
-                                          type="button"
-                                          onClick={() => setRejectPrModalData(pr)}
-                                          className="px-2.5 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg text-xs font-semibold flex items-center gap-1 transition-all cursor-pointer"
-                                        >
-                                          <X className="w-3.5 h-3.5" />
-                                          <span>Reject</span>
-                                        </button>
-                                      </>
-                                    )}
-                                  </div>
-                                </td>
-                              )}
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-        ) : creatorNavSection === 'deleted' ? (
-          /* =================================================================== */
-          /* DEDICATED DELETED ITEMS AUDIT TRACKING WORKSPACE (MANAGER ONLY)     */
-          /* =================================================================== */
-          <div className="bg-white rounded-[28px] border border-[#EBEBEB] p-4 sm:p-6 shadow-finsera space-y-4 animate-in fade-in duration-200">
-            {/* Row 1: Back Navigation */}
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => handleCreatorNav('overview')}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-bold transition-all shadow-2xs active:scale-95 cursor-pointer shrink-0"
-                title="Back to Overview Dashboard"
-              >
-                <ArrowLeft className="w-3.5 h-3.5 text-gray-600" />
-                <span>Back to Overview</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => handleCreatorNav('requisitions', 'all')}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-purple-50 hover:bg-purple-100 text-purple-900 border border-purple-200 text-xs font-bold transition-all shadow-2xs active:scale-95 cursor-pointer shrink-0"
-                title="Back to Purchase Requisitions"
-              >
-                <FileText className="w-3.5 h-3.5 text-purple-700" />
-                <span>Back to PRs</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => handleCreatorNav('orders', 'all')}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-indigo-50 hover:bg-indigo-100 text-indigo-900 border border-indigo-200 text-xs font-bold transition-all shadow-2xs active:scale-95 cursor-pointer shrink-0"
-                title="Back to Purchase Orders"
-              >
-                <ShoppingCart className="w-3.5 h-3.5 text-indigo-700" />
-                <span>Back to POs</span>
-              </button>
-            </div>
-
-            {/* Row 2: Header with Title, Badge, Subtitle & Subtab Controls */}
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3 border-b border-gray-100">
-              <div className="flex items-start gap-3">
-                <div className="w-10 h-10 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center border border-rose-200 shadow-2xs shrink-0 mt-0.5">
-                  <Trash2 className="w-5 h-5" />
-                </div>
-                <div>
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <h3 className="text-base sm:text-lg font-bold text-gray-900">
-                      Deleted Items & Requisitions Audit Tracking
-                    </h3>
-                    <span className="px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-900 text-[11px] font-black border border-rose-200">
-                      {deletedPurchaseRequisitions.length + deletedPurchaseOrders.length} Preserved
-                    </span>
-                  </div>
-                  <p className="text-xs text-gray-500 mt-0.5">
-                    Immutable deletion audit trail. Preserves reason, actor, and timestamp. Managers can restore any deleted record to active pipelines.
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2 flex-wrap">
-                {/* Subtab Toggle Buttons */}
-                <div className="flex items-center gap-1.5 bg-gray-100 p-1 rounded-xl">
-                  <button
-                    type="button"
-                    onClick={() => setCreatorSubSection('prs')}
-                    className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
-                      creatorSubSection !== 'pos'
-                        ? 'bg-white text-rose-900 shadow-2xs'
-                        : 'text-gray-600 hover:text-gray-900'
-                    }`}
-                  >
-                    <ShoppingCart className="w-3.5 h-3.5 text-rose-600" />
-                    <span>Deleted PRs ({deletedPurchaseRequisitions.length})</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setCreatorSubSection('pos')}
-                    className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
-                      creatorSubSection === 'pos'
-                        ? 'bg-white text-rose-900 shadow-2xs'
-                        : 'text-gray-600 hover:text-gray-900'
-                    }`}
-                  >
-                    <Package className="w-3.5 h-3.5 text-rose-600" />
-                    <span>Deleted POs ({deletedPurchaseOrders.length})</span>
-                  </button>
-                </div>
-
-                <ColumnVisibilityDropdown
-                  columns={creatorSubSection === 'pos' ? PO_COLUMNS_DEF : PR_COLUMNS_DEF}
-                  visibleKeys={creatorSubSection === 'pos' ? poVisibleColumns : prVisibleColumns}
-                  onToggleKey={(key) => {
-                    if (creatorSubSection === 'pos') {
-                      setPoVisibleColumns(prev => prev.includes(key) ? (prev.length > 1 ? prev.filter(k => k !== key) : prev) : [...prev, key]);
-                    } else {
-                      setPrVisibleColumns(prev => prev.includes(key) ? (prev.length > 1 ? prev.filter(k => k !== key) : prev) : [...prev, key]);
-                    }
-                  }}
-                  onShowAll={() => {
-                    if (creatorSubSection === 'pos') setPoVisibleColumns(PO_COLUMNS_DEF.map(c => c.key));
-                    else setPrVisibleColumns(PR_COLUMNS_DEF.map(c => c.key));
-                  }}
-                  onReset={() => {
-                    if (creatorSubSection === 'pos') setPoVisibleColumns(PO_COLUMNS_DEF.map(c => c.key));
-                    else setPrVisibleColumns(PR_COLUMNS_DEF.map(c => c.key));
-                  }}
-                  label="Filter Columns"
-                />
-              </div>
-            </div>
-
-            {/* DELETED RECORDS TABLE */}
-            {creatorSubSection === 'pos' ? (
-              /* DELETED PURCHASE ORDERS */
-              <div>
-                {deletedPurchaseOrders.length === 0 ? (
-                  <EmptyState
-                    title="No Deleted Purchase Orders"
-                    description="No purchase orders have been voided or deleted in this purchase period."
-                    icon={Trash2}
-                  />
-                ) : (
-                  <div className="overflow-x-auto rounded-2xl border border-gray-200/80">
-                    <table className="w-full text-left text-xs">
-                      <thead className="bg-gray-50/80 text-gray-600 font-bold uppercase text-[10px] tracking-wider border-b border-gray-200/80">
-                        <tr>
-                          {poVisibleColumns.includes('poNumber') && <th className="py-3 px-4">PO Number & Date</th>}
-                          {poVisibleColumns.includes('requisitionRef') && <th className="py-3 px-4">Linked PR</th>}
-                          {poVisibleColumns.includes('vendor') && <th className="py-3 px-4">Vendor / Supplier</th>}
-                          {poVisibleColumns.includes('netAmount') && <th className="py-3 px-4">PO Amount (INR)</th>}
-                          <th className="py-3 px-4 text-rose-700">Deletion Audit (Actor & Reason)</th>
-                          {poVisibleColumns.includes('status') && <th className="py-3 px-4">Status</th>}
-                          <th className="py-3 px-4 text-right">Restore Action</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-gray-100 text-gray-700 font-medium">
-                        {deletedPurchaseOrders.map((po) => {
-                          const totalAmt = Number(po.totalAmount) || (Number(po.quantity || 0) * Number(po.rate || 0)) || 180000;
-                          return (
-                            <tr key={po.id || po.poNumber} className="hover:bg-rose-50/30 transition-colors">
-                              {poVisibleColumns.includes('poNumber') && (
-                                <td className="py-3 px-4">
-                                  <div className="font-bold text-gray-900">{po.poNumber}</div>
-                                  <div className="text-[10px] text-gray-400 mt-0.5">{po.orderDate || 'Past Order'}</div>
-                                </td>
-                              )}
-                              {poVisibleColumns.includes('requisitionRef') && (
-                                <td className="py-3 px-4 font-mono font-bold text-purple-700 text-[11px]">
-                                  {po.requisitionNo || po.requisitionId || '-'}
-                                </td>
-                              )}
-                              {poVisibleColumns.includes('vendor') && (
-                                <td className="py-3 px-4">
-                                  <div className="font-bold text-gray-900">{po.vendorName || 'Apex Mechanical'}</div>
-                                  <div className="text-[10px] font-mono text-gray-400">{po.vendorCode || 'VEN002'}</div>
-                                </td>
-                              )}
-                              {poVisibleColumns.includes('netAmount') && (
-                                <td className="py-3 px-4 font-bold text-gray-900">
-                                  ₹{totalAmt.toLocaleString('en-IN')}
-                                </td>
-                              )}
-                              <td className="py-3 px-4">
-                                <div className="text-rose-900 font-bold text-[11px]">Deleted by {po.deletedBy || 'Purchase Manager'}</div>
-                                <div className="text-rose-600 text-[10px] italic mt-0.5">Reason: {po.deletionReason || 'Cancelled / Voided'}</div>
-                                <div className="text-[9px] text-gray-400 mt-0.5">{po.deletedAt ? new Date(po.deletedAt).toLocaleString('en-IN') : 'Recent'}</div>
-                              </td>
-                              {poVisibleColumns.includes('status') && (
-                                <td className="py-3 px-4">
-                                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-rose-100 text-rose-800 border border-rose-200">
-                                    <Trash2 className="w-3 h-3 text-rose-600" />
-                                    DELETED
-                                  </span>
-                                </td>
-                              )}
-                              <td className="py-3 px-4 text-right">
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    restorePO(po.id || po.poNumber);
-                                    setFeedback({ type: 'success', text: `Purchase Order ${po.poNumber} restored to active pipeline.` });
-                                  }}
-                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-2xs transition-all active:scale-95 cursor-pointer"
-                                  title="Restore Purchase Order to Active Queue"
-                                >
-                                  <Undo2 className="w-3.5 h-3.5" />
-                                  <span>Restore PO</span>
-                                </button>
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-              </div>
-            ) : (
-              /* DELETED PURCHASE REQUISITIONS */
-              <div>
-                {deletedPurchaseRequisitions.length === 0 ? (
-                  <EmptyState
-                    title="No Deleted Requisitions"
-                    description="No material requisitions have been deleted in this purchase period."
-                    icon={Trash2}
-                  />
-                ) : (
-                  <div className="overflow-x-auto rounded-2xl border border-gray-200/80">
-                    <table className="w-full text-left text-xs">
-                      <thead className="bg-gray-50/80 text-gray-600 font-bold uppercase text-[10px] tracking-wider border-b border-gray-200/80">
-                        <tr>
-                          {prVisibleColumns.includes('prNumber') && <th className="py-3 px-4">PR Number & Date</th>}
-                          {prVisibleColumns.includes('parentAssembly') && <th className="py-3 px-4">Parent BOM / Assembly</th>}
-                          {prVisibleColumns.includes('department') && <th className="py-3 px-4">Department</th>}
-                          {prVisibleColumns.includes('linesValue') && <th className="py-3 px-4">Est. Value</th>}
-                          <th className="py-3 px-4 text-rose-700">Deletion Audit (Actor & Reason)</th>
-                          {prVisibleColumns.includes('status') && <th className="py-3 px-4">Status</th>}
-                          <th className="py-3 px-4 text-right">Restore Action</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-gray-100 text-gray-700 font-medium">
-                        {deletedPurchaseRequisitions.map((pr) => {
-                          const estVal = pr.totalEstimatedValue || (pr.lines || []).reduce((acc, l) => acc + (Number(l.estimatedLineValue || l.estimatedTotal || 0) || (Number(l.requestedQty || 0) * Number(l.unitCostEstimate || 0))), 0) || 120000;
-                          return (
-                            <tr key={pr.id || pr.requisitionNo} className="hover:bg-rose-50/30 transition-colors">
-                              {prVisibleColumns.includes('prNumber') && (
-                                <td className="py-3 px-4">
-                                  <div className="font-bold text-gray-900">{pr.requisitionNo}</div>
-                                  <div className="text-[10px] text-gray-400 mt-0.5">{pr.requisitionDate || 'Recent'}</div>
-                                </td>
-                              )}
-                              {prVisibleColumns.includes('parentAssembly') && (
-                                <td className="py-3 px-4">
-                                  <div className="font-bold text-purple-900">{pr.parentItemCode || pr.bomId || 'FT-1530-CAS'}</div>
-                                  <div className="text-[10px] text-gray-500 truncate max-w-xs">{pr.parentItemName || 'Pump Casing Casting'}</div>
-                                </td>
-                              )}
-                              {prVisibleColumns.includes('department') && (
-                                <td className="py-3 px-4">
-                                  <span className="font-semibold text-gray-800">{pr.department || 'Production'}</span>
-                                  <div className="text-[10px] text-gray-400">{pr.plant || 'Bangalore Plant'}</div>
-                                </td>
-                              )}
-                              {prVisibleColumns.includes('linesValue') && (
-                                <td className="py-3 px-4 font-mono font-bold text-gray-900">
-                                  ₹{Number(estVal).toLocaleString('en-IN')}
-                                </td>
-                              )}
-                              <td className="py-3 px-4">
-                                <div className="text-rose-900 font-bold text-[11px]">Deleted by {pr.deletedBy || 'Purchase Manager'}</div>
-                                <div className="text-rose-600 text-[10px] italic mt-0.5">Reason: {pr.deletionReason || 'Archived / Superseded'}</div>
-                                <div className="text-[9px] text-gray-400 mt-0.5">{pr.deletedAt ? new Date(pr.deletedAt).toLocaleString('en-IN') : 'Recent'}</div>
-                              </td>
-                              {prVisibleColumns.includes('status') && (
-                                <td className="py-3 px-4">
-                                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-rose-100 text-rose-800 border border-rose-200">
-                                    <Trash2 className="w-3 h-3 text-rose-600" />
-                                    DELETED
-                                  </span>
-                                </td>
-                              )}
-                              <td className="py-3 px-4 text-right">
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    restorePurchaseRequisition(pr.id || pr.requisitionNo);
-                                    setFeedback({ type: 'success', text: `Purchase Requisition ${pr.requisitionNo} restored to active pipeline.` });
-                                  }}
-                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-2xs transition-all active:scale-95 cursor-pointer"
-                                  title="Restore Material Requisition to Active Queue"
-                                >
-                                  <Undo2 className="w-3.5 h-3.5" />
-                                  <span>Restore PR</span>
-                                </button>
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-        ) : creatorNavSection === 'reports' ? (
-          /* =================================================================== */
-          /* DEDICATED INLINE REPORTS WORKSPACE WITH FILTER TABLE (NO POPUP!)    */
-          /* =================================================================== */
-          <div className="bg-white rounded-[28px] border border-[#EBEBEB] p-4 sm:p-6 shadow-finsera space-y-4 animate-in fade-in duration-200">
-            {/* Report Header: Back Button, Title, Selector & Horizon */}
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-gray-100">
-              <div className="flex items-center gap-3">
-                <button
-                  type="button"
-                  onClick={() => handleCreatorNav('overview')}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-purple-100 text-gray-700 hover:text-purple-900 text-xs font-bold transition-all active:scale-95 cursor-pointer shadow-2xs border border-gray-200 group shrink-0"
-                  title="Back to Overview Dashboard"
-                >
-                  <ArrowLeft className="w-3.5 h-3.5 transition-transform group-hover:-translate-x-0.5 text-gray-600" />
-                  <span>Back to Overview</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleCreatorNav('requisitions', 'all')}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-purple-100 text-purple-700 hover:text-purple-900 text-xs font-bold transition-all active:scale-95 cursor-pointer shadow-2xs border border-purple-200 group shrink-0"
-                  title="Back to Purchase Requisitions"
-                >
-                  <FileText className="w-3.5 h-3.5 text-purple-600" />
-                  <span>Back to PRs</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleCreatorNav('orders', 'all')}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-indigo-100 text-indigo-700 hover:text-indigo-900 text-xs font-bold transition-all active:scale-95 cursor-pointer shadow-2xs border border-indigo-200 group shrink-0"
-                  title="Back to Purchase Orders"
-                >
-                  <ShoppingCart className="w-3.5 h-3.5 text-indigo-600" />
-                  <span>Back to POs</span>
-                </button>
-                <div className="w-10 h-10 rounded-2xl bg-purple-50 text-purple-700 flex items-center justify-center border border-purple-100 shrink-0">
-                  <FileSpreadsheet className="w-5 h-5" />
-                </div>
-                <div>
-                  <h3 className="text-base font-extrabold text-gray-900">
-                    {activeReportConfig.title}
-                  </h3>
-                  <p className="text-xs text-gray-500 mt-0.5">
-                    {activeReportConfig.description}
-                  </p>
-                </div>
-              </div>
-
-              {/* Report Switcher & Date Horizon */}
-              <div className="flex flex-wrap items-center gap-3">
-                <div className="flex items-center gap-2">
-                  <span className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">Report:</span>
-                  <select
-                    value={activeReportType}
-                    onChange={(e) => {
-                      const newType = e.target.value;
-                      handleCreatorNav('reports', newType);
-                    }}
-                    className="text-xs font-bold bg-white border border-gray-200 rounded-xl px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 shadow-2xs cursor-pointer text-gray-800"
-                  >
-                    <option value="requisitions-summary">Requisitions Summary</option>
-                    <option value="po-commitments">PO Commitments</option>
-                    <option value="supplier-spend">Supplier Spend Matrix</option>
-                    <option value="audit-authorization">Audit & Sign-offs</option>
-                  </select>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <span className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">Horizon:</span>
-                  <DateRangePicker
-                    value={reportDateRange}
-                    onChange={(range) => setReportDateRange(range)}
-                  />
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <span className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">Supplier:</span>
-                  <select
-                    value={reportSupplierFilter}
-                    onChange={(e) => setReportSupplierFilter(e.target.value)}
-                    className="text-xs font-bold bg-white border border-gray-200 rounded-xl px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 shadow-2xs cursor-pointer text-gray-800"
-                  >
-                    <option value="ALL">All Suppliers</option>
-                    {reportSupplierOptions.map(s => (
-                      <option key={s} value={s}>{s}</option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-            </div>
-
-            {/* Sub-bar: Search in table + Records count + Filter Columns + Download Excel */}
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-              <div className="relative flex-1 max-w-sm">
-                <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-                <input
-                  type="text"
-                  value={reportSearchQuery}
-                  onChange={(e) => setReportSearchQuery(e.target.value)}
-                  placeholder="Search in report table..."
-                  className="w-full pl-9 pr-3 py-1.5 rounded-xl border border-gray-200 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 font-medium"
-                />
-              </div>
-
-              <div className="flex items-center gap-2.5 flex-wrap">
-                <div className="text-xs text-gray-500 font-medium">
-                  Showing <span className="font-bold text-gray-900">{filteredReportRows.length}</span> matching records
-                </div>
-
-                <ColumnVisibilityDropdown
-                  columns={activeReportConfig.columns}
-                  visibleKeys={reportVisibleColumns}
-                  onToggleKey={(key) => {
-                    setReportVisibleColumns(prev => prev.includes(key) ? (prev.length > 1 ? prev.filter(k => k !== key) : prev) : [...prev, key]);
-                  }}
-                  onShowAll={() => {
-                    setReportVisibleColumns(activeReportConfig.columns.map(c => c.key));
-                  }}
-                  onReset={() => {
-                    setReportVisibleColumns(activeReportConfig.columns.map(c => c.key));
-                  }}
-                  label="Filter Columns"
-                />
-
-                <button
-                  type="button"
-                  onClick={handleExportPurchaseReport}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-purple-700 hover:bg-purple-800 text-white text-xs font-bold transition-all active:scale-95 cursor-pointer shadow-2xs"
-                  title="Export currently filtered and visible columns to Excel"
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  <span>Export to Excel</span>
-                </button>
-              </div>
-            </div>
-
-            {/* REPORT TABLE */}
-            <div className="overflow-x-auto rounded-2xl border border-gray-200/80">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-gray-50/80 text-gray-600 font-bold uppercase text-[10px] tracking-wider border-b border-gray-200/80">
-                  <tr>
-                    {activeReportConfig.columns.filter(c => reportVisibleColumns.includes(c.key)).map(col => (
-                      <th key={col.key} className="py-3 px-4">
-                        {col.label}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-100 text-gray-700 font-medium">
-                  {paginatedReportRows.length === 0 ? (
-                    <tr>
-                      <td colSpan={reportVisibleColumns.length} className="py-12 text-center text-gray-400 font-medium">
-                        No records for this period
-                      </td>
-                    </tr>
-                  ) : (
-                    paginatedReportRows.map((row, idx) => (
-                      <tr key={idx} className="hover:bg-purple-50/20 transition-colors">
-                        {activeReportConfig.columns.filter(c => reportVisibleColumns.includes(c.key)).map(col => {
-                          const val = row[col.key];
-                          const isAmt = col.key.includes('Amount') || col.key.includes('Value') || col.key.includes('Spend');
-                          const isStatus = col.key === 'status';
-                          return (
-                            <td key={col.key} className="py-3 px-4">
-                              {isStatus ? (
-                                <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
-                                  String(val).toUpperCase() === 'APPROVED' ? 'bg-emerald-100 text-emerald-800' :
-                                  String(val).toUpperCase() === 'REJECTED' ? 'bg-rose-100 text-rose-800' :
-                                  String(val).toUpperCase() === 'PENDING_APPROVAL' ? 'bg-amber-100 text-amber-800' :
-                                  String(val).toUpperCase() === 'ORDERED' ? 'bg-blue-100 text-blue-800' :
-                                  'bg-gray-100 text-gray-800'
-                                }`}>
-                                  {val}
-                                </span>
-                              ) : isAmt ? (
-                                <span className="font-mono font-bold text-gray-900">
-                                  ₹{Number(val || 0).toLocaleString('en-IN')}
-                                </span>
-                              ) : (
-                                <span>{val !== undefined && val !== null ? String(val) : '-'}</span>
-                              )}
-                            </td>
-                          );
-                        })}
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
-
-            {/* Report Pagination Controls */}
-            {filteredReportRows.length > reportPageSize && (
-              <div className="flex items-center justify-between pt-2 text-xs">
-                <span className="text-gray-500">
-                  Page {reportPage} of {reportTotalPages} ({filteredReportRows.length} records)
-                </span>
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    disabled={reportPage <= 1}
-                    onClick={() => setReportPage(prev => Math.max(1, prev - 1))}
-                    className="px-3 py-1.5 rounded-xl border border-gray-200 text-xs font-bold hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
-                  >
-                    Previous
-                  </button>
-                  <button
-                    type="button"
-                    disabled={reportPage >= reportTotalPages}
-                    onClick={() => setReportPage(prev => Math.min(reportTotalPages, prev + 1))}
-                    className="px-3 py-1.5 rounded-xl border border-gray-200 text-xs font-bold hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
-                  >
-                    Next
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-        ) : (
-          <>
-            {/* TAB: PURCHASE REQUISITIONS (PR) REGISTER */}
-            {(activeTab === 'requisitions' || activeTab === 'pr') && (
-              <div className="bg-white rounded-[28px] border border-[#EBEBEB] p-4 sm:p-6 shadow-finsera space-y-4">
-                {pendingMrpBuyCount > 0 && (
-                  <div className="p-3.5 rounded-2xl bg-indigo-50/90 border border-indigo-200 flex flex-wrap items-center justify-between gap-3 text-xs">
-                    <div className="flex items-center gap-2 text-indigo-950 font-semibold">
-                      <Sparkles className="w-4 h-4 text-indigo-600 shrink-0" />
-                      <span>
-                        <strong>{pendingMrpBuyCount} SIEME BEE MRP Buy Proposal{pendingMrpBuyCount > 1 ? 's' : ''}</strong> awaiting Purchase Manager approval &amp; PR conversion.
-                      </span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => navigate('/production?tab=mrp_proposals')}
-                      className="px-3.5 py-1.5 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold cursor-pointer flex items-center gap-1"
-                    >
-                      <span>Review MRP Proposals</span>
-                      <ArrowRight className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                )}
-                {/* Universal Back Navigation Bar */}
-                <div className="flex items-center justify-between pb-3 border-b border-gray-100 flex-wrap gap-2 animate-in fade-in">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    {/* Back to Overview */}
+              {/* =================================================================== */}
+              {/* DEDICATED APPROVAL QUEUE: ONLY PENDING APPROVALS                    */}
+              {/* =================================================================== */}
+              {creatorNavSection === 'approvals' ? (
+                <div className="bg-white rounded-[28px] border border-[#EBEBEB] p-4 sm:p-6 shadow-finsera space-y-4 animate-in fade-in duration-200">
+                  {/* Row 1: Back Navigation */}
+                  <div className="flex items-center gap-2">
                     <button
                       type="button"
                       onClick={() => handleCreatorNav('overview')}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-purple-50 text-gray-700 hover:text-purple-900 border border-gray-200 text-xs font-bold transition-all active:scale-95 cursor-pointer shadow-2xs group"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-bold transition-all shadow-2xs active:scale-95 cursor-pointer shrink-0"
                       title="Back to Overview Dashboard"
                     >
-                      <ArrowLeft className="w-3.5 h-3.5 text-gray-500 group-hover:-translate-x-1 transition-transform group-hover:text-purple-600" />
+                      <ArrowLeft className="w-3.5 h-3.5 text-gray-600" />
                       <span>Back to Overview</span>
                     </button>
-
-                    {/* Back to All PRs (shown when in sub-sections like draft, pending, approved, etc.) */}
-                    {creatorSubSection !== 'all' && (
-                      <button
-                        type="button"
-                        onClick={() => handleCreatorNav('requisitions', 'all')}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-purple-50 text-purple-700 hover:text-purple-900 border border-purple-200 text-xs font-bold transition-all active:scale-95 cursor-pointer shadow-2xs group"
-                        title="Back to All Purchase Requisitions"
-                      >
-                        <FileText className="w-3.5 h-3.5 text-purple-600" />
-                        <span>Back to All PRs</span>
-                      </button>
-                    )}
-
-                    {/* Quick navigation to PO Register */}
-                    <button
-                      type="button"
-                      onClick={() => handleCreatorNav('orders', 'all')}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-indigo-50 text-indigo-700 hover:text-indigo-900 border border-indigo-200 text-xs font-bold transition-all active:scale-95 cursor-pointer shadow-2xs group"
-                      title="Go to Purchase Orders Register"
-                    >
-                      <ShoppingCart className="w-3.5 h-3.5 text-indigo-600" />
-                      <span>Go to POs</span>
-                    </button>
-                  </div>
-
-                  <div className="flex items-center gap-2 text-xs text-gray-500 font-semibold">
-                    <span className="font-mono text-[11px] text-gray-400 capitalize">
-                      Purchase Requisitions {creatorSubSection !== 'all' ? ` › ${creatorSubSection.replace('-', ' ')}` : ''}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Header with Title and Right Controls (No duplicate filter pills above table; left sidebar controls active view) */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-gray-100">
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <h3 className="text-base sm:text-lg font-bold text-gray-900">
-                        {prFilter === 'DELETED'
-                          ? 'Deleted Requisitions Tracking (Audit Trail)'
-                          : prFilter === 'REJECTED'
-                          ? 'Rejected Purchase Requisitions (Action Required)'
-                          : prFilter === 'DRAFT'
-                          ? 'Draft Purchase Requisitions'
-                          : prFilter === 'PENDING_APPROVAL'
-                          ? 'Requisitions Pending Manager Approval'
-                          : prFilter === 'APPROVED'
-                          ? 'Approved Requisitions (Ready for PO)'
-                          : prFilter === 'ORDERED'
-                          ? 'Ordered Requisitions Archive'
-                          : 'Purchase Requisitions (PR) Register'}
-                      </h3>
-                      <span className="px-2.5 py-0.5 rounded-full bg-purple-100 text-purple-800 text-[11px] font-bold">
-                        {filteredPRs.length}
-                      </span>
-                    </div>
-                    <p className="text-xs text-gray-500 mt-0.5">
-                      {prFilter === 'DELETED'
-                        ? 'Immutable deletion audit log with justification reasons and one-click restoration.'
-                        : 'Departmental material requirements derived from released BOMs, budget allocations & maker-checker sign-offs.'}
-                    </p>
-                  </div>
-
-                  {/* Controls: Search, Filter Columns, Refresh & Create PR */}
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <div className="relative w-64">
-                      <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-                      <input
-                        type="text"
-                        value={prSearchQuery}
-                        onChange={(e) => setPrSearchQuery(e.target.value)}
-                        placeholder="Search PR No, item, model..."
-                        className="w-full pl-9 pr-7 py-1.5 bg-gray-50 border border-gray-200 rounded-full text-xs text-gray-800 placeholder-gray-400 focus:outline-none focus:border-purple-500 focus:bg-white transition-all"
-                      />
-                      {prSearchQuery && (
-                        <button
-                          type="button"
-                          onClick={() => setPrSearchQuery('')}
-                          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 cursor-pointer"
-                        >
-                          <X className="w-3 h-3" />
-                        </button>
-                      )}
-                    </div>
-
-                    <ColumnVisibilityDropdown
-                      columns={PR_COLUMNS_DEF}
-                      visibleKeys={prVisibleColumns}
-                      onToggleKey={(key) => {
-                        setPrVisibleColumns(prev =>
-                          prev.includes(key)
-                            ? (prev.length > 1 ? prev.filter(k => k !== key) : prev)
-                            : [...prev, key]
-                        );
-                      }}
-                      onShowAll={() => setPrVisibleColumns(PR_COLUMNS_DEF.map(c => c.key))}
-                      onReset={() => setPrVisibleColumns(PR_COLUMNS_DEF.map(c => c.key))}
-                      label="Filter Columns"
-                    />
-
-                    <button
-                      type="button"
-                      onClick={handleRefreshPrTable}
-                      title="Refresh PR Table"
-                      className="p-2 border border-gray-200 rounded-xl hover:bg-gray-50 text-gray-600 transition-all cursor-pointer shadow-2xs"
-                    >
-                      <RotateCw className={`w-3.5 h-3.5 ${isRefreshingPr ? 'animate-spin text-purple-600' : ''}`} />
-                    </button>
-
-                    {canCreate && prFilter !== 'DELETED' && (
-                      <button
-                        type="button"
-                        onClick={handleOpenCreatePR}
-                        className="flex items-center gap-1.5 px-4 py-1.5 bg-gradient-to-r from-[#7C3AED] to-[#9333EA] text-white rounded-full text-xs font-bold shadow-md hover:opacity-95 transition-all active:scale-95 cursor-pointer"
-                      >
-                        <Plus className="w-4 h-4" />
-                        <span>Create PR</span>
-                      </button>
-                    )}
-                  </div>
-                </div>
-
-                {/* Table or Empty State */}
-                {filteredPRs.length === 0 ? (
-                  <EmptyState
-                    icon={FileText}
-                    title="No Purchase Requisitions Found"
-                    description={
-                      prFilter === 'DELETED'
-                        ? 'No purchase requisitions have been deleted.'
-                        : prSearchQuery
-                        ? `No requisitions match "${prSearchQuery}". Try clearing your search.`
-                        : 'No purchase requisitions registered under this filter status.'
-                    }
-                    actionLabel={canCreate && prFilter !== 'DELETED' ? '+ Create Purchase Requisition' : null}
-                    onAction={canCreate && prFilter !== 'DELETED' ? handleOpenCreatePR : null}
-                  />
-                ) : (
-                  <>
-                    <div className="overflow-x-auto rounded-2xl border border-gray-100">
-                      <table className="w-full text-left text-xs">
-                        <thead>
-                          <tr className="bg-gray-50/80 border-b border-gray-100 text-gray-400 uppercase tracking-wider text-[10px]">
-                            {prVisibleColumns.includes('prNumber') && <th className="py-3 px-4 font-bold">PR Number & Date</th>}
-                            {prVisibleColumns.includes('parentAssembly') && <th className="py-3 px-4 font-bold">Parent Assembly & BOM</th>}
-                            {prVisibleColumns.includes('department') && <th className="py-3 px-4 font-bold">Department & Plant</th>}
-                            {prVisibleColumns.includes('priority') && <th className="py-3 px-4 font-bold">Priority</th>}
-                            {prVisibleColumns.includes('linesValue') && <th className="py-3 px-4 font-bold">Lines & Est. Value</th>}
-                            {prVisibleColumns.includes('status') && <th className="py-3 px-4 font-bold">Status</th>}
-                            {prVisibleColumns.includes('requestedBy') && <th className="py-3 px-4 font-bold">Requested By</th>}
-                            {prVisibleColumns.includes('actions') && <th className="py-3 px-4 font-bold text-right">Actions</th>}
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-gray-100">
-                          {paginatedPRs.map((pr) => {
-                            const linesCount = pr.lines?.length || 4;
-                            const totalVal = pr.totalEstimatedValue || pr.lines?.reduce((sum, l) => sum + (Number(l.estimatedLineValue) || Number(l.estimated_line_value_inr) || 0), 0) || 0;
-                            const priorityColor = 
-                              (pr.priority || '').toLowerCase() === 'urgent'
-                                ? 'bg-rose-50 text-rose-700 border-rose-200'
-                                : (pr.priority || '').toLowerCase() === 'high'
-                                ? 'bg-amber-50 text-amber-700 border-amber-200'
-                                : 'bg-blue-50 text-blue-700 border-blue-200';
-
-                            return (
-                              <tr key={pr.id || pr.requisitionNo} className="hover:bg-gray-50/80 transition-colors">
-                                {prVisibleColumns.includes('prNumber') && (
-                                  <td className="py-3.5 px-4 whitespace-nowrap">
-                                    <span className="font-mono font-bold text-gray-900 block">{pr.requisitionNo || pr.id}</span>
-                                    <div className="text-[11px] text-gray-400 flex items-center gap-1 mt-0.5">
-                                      <Calendar className="w-3 h-3" />
-                                      <span>{pr.requisitionDate || '2026-01-05'}</span>
-                                    </div>
-                                  </td>
-                                )}
-
-                                {prVisibleColumns.includes('parentAssembly') && (
-                                  <td className="py-3.5 px-4">
-                                    <div className="font-semibold text-gray-900">{pr.parentItemCode}</div>
-                                    <div className="text-gray-500 text-[11px] truncate max-w-[200px]" title={pr.parentItemName}>
-                                      {pr.parentItemName}
-                                    </div>
-                                    <div className="mt-0.5">
-                                      <span className="px-1.5 py-0.5 rounded bg-purple-50 text-purple-700 font-mono text-[10px] font-semibold border border-purple-100">
-                                        {pr.bomId || 'BOM0001'}
-                                      </span>
-                                    </div>
-                                  </td>
-                                )}
-
-                                {prVisibleColumns.includes('department') && (
-                                  <td className="py-3.5 px-4">
-                                    <div className="font-medium text-gray-800">{pr.department || 'Production'}</div>
-                                    <div className="text-[11px] text-gray-500 flex items-center gap-1 mt-0.5">
-                                      <Building className="w-3 h-3 text-gray-400" />
-                                      <span>{pr.plant || 'Bangalore Plant'}</span>
-                                    </div>
-                                  </td>
-                                )}
-
-                                {prVisibleColumns.includes('priority') && (
-                                  <td className="py-3.5 px-4">
-                                    <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border ${priorityColor}`}>
-                                      {pr.priority || 'Normal'}
-                                    </span>
-                                  </td>
-                                )}
-
-                                {prVisibleColumns.includes('linesValue') && (
-                                  <td className="py-3.5 px-4">
-                                    <div className="font-mono font-bold text-gray-900">₹{totalVal.toLocaleString('en-IN')}</div>
-                                    <div className="text-[11px] text-gray-500 mt-0.5 flex items-center gap-1">
-                                      <Package className="w-3 h-3 text-gray-400" />
-                                      <span>{linesCount} Component Lines</span>
-                                    </div>
-                                  </td>
-                                )}
-
-                                {prVisibleColumns.includes('status') && (
-                                  <td className="py-3.5 px-4">
-                                    <StatusBadge status={pr.status} />
-                                    {pr.deletionReason && (
-                                      <p className="text-[10px] text-rose-600 mt-1 max-w-[160px] truncate" title={pr.deletionReason}>
-                                        Reason: {pr.deletionReason}
-                                      </p>
-                                    )}
-                                    {(pr.status === 'REJECTED' || (pr.status || '').toUpperCase() === 'REJECTED') && pr.rejectionReason && (
-                                      <p className="text-[10px] text-rose-600 mt-1 max-w-[140px] truncate" title={pr.rejectionReason}>
-                                        {pr.rejectionReason}
-                                      </p>
-                                    )}
-                                  </td>
-                                )}
-
-                                {prVisibleColumns.includes('requestedBy') && (
-                                  <td className="py-3.5 px-4">
-                                    <div className="font-medium text-gray-800">{pr.requestedBy || pr.createdBy || 'Rajesh Sharma'}</div>
-                                    <div className="text-[10px] text-gray-400">Due: {pr.requiredDate || '2026-02-15'}</div>
-                                  </td>
-                                )}
-
-                                {prVisibleColumns.includes('actions') && (
-                                  <td className="py-3.5 px-4 text-right">
-                                    <div className="flex items-center justify-end gap-1.5">
-                                      <button
-                                        type="button"
-                                        onClick={() => setSelectedPrDetails(pr)}
-                                        title="View Specifications & Line Items"
-                                        className="p-1.5 text-gray-500 hover:text-purple-600 hover:bg-purple-50 rounded-lg transition-all cursor-pointer"
-                                      >
-                                        <Eye className="w-4 h-4" />
-                                      </button>
-
-                                      {prFilter === 'DELETED' ? (
-                                        <button
-                                          type="button"
-                                          onClick={() => handleRestorePrAction(pr)}
-                                          className="px-2.5 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-lg text-xs font-semibold flex items-center gap-1 transition-all cursor-pointer"
-                                        >
-                                          <Undo2 className="w-3.5 h-3.5" />
-                                          <span>Restore</span>
-                                        </button>
-                                      ) : (
-                                        <>
-                                          {pr.status === 'REJECTED' && (
-                                            <button
-                                              type="button"
-                                              onClick={() => { setResubmitPrModalData(pr); setResubmitPrNote(''); }}
-                                              className="px-2.5 py-1 bg-purple-600 hover:bg-purple-700 text-white rounded-lg text-xs font-bold flex items-center gap-1 shadow-2xs transition-all cursor-pointer"
-                                              title="Rectify and Resubmit for Manager Sign-off"
-                                            >
-                                              <RotateCw className="w-3.5 h-3.5" />
-                                              <span>Fix & Resubmit</span>
-                                            </button>
-                                          )}
-
-                                          {pr.status === 'DRAFT' && canCreate && (
-                                            <>
-                                              <button
-                                                type="button"
-                                                onClick={() => handleOpenCreatePR(pr)}
-                                                title="Edit Draft Requisition"
-                                                className="px-2.5 py-1 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg text-xs font-semibold flex items-center gap-1 transition-all cursor-pointer"
-                                              >
-                                                <Edit3 className="w-3.5 h-3.5" />
-                                                <span>Edit</span>
-                                              </button>
-                                              <button
-                                                type="button"
-                                                onClick={() => {
-                                                  updatePurchaseRequisition(pr.id || pr.requisitionNo, { status: 'PENDING_APPROVAL' });
-                                                  setFeedback({ type: 'success', text: `PR ${pr.requisitionNo} submitted for approval!` });
-                                                }}
-                                                className="px-2.5 py-1 bg-purple-600 hover:bg-purple-700 text-white rounded-lg text-xs font-semibold flex items-center gap-1 shadow-2xs transition-all cursor-pointer"
-                                              >
-                                                <span>Submit</span>
-                                              </button>
-                                            </>
-                                          )}
-
-                                          {pr.status === 'PENDING_APPROVAL' && (
-                                            isPurchaseManager ? (
-                                              <>
-                                                <button
-                                                  type="button"
-                                                  onClick={() => handleApprovePrAction(pr)}
-                                                  title="Approve Requisition"
-                                                  className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold flex items-center gap-1 shadow-2xs transition-all cursor-pointer"
-                                                >
-                                                  <Check className="w-3.5 h-3.5" />
-                                                  <span>Approve</span>
-                                                </button>
-                                                <button
-                                                  type="button"
-                                                  onClick={() => {
-                                                    setRejectPrModalData(pr);
-                                                    setRejectionReasonInput('');
-                                                  }}
-                                                  title="Reject Requisition"
-                                                  className="px-2.5 py-1 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg text-xs font-semibold flex items-center gap-1 transition-all cursor-pointer"
-                                                >
-                                                  <X className="w-3.5 h-3.5" />
-                                                  <span>Reject</span>
-                                                </button>
-                                              </>
-                                            ) : (
-                                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200/80">
-                                                <Clock className="w-3 h-3 text-amber-500 animate-spin" />
-                                                <span>Under Review</span>
-                                              </span>
-                                            )
-                                          )}
-
-                                          {(pr.status === 'APPROVED' || (pr.status || '').toUpperCase() === 'APPROVED') && (
-                                            <button
-                                              type="button"
-                                              onClick={() => {
-                                                handleSelectPrForPo(pr);
-                                                handleOpenCreatePO();
-                                              }}
-                                              title="Review details and create Purchase Order from this Requisition"
-                                              className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold flex items-center gap-1 shadow-2xs transition-all active:scale-95 cursor-pointer"
-                                            >
-                                              <ShoppingCart className="w-3.5 h-3.5" />
-                                              <span>Create PO</span>
-                                            </button>
-                                          )}
-
-                                          {(pr.status === 'REJECTED' || (pr.status || '').toUpperCase() === 'REJECTED') && canCreate && (
-                                            <button
-                                              type="button"
-                                              onClick={() => handleOpenCreatePR(pr)}
-                                              title="Revise Specifications and Resubmit for Approval"
-                                              className="px-2.5 py-1 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg text-xs font-semibold flex items-center gap-1 transition-all cursor-pointer"
-                                            >
-                                              <RotateCw className="w-3.5 h-3.5" />
-                                              <span>Revise</span>
-                                            </button>
-                                          )}
-
-                                          {(pr.status === 'ORDERED' || (pr.status || '').toUpperCase() === 'ORDERED') && (
-                                            <span className="px-2 py-0.5 rounded-md bg-blue-50 border border-blue-200 text-blue-700 font-mono text-[10px] font-bold">
-                                              {pr.linkedPoNumber ? `PO: ${pr.linkedPoNumber}` : 'PO Issued'}
-                                            </span>
-                                          )}
-
-                                          {((isPurchaseManager && pr.status !== 'DELETED') || (canCreate && pr.status === 'DRAFT')) && (
-                                            <button
-                                              type="button"
-                                              onClick={() => {
-                                                setDeletePrConfirmData(pr);
-                                                setDeleteReasonInput('');
-                                              }}
-                                              title="Delete PR"
-                                              className="p-1.5 text-gray-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-all cursor-pointer"
-                                            >
-                                              <Trash2 className="w-3.5 h-3.5" />
-                                            </button>
-                                          )}
-                                        </>
-                                      )}
-                                    </div>
-                                  </td>
-                                )}
-                              </tr>
-                            );
-                          })}
-                        </tbody>
-                      </table>
-                    </div>
-
-                    {/* Pagination */}
-                    {filteredPRs.length > 0 && (
-                      <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-4 border-t border-gray-100 text-xs text-gray-500">
-                        <div>
-                          Showing <span className="font-bold text-gray-900">{Math.min((prPage - 1) * prPageSize + 1, filteredPRs.length)}</span> to{' '}
-                          <span className="font-bold text-gray-900">{Math.min(prPage * prPageSize, filteredPRs.length)}</span> of{' '}
-                          <span className="font-bold text-gray-900">{filteredPRs.length}</span> requisitions (10 per page)
-                        </div>
-                        <div className="flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => setPrPage(p => Math.max(p - 1, 1))}
-                            disabled={prPage === 1}
-                            className="px-3 py-1.5 rounded-xl border border-gray-200 bg-white hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed font-semibold text-gray-700 shadow-2xs transition-all cursor-pointer"
-                          >
-                            Previous
-                          </button>
-                          {Array.from({ length: prTotalPages }, (_, i) => i + 1).map((pageNum) => (
-                            <button
-                              key={pageNum}
-                              type="button"
-                              onClick={() => setPrPage(pageNum)}
-                              className={`w-8 h-8 rounded-xl font-bold text-xs transition-all cursor-pointer ${
-                                prPage === pageNum
-                                  ? 'bg-[#272727] text-white shadow-xs'
-                                  : 'border border-gray-200 bg-white hover:bg-gray-50 text-gray-700'
-                              }`}
-                            >
-                              {pageNum}
-                            </button>
-                          ))}
-                          <button
-                            type="button"
-                            onClick={() => setPrPage(p => Math.min(p + 1, prTotalPages))}
-                            disabled={prPage === prTotalPages}
-                            className="px-3 py-1.5 rounded-xl border border-gray-200 bg-white hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed font-semibold text-gray-700 shadow-2xs transition-all cursor-pointer"
-                          >
-                            Next
-                          </button>
-                        </div>
-                      </div>
-                    )}
-                  </>
-                )}
-              </div>
-            )}
-
-            {/* TAB 1: PURCHASE ORDERS (PO) REGISTER */}
-            {(activeTab === 'pos' || activeTab === 'orders' || activeTab === 'po') && (
-              <div className="bg-white rounded-[28px] border border-[#EBEBEB] p-4 sm:p-6 shadow-finsera space-y-4">
-                {/* Universal Back Navigation Bar */}
-                <div className="flex items-center justify-between pb-3 border-b border-gray-100 flex-wrap gap-2 animate-in fade-in">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    {/* Back to Overview */}
-                    <button
-                      type="button"
-                      onClick={() => handleCreatorNav('overview')}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-purple-50 text-gray-700 hover:text-purple-900 border border-gray-200 text-xs font-bold transition-all active:scale-95 cursor-pointer shadow-2xs group"
-                      title="Back to Overview Dashboard"
-                    >
-                      <ArrowLeft className="w-3.5 h-3.5 text-gray-500 group-hover:-translate-x-1 transition-transform group-hover:text-purple-600" />
-                      <span>Back to Overview</span>
-                    </button>
-
-                    {/* Back to All POs (shown when in sub-sections like pending, approved, rejected, etc.) */}
-                    {creatorSubSection !== 'all' && (
-                      <button
-                        type="button"
-                        onClick={() => handleCreatorNav('orders', 'all')}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-purple-50 text-purple-700 hover:text-purple-900 border border-purple-200 text-xs font-bold transition-all active:scale-95 cursor-pointer shadow-2xs group"
-                        title="Back to All Purchase Orders"
-                      >
-                        <ShoppingCart className="w-3.5 h-3.5 text-purple-600" />
-                        <span>Back to All POs</span>
-                      </button>
-                    )}
-
-                    {/* Quick navigation to PR Register */}
                     <button
                       type="button"
                       onClick={() => handleCreatorNav('requisitions', 'all')}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-purple-50 text-purple-700 hover:text-purple-900 border border-purple-200 text-xs font-bold transition-all active:scale-95 cursor-pointer shadow-2xs group"
-                      title="Go to Purchase Requisitions Register"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-purple-50 hover:bg-purple-100 text-purple-900 border border-purple-200 text-xs font-bold transition-all shadow-2xs active:scale-95 cursor-pointer shrink-0"
+                      title="Back to Purchase Requisitions"
                     >
-                      <FileText className="w-3.5 h-3.5 text-purple-600" />
-                      <span>Go to PRs</span>
+                      <FileText className="w-3.5 h-3.5 text-purple-700" />
+                      <span>Back to PRs</span>
                     </button>
-                  </div>
-
-                  <div className="flex items-center gap-2 text-xs text-gray-500 font-semibold">
-                    <span className="font-mono text-[11px] text-gray-400 capitalize">
-                      Purchase Orders {creatorSubSection !== 'all' ? ` › ${creatorSubSection.replace('-', ' ')}` : ''}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Header with Title and Controls (No duplicate filter pills above table; left sidebar controls active view) */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-gray-100">
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <h3 className="text-base font-bold text-[#1F1F1F]">
-                        {poFilter === 'DELETED'
-                          ? 'Deleted Purchase Orders Tracking (Audit Trail)'
-                          : poFilter === 'REJECTED'
-                          ? 'Rejected Purchase Orders (Action Required)'
-                          : poFilter === 'PENDING_APPROVAL'
-                          ? 'Purchase Orders Pending Approval'
-                          : poFilter === 'APPROVED'
-                          ? 'Approved Purchase Orders (Ready for Inward)'
-                          : poFilter === 'SENT_TO_SUPPLIER'
-                          ? 'Purchase Orders Sent to Supplier'
-                          : poFilter === 'PARTIALLY_RECEIVED'
-                          ? 'Partially Received Purchase Orders'
-                          : poFilter === 'CLOSED'
-                          ? 'Closed Purchase Orders'
-                          : 'Purchase Orders (PO) Register'}
-                      </h3>
-                      <span className="px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-800 text-[11px] font-bold">
-                        {filteredPOs.length}
-                      </span>
-                    </div>
-                    <p className="text-xs text-[#888888] mt-0.5">
-                      {poFilter === 'DELETED'
-                        ? 'Immutable deletion audit log with cancellation reasons and one-click restoration.'
-                        : 'Strategic vendor contracts, material commitments derived from approved requisitions & inward delivery schedules.'}
-                    </p>
-                  </div>
-
-                  {/* Controls: Search, Filter Columns, Refresh & Create PO */}
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <div className="relative w-64">
-                      <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-                      <input
-                        type="text"
-                        value={poSearchQuery}
-                        onChange={(e) => setPoSearchQuery(e.target.value)}
-                        placeholder="Search PO No, PR ref, vendor, item..."
-                        className="w-full pl-9 pr-7 py-1.5 bg-gray-50 border border-gray-200 rounded-full text-xs text-gray-800 placeholder-gray-400 focus:outline-none focus:border-blue-500 focus:bg-white transition-all"
-                      />
-                      {poSearchQuery && (
-                        <button
-                          type="button"
-                          onClick={() => setPoSearchQuery('')}
-                          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 cursor-pointer"
-                        >
-                          <X className="w-3 h-3" />
-                        </button>
-                      )}
-                    </div>
-
-                    <ColumnVisibilityDropdown
-                      columns={PO_COLUMNS_DEF}
-                      visibleKeys={poVisibleColumns}
-                      onToggleKey={(key) => {
-                        setPoVisibleColumns(prev =>
-                          prev.includes(key)
-                            ? (prev.length > 1 ? prev.filter(k => k !== key) : prev)
-                            : [...prev, key]
-                        );
-                      }}
-                      onShowAll={() => setPoVisibleColumns(PO_COLUMNS_DEF.map(c => c.key))}
-                      onReset={() => setPoVisibleColumns(PO_COLUMNS_DEF.map(c => c.key))}
-                      label="Filter Columns"
-                    />
-
                     <button
                       type="button"
-                      onClick={handleRefreshPoTable}
-                      title="Refresh PO Table"
-                      className="p-2 border border-gray-200 rounded-xl hover:bg-gray-50 text-gray-600 transition-all cursor-pointer shadow-2xs"
+                      onClick={() => handleCreatorNav('orders', 'all')}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-indigo-50 hover:bg-indigo-100 text-indigo-900 border border-indigo-200 text-xs font-bold transition-all shadow-2xs active:scale-95 cursor-pointer shrink-0"
+                      title="Back to Purchase Orders"
                     >
-                      <RotateCw className={`w-3.5 h-3.5 ${isRefreshingPo ? 'animate-spin text-blue-600' : ''}`} />
+                      <ShoppingCart className="w-3.5 h-3.5 text-indigo-700" />
+                      <span>Back to POs</span>
                     </button>
+                  </div>
 
-                    {canCreate && poFilter !== 'DELETED' && (
+                  {/* Row 2: Header with Title, Badge, Subtitle & Subtab Controls */}
+                  <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3 border-b border-gray-100">
+                    <div className="flex items-start gap-3">
+                      <div className="w-10 h-10 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center border border-amber-200 shadow-2xs shrink-0 mt-0.5">
+                        <ShieldCheck className="w-5 h-5" />
+                      </div>
+                      <div>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <h3 className="text-base sm:text-lg font-bold text-gray-900">
+                            Manager Authorization & Approval Queue
+                          </h3>
+                          <span className="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[11px] font-black border border-amber-200">
+                            {prCounts.pending + poCounts.pending} Pending Total
+                          </span>
+                        </div>
+                        <p className="text-xs text-gray-500 mt-0.5">
+                          Maker-Checker authorization. Approving authorizes records; rejected records are returned to staff with audit remarks.
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 flex-wrap">
+                      {/* Subtab Toggle Buttons */}
+                      <div className="flex items-center gap-1.5 bg-gray-100 p-1 rounded-xl">
+                        <button
+                          type="button"
+                          onClick={() => setCreatorSubSection('pending-prs')}
+                          className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${creatorSubSection !== 'pending-pos'
+                            ? 'bg-white text-amber-900 shadow-2xs'
+                            : 'text-gray-600 hover:text-gray-900'
+                            }`}
+                        >
+                          <Clock className="w-3.5 h-3.5 text-amber-600" />
+                          <span>Pending PRs ({prCounts.pending})</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setCreatorSubSection('pending-pos')}
+                          className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${creatorSubSection === 'pending-pos'
+                            ? 'bg-white text-amber-900 shadow-2xs'
+                            : 'text-gray-600 hover:text-gray-900'
+                            }`}
+                        >
+                          <Clock className="w-3.5 h-3.5 text-amber-600" />
+                          <span>Pending POs ({poCounts.pending})</span>
+                        </button>
+                      </div>
+                      <ColumnVisibilityDropdown
+                        columns={creatorSubSection === 'pending-pos' ? PO_COLUMNS_DEF : PR_COLUMNS_DEF}
+                        visibleKeys={creatorSubSection === 'pending-pos' ? poVisibleColumns : prVisibleColumns}
+                        onToggleKey={(key) => {
+                          if (creatorSubSection === 'pending-pos') {
+                            setPoVisibleColumns(prev => prev.includes(key) ? (prev.length > 1 ? prev.filter(k => k !== key) : prev) : [...prev, key]);
+                          } else {
+                            setPrVisibleColumns(prev => prev.includes(key) ? (prev.length > 1 ? prev.filter(k => k !== key) : prev) : [...prev, key]);
+                          }
+                        }}
+                        onShowAll={() => {
+                          if (creatorSubSection === 'pending-pos') setPoVisibleColumns(PO_COLUMNS_DEF.map(c => c.key));
+                          else setPrVisibleColumns(PR_COLUMNS_DEF.map(c => c.key));
+                        }}
+                        onReset={() => {
+                          if (creatorSubSection === 'pending-pos') setPoVisibleColumns(PO_COLUMNS_DEF.map(c => c.key));
+                          else setPrVisibleColumns(PR_COLUMNS_DEF.map(c => c.key));
+                        }}
+                        label="Filter Columns"
+                      />
+
                       <button
                         type="button"
-                        onClick={() => handleOpenCreatePO()}
-                        className="flex items-center gap-1.5 px-4 py-1.5 bg-gradient-to-r from-[#2563EB] to-[#1D4ED8] text-white rounded-full text-xs font-bold shadow-md hover:opacity-95 transition-all active:scale-95 cursor-pointer"
+                        onClick={() => {
+                          useErpStore.getState().reloadFromStorage();
+                          setFeedback({ type: 'success', text: 'Approval queue refreshed from live store.' });
+                        }}
+                        className="p-2 border border-gray-200 rounded-xl hover:bg-gray-50 text-gray-600 transition-all cursor-pointer shadow-2xs"
+                        title="Refresh Queue"
                       >
-                        <Plus className="w-4 h-4" />
-                        <span>Create PO</span>
+                        <RotateCw className="w-4 h-4" />
                       </button>
-                    )}
+                    </div>
                   </div>
-                </div>
 
-                {/* Table or Empty State */}
-                {filteredPOs.length === 0 ? (
-                  <EmptyState
-                    icon={ShoppingCart}
-                    title="No Purchase Orders Found"
-                    description={
-                      poFilter === 'DELETED'
-                        ? 'No purchase orders have been deleted.'
-                        : poSearchQuery
-                        ? `No orders match "${poSearchQuery}". Try clearing your search.`
-                        : 'No purchase orders registered under this filter status.'
-                    }
-                    actionLabel={canCreate && poFilter !== 'DELETED' ? '+ Create Purchase Order' : null}
-                    onAction={canCreate && poFilter !== 'DELETED' ? () => handleOpenCreatePO() : null}
-                  />
-                ) : (
-                  <>
-                    <div className="overflow-x-auto rounded-2xl border border-gray-100">
-                      <table className="w-full text-left text-xs">
-                        <thead>
-                          <tr className="bg-gray-50/80 border-b border-gray-100 text-gray-400 uppercase tracking-wider text-[10px]">
-                            {poVisibleColumns.includes('poNumber') && <th className="py-3 px-4 font-bold">PO Number & Date</th>}
-                            {poVisibleColumns.includes('requisitionRef') && <th className="py-3 px-4 font-bold">Linked Requisition</th>}
-                            {poVisibleColumns.includes('vendor') && <th className="py-3 px-4 font-bold">Vendor / Supplier</th>}
-                            {poVisibleColumns.includes('qtyRate') && <th className="py-3 px-4 font-bold">Lines & Total Qty</th>}
-                            {poVisibleColumns.includes('netAmount') && <th className="py-3 px-4 font-bold">Total Amount (INR)</th>}
-                            {poVisibleColumns.includes('deliveryDue') && <th className="py-3 px-4 font-bold">Delivery Due</th>}
-                            {poVisibleColumns.includes('buyer') && <th className="py-3 px-4 font-bold">Buyer</th>}
-                            {poVisibleColumns.includes('status') && <th className="py-3 px-4 font-bold">Status</th>}
-                            {poVisibleColumns.includes('actions') && <th className="py-3 px-4 font-bold text-right">Actions</th>}
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-gray-100">
-                          {paginatedPOs.map((po) => {
-                            const linesCount = po.lines?.length || 4;
-                            const totalQty = po.totalQuantity || po.lines?.reduce((sum, l) => sum + (l.orderedQty || 0), 0) || po.quantity || 24;
-                            const totalVal = po.totalAmount || po.lines?.reduce((sum, l) => sum + (l.totalAmount || 0), 0) || 0;
-                            const subtotalVal = po.subtotal || po.lines?.reduce((sum, l) => sum + (l.subtotal || 0), 0) || (totalVal / 1.18);
-
-                            return (
-                              <tr key={po.id || po.poNumber} className="hover:bg-gray-50/80 transition-colors">
-                                {poVisibleColumns.includes('poNumber') && (
-                                  <td className="py-3.5 px-4 whitespace-nowrap">
-                                    <div className="flex items-center gap-2">
-                                      <span className="font-mono font-bold text-gray-900">{po.poNumber || po.id}</span>
-                                      {po.id && po.id !== po.poNumber && (
-                                        <span className="px-1.5 py-0.2 rounded bg-gray-100 text-gray-600 font-mono text-[10px]">
-                                          {po.id}
+                  {/* TAB: PENDING PURCHASE ORDERS TABLE */}
+                  {creatorSubSection === 'pending-pos' ? (
+                    <div className="space-y-4">
+                      {pendingPos.length === 0 ? (
+                        <EmptyState
+                          title="No Pending Purchase Orders"
+                          description="All purchase orders have been authorized and dispatched to supplier pipelines."
+                          icon={ShieldCheck}
+                        />
+                      ) : (
+                        <div className="overflow-x-auto rounded-2xl border border-gray-200/80">
+                          <table className="w-full text-left text-xs">
+                            <thead className="bg-gray-50/80 text-gray-600 font-bold uppercase text-[10px] tracking-wider border-b border-gray-200/80">
+                              <tr>
+                                {poVisibleColumns.includes('poNumber') && <th className="py-3 px-4">PO Number & Date</th>}
+                                {poVisibleColumns.includes('requisitionRef') && <th className="py-3 px-4">Linked Requisition</th>}
+                                {poVisibleColumns.includes('vendor') && <th className="py-3 px-4">Vendor / Supplier</th>}
+                                {poVisibleColumns.includes('qtyRate') && <th className="py-3 px-4">Lines & Total Qty</th>}
+                                {poVisibleColumns.includes('netAmount') && <th className="py-3 px-4">Total Amount (INR)</th>}
+                                {poVisibleColumns.includes('deliveryDue') && <th className="py-3 px-4">Delivery Due</th>}
+                                {poVisibleColumns.includes('buyer') && <th className="py-3 px-4">Buyer</th>}
+                                {poVisibleColumns.includes('status') && <th className="py-3 px-4">Status</th>}
+                                {poVisibleColumns.includes('actions') && <th className="py-3 px-4 text-right">Actions</th>}
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-gray-100 text-gray-700 font-medium">
+                              {pendingPos.map((po) => {
+                                const totalAmt = Number(po.totalAmount) || (Number(po.quantity || 0) * Number(po.rate || 0));
+                                const linesCount = po.lines?.length || 4;
+                                const totalQty = po.totalQuantity || po.lines?.reduce((sum, l) => sum + (l.orderedQty || 0), 0) || po.quantity || 24;
+                                return (
+                                  <tr key={po.id || po.poNumber} className="hover:bg-amber-50/40 transition-colors">
+                                    {poVisibleColumns.includes('poNumber') && (
+                                      <td className="py-3 px-4">
+                                        <div className="font-bold text-blue-900">{po.poNumber}</div>
+                                        <div className="text-[10px] text-gray-400 mt-0.5">{po.orderDate ? new Date(po.orderDate).toLocaleDateString('en-IN') : 'Recent'}</div>
+                                      </td>
+                                    )}
+                                    {poVisibleColumns.includes('requisitionRef') && (
+                                      <td className="py-3 px-4 font-mono font-bold text-purple-700 text-[11px]">
+                                        {po.requisitionNo || po.requisitionId || po.prNumber || 'Direct Requirement'}
+                                      </td>
+                                    )}
+                                    {poVisibleColumns.includes('vendor') && (
+                                      <td className="py-3 px-4">
+                                        <div className="font-bold text-gray-900">{po.vendorName || 'Apex Mechanical Works'}</div>
+                                        <div className="text-[10px] font-mono text-gray-400">{po.vendorCode || 'VEN002'}</div>
+                                      </td>
+                                    )}
+                                    {poVisibleColumns.includes('qtyRate') && (
+                                      <td className="py-3 px-4">
+                                        <div className="font-bold text-gray-900">{linesCount} Line Items</div>
+                                        <div className="text-[10px] text-gray-500 font-mono mt-0.5">{totalQty} NOS Total</div>
+                                      </td>
+                                    )}
+                                    {poVisibleColumns.includes('netAmount') && (
+                                      <td className="py-3 px-4 font-bold text-blue-900">
+                                        ₹{totalAmt.toLocaleString('en-IN')}
+                                      </td>
+                                    )}
+                                    {poVisibleColumns.includes('deliveryDue') && (
+                                      <td className="py-3 px-4 text-gray-600 font-mono text-[11px]">
+                                        {po.expectedDeliveryDate || '2026-02-19'}
+                                      </td>
+                                    )}
+                                    {poVisibleColumns.includes('buyer') && (
+                                      <td className="py-3 px-4 font-medium text-gray-800">
+                                        {po.createdBy || po.buyer || 'Purchase Staff'}
+                                      </td>
+                                    )}
+                                    {poVisibleColumns.includes('status') && (
+                                      <td className="py-3 px-4">
+                                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200">
+                                          <Clock className="w-3 h-3" />
+                                          Pending Approval
                                         </span>
-                                      )}
-                                    </div>
-                                    <div className="text-[11px] text-gray-400 flex items-center gap-1 mt-0.5">
-                                      <Calendar className="w-3 h-3" />
-                                      <span>{po.orderDate || '2026-02-04'}</span>
-                                    </div>
-                                  </td>
-                                )}
-
-                                {poVisibleColumns.includes('requisitionRef') && (
-                                  <td className="py-3.5 px-4">
-                                    <span className="px-2 py-0.5 rounded-full bg-purple-50 text-purple-700 font-mono font-bold text-[11px] border border-purple-200">
-                                      {po.requisitionId || 'PR0001'}
-                                    </span>
-                                    <div className="text-[11px] text-gray-400 mt-0.5 font-mono">
-                                      {po.requisitionNo || `PR-2026-${String(po.requisitionId || '0001').replace('PR', '')}`}
-                                    </div>
-                                  </td>
-                                )}
-
-                                {poVisibleColumns.includes('vendor') && (
-                                  <td className="py-3.5 px-4">
-                                    <div className="font-semibold text-gray-900">{po.vendorName || 'Lakshmi Precision Castings'}</div>
-                                    <div className="text-[11px] text-gray-500 font-mono mt-0.5 flex items-center gap-1">
-                                      <Building2 className="w-3 h-3 text-gray-400" />
-                                      <span>{po.partnerId || po.vendorCode || 'VEN002'} • {po.shipTo || 'Bangalore Plant'}</span>
-                                    </div>
-                                  </td>
-                                )}
-
-                                {poVisibleColumns.includes('qtyRate') && (
-                                  <td className="py-3.5 px-4">
-                                    <div className="font-bold text-gray-900">{linesCount} Line Items</div>
-                                    <div className="text-[11px] text-gray-500 font-mono mt-0.5">
-                                      {totalQty} NOS Total
-                                    </div>
-                                  </td>
-                                )}
-
-                                {poVisibleColumns.includes('netAmount') && (
-                                  <td className="py-3.5 px-4">
-                                    <div className="font-mono font-bold text-gray-900">
-                                      ₹{totalVal.toLocaleString('en-IN')}
-                                    </div>
-                                    <div className="text-[10px] text-gray-400 mt-0.5 font-mono">
-                                      Sub: ₹{Math.round(subtotalVal).toLocaleString('en-IN')} + 18% GST
-                                    </div>
-                                  </td>
-                                )}
-
-                                {poVisibleColumns.includes('deliveryDue') && (
-                                  <td className="py-3.5 px-4 font-mono text-gray-600 text-[11px]">
-                                    {po.expectedDeliveryDate || '2026-02-19'}
-                                  </td>
-                                )}
-
-                                {poVisibleColumns.includes('buyer') && (
-                                  <td className="py-3.5 px-4">
-                                    <div className="font-medium text-gray-800">{po.buyer || po.createdBy || 'Authorized Buyer'}</div>
-                                    <div className="text-[10px] text-gray-400">{po.paymentTerms || 'Net 30'}</div>
-                                  </td>
-                                )}
-
-                                {poVisibleColumns.includes('status') && (
-                                  <td className="py-3.5 px-4">
-                                    <StatusBadge status={po.status || 'SENT_TO_SUPPLIER'} />
-                                    {po.deletionReason && (
-                                      <p className="text-[10px] text-rose-600 mt-1 max-w-[160px] truncate" title={po.deletionReason}>
-                                        Reason: {po.deletionReason}
-                                      </p>
+                                      </td>
                                     )}
-                                    {(po.status === 'REJECTED' || (po.status || '').toUpperCase() === 'REJECTED') && po.rejectionReason && (
-                                      <p className="text-[10px] text-rose-600 mt-1 max-w-[150px] truncate" title={po.rejectionReason}>
-                                        {po.rejectionReason}
-                                      </p>
-                                    )}
-                                  </td>
-                                )}
-
-                                {poVisibleColumns.includes('actions') && (
-                                  <td className="py-3.5 px-4 text-right">
-                                    <div className="flex items-center justify-end gap-1.5">
-                                      <button
-                                        type="button"
-                                        onClick={() => setSelectedPoDetails(po)}
-                                        title="View PO Breakdown & Lines"
-                                        className="p-1.5 text-gray-500 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-all cursor-pointer"
-                                      >
-                                        <Eye className="w-4 h-4" />
-                                      </button>
-
-                                      {poFilter === 'DELETED' ? (
-                                        <button
-                                          type="button"
-                                          onClick={() => {
-                                            restorePO(po.id || po.poNumber);
-                                            setFeedback({ type: 'success', text: `Purchase Order ${po.poNumber} restored to active pipeline.` });
-                                          }}
-                                          className="px-2.5 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-lg text-xs font-semibold flex items-center gap-1 transition-all cursor-pointer"
-                                        >
-                                          <Undo2 className="w-3.5 h-3.5" />
-                                          <span>Restore</span>
-                                        </button>
-                                      ) : (
-                                        <>
-                                          {po.status === 'PENDING_APPROVAL' && canApprove && (
+                                    {poVisibleColumns.includes('actions') && (
+                                      <td className="py-3 px-4 text-right">
+                                        <div className="flex items-center justify-end gap-1.5">
+                                          <button
+                                            type="button"
+                                            onClick={() => setSelectedPoDetails(po)}
+                                            title="View Full PO Breakdown"
+                                            className="p-1.5 text-gray-500 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-all cursor-pointer"
+                                          >
+                                            <Eye className="w-4 h-4" />
+                                          </button>
+                                          {canApprovePo ? (
                                             <>
                                               <button
                                                 type="button"
                                                 onClick={() => handleApprovePO(po.id || po.poNumber)}
-                                                className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold flex items-center gap-1 shadow-2xs transition-all cursor-pointer"
+                                                className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold flex items-center gap-1 shadow-2xs transition-all cursor-pointer"
                                               >
                                                 <Check className="w-3.5 h-3.5" />
                                                 <span>Approve</span>
@@ -5006,559 +3537,1984 @@ export const PurchasePortal = ({
                                               <button
                                                 type="button"
                                                 onClick={() => { setRejectPoModalData(po); setPoRejectionReasonInput(''); }}
-                                                className="px-2 py-1 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg text-xs font-semibold flex items-center gap-1 transition-all cursor-pointer"
+                                                className="px-2.5 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg text-xs font-semibold flex items-center gap-1 transition-all cursor-pointer"
+                                              >
+                                                <X className="w-3.5 h-3.5" />
+                                                <span>Reject</span>
+                                              </button>
+                                            </>
+                                          ) : (
+                                            <span className="px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-bold whitespace-nowrap">
+                                              Pending CEO Approval
+                                            </span>
+                                          )}
+                                        </div>
+                                      </td>
+                                    )}
+                                  </tr>
+                                );
+                              })}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    /* TAB: PENDING REQUISITIONS TABLE */
+                    <div className="space-y-4">
+                      {pendingPrs.length === 0 ? (
+                        <EmptyState
+                          title="No Pending Requisitions"
+                          description="All material requisitions have been reviewed and authorized by the Purchase Manager."
+                          icon={ShieldCheck}
+                        />
+                      ) : (
+                        <div className="overflow-x-auto rounded-2xl border border-gray-200/80">
+                          <table className="w-full text-left text-xs">
+                            <thead className="bg-gray-50/80 text-gray-600 font-bold uppercase text-[10px] tracking-wider border-b border-gray-200/80">
+                              <tr>
+                                {prVisibleColumns.includes('prNumber') && <th className="py-3 px-4">PR Number & Date</th>}
+                                {prVisibleColumns.includes('parentAssembly') && <th className="py-3 px-4">Parent Assembly & BOM</th>}
+                                {prVisibleColumns.includes('department') && <th className="py-3 px-4">Department & Plant</th>}
+                                {prVisibleColumns.includes('priority') && <th className="py-3 px-4">Priority</th>}
+                                {prVisibleColumns.includes('linesValue') && <th className="py-3 px-4">Lines & Est. Value</th>}
+                                {prVisibleColumns.includes('status') && <th className="py-3 px-4">Status</th>}
+                                {prVisibleColumns.includes('requestedBy') && <th className="py-3 px-4">Requested By</th>}
+                                {prVisibleColumns.includes('actions') && <th className="py-3 px-4 text-right">Actions</th>}
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-gray-100 text-gray-700 font-medium">
+                              {pendingPrs.map((pr) => {
+                                const totalAmt = (pr.lines || []).reduce((acc, l) => acc + (Number(l.totalAmountEstimate || l.estimatedTotal || 0) || (Number(l.requestedQty || 0) * Number(l.unitCostEstimate || 0))), 0);
+                                const totalQty = (pr.lines || []).reduce((acc, l) => acc + (Number(l.requestedQty) || 0), 0);
+                                return (
+                                  <tr key={pr.id || pr.requisitionNo} className="hover:bg-amber-50/40 transition-colors">
+                                    {prVisibleColumns.includes('prNumber') && (
+                                      <td className="py-3 px-4">
+                                        <div className="font-bold text-gray-900">{pr.requisitionNo}</div>
+                                        <div className="text-[10px] text-gray-400 mt-0.5">Need: {pr.requiredDate || 'Immediate'}</div>
+                                      </td>
+                                    )}
+                                    {prVisibleColumns.includes('parentAssembly') && (
+                                      <td className="py-3 px-4">
+                                        <div className="font-bold text-purple-900">{pr.parentBomCode || 'BOM-PUMP-1530'}</div>
+                                        <div className="text-[10px] text-gray-500 truncate max-w-xs">{pr.productModel || pr.purpose || 'Production Assembly'}</div>
+                                      </td>
+                                    )}
+                                    {prVisibleColumns.includes('department') && (
+                                      <td className="py-3 px-4">
+                                        <span className="font-semibold text-gray-800">{pr.department || 'Production'}</span>
+                                        <div className="mt-0.5">
+                                          <span className="text-[10px] text-gray-400">{pr.plant || 'Bangalore Plant'}</span>
+                                        </div>
+                                      </td>
+                                    )}
+                                    {prVisibleColumns.includes('priority') && (
+                                      <td className="py-3 px-4">
+                                        <span className={`text-[9px] font-black px-1.5 py-0.2 rounded-full uppercase ${(pr.priority || '').toUpperCase() === 'HIGH' || (pr.priority || '').toUpperCase() === 'URGENT'
+                                          ? 'bg-rose-100 text-rose-800'
+                                          : 'bg-blue-100 text-blue-800'
+                                          }`}>
+                                          {pr.priority || 'NORMAL'}
+                                        </span>
+                                      </td>
+                                    )}
+                                    {prVisibleColumns.includes('linesValue') && (
+                                      <td className="py-3 px-4">
+                                        <div className="font-mono font-bold text-gray-900">₹{totalAmt.toLocaleString('en-IN')}</div>
+                                        <div className="text-[10px] text-gray-400">{(pr.lines || []).length} items • {totalQty} units</div>
+                                      </td>
+                                    )}
+                                    {prVisibleColumns.includes('status') && (
+                                      <td className="py-3 px-4">
+                                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200">
+                                          <Clock className="w-3 h-3" />
+                                          Pending Approval
+                                        </span>
+                                      </td>
+                                    )}
+                                    {prVisibleColumns.includes('requestedBy') && (
+                                      <td className="py-3 px-4">
+                                        <div className="font-semibold text-gray-900">{pr.createdBy || 'Purchase Staff'}</div>
+                                        <div className="text-[10px] text-gray-400">{pr.createdAt ? new Date(pr.createdAt).toLocaleDateString('en-IN') : 'Recent'}</div>
+                                      </td>
+                                    )}
+                                    {prVisibleColumns.includes('actions') && (
+                                      <td className="py-3 px-4 text-right">
+                                        <div className="flex items-center justify-end gap-1.5">
+                                          <button
+                                            type="button"
+                                            onClick={() => setSelectedPrDetails(pr)}
+                                            title="View Full Requisition Specs"
+                                            className="p-1.5 text-gray-500 hover:text-purple-700 hover:bg-purple-50 rounded-lg transition-all cursor-pointer"
+                                          >
+                                            <Eye className="w-4 h-4" />
+                                          </button>
+                                          {canApprove && (
+                                            <>
+                                              <button
+                                                type="button"
+                                                onClick={() => handleApprovePrAction(pr)}
+                                                className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold flex items-center gap-1 shadow-2xs transition-all cursor-pointer"
+                                              >
+                                                <Check className="w-3.5 h-3.5" />
+                                                <span>Approve</span>
+                                              </button>
+                                              <button
+                                                type="button"
+                                                onClick={() => setRejectPrModalData(pr)}
+                                                className="px-2.5 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg text-xs font-semibold flex items-center gap-1 transition-all cursor-pointer"
                                               >
                                                 <X className="w-3.5 h-3.5" />
                                                 <span>Reject</span>
                                               </button>
                                             </>
                                           )}
-
-                                          {po.status === 'REJECTED' && (
-                                            <button
-                                              type="button"
-                                              onClick={() => { setResubmitPoModalData(po); setResubmitPoNote(''); }}
-                                              className="px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold flex items-center gap-1 shadow-2xs transition-all cursor-pointer"
-                                              title="Rectify & Resubmit Purchase Order"
-                                            >
-                                              <RotateCw className="w-3.5 h-3.5" />
-                                              <span>Fix & Resubmit</span>
-                                            </button>
-                                          )}
-
-                                          {isPurchaseManager && po.status !== 'DELETED' && (
-                                            <button
-                                              type="button"
-                                              onClick={() => {
-                                                setDeletePoConfirmData(po);
-                                                setDeletePoReasonInput('');
-                                              }}
-                                              title="Delete PO"
-                                              className="p-1.5 text-gray-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-all cursor-pointer"
-                                            >
-                                              <Trash2 className="w-3.5 h-3.5" />
-                                            </button>
-                                          )}
-                                        </>
-                                      )}
-                                    </div>
-                                  </td>
-                                )}
-                              </tr>
-                            );
-                          })}
-                        </tbody>
-                      </table>
+                                        </div>
+                                      </td>
+                                    )}
+                                  </tr>
+                                );
+                              })}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
                     </div>
-
-                    {/* Pagination */}
-                    {filteredPOs.length > 0 && (
-                      <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-4 border-t border-gray-100 text-xs text-gray-500">
-                        <div>
-                          Showing <span className="font-bold text-gray-900">{Math.min((poPage - 1) * poPageSize + 1, filteredPOs.length)}</span> to{' '}
-                          <span className="font-bold text-gray-900">{Math.min(poPage * poPageSize, filteredPOs.length)}</span> of{' '}
-                          <span className="font-bold text-gray-900">{filteredPOs.length}</span> purchase orders (10 per page)
-                        </div>
-                        <div className="flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => setPoPage(p => Math.max(p - 1, 1))}
-                            disabled={poPage === 1}
-                            className="px-3 py-1.5 rounded-xl border border-gray-200 bg-white hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed font-semibold text-gray-700 shadow-2xs transition-all cursor-pointer"
-                          >
-                            Previous
-                          </button>
-                          {Array.from({ length: poTotalPages }, (_, i) => i + 1).map((pageNum) => (
-                            <button
-                              key={pageNum}
-                              type="button"
-                              onClick={() => setPoPage(pageNum)}
-                              className={`w-8 h-8 rounded-xl font-bold text-xs transition-all cursor-pointer ${
-                                poPage === pageNum
-                                  ? 'bg-[#272727] text-white shadow-xs'
-                                  : 'border border-gray-200 bg-white hover:bg-gray-50 text-gray-700'
-                              }`}
-                            >
-                              {pageNum}
-                            </button>
-                          ))}
-                          <button
-                            type="button"
-                            onClick={() => setPoPage(p => Math.min(p + 1, poTotalPages))}
-                            disabled={poPage === poTotalPages}
-                            className="px-3 py-1.5 rounded-xl border border-gray-200 bg-white hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed font-semibold text-gray-700 shadow-2xs transition-all cursor-pointer"
-                          >
-                            Next
-                          </button>
-                        </div>
-                      </div>
-                    )}
-                  </>
-                )}
-              </div>
-            )}
-
-        {/* TAB 2: SUPPLIER DIRECTORY & PARTNER MASTER */}
-        {(activeTab === 'vendors' || activeTab === 'suppliers') && (
-          <div className="bg-white rounded-[28px] border border-[#EBEBEB] p-4 sm:p-6 shadow-finsera space-y-4">
-            {/* Universal Back Navigation Bar */}
-            <div className="flex items-center justify-between pb-3 border-b border-gray-100 flex-wrap gap-2 animate-in fade-in">
-              <div className="flex items-center gap-2 flex-wrap">
-                {/* Back to Overview */}
-                <button
-                  type="button"
-                  onClick={() => handleCreatorNav('overview')}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-purple-50 text-gray-700 hover:text-purple-900 border border-gray-200 text-xs font-bold transition-all active:scale-95 cursor-pointer shadow-2xs group"
-                  title="Back to Overview Dashboard"
-                >
-                  <ArrowLeft className="w-3.5 h-3.5 text-gray-500 group-hover:-translate-x-1 transition-transform group-hover:text-purple-600" />
-                  <span>Back to Overview</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => handleCreatorNav('requisitions', 'all')}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-purple-50 text-purple-700 hover:text-purple-900 border border-purple-200 text-xs font-bold transition-all active:scale-95 cursor-pointer shadow-2xs group"
-                  title="Go to Purchase Requisitions"
-                >
-                  <FileText className="w-3.5 h-3.5 text-purple-600" />
-                  <span>Go to PRs</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => handleCreatorNav('orders', 'all')}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-indigo-50 text-indigo-700 hover:text-indigo-900 border border-indigo-200 text-xs font-bold transition-all active:scale-95 cursor-pointer shadow-2xs group"
-                  title="Go to Purchase Orders"
-                >
-                  <ShoppingCart className="w-3.5 h-3.5 text-indigo-600" />
-                  <span>Go to POs</span>
-                </button>
-              </div>
-
-              <div className="flex items-center gap-2 text-xs text-gray-500 font-semibold">
-                <span className="font-mono text-[11px] text-gray-400 capitalize">
-                  Suppliers & Partners Directory
-                </span>
-              </div>
-            </div>
-
-            {/* Header with Title and Right Controls */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-gray-100">
-              <div>
-                <div className="flex items-center gap-2">
-                  <h3 className="text-base sm:text-lg font-bold text-[#1F1F1F]">Suppliers & Partners Directory</h3>
-                  <span className="px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-800 text-[11px] font-bold">
-                    {displayVendors.length} Partners
-                  </span>
-                </div>
-                <p className="text-xs text-[#888888] mt-0.5">
-                  Official supplier register, subcontractor partners, quality compliance ratings & commercial terms.
-                </p>
-              </div>
-
-              {/* Controls: Search, Filter Columns, Refresh & Register */}
-              <div className="flex items-center gap-2 flex-wrap">
-                <div className="relative w-64">
-                  <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-                  <input
-                    type="text"
-                    value={partnerSearchQuery}
-                    onChange={(e) => { setPartnerSearchQuery(e.target.value); setPartnerPage(1); }}
-                    placeholder="Search code, name, city, GSTIN..."
-                    className="w-full pl-9 pr-3 py-1.5 bg-gray-50 border border-gray-200 rounded-full text-xs text-gray-800 placeholder-gray-400 focus:outline-none focus:border-[#272727] focus:bg-white"
-                  />
-                  {partnerSearchQuery && (
-                    <button
-                      type="button"
-                      onClick={() => { setPartnerSearchQuery(''); setPartnerPage(1); }}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 cursor-pointer"
-                    >
-                      <X className="w-3 h-3" />
-                    </button>
                   )}
                 </div>
-
-                <ColumnVisibilityDropdown
-                  columns={PARTNER_COLUMNS_DEF}
-                  visibleKeys={partnerVisibleColumns}
-                  onToggleKey={(key) => {
-                    setPartnerVisibleColumns(prev =>
-                      prev.includes(key)
-                        ? (prev.length > 1 ? prev.filter(k => k !== key) : prev)
-                        : [...prev, key]
-                    );
-                  }}
-                  onShowAll={() => setPartnerVisibleColumns(PARTNER_COLUMNS_DEF.map(c => c.key))}
-                  onReset={() => setPartnerVisibleColumns(PARTNER_COLUMNS_DEF.map(c => c.key))}
-                  label="Filter Columns"
-                />
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    useErpStore.getState().reloadFromStorage();
-                    setFeedback({ type: 'success', text: 'Partner directory refreshed from live store.' });
-                  }}
-                  title="Refresh Partners"
-                  className="p-2 border border-gray-200 rounded-xl hover:bg-gray-50 text-gray-600 transition-all cursor-pointer shadow-2xs"
-                >
-                  <RotateCw className="w-4 h-4" />
-                </button>
-
-                {canCreate && (
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('create-vendor')}
-                    className="flex items-center gap-1.5 px-4 py-1.5 bg-gradient-to-r from-blue-600 to-indigo-700 text-white rounded-full text-xs font-bold shadow-md hover:opacity-95 transition-all active:scale-95 cursor-pointer"
-                  >
-                    <Plus className="w-4 h-4" />
-                    <span>Register Partner</span>
-                  </button>
-                )}
-              </div>
-            </div>
-
-            {/* Table */}
-            {filteredPartners.length === 0 ? (
-              <EmptyState
-                icon={Building2}
-                title="No Partners Found"
-                description={partnerSearchQuery ? "No suppliers or subcontractors matched your search." : "Zero partner records registered."}
-                actionLabel={canCreate ? 'Register First Partner' : null}
-                onAction={() => setActiveTab('create-vendor')}
-              />
-            ) : (
-              <div className="overflow-x-auto rounded-2xl border border-gray-100">
-                <table className="w-full text-left text-xs">
-                  <thead>
-                    <tr className="bg-gray-50/70 border-b border-gray-100 text-gray-400 uppercase tracking-wider text-[10px]">
-                      {partnerVisibleColumns.includes('partnerName') && <th className="py-3 px-4">Partner Code & Company</th>}
-                      {partnerVisibleColumns.includes('category') && <th className="py-3 px-4">Capabilities & Type</th>}
-                      {partnerVisibleColumns.includes('contact') && <th className="py-3 px-4">Contact Person & Phone</th>}
-                      {partnerVisibleColumns.includes('email') && <th className="py-3 px-4">Email Address</th>}
-                      {partnerVisibleColumns.includes('location') && <th className="py-3 px-4">Location</th>}
-                      {partnerVisibleColumns.includes('gstin') && <th className="py-3 px-4">Terms & GSTIN</th>}
-                      {partnerVisibleColumns.includes('status') && <th className="py-3 px-4">Status</th>}
-                      {partnerVisibleColumns.includes('actions') && <th className="py-3 px-4 text-right">Actions</th>}
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-gray-100 bg-white">
-                    {paginatedPartners.map((v) => {
-                      const isSub = (v.partner_type || '').toLowerCase() === 'subcontractor' || (v.code || '').startsWith('SUB');
-                      const rawStatus = String(v.status || v.partner_status || 'PENDING_APPROVAL').toUpperCase();
-                      const isApproved = rawStatus === 'APPROVED' || rawStatus === 'ACTIVE';
-                      const isRejectedOrBlocked = rawStatus === 'REJECTED' || rawStatus === 'BLOCKED' || rawStatus === 'BLACKLISTED';
-                      const statusLabel = isApproved ? 'Approved' : (rawStatus === 'BLOCKED' ? 'Blocked' : rawStatus === 'REJECTED' ? 'Rejected' : 'Pending Approval');
-                      return (
-                        <tr key={v.id || v.code} className="hover:bg-gray-50/70 transition-colors">
-                          {partnerVisibleColumns.includes('partnerName') && (
-                            <td className="py-3.5 px-4 whitespace-nowrap">
-                              <div className="flex items-center gap-2">
-                                <span className="px-2 py-0.5 rounded-md bg-gray-100 border border-gray-200 font-mono font-bold text-[#272727]">
-                                  {v.code || v.partner_code || v.id}
-                                </span>
-                                <span className="font-bold text-gray-900">{v.name || v.partner_name}</span>
-                              </div>
-                            </td>
-                          )}
-
-                          {partnerVisibleColumns.includes('category') && (
-                            <td className="py-3.5 px-4 text-gray-700 max-w-xs truncate">
-                              <div className="flex items-center gap-2">
-                                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                                  isSub
-                                    ? 'bg-purple-50 text-purple-700 border border-purple-200'
-                                    : 'bg-blue-50 text-blue-700 border border-blue-200'
-                                }`}>
-                                  {isSub ? 'Subcontractor' : 'Supplier'}
-                                </span>
-                                <span className="truncate">{v.category || (isSub ? 'Outside Processing & Machining' : 'Raw Materials & Components')}</span>
-                              </div>
-                            </td>
-                          )}
-
-                          {partnerVisibleColumns.includes('contact') && (
-                            <td className="py-3.5 px-4 whitespace-nowrap text-gray-600">
-                              <div className="font-medium text-gray-800">{v.contactPerson || v.contact_person || 'Purchase Desk'}</div>
-                              <div className="text-[11px] text-gray-400 font-mono">{v.phone || v.contactPhone || '—'}</div>
-                            </td>
-                          )}
-
-                          {partnerVisibleColumns.includes('email') && (
-                            <td className="py-3.5 px-4 whitespace-nowrap text-[11px] text-blue-600 font-mono">
-                              {v.email || '—'}
-                            </td>
-                          )}
-
-                          {partnerVisibleColumns.includes('location') && (
-                            <td className="py-3.5 px-4 whitespace-nowrap text-gray-600">
-                              <div className="font-semibold text-gray-800">{v.city || 'Bengaluru'}</div>
-                              <div className="text-[10px] text-gray-400">{v.state || 'Karnataka'}, {v.country || 'India'}</div>
-                            </td>
-                          )}
-
-                          {partnerVisibleColumns.includes('gstin') && (
-                            <td className="py-3.5 px-4 whitespace-nowrap font-mono text-[11px] text-gray-700">
-                              <div>{v.paymentTerms || v.payment_terms || 'Net 30'} • {v.currency || 'INR'}</div>
-                              <div className="text-[10px] text-gray-400">GST: {v.gstin || '—'}</div>
-                            </td>
-                          )}
-
-                          {partnerVisibleColumns.includes('status') && (
-                            <td className="py-3.5 px-4 whitespace-nowrap">
-                              <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
-                                isApproved
-                                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                                  : isRejectedOrBlocked
-                                    ? 'bg-rose-50 text-rose-700 border-rose-200'
-                                    : 'bg-amber-50 text-amber-700 border-amber-200'
-                              }`}>
-                                <span className={`w-1.5 h-1.5 rounded-full ${isApproved ? 'bg-emerald-500' : isRejectedOrBlocked ? 'bg-rose-500' : 'bg-amber-500 animate-pulse'}`} />
-                                <span>{statusLabel}</span>
-                              </span>
-                            </td>
-                          )}
-
-                          {partnerVisibleColumns.includes('actions') && (
-                            <td className="py-3.5 px-4 text-right whitespace-nowrap">
-                              <div className="flex items-center justify-end gap-1.5">
-                                <button
-                                  onClick={() => setSelectedPartnerDetails(v)}
-                                  title="View Partner Details"
-                                  className="p-1.5 rounded-lg bg-gray-50 hover:bg-gray-200 text-gray-700 transition-colors cursor-pointer"
-                                >
-                                  <Eye className="w-3.5 h-3.5" />
-                                </button>
-
-                                {v.status === 'PENDING_APPROVAL' && canApprove && (
-                                  <button
-                                    onClick={() => handleApproveVendor(v.id)}
-                                    className="px-2.5 py-1 bg-emerald-600 text-white rounded-lg text-xs font-bold hover:bg-emerald-700 shadow-2xs transition-all cursor-pointer"
-                                  >
-                                    Approve
-                                  </button>
-                                )}
-                              </div>
-                            </td>
-                          )}
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            )}
-
-            {/* Pagination */}
-            {filteredPartners.length > 0 && (
-              <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-4 border-t border-gray-100 text-xs text-gray-500">
-                <div>
-                  Showing <span className="font-bold text-gray-900">{Math.min((partnerPage - 1) * partnerPageSize + 1, filteredPartners.length)}</span> to{' '}
-                  <span className="font-bold text-gray-900">{Math.min(partnerPage * partnerPageSize, filteredPartners.length)}</span> of{' '}
-                  <span className="font-bold text-gray-900">{filteredPartners.length}</span> partners (10 per page)
-                </div>
-
-                <div className="flex items-center gap-1.5">
-                  <button
-                    onClick={() => setPartnerPage(p => Math.max(1, p - 1))}
-                    disabled={partnerPage === 1}
-                    className="p-1.5 rounded-lg border border-gray-200 hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed text-gray-700 transition-all cursor-pointer"
-                  >
-                    <ChevronLeft className="w-4 h-4" />
-                  </button>
-                  <span className="px-3 py-1 font-mono font-bold text-gray-800 bg-gray-50 rounded-lg border border-gray-200 text-xs">
-                    {partnerPage} / {totalPartnerPages}
-                  </span>
-                  <button
-                    onClick={() => setPartnerPage(p => Math.min(totalPartnerPages, p + 1))}
-                    disabled={partnerPage === totalPartnerPages}
-                    className="p-1.5 rounded-lg border border-gray-200 hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed text-gray-700 transition-all cursor-pointer"
-                  >
-                    <ChevronRight className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
-            )}
-
-          </div>
-        )}
-
-
-
-        {/* TAB 4: REGISTER VENDOR FORM */}
-        {activeTab === 'create-vendor' && (
-          <div className="bg-white rounded-[28px] border border-[#EBEBEB] p-7 shadow-finsera max-w-4xl mx-auto">
-            <div className="flex items-center justify-between pb-4 mb-6 border-b border-gray-100">
-              <div>
-                <h3 className="text-lg font-bold text-[#1F1F1F]">Register Vendor Master</h3>
-                <p className="text-xs text-[#888888]">Vendor master belongs exclusively to Purchase department.</p>
-              </div>
-              <button onClick={() => setActiveTab('vendors')} className="text-xs text-gray-500 hover:text-black">Cancel</button>
-            </div>
-
-            <form onSubmit={handleCreateVendor} className="space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div>
-                  <label className="block text-xs font-semibold text-gray-700 mb-1">
-                    Vendor Code *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="e.g. VND-ST-01"
-                    value={vendorForm.code}
-                    onChange={(e) => setVendorForm({ ...vendorForm, code: e.target.value.toUpperCase() })}
-                    className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-300 rounded-xl text-xs font-mono font-bold focus:outline-none focus:border-[#272727]"
-                  />
-                </div>
-
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-semibold text-gray-700 mb-1">
-                    Vendor Name *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="e.g. Steel Precision Castings Pvt Ltd"
-                    value={vendorForm.name}
-                    onChange={(e) => setVendorForm({ ...vendorForm, name: e.target.value })}
-                    className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-300 rounded-xl text-xs focus:outline-none focus:border-[#272727]"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div>
-                  <label className="block text-xs font-semibold text-gray-700 mb-1">
-                    Vendor Category
-                  </label>
-                  <select
-                    value={vendorForm.category}
-                    onChange={(e) => setVendorForm({ ...vendorForm, category: e.target.value })}
-                    className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-300 rounded-xl text-xs focus:outline-none focus:border-[#272727]"
-                  >
-                    <option value="Raw Materials">Raw Materials (Castings, Forgings)</option>
-                    <option value="Subcontractor / Job Work">Subcontractor / Job Work (Hardening, Grinding)</option>
-                    <option value="Hardware">Fasteners & Standard Hardware</option>
-                    <option value="Packaging">Packaging Materials</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-gray-700 mb-1">
-                    Contact Person
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="e.g. Anil Sharma"
-                    value={vendorForm.contactPerson}
-                    onChange={(e) => setVendorForm({ ...vendorForm, contactPerson: e.target.value })}
-                    className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-300 rounded-xl text-xs focus:outline-none focus:border-[#272727]"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-gray-700 mb-1">
-                    GSTIN Number
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="e.g. 33AABCS1429B1Z8"
-                    value={vendorForm.gstin}
-                    onChange={(e) => setVendorForm({ ...vendorForm, gstin: e.target.value.toUpperCase() })}
-                    className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-300 rounded-xl text-xs font-mono focus:outline-none focus:border-[#272727]"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-semibold text-gray-700 mb-1">
-                    Payment Terms
-                  </label>
-                  <input
-                    type="text"
-                    value={vendorForm.paymentTerms}
-                    onChange={(e) => setVendorForm({ ...vendorForm, paymentTerms: e.target.value })}
-                    className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-300 rounded-xl text-xs focus:outline-none focus:border-[#272727]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-gray-700 mb-1">
-                    Delivery Terms
-                  </label>
-                  <input
-                    type="text"
-                    value={vendorForm.deliveryTerms}
-                    onChange={(e) => setVendorForm({ ...vendorForm, deliveryTerms: e.target.value })}
-                    className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-300 rounded-xl text-xs focus:outline-none focus:border-[#272727]"
-                  />
-                </div>
-              </div>
-
-              <div className="flex items-center justify-end gap-3 pt-4 border-t border-gray-100">
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('vendors')}
-                  className="px-4 py-2 bg-gray-100 text-gray-700 rounded-full text-xs font-semibold hover:bg-gray-200"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-6 py-2.5 bg-[#272727] text-white rounded-full text-xs font-bold hover:bg-black transition-all shadow-md active:scale-95"
-                >
-                  Submit Vendor for Approval
-                </button>
-              </div>
-            </form>
-          </div>
-        )}
-
-        {/* TAB 5: VENDOR-ITEM MAPPINGS */}
-        {activeTab === 'mapping' && (
-          <div className="bg-white rounded-[28px] border border-[#EBEBEB] p-6 shadow-finsera">
-            <h3 className="text-base font-bold text-[#1F1F1F] mb-1">Vendor-Item Technical Mappings</h3>
-            <p className="text-xs text-[#888888] mb-6">Supports multiple approved suppliers for the same technical item.</p>
-
-            {vendorItemMappings.length === 0 ? (
-              <EmptyState
-                icon={Link2}
-                title="No Vendor Mappings Created"
-                description="Zero vendor-to-item mappings registered yet. Create mappings to link approved suppliers with items."
-              />
-            ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                {vendorItemMappings.map((m) => (
-                  <div key={m.id} className="p-4 rounded-2xl border border-gray-200 bg-gray-50/50">
-                    <div className="font-bold text-sm text-[#272727]">{m.vendorName} → {m.itemCode}</div>
-                    <div className="text-xs text-gray-500 mt-1">{m.itemName}</div>
-                    <div className="text-xs font-mono mt-2">Standard Rate: ₹{m.standardRate} • Lead time: {m.leadTimeDays} days</div>
+              ) : creatorNavSection === 'deleted' ? (
+                /* =================================================================== */
+                /* DEDICATED DELETED ITEMS AUDIT TRACKING WORKSPACE (MANAGER ONLY)     */
+                /* =================================================================== */
+                <div className="bg-white rounded-[28px] border border-[#EBEBEB] p-4 sm:p-6 shadow-finsera space-y-4 animate-in fade-in duration-200">
+                  {/* Row 1: Back Navigation */}
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleCreatorNav('overview')}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-bold transition-all shadow-2xs active:scale-95 cursor-pointer shrink-0"
+                      title="Back to Overview Dashboard"
+                    >
+                      <ArrowLeft className="w-3.5 h-3.5 text-gray-600" />
+                      <span>Back to Overview</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleCreatorNav('requisitions', 'all')}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-purple-50 hover:bg-purple-100 text-purple-900 border border-purple-200 text-xs font-bold transition-all shadow-2xs active:scale-95 cursor-pointer shrink-0"
+                      title="Back to Purchase Requisitions"
+                    >
+                      <FileText className="w-3.5 h-3.5 text-purple-700" />
+                      <span>Back to PRs</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleCreatorNav('orders', 'all')}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-indigo-50 hover:bg-indigo-100 text-indigo-900 border border-indigo-200 text-xs font-bold transition-all shadow-2xs active:scale-95 cursor-pointer shrink-0"
+                      title="Back to Purchase Orders"
+                    >
+                      <ShoppingCart className="w-3.5 h-3.5 text-indigo-700" />
+                      <span>Back to POs</span>
+                    </button>
                   </div>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
-          </>
-        )}
+
+                  {/* Row 2: Header with Title, Badge, Subtitle & Subtab Controls */}
+                  <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3 border-b border-gray-100">
+                    <div className="flex items-start gap-3">
+                      <div className="w-10 h-10 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center border border-rose-200 shadow-2xs shrink-0 mt-0.5">
+                        <Trash2 className="w-5 h-5" />
+                      </div>
+                      <div>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <h3 className="text-base sm:text-lg font-bold text-gray-900">
+                            Deleted Items & Requisitions Audit Tracking
+                          </h3>
+                          <span className="px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-900 text-[11px] font-black border border-rose-200">
+                            {deletedPurchaseRequisitions.length + deletedPurchaseOrders.length} Preserved
+                          </span>
+                        </div>
+                        <p className="text-xs text-gray-500 mt-0.5">
+                          Immutable deletion audit trail. Preserves reason, actor, and timestamp. Managers can restore any deleted record to active pipelines.
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 flex-wrap">
+                      {/* Subtab Toggle Buttons */}
+                      <div className="flex items-center gap-1.5 bg-gray-100 p-1 rounded-xl">
+                        <button
+                          type="button"
+                          onClick={() => setCreatorSubSection('prs')}
+                          className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${creatorSubSection !== 'pos'
+                            ? 'bg-white text-rose-900 shadow-2xs'
+                            : 'text-gray-600 hover:text-gray-900'
+                            }`}
+                        >
+                          <ShoppingCart className="w-3.5 h-3.5 text-rose-600" />
+                          <span>Deleted PRs ({deletedPurchaseRequisitions.length})</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setCreatorSubSection('pos')}
+                          className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${creatorSubSection === 'pos'
+                            ? 'bg-white text-rose-900 shadow-2xs'
+                            : 'text-gray-600 hover:text-gray-900'
+                            }`}
+                        >
+                          <Package className="w-3.5 h-3.5 text-rose-600" />
+                          <span>Deleted POs ({deletedPurchaseOrders.length})</span>
+                        </button>
+                      </div>
+
+                      <ColumnVisibilityDropdown
+                        columns={creatorSubSection === 'pos' ? PO_COLUMNS_DEF : PR_COLUMNS_DEF}
+                        visibleKeys={creatorSubSection === 'pos' ? poVisibleColumns : prVisibleColumns}
+                        onToggleKey={(key) => {
+                          if (creatorSubSection === 'pos') {
+                            setPoVisibleColumns(prev => prev.includes(key) ? (prev.length > 1 ? prev.filter(k => k !== key) : prev) : [...prev, key]);
+                          } else {
+                            setPrVisibleColumns(prev => prev.includes(key) ? (prev.length > 1 ? prev.filter(k => k !== key) : prev) : [...prev, key]);
+                          }
+                        }}
+                        onShowAll={() => {
+                          if (creatorSubSection === 'pos') setPoVisibleColumns(PO_COLUMNS_DEF.map(c => c.key));
+                          else setPrVisibleColumns(PR_COLUMNS_DEF.map(c => c.key));
+                        }}
+                        onReset={() => {
+                          if (creatorSubSection === 'pos') setPoVisibleColumns(PO_COLUMNS_DEF.map(c => c.key));
+                          else setPrVisibleColumns(PR_COLUMNS_DEF.map(c => c.key));
+                        }}
+                        label="Filter Columns"
+                      />
+                    </div>
+                  </div>
+
+                  {/* DELETED RECORDS TABLE */}
+                  {creatorSubSection === 'pos' ? (
+                    /* DELETED PURCHASE ORDERS */
+                    <div>
+                      {deletedPurchaseOrders.length === 0 ? (
+                        <EmptyState
+                          title="No Deleted Purchase Orders"
+                          description="No purchase orders have been voided or deleted in this purchase period."
+                          icon={Trash2}
+                        />
+                      ) : (
+                        <div className="overflow-x-auto rounded-2xl border border-gray-200/80">
+                          <table className="w-full text-left text-xs">
+                            <thead className="bg-gray-50/80 text-gray-600 font-bold uppercase text-[10px] tracking-wider border-b border-gray-200/80">
+                              <tr>
+                                {poVisibleColumns.includes('poNumber') && <th className="py-3 px-4">PO Number & Date</th>}
+                                {poVisibleColumns.includes('requisitionRef') && <th className="py-3 px-4">Linked PR</th>}
+                                {poVisibleColumns.includes('vendor') && <th className="py-3 px-4">Vendor / Supplier</th>}
+                                {poVisibleColumns.includes('netAmount') && <th className="py-3 px-4">PO Amount (INR)</th>}
+                                <th className="py-3 px-4 text-rose-700">Deletion Audit (Actor & Reason)</th>
+                                {poVisibleColumns.includes('status') && <th className="py-3 px-4">Status</th>}
+                                <th className="py-3 px-4 text-right">Restore Action</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-gray-100 text-gray-700 font-medium">
+                              {deletedPurchaseOrders.map((po) => {
+                                const totalAmt = Number(po.totalAmount) || (Number(po.quantity || 0) * Number(po.rate || 0)) || 180000;
+                                return (
+                                  <tr key={po.id || po.poNumber} className="hover:bg-rose-50/30 transition-colors">
+                                    {poVisibleColumns.includes('poNumber') && (
+                                      <td className="py-3 px-4">
+                                        <div className="font-bold text-gray-900">{po.poNumber}</div>
+                                        <div className="text-[10px] text-gray-400 mt-0.5">{po.orderDate || 'Past Order'}</div>
+                                      </td>
+                                    )}
+                                    {poVisibleColumns.includes('requisitionRef') && (
+                                      <td className="py-3 px-4 font-mono font-bold text-purple-700 text-[11px]">
+                                        {po.requisitionNo || po.requisitionId || '-'}
+                                      </td>
+                                    )}
+                                    {poVisibleColumns.includes('vendor') && (
+                                      <td className="py-3 px-4">
+                                        <div className="font-bold text-gray-900">{po.vendorName || 'Apex Mechanical'}</div>
+                                        <div className="text-[10px] font-mono text-gray-400">{po.vendorCode || 'VEN002'}</div>
+                                      </td>
+                                    )}
+                                    {poVisibleColumns.includes('netAmount') && (
+                                      <td className="py-3 px-4 font-bold text-gray-900">
+                                        ₹{totalAmt.toLocaleString('en-IN')}
+                                      </td>
+                                    )}
+                                    <td className="py-3 px-4">
+                                      <div className="text-rose-900 font-bold text-[11px]">Deleted by {po.deletedBy || 'Purchase Manager'}</div>
+                                      <div className="text-rose-600 text-[10px] italic mt-0.5">Reason: {po.deletionReason || 'Cancelled / Voided'}</div>
+                                      <div className="text-[9px] text-gray-400 mt-0.5">{po.deletedAt ? new Date(po.deletedAt).toLocaleString('en-IN') : 'Recent'}</div>
+                                    </td>
+                                    {poVisibleColumns.includes('status') && (
+                                      <td className="py-3 px-4">
+                                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-rose-100 text-rose-800 border border-rose-200">
+                                          <Trash2 className="w-3 h-3 text-rose-600" />
+                                          DELETED
+                                        </span>
+                                      </td>
+                                    )}
+                                    <td className="py-3 px-4 text-right">
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          restorePO(po.id || po.poNumber);
+                                          setFeedback({ type: 'success', text: `Purchase Order ${po.poNumber} restored to active pipeline.` });
+                                        }}
+                                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-2xs transition-all active:scale-95 cursor-pointer"
+                                        title="Restore Purchase Order to Active Queue"
+                                      >
+                                        <Undo2 className="w-3.5 h-3.5" />
+                                        <span>Restore PO</span>
+                                      </button>
+                                    </td>
+                                  </tr>
+                                );
+                              })}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    /* DELETED PURCHASE REQUISITIONS */
+                    <div>
+                      {deletedPurchaseRequisitions.length === 0 ? (
+                        <EmptyState
+                          title="No Deleted Requisitions"
+                          description="No material requisitions have been deleted in this purchase period."
+                          icon={Trash2}
+                        />
+                      ) : (
+                        <div className="overflow-x-auto rounded-2xl border border-gray-200/80">
+                          <table className="w-full text-left text-xs">
+                            <thead className="bg-gray-50/80 text-gray-600 font-bold uppercase text-[10px] tracking-wider border-b border-gray-200/80">
+                              <tr>
+                                {prVisibleColumns.includes('prNumber') && <th className="py-3 px-4">PR Number & Date</th>}
+                                {prVisibleColumns.includes('parentAssembly') && <th className="py-3 px-4">Parent BOM / Assembly</th>}
+                                {prVisibleColumns.includes('department') && <th className="py-3 px-4">Department</th>}
+                                {prVisibleColumns.includes('linesValue') && <th className="py-3 px-4">Est. Value</th>}
+                                <th className="py-3 px-4 text-rose-700">Deletion Audit (Actor & Reason)</th>
+                                {prVisibleColumns.includes('status') && <th className="py-3 px-4">Status</th>}
+                                <th className="py-3 px-4 text-right">Restore Action</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-gray-100 text-gray-700 font-medium">
+                              {deletedPurchaseRequisitions.map((pr) => {
+                                const estVal = pr.totalEstimatedValue || (pr.lines || []).reduce((acc, l) => acc + (Number(l.estimatedLineValue || l.estimatedTotal || 0) || (Number(l.requestedQty || 0) * Number(l.unitCostEstimate || 0))), 0) || 120000;
+                                return (
+                                  <tr key={pr.id || pr.requisitionNo} className="hover:bg-rose-50/30 transition-colors">
+                                    {prVisibleColumns.includes('prNumber') && (
+                                      <td className="py-3 px-4">
+                                        <div className="font-bold text-gray-900">{pr.requisitionNo}</div>
+                                        <div className="text-[10px] text-gray-400 mt-0.5">{pr.requisitionDate || 'Recent'}</div>
+                                      </td>
+                                    )}
+                                    {prVisibleColumns.includes('parentAssembly') && (
+                                      <td className="py-3 px-4">
+                                        <div className="font-bold text-purple-900">{pr.parentItemCode || pr.bomId || 'FT-1530-CAS'}</div>
+                                        <div className="text-[10px] text-gray-500 truncate max-w-xs">{pr.parentItemName || 'Pump Casing Casting'}</div>
+                                      </td>
+                                    )}
+                                    {prVisibleColumns.includes('department') && (
+                                      <td className="py-3 px-4">
+                                        <span className="font-semibold text-gray-800">{pr.department || 'Production'}</span>
+                                        <div className="text-[10px] text-gray-400">{pr.plant || 'Bangalore Plant'}</div>
+                                      </td>
+                                    )}
+                                    {prVisibleColumns.includes('linesValue') && (
+                                      <td className="py-3 px-4 font-mono font-bold text-gray-900">
+                                        ₹{Number(estVal).toLocaleString('en-IN')}
+                                      </td>
+                                    )}
+                                    <td className="py-3 px-4">
+                                      <div className="text-rose-900 font-bold text-[11px]">Deleted by {pr.deletedBy || 'Purchase Manager'}</div>
+                                      <div className="text-rose-600 text-[10px] italic mt-0.5">Reason: {pr.deletionReason || 'Archived / Superseded'}</div>
+                                      <div className="text-[9px] text-gray-400 mt-0.5">{pr.deletedAt ? new Date(pr.deletedAt).toLocaleString('en-IN') : 'Recent'}</div>
+                                    </td>
+                                    {prVisibleColumns.includes('status') && (
+                                      <td className="py-3 px-4">
+                                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-rose-100 text-rose-800 border border-rose-200">
+                                          <Trash2 className="w-3 h-3 text-rose-600" />
+                                          DELETED
+                                        </span>
+                                      </td>
+                                    )}
+                                    <td className="py-3 px-4 text-right">
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          restorePurchaseRequisition(pr.id || pr.requisitionNo);
+                                          setFeedback({ type: 'success', text: `Purchase Requisition ${pr.requisitionNo} restored to active pipeline.` });
+                                        }}
+                                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-2xs transition-all active:scale-95 cursor-pointer"
+                                        title="Restore Material Requisition to Active Queue"
+                                      >
+                                        <Undo2 className="w-3.5 h-3.5" />
+                                        <span>Restore PR</span>
+                                      </button>
+                                    </td>
+                                  </tr>
+                                );
+                              })}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              ) : creatorNavSection === 'reports' ? (
+                /* =================================================================== */
+                /* DEDICATED INLINE REPORTS WORKSPACE WITH FILTER TABLE (NO POPUP!)    */
+                /* =================================================================== */
+                <div className="bg-white rounded-[28px] border border-[#EBEBEB] p-4 sm:p-6 shadow-finsera space-y-4 animate-in fade-in duration-200">
+                  {/* Report Header: Back Button, Title, Selector & Horizon */}
+                  <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-gray-100">
+                    <div className="flex items-center gap-3">
+                      <button
+                        type="button"
+                        onClick={() => handleCreatorNav('overview')}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-purple-100 text-gray-700 hover:text-purple-900 text-xs font-bold transition-all active:scale-95 cursor-pointer shadow-2xs border border-gray-200 group shrink-0"
+                        title="Back to Overview Dashboard"
+                      >
+                        <ArrowLeft className="w-3.5 h-3.5 transition-transform group-hover:-translate-x-0.5 text-gray-600" />
+                        <span>Back to Overview</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleCreatorNav('requisitions', 'all')}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-purple-100 text-purple-700 hover:text-purple-900 text-xs font-bold transition-all active:scale-95 cursor-pointer shadow-2xs border border-purple-200 group shrink-0"
+                        title="Back to Purchase Requisitions"
+                      >
+                        <FileText className="w-3.5 h-3.5 text-purple-600" />
+                        <span>Back to PRs</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleCreatorNav('orders', 'all')}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-indigo-100 text-indigo-700 hover:text-indigo-900 text-xs font-bold transition-all active:scale-95 cursor-pointer shadow-2xs border border-indigo-200 group shrink-0"
+                        title="Back to Purchase Orders"
+                      >
+                        <ShoppingCart className="w-3.5 h-3.5 text-indigo-600" />
+                        <span>Back to POs</span>
+                      </button>
+                      <div className="w-10 h-10 rounded-2xl bg-purple-50 text-purple-700 flex items-center justify-center border border-purple-100 shrink-0">
+                        <FileSpreadsheet className="w-5 h-5" />
+                      </div>
+                      <div>
+                        <h3 className="text-base font-extrabold text-gray-900">
+                          {activeReportConfig.title}
+                        </h3>
+                        <p className="text-xs text-gray-500 mt-0.5">
+                          {activeReportConfig.description}
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Report Switcher & Date Horizon */}
+                    <div className="flex flex-wrap items-center gap-3">
+                      <div className="flex items-center gap-2">
+                        <span className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">Report:</span>
+                        <select
+                          value={activeReportType}
+                          onChange={(e) => {
+                            const newType = e.target.value;
+                            handleCreatorNav('reports', newType);
+                          }}
+                          className="text-xs font-bold bg-white border border-gray-200 rounded-xl px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 shadow-2xs cursor-pointer text-gray-800"
+                        >
+                          <option value="requisitions-summary">Requisitions Summary</option>
+                          <option value="po-commitments">PO Commitments</option>
+                          <option value="supplier-spend">Supplier Spend Matrix</option>
+                          <option value="audit-authorization">Audit & Sign-offs</option>
+                        </select>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <span className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">Horizon:</span>
+                        <DateRangePicker
+                          value={reportDateRange}
+                          onChange={(range) => setReportDateRange(range)}
+                        />
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <span className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">Supplier:</span>
+                        <select
+                          value={reportSupplierFilter}
+                          onChange={(e) => setReportSupplierFilter(e.target.value)}
+                          className="text-xs font-bold bg-white border border-gray-200 rounded-xl px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 shadow-2xs cursor-pointer text-gray-800"
+                        >
+                          <option value="ALL">All Suppliers</option>
+                          {reportSupplierOptions.map(s => (
+                            <option key={s} value={s}>{s}</option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Sub-bar: Search in table + Records count + Filter Columns + Download Excel */}
+                  <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                    <div className="relative flex-1 max-w-sm">
+                      <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+                      <input
+                        type="text"
+                        value={reportSearchQuery}
+                        onChange={(e) => setReportSearchQuery(e.target.value)}
+                        placeholder="Search in report table..."
+                        className="w-full pl-9 pr-3 py-1.5 rounded-xl border border-gray-200 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 font-medium"
+                      />
+                    </div>
+
+                    <div className="flex items-center gap-2.5 flex-wrap">
+                      <div className="text-xs text-gray-500 font-medium">
+                        Showing <span className="font-bold text-gray-900">{filteredReportRows.length}</span> matching records
+                      </div>
+
+                      <ColumnVisibilityDropdown
+                        columns={activeReportConfig.columns}
+                        visibleKeys={reportVisibleColumns}
+                        onToggleKey={(key) => {
+                          setReportVisibleColumns(prev => prev.includes(key) ? (prev.length > 1 ? prev.filter(k => k !== key) : prev) : [...prev, key]);
+                        }}
+                        onShowAll={() => {
+                          setReportVisibleColumns(activeReportConfig.columns.map(c => c.key));
+                        }}
+                        onReset={() => {
+                          setReportVisibleColumns(activeReportConfig.columns.map(c => c.key));
+                        }}
+                        label="Filter Columns"
+                      />
+
+                      <button
+                        type="button"
+                        onClick={handleExportPurchaseReport}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-purple-700 hover:bg-purple-800 text-white text-xs font-bold transition-all active:scale-95 cursor-pointer shadow-2xs"
+                        title="Export currently filtered and visible columns to Excel"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        <span>Export to Excel</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* REPORT TABLE */}
+                  <div className="overflow-x-auto rounded-2xl border border-gray-200/80">
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-gray-50/80 text-gray-600 font-bold uppercase text-[10px] tracking-wider border-b border-gray-200/80">
+                        <tr>
+                          {activeReportConfig.columns.filter(c => reportVisibleColumns.includes(c.key)).map(col => (
+                            <th key={col.key} className="py-3 px-4">
+                              {col.label}
+                            </th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-gray-100 text-gray-700 font-medium">
+                        {paginatedReportRows.length === 0 ? (
+                          <tr>
+                            <td colSpan={reportVisibleColumns.length} className="py-12 text-center text-gray-400 font-medium">
+                              No records for this period
+                            </td>
+                          </tr>
+                        ) : (
+                          paginatedReportRows.map((row, idx) => (
+                            <tr key={idx} className="hover:bg-purple-50/20 transition-colors">
+                              {activeReportConfig.columns.filter(c => reportVisibleColumns.includes(c.key)).map(col => {
+                                const val = row[col.key];
+                                const isAmt = col.key.includes('Amount') || col.key.includes('Value') || col.key.includes('Spend');
+                                const isStatus = col.key === 'status';
+                                return (
+                                  <td key={col.key} className="py-3 px-4">
+                                    {isStatus ? (
+                                      <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold ${String(val).toUpperCase() === 'APPROVED' ? 'bg-emerald-100 text-emerald-800' :
+                                        String(val).toUpperCase() === 'REJECTED' ? 'bg-rose-100 text-rose-800' :
+                                          String(val).toUpperCase() === 'PENDING_APPROVAL' ? 'bg-amber-100 text-amber-800' :
+                                            String(val).toUpperCase() === 'ORDERED' ? 'bg-blue-100 text-blue-800' :
+                                              'bg-gray-100 text-gray-800'
+                                        }`}>
+                                        {val}
+                                      </span>
+                                    ) : isAmt ? (
+                                      <span className="font-mono font-bold text-gray-900">
+                                        ₹{Number(val || 0).toLocaleString('en-IN')}
+                                      </span>
+                                    ) : (
+                                      <span>{val !== undefined && val !== null ? String(val) : '-'}</span>
+                                    )}
+                                  </td>
+                                );
+                              })}
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  {/* Report Pagination Controls */}
+                  {filteredReportRows.length > reportPageSize && (
+                    <div className="flex items-center justify-between pt-2 text-xs">
+                      <span className="text-gray-500">
+                        Page {reportPage} of {reportTotalPages} ({filteredReportRows.length} records)
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          disabled={reportPage <= 1}
+                          onClick={() => setReportPage(prev => Math.max(1, prev - 1))}
+                          className="px-3 py-1.5 rounded-xl border border-gray-200 text-xs font-bold hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                        >
+                          Previous
+                        </button>
+                        <button
+                          type="button"
+                          disabled={reportPage >= reportTotalPages}
+                          onClick={() => setReportPage(prev => Math.min(reportTotalPages, prev + 1))}
+                          className="px-3 py-1.5 rounded-xl border border-gray-200 text-xs font-bold hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                        >
+                          Next
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <>
+                  {/* TAB: PURCHASE REQUISITIONS (PR) REGISTER */}
+                  {(activeTab === 'requisitions' || activeTab === 'pr') && (
+                    <div className="bg-white rounded-[28px] border border-[#EBEBEB] p-4 sm:p-6 shadow-finsera space-y-4">
+                      {pendingMrpBuyCount > 0 && (
+                        <div className="p-3.5 rounded-2xl bg-indigo-50/90 border border-indigo-200 flex flex-wrap items-center justify-between gap-3 text-xs">
+                          <div className="flex items-center gap-2 text-indigo-950 font-semibold">
+                            <Sparkles className="w-4 h-4 text-indigo-600 shrink-0" />
+                            <span>
+                              <strong>{pendingMrpBuyCount} SIEME BEE MRP Buy Proposal{pendingMrpBuyCount > 1 ? 's' : ''}</strong> awaiting Purchase Manager approval &amp; PR conversion.
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => navigate('/production?tab=mrp_proposals')}
+                            className="px-3.5 py-1.5 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold cursor-pointer flex items-center gap-1"
+                          >
+                            <span>Review MRP Proposals</span>
+                            <ArrowRight className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      )}
+                      {/* Universal Back Navigation Bar */}
+                      <div className="flex items-center justify-between pb-3 border-b border-gray-100 flex-wrap gap-2 animate-in fade-in">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          {/* Back to Overview */}
+                          <button
+                            type="button"
+                            onClick={() => handleCreatorNav('overview')}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-purple-50 text-gray-700 hover:text-purple-900 border border-gray-200 text-xs font-bold transition-all active:scale-95 cursor-pointer shadow-2xs group"
+                            title="Back to Overview Dashboard"
+                          >
+                            <ArrowLeft className="w-3.5 h-3.5 text-gray-500 group-hover:-translate-x-1 transition-transform group-hover:text-purple-600" />
+                            <span>Back to Overview</span>
+                          </button>
+
+                          {/* Back to All PRs (shown when in sub-sections like draft, pending, approved, etc.) */}
+                          {creatorSubSection !== 'all' && (
+                            <button
+                              type="button"
+                              onClick={() => handleCreatorNav('requisitions', 'all')}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-purple-50 text-purple-700 hover:text-purple-900 border border-purple-200 text-xs font-bold transition-all active:scale-95 cursor-pointer shadow-2xs group"
+                              title="Back to All Purchase Requisitions"
+                            >
+                              <FileText className="w-3.5 h-3.5 text-purple-600" />
+                              <span>Back to All PRs</span>
+                            </button>
+                          )}
+
+                          {/* Quick navigation to PO Register */}
+                          <button
+                            type="button"
+                            onClick={() => handleCreatorNav('orders', 'all')}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-indigo-50 text-indigo-700 hover:text-indigo-900 border border-indigo-200 text-xs font-bold transition-all active:scale-95 cursor-pointer shadow-2xs group"
+                            title="Go to Purchase Orders Register"
+                          >
+                            <ShoppingCart className="w-3.5 h-3.5 text-indigo-600" />
+                            <span>Go to POs</span>
+                          </button>
+                        </div>
+
+                        <div className="flex items-center gap-2 text-xs text-gray-500 font-semibold">
+                          <span className="font-mono text-[11px] text-gray-400 capitalize">
+                            Purchase Requisitions {creatorSubSection !== 'all' ? ` › ${creatorSubSection.replace('-', ' ')}` : ''}
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Header with Title and Right Controls (No duplicate filter pills above table; left sidebar controls active view) */}
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-gray-100">
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <h3 className="text-base sm:text-lg font-bold text-gray-900">
+                              {prFilter === 'DELETED'
+                                ? 'Deleted Requisitions Tracking (Audit Trail)'
+                                : prFilter === 'REJECTED'
+                                  ? 'Rejected Purchase Requisitions (Action Required)'
+                                  : prFilter === 'DRAFT'
+                                    ? 'Draft Purchase Requisitions'
+                                    : prFilter === 'PENDING_APPROVAL'
+                                      ? 'Requisitions Pending Manager Approval'
+                                      : prFilter === 'APPROVED'
+                                        ? 'Approved Requisitions (Ready for PO)'
+                                        : prFilter === 'ORDERED'
+                                          ? 'Ordered Requisitions Archive'
+                                          : 'Purchase Requisitions (PR) Register'}
+                            </h3>
+                            <span className="px-2.5 py-0.5 rounded-full bg-purple-100 text-purple-800 text-[11px] font-bold">
+                              {filteredPRs.length}
+                            </span>
+                          </div>
+                          <p className="text-xs text-gray-500 mt-0.5">
+                            {prFilter === 'DELETED'
+                              ? 'Immutable deletion audit log with justification reasons and one-click restoration.'
+                              : 'Departmental material requirements derived from released BOMs, budget allocations & maker-checker sign-offs.'}
+                          </p>
+                        </div>
+
+                        {/* Controls: Search, Filter Columns, Refresh & Create PR */}
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <div className="relative w-64">
+                            <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+                            <input
+                              type="text"
+                              value={prSearchQuery}
+                              onChange={(e) => setPrSearchQuery(e.target.value)}
+                              placeholder="Search PR No, item, model..."
+                              className="w-full pl-9 pr-7 py-1.5 bg-gray-50 border border-gray-200 rounded-full text-xs text-gray-800 placeholder-gray-400 focus:outline-none focus:border-purple-500 focus:bg-white transition-all"
+                            />
+                            {prSearchQuery && (
+                              <button
+                                type="button"
+                                onClick={() => setPrSearchQuery('')}
+                                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 cursor-pointer"
+                              >
+                                <X className="w-3 h-3" />
+                              </button>
+                            )}
+                          </div>
+
+                          <ColumnVisibilityDropdown
+                            columns={PR_COLUMNS_DEF}
+                            visibleKeys={prVisibleColumns}
+                            onToggleKey={(key) => {
+                              setPrVisibleColumns(prev =>
+                                prev.includes(key)
+                                  ? (prev.length > 1 ? prev.filter(k => k !== key) : prev)
+                                  : [...prev, key]
+                              );
+                            }}
+                            onShowAll={() => setPrVisibleColumns(PR_COLUMNS_DEF.map(c => c.key))}
+                            onReset={() => setPrVisibleColumns(PR_COLUMNS_DEF.map(c => c.key))}
+                            label="Filter Columns"
+                          />
+
+                          <button
+                            type="button"
+                            onClick={handleRefreshPrTable}
+                            title="Refresh PR Table"
+                            className="p-2 border border-gray-200 rounded-xl hover:bg-gray-50 text-gray-600 transition-all cursor-pointer shadow-2xs"
+                          >
+                            <RotateCw className={`w-3.5 h-3.5 ${isRefreshingPr ? 'animate-spin text-purple-600' : ''}`} />
+                          </button>
+
+                          {canCreate && prFilter !== 'DELETED' && (
+                            <button
+                              type="button"
+                              onClick={handleOpenCreatePR}
+                              className="flex items-center gap-1.5 px-4 py-1.5 bg-gradient-to-r from-[#7C3AED] to-[#9333EA] text-white rounded-full text-xs font-bold shadow-md hover:opacity-95 transition-all active:scale-95 cursor-pointer"
+                            >
+                              <Plus className="w-4 h-4" />
+                              <span>Create PR</span>
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Table or Empty State */}
+                      {filteredPRs.length === 0 ? (
+                        <EmptyState
+                          icon={FileText}
+                          title="No Purchase Requisitions Found"
+                          description={
+                            prFilter === 'DELETED'
+                              ? 'No purchase requisitions have been deleted.'
+                              : prSearchQuery
+                                ? `No requisitions match "${prSearchQuery}". Try clearing your search.`
+                                : 'No purchase requisitions registered under this filter status.'
+                          }
+                          actionLabel={canCreate && prFilter !== 'DELETED' ? '+ Create Purchase Requisition' : null}
+                          onAction={canCreate && prFilter !== 'DELETED' ? handleOpenCreatePR : null}
+                        />
+                      ) : (
+                        <>
+                          <div className="overflow-x-auto rounded-2xl border border-gray-100">
+                            <table className="w-full text-left text-xs">
+                              <thead>
+                                <tr className="bg-gray-50/80 border-b border-gray-100 text-gray-400 uppercase tracking-wider text-[10px]">
+                                  {prVisibleColumns.includes('prNumber') && <th className="py-3 px-4 font-bold">PR Number & Date</th>}
+                                  {prVisibleColumns.includes('parentAssembly') && <th className="py-3 px-4 font-bold">Parent Assembly & BOM</th>}
+                                  {prVisibleColumns.includes('department') && <th className="py-3 px-4 font-bold">Department & Plant</th>}
+                                  {prVisibleColumns.includes('priority') && <th className="py-3 px-4 font-bold">Priority</th>}
+                                  {prVisibleColumns.includes('linesValue') && <th className="py-3 px-4 font-bold">Lines & Est. Value</th>}
+                                  {prVisibleColumns.includes('status') && <th className="py-3 px-4 font-bold">Status</th>}
+                                  {prVisibleColumns.includes('requestedBy') && <th className="py-3 px-4 font-bold">Requested By</th>}
+                                  {prVisibleColumns.includes('actions') && <th className="py-3 px-4 font-bold text-right">Actions</th>}
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-gray-100">
+                                {paginatedPRs.map((pr) => {
+                                  const linesCount = pr.lines?.length || 4;
+                                  const totalVal = pr.totalEstimatedValue || pr.lines?.reduce((sum, l) => sum + (Number(l.estimatedLineValue) || Number(l.estimated_line_value_inr) || 0), 0) || 0;
+                                  const priorityColor =
+                                    (pr.priority || '').toLowerCase() === 'urgent'
+                                      ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                      : (pr.priority || '').toLowerCase() === 'high'
+                                        ? 'bg-amber-50 text-amber-700 border-amber-200'
+                                        : 'bg-blue-50 text-blue-700 border-blue-200';
+
+                                  return (
+                                    <tr key={pr.id || pr.requisitionNo} className="hover:bg-gray-50/80 transition-colors">
+                                      {prVisibleColumns.includes('prNumber') && (
+                                        <td className="py-3.5 px-4 whitespace-nowrap">
+                                          <span className="font-mono font-bold text-gray-900 block">{pr.requisitionNo || pr.id}</span>
+                                          <div className="text-[11px] text-gray-400 flex items-center gap-1 mt-0.5">
+                                            <Calendar className="w-3 h-3" />
+                                            <span>{pr.requisitionDate || '2026-01-05'}</span>
+                                          </div>
+                                        </td>
+                                      )}
+
+                                      {prVisibleColumns.includes('parentAssembly') && (
+                                        <td className="py-3.5 px-4">
+                                          <div className="font-semibold text-gray-900">{pr.parentItemCode}</div>
+                                          <div className="text-gray-500 text-[11px] truncate max-w-[200px]" title={pr.parentItemName}>
+                                            {pr.parentItemName}
+                                          </div>
+                                          <div className="mt-0.5">
+                                            <span className="px-1.5 py-0.5 rounded bg-purple-50 text-purple-700 font-mono text-[10px] font-semibold border border-purple-100">
+                                              {pr.bomId || 'BOM0001'}
+                                            </span>
+                                          </div>
+                                        </td>
+                                      )}
+
+                                      {prVisibleColumns.includes('department') && (
+                                        <td className="py-3.5 px-4">
+                                          <div className="font-medium text-gray-800">{pr.department || 'Production'}</div>
+                                          <div className="text-[11px] text-gray-500 flex items-center gap-1 mt-0.5">
+                                            <Building className="w-3 h-3 text-gray-400" />
+                                            <span>{pr.plant || 'Bangalore Plant'}</span>
+                                          </div>
+                                        </td>
+                                      )}
+
+                                      {prVisibleColumns.includes('priority') && (
+                                        <td className="py-3.5 px-4">
+                                          <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border ${priorityColor}`}>
+                                            {pr.priority || 'Normal'}
+                                          </span>
+                                        </td>
+                                      )}
+
+                                      {prVisibleColumns.includes('linesValue') && (
+                                        <td className="py-3.5 px-4">
+                                          <div className="font-mono font-bold text-gray-900">₹{totalVal.toLocaleString('en-IN')}</div>
+                                          <div className="text-[11px] text-gray-500 mt-0.5 flex items-center gap-1">
+                                            <Package className="w-3 h-3 text-gray-400" />
+                                            <span>{linesCount} Component Lines</span>
+                                          </div>
+                                        </td>
+                                      )}
+
+                                      {prVisibleColumns.includes('status') && (
+                                        <td className="py-3.5 px-4">
+                                          <StatusBadge status={pr.status} />
+                                          {pr.deletionReason && (
+                                            <p className="text-[10px] text-rose-600 mt-1 max-w-[160px] truncate" title={pr.deletionReason}>
+                                              Reason: {pr.deletionReason}
+                                            </p>
+                                          )}
+                                          {(pr.status === 'REJECTED' || (pr.status || '').toUpperCase() === 'REJECTED') && pr.rejectionReason && (
+                                            <p className="text-[10px] text-rose-600 mt-1 max-w-[140px] truncate" title={pr.rejectionReason}>
+                                              {pr.rejectionReason}
+                                            </p>
+                                          )}
+                                        </td>
+                                      )}
+
+                                      {prVisibleColumns.includes('requestedBy') && (
+                                        <td className="py-3.5 px-4">
+                                          <div className="font-medium text-gray-800">{pr.requestedBy || pr.createdBy || 'Rajesh Sharma'}</div>
+                                          <div className="text-[10px] text-gray-400">Due: {pr.requiredDate || '2026-02-15'}</div>
+                                        </td>
+                                      )}
+
+                                      {prVisibleColumns.includes('actions') && (
+                                        <td className="py-3.5 px-4 text-right">
+                                          <div className="flex items-center justify-end gap-1.5">
+                                            <button
+                                              type="button"
+                                              onClick={() => setSelectedPrDetails(pr)}
+                                              title="View Specifications & Line Items"
+                                              className="p-1.5 text-gray-500 hover:text-purple-600 hover:bg-purple-50 rounded-lg transition-all cursor-pointer"
+                                            >
+                                              <Eye className="w-4 h-4" />
+                                            </button>
+
+                                            {prFilter === 'DELETED' ? (
+                                              <button
+                                                type="button"
+                                                onClick={() => handleRestorePrAction(pr)}
+                                                className="px-2.5 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-lg text-xs font-semibold flex items-center gap-1 transition-all cursor-pointer"
+                                              >
+                                                <Undo2 className="w-3.5 h-3.5" />
+                                                <span>Restore</span>
+                                              </button>
+                                            ) : (
+                                              <>
+                                                {pr.status === 'REJECTED' && (
+                                                  <button
+                                                    type="button"
+                                                    onClick={() => { setResubmitPrModalData(pr); setResubmitPrNote(''); }}
+                                                    className="px-2.5 py-1 bg-purple-600 hover:bg-purple-700 text-white rounded-lg text-xs font-bold flex items-center gap-1 shadow-2xs transition-all cursor-pointer"
+                                                    title="Rectify and Resubmit for Manager Sign-off"
+                                                  >
+                                                    <RotateCw className="w-3.5 h-3.5" />
+                                                    <span>Fix & Resubmit</span>
+                                                  </button>
+                                                )}
+
+                                                {pr.status === 'DRAFT' && canCreate && (
+                                                  <>
+                                                    <button
+                                                      type="button"
+                                                      onClick={() => handleOpenCreatePR(pr)}
+                                                      title="Edit Draft Requisition"
+                                                      className="px-2.5 py-1 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg text-xs font-semibold flex items-center gap-1 transition-all cursor-pointer"
+                                                    >
+                                                      <Edit3 className="w-3.5 h-3.5" />
+                                                      <span>Edit</span>
+                                                    </button>
+                                                    <button
+                                                      type="button"
+                                                      onClick={() => {
+                                                        updatePurchaseRequisition(pr.id || pr.requisitionNo, { status: 'PENDING_APPROVAL' });
+                                                        setFeedback({ type: 'success', text: `PR ${pr.requisitionNo} submitted for approval!` });
+                                                      }}
+                                                      className="px-2.5 py-1 bg-purple-600 hover:bg-purple-700 text-white rounded-lg text-xs font-semibold flex items-center gap-1 shadow-2xs transition-all cursor-pointer"
+                                                    >
+                                                      <span>Submit</span>
+                                                    </button>
+                                                  </>
+                                                )}
+
+                                                {pr.status === 'PENDING_APPROVAL' && (
+                                                  isPurchaseManager ? (
+                                                    <>
+                                                      <button
+                                                        type="button"
+                                                        onClick={() => handleApprovePrAction(pr)}
+                                                        title="Approve Requisition"
+                                                        className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold flex items-center gap-1 shadow-2xs transition-all cursor-pointer"
+                                                      >
+                                                        <Check className="w-3.5 h-3.5" />
+                                                        <span>Approve</span>
+                                                      </button>
+                                                      <button
+                                                        type="button"
+                                                        onClick={() => {
+                                                          setRejectPrModalData(pr);
+                                                          setRejectionReasonInput('');
+                                                        }}
+                                                        title="Reject Requisition"
+                                                        className="px-2.5 py-1 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg text-xs font-semibold flex items-center gap-1 transition-all cursor-pointer"
+                                                      >
+                                                        <X className="w-3.5 h-3.5" />
+                                                        <span>Reject</span>
+                                                      </button>
+                                                    </>
+                                                  ) : (
+                                                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200/80">
+                                                      <Clock className="w-3 h-3 text-amber-500 animate-spin" />
+                                                      <span>Under Review</span>
+                                                    </span>
+                                                  )
+                                                )}
+
+                                                {(pr.status === 'APPROVED' || (pr.status || '').toUpperCase() === 'APPROVED') && (
+                                                  <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                      handleSelectPrForPo(pr);
+                                                      handleOpenCreatePO();
+                                                    }}
+                                                    title="Review details and create Purchase Order from this Requisition"
+                                                    className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold flex items-center gap-1 shadow-2xs transition-all active:scale-95 cursor-pointer"
+                                                  >
+                                                    <ShoppingCart className="w-3.5 h-3.5" />
+                                                    <span>Create PO</span>
+                                                  </button>
+                                                )}
+
+                                                {(pr.status === 'REJECTED' || (pr.status || '').toUpperCase() === 'REJECTED') && canCreate && (
+                                                  <button
+                                                    type="button"
+                                                    onClick={() => handleOpenCreatePR(pr)}
+                                                    title="Revise Specifications and Resubmit for Approval"
+                                                    className="px-2.5 py-1 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg text-xs font-semibold flex items-center gap-1 transition-all cursor-pointer"
+                                                  >
+                                                    <RotateCw className="w-3.5 h-3.5" />
+                                                    <span>Revise</span>
+                                                  </button>
+                                                )}
+
+                                                {(pr.status === 'ORDERED' || (pr.status || '').toUpperCase() === 'ORDERED') && (
+                                                  <span className="px-2 py-0.5 rounded-md bg-blue-50 border border-blue-200 text-blue-700 font-mono text-[10px] font-bold">
+                                                    {pr.linkedPoNumber ? `PO: ${pr.linkedPoNumber}` : 'PO Issued'}
+                                                  </span>
+                                                )}
+
+                                                {((isPurchaseManager && pr.status !== 'DELETED') || (canCreate && pr.status === 'DRAFT')) && (
+                                                  <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                      setDeletePrConfirmData(pr);
+                                                      setDeleteReasonInput('');
+                                                    }}
+                                                    title="Delete PR"
+                                                    className="p-1.5 text-gray-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-all cursor-pointer"
+                                                  >
+                                                    <Trash2 className="w-3.5 h-3.5" />
+                                                  </button>
+                                                )}
+                                              </>
+                                            )}
+                                          </div>
+                                        </td>
+                                      )}
+                                    </tr>
+                                  );
+                                })}
+                              </tbody>
+                            </table>
+                          </div>
+
+                          {/* Pagination */}
+                          {filteredPRs.length > 0 && (
+                            <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-4 border-t border-gray-100 text-xs text-gray-500">
+                              <div>
+                                Showing <span className="font-bold text-gray-900">{Math.min((prPage - 1) * prPageSize + 1, filteredPRs.length)}</span> to{' '}
+                                <span className="font-bold text-gray-900">{Math.min(prPage * prPageSize, filteredPRs.length)}</span> of{' '}
+                                <span className="font-bold text-gray-900">{filteredPRs.length}</span> requisitions (10 per page)
+                              </div>
+                              <div className="flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => setPrPage(p => Math.max(p - 1, 1))}
+                                  disabled={prPage === 1}
+                                  className="px-3 py-1.5 rounded-xl border border-gray-200 bg-white hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed font-semibold text-gray-700 shadow-2xs transition-all cursor-pointer"
+                                >
+                                  Previous
+                                </button>
+                                {Array.from({ length: prTotalPages }, (_, i) => i + 1).map((pageNum) => (
+                                  <button
+                                    key={pageNum}
+                                    type="button"
+                                    onClick={() => setPrPage(pageNum)}
+                                    className={`w-8 h-8 rounded-xl font-bold text-xs transition-all cursor-pointer ${prPage === pageNum
+                                      ? 'bg-[#272727] text-white shadow-xs'
+                                      : 'border border-gray-200 bg-white hover:bg-gray-50 text-gray-700'
+                                      }`}
+                                  >
+                                    {pageNum}
+                                  </button>
+                                ))}
+                                <button
+                                  type="button"
+                                  onClick={() => setPrPage(p => Math.min(p + 1, prTotalPages))}
+                                  disabled={prPage === prTotalPages}
+                                  className="px-3 py-1.5 rounded-xl border border-gray-200 bg-white hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed font-semibold text-gray-700 shadow-2xs transition-all cursor-pointer"
+                                >
+                                  Next
+                                </button>
+                              </div>
+                            </div>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  )}
+
+                  {/* TAB 1: PURCHASE ORDERS (PO) REGISTER */}
+                  {(activeTab === 'pos' || activeTab === 'orders' || activeTab === 'po') && (
+                    <div className="bg-white rounded-[28px] border border-[#EBEBEB] p-4 sm:p-6 shadow-finsera space-y-4">
+                      {/* Universal Back Navigation Bar */}
+                      <div className="flex items-center justify-between pb-3 border-b border-gray-100 flex-wrap gap-2 animate-in fade-in">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          {/* Back to Overview */}
+                          <button
+                            type="button"
+                            onClick={() => handleCreatorNav('overview')}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-purple-50 text-gray-700 hover:text-purple-900 border border-gray-200 text-xs font-bold transition-all active:scale-95 cursor-pointer shadow-2xs group"
+                            title="Back to Overview Dashboard"
+                          >
+                            <ArrowLeft className="w-3.5 h-3.5 text-gray-500 group-hover:-translate-x-1 transition-transform group-hover:text-purple-600" />
+                            <span>Back to Overview</span>
+                          </button>
+
+                          {/* Back to All POs (shown when in sub-sections like pending, approved, rejected, etc.) */}
+                          {creatorSubSection !== 'all' && (
+                            <button
+                              type="button"
+                              onClick={() => handleCreatorNav('orders', 'all')}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-purple-50 text-purple-700 hover:text-purple-900 border border-purple-200 text-xs font-bold transition-all active:scale-95 cursor-pointer shadow-2xs group"
+                              title="Back to All Purchase Orders"
+                            >
+                              <ShoppingCart className="w-3.5 h-3.5 text-purple-600" />
+                              <span>Back to All POs</span>
+                            </button>
+                          )}
+
+                          {/* Quick navigation to PR Register */}
+                          <button
+                            type="button"
+                            onClick={() => handleCreatorNav('requisitions', 'all')}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-purple-50 text-purple-700 hover:text-purple-900 border border-purple-200 text-xs font-bold transition-all active:scale-95 cursor-pointer shadow-2xs group"
+                            title="Go to Purchase Requisitions Register"
+                          >
+                            <FileText className="w-3.5 h-3.5 text-purple-600" />
+                            <span>Go to PRs</span>
+                          </button>
+                        </div>
+
+                        <div className="flex items-center gap-2 text-xs text-gray-500 font-semibold">
+                          <span className="font-mono text-[11px] text-gray-400 capitalize">
+                            Purchase Orders {creatorSubSection !== 'all' ? ` › ${creatorSubSection.replace('-', ' ')}` : ''}
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Header with Title and Controls (No duplicate filter pills above table; left sidebar controls active view) */}
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-gray-100">
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <h3 className="text-base font-bold text-[#1F1F1F]">
+                              {poFilter === 'DELETED'
+                                ? 'Deleted Purchase Orders Tracking (Audit Trail)'
+                                : poFilter === 'REJECTED'
+                                  ? 'Rejected Purchase Orders (Action Required)'
+                                  : poFilter === 'PENDING_APPROVAL'
+                                    ? 'Purchase Orders Pending Approval'
+                                    : poFilter === 'APPROVED'
+                                      ? 'Approved Purchase Orders (Ready for Inward)'
+                                      : poFilter === 'SENT_TO_SUPPLIER'
+                                        ? 'Purchase Orders Sent to Supplier'
+                                        : poFilter === 'PARTIALLY_RECEIVED'
+                                          ? 'Partially Received Purchase Orders'
+                                          : poFilter === 'CLOSED'
+                                            ? 'Closed Purchase Orders'
+                                            : 'Purchase Orders (PO) Register'}
+                            </h3>
+                            <span className="px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-800 text-[11px] font-bold">
+                              {filteredPOs.length}
+                            </span>
+                          </div>
+                          <p className="text-xs text-[#888888] mt-0.5">
+                            {poFilter === 'DELETED'
+                              ? 'Immutable deletion audit log with cancellation reasons and one-click restoration.'
+                              : 'Strategic vendor contracts, material commitments derived from approved requisitions & inward delivery schedules.'}
+                          </p>
+                        </div>
+
+                        {/* Controls: Search, Filter Columns, Refresh & Create PO */}
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <div className="relative w-64">
+                            <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+                            <input
+                              type="text"
+                              value={poSearchQuery}
+                              onChange={(e) => setPoSearchQuery(e.target.value)}
+                              placeholder="Search PO No, PR ref, vendor, item..."
+                              className="w-full pl-9 pr-7 py-1.5 bg-gray-50 border border-gray-200 rounded-full text-xs text-gray-800 placeholder-gray-400 focus:outline-none focus:border-blue-500 focus:bg-white transition-all"
+                            />
+                            {poSearchQuery && (
+                              <button
+                                type="button"
+                                onClick={() => setPoSearchQuery('')}
+                                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 cursor-pointer"
+                              >
+                                <X className="w-3 h-3" />
+                              </button>
+                            )}
+                          </div>
+
+                          <ColumnVisibilityDropdown
+                            columns={PO_COLUMNS_DEF}
+                            visibleKeys={poVisibleColumns}
+                            onToggleKey={(key) => {
+                              setPoVisibleColumns(prev =>
+                                prev.includes(key)
+                                  ? (prev.length > 1 ? prev.filter(k => k !== key) : prev)
+                                  : [...prev, key]
+                              );
+                            }}
+                            onShowAll={() => setPoVisibleColumns(PO_COLUMNS_DEF.map(c => c.key))}
+                            onReset={() => setPoVisibleColumns(PO_COLUMNS_DEF.map(c => c.key))}
+                            label="Filter Columns"
+                          />
+
+                          <button
+                            type="button"
+                            onClick={handleRefreshPoTable}
+                            title="Refresh PO Table"
+                            className="p-2 border border-gray-200 rounded-xl hover:bg-gray-50 text-gray-600 transition-all cursor-pointer shadow-2xs"
+                          >
+                            <RotateCw className={`w-3.5 h-3.5 ${isRefreshingPo ? 'animate-spin text-blue-600' : ''}`} />
+                          </button>
+
+                          {canCreate && poFilter !== 'DELETED' && (
+                            <button
+                              type="button"
+                              onClick={() => handleOpenCreatePO()}
+                              className="flex items-center gap-1.5 px-4 py-1.5 bg-gradient-to-r from-[#2563EB] to-[#1D4ED8] text-white rounded-full text-xs font-bold shadow-md hover:opacity-95 transition-all active:scale-95 cursor-pointer"
+                            >
+                              <Plus className="w-4 h-4" />
+                              <span>Create PO</span>
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Table or Empty State */}
+                      {filteredPOs.length === 0 ? (
+                        <EmptyState
+                          icon={ShoppingCart}
+                          title="No Purchase Orders Found"
+                          description={
+                            poFilter === 'DELETED'
+                              ? 'No purchase orders have been deleted.'
+                              : poSearchQuery
+                                ? `No orders match "${poSearchQuery}". Try clearing your search.`
+                                : 'No purchase orders registered under this filter status.'
+                          }
+                          actionLabel={canCreate && poFilter !== 'DELETED' ? '+ Create Purchase Order' : null}
+                          onAction={canCreate && poFilter !== 'DELETED' ? () => handleOpenCreatePO() : null}
+                        />
+                      ) : (
+                        <>
+                          <div className="overflow-x-auto rounded-2xl border border-gray-100">
+                            <table className="w-full text-left text-xs">
+                              <thead>
+                                <tr className="bg-gray-50/80 border-b border-gray-100 text-gray-400 uppercase tracking-wider text-[10px]">
+                                  {poVisibleColumns.includes('poNumber') && <th className="py-3 px-4 font-bold">PO Number & Date</th>}
+                                  {poVisibleColumns.includes('requisitionRef') && <th className="py-3 px-4 font-bold">Linked Requisition</th>}
+                                  {poVisibleColumns.includes('vendor') && <th className="py-3 px-4 font-bold">Vendor / Supplier</th>}
+                                  {poVisibleColumns.includes('qtyRate') && <th className="py-3 px-4 font-bold">Lines & Total Qty</th>}
+                                  {poVisibleColumns.includes('netAmount') && <th className="py-3 px-4 font-bold">Total Amount (INR)</th>}
+                                  {poVisibleColumns.includes('deliveryDue') && <th className="py-3 px-4 font-bold">Delivery Due</th>}
+                                  {poVisibleColumns.includes('buyer') && <th className="py-3 px-4 font-bold">Buyer</th>}
+                                  {poVisibleColumns.includes('status') && <th className="py-3 px-4 font-bold">Status</th>}
+                                  {poVisibleColumns.includes('actions') && <th className="py-3 px-4 font-bold text-right">Actions</th>}
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-gray-100">
+                                {paginatedPOs.map((po) => {
+                                  const linesCount = po.lines?.length || 4;
+                                  const totalQty = po.totalQuantity || po.lines?.reduce((sum, l) => sum + (l.orderedQty || 0), 0) || po.quantity || 24;
+                                  const totalVal = po.totalAmount || po.lines?.reduce((sum, l) => sum + (l.totalAmount || 0), 0) || 0;
+                                  const subtotalVal = po.subtotal || po.lines?.reduce((sum, l) => sum + (l.subtotal || 0), 0) || (totalVal / 1.18);
+
+                                  return (
+                                    <tr key={po.id || po.poNumber} className="hover:bg-gray-50/80 transition-colors">
+                                      {poVisibleColumns.includes('poNumber') && (
+                                        <td className="py-3.5 px-4 whitespace-nowrap">
+                                          <div className="flex items-center gap-2">
+                                            <span className="font-mono font-bold text-gray-900">{po.poNumber || po.id}</span>
+                                            {po.id && po.id !== po.poNumber && (
+                                              <span className="px-1.5 py-0.2 rounded bg-gray-100 text-gray-600 font-mono text-[10px]">
+                                                {po.id}
+                                              </span>
+                                            )}
+                                          </div>
+                                          <div className="text-[11px] text-gray-400 flex items-center gap-1 mt-0.5">
+                                            <Calendar className="w-3 h-3" />
+                                            <span>{po.orderDate || '2026-02-04'}</span>
+                                          </div>
+                                        </td>
+                                      )}
+
+                                      {poVisibleColumns.includes('requisitionRef') && (
+                                        <td className="py-3.5 px-4">
+                                          <span className="px-2 py-0.5 rounded-full bg-purple-50 text-purple-700 font-mono font-bold text-[11px] border border-purple-200">
+                                            {po.requisitionId || 'PR0001'}
+                                          </span>
+                                          <div className="text-[11px] text-gray-400 mt-0.5 font-mono">
+                                            {po.requisitionNo || `PR-2026-${String(po.requisitionId || '0001').replace('PR', '')}`}
+                                          </div>
+                                        </td>
+                                      )}
+
+                                      {poVisibleColumns.includes('vendor') && (
+                                        <td className="py-3.5 px-4">
+                                          <div className="font-semibold text-gray-900">{po.vendorName || 'Lakshmi Precision Castings'}</div>
+                                          <div className="text-[11px] text-gray-500 font-mono mt-0.5 flex items-center gap-1">
+                                            <Building2 className="w-3 h-3 text-gray-400" />
+                                            <span>{po.partnerId || po.vendorCode || 'VEN002'} • {po.shipTo || 'Bangalore Plant'}</span>
+                                          </div>
+                                        </td>
+                                      )}
+
+                                      {poVisibleColumns.includes('qtyRate') && (
+                                        <td className="py-3.5 px-4">
+                                          <div className="font-bold text-gray-900">{linesCount} Line Items</div>
+                                          <div className="text-[11px] text-gray-500 font-mono mt-0.5">
+                                            {totalQty} NOS Total
+                                          </div>
+                                        </td>
+                                      )}
+
+                                      {poVisibleColumns.includes('netAmount') && (
+                                        <td className="py-3.5 px-4">
+                                          <div className="font-mono font-bold text-gray-900">
+                                            ₹{totalVal.toLocaleString('en-IN')}
+                                          </div>
+                                          <div className="text-[10px] text-gray-400 mt-0.5 font-mono">
+                                            Sub: ₹{Math.round(subtotalVal).toLocaleString('en-IN')} + 18% GST
+                                          </div>
+                                        </td>
+                                      )}
+
+                                      {poVisibleColumns.includes('deliveryDue') && (
+                                        <td className="py-3.5 px-4 font-mono text-gray-600 text-[11px]">
+                                          {po.expectedDeliveryDate || '2026-02-19'}
+                                        </td>
+                                      )}
+
+                                      {poVisibleColumns.includes('buyer') && (
+                                        <td className="py-3.5 px-4">
+                                          <div className="font-medium text-gray-800">{po.buyer || po.createdBy || 'Authorized Buyer'}</div>
+                                          <div className="text-[10px] text-gray-400">{po.paymentTerms || 'Net 30'}</div>
+                                        </td>
+                                      )}
+
+                                      {poVisibleColumns.includes('status') && (
+                                        <td className="py-3.5 px-4">
+                                          <StatusBadge status={po.status || 'SENT_TO_SUPPLIER'} />
+                                          {po.deletionReason && (
+                                            <p className="text-[10px] text-rose-600 mt-1 max-w-[160px] truncate" title={po.deletionReason}>
+                                              Reason: {po.deletionReason}
+                                            </p>
+                                          )}
+                                          {(po.status === 'REJECTED' || (po.status || '').toUpperCase() === 'REJECTED') && po.rejectionReason && (
+                                            <p className="text-[10px] text-rose-600 mt-1 max-w-[150px] truncate" title={po.rejectionReason}>
+                                              {po.rejectionReason}
+                                            </p>
+                                          )}
+                                        </td>
+                                      )}
+
+                                      {poVisibleColumns.includes('actions') && (
+                                        <td className="py-3.5 px-4 text-right">
+                                          <div className="flex items-center justify-end gap-1.5">
+                                            <button
+                                              type="button"
+                                              onClick={() => setSelectedPoDetails(po)}
+                                              title="View PO Breakdown & Lines"
+                                              className="p-1.5 text-gray-500 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-all cursor-pointer"
+                                            >
+                                              <Eye className="w-4 h-4" />
+                                            </button>
+
+                                            {poFilter === 'DELETED' ? (
+                                              <button
+                                                type="button"
+                                                onClick={() => {
+                                                  restorePO(po.id || po.poNumber);
+                                                  setFeedback({ type: 'success', text: `Purchase Order ${po.poNumber} restored to active pipeline.` });
+                                                }}
+                                                className="px-2.5 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-lg text-xs font-semibold flex items-center gap-1 transition-all cursor-pointer"
+                                              >
+                                                <Undo2 className="w-3.5 h-3.5" />
+                                                <span>Restore</span>
+                                              </button>
+                                            ) : (
+                                              <>
+                                                {po.status === 'PENDING_APPROVAL' && (canApprovePo ? (
+                                                  <>
+                                                    <button
+                                                      type="button"
+                                                      onClick={() => handleApprovePO(po.id || po.poNumber)}
+                                                      className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold flex items-center gap-1 shadow-2xs transition-all cursor-pointer"
+                                                    >
+                                                      <Check className="w-3.5 h-3.5" />
+                                                      <span>Approve</span>
+                                                    </button>
+                                                    <button
+                                                      type="button"
+                                                      onClick={() => { setRejectPoModalData(po); setPoRejectionReasonInput(''); }}
+                                                      className="px-2 py-1 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg text-xs font-semibold flex items-center gap-1 transition-all cursor-pointer"
+                                                    >
+                                                      <X className="w-3.5 h-3.5" />
+                                                      <span>Reject</span>
+                                                    </button>
+                                                  </>
+                                                ) : (
+                                                  <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-bold whitespace-nowrap">
+                                                    Awaiting CEO
+                                                  </span>
+                                                ))}
+
+                                                {po.status === 'REJECTED' && (
+                                                  <button
+                                                    type="button"
+                                                    onClick={() => { setResubmitPoModalData(po); setResubmitPoNote(''); }}
+                                                    className="px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold flex items-center gap-1 shadow-2xs transition-all cursor-pointer"
+                                                    title="Rectify & Resubmit Purchase Order"
+                                                  >
+                                                    <RotateCw className="w-3.5 h-3.5" />
+                                                    <span>Fix & Resubmit</span>
+                                                  </button>
+                                                )}
+
+                                                {isPurchaseManager && po.status !== 'DELETED' && (
+                                                  <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                      setDeletePoConfirmData(po);
+                                                      setDeletePoReasonInput('');
+                                                    }}
+                                                    title="Delete PO"
+                                                    className="p-1.5 text-gray-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-all cursor-pointer"
+                                                  >
+                                                    <Trash2 className="w-3.5 h-3.5" />
+                                                  </button>
+                                                )}
+                                              </>
+                                            )}
+                                          </div>
+                                        </td>
+                                      )}
+                                    </tr>
+                                  );
+                                })}
+                              </tbody>
+                            </table>
+                          </div>
+
+                          {/* Pagination */}
+                          {filteredPOs.length > 0 && (
+                            <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-4 border-t border-gray-100 text-xs text-gray-500">
+                              <div>
+                                Showing <span className="font-bold text-gray-900">{Math.min((poPage - 1) * poPageSize + 1, filteredPOs.length)}</span> to{' '}
+                                <span className="font-bold text-gray-900">{Math.min(poPage * poPageSize, filteredPOs.length)}</span> of{' '}
+                                <span className="font-bold text-gray-900">{filteredPOs.length}</span> purchase orders (10 per page)
+                              </div>
+                              <div className="flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => setPoPage(p => Math.max(p - 1, 1))}
+                                  disabled={poPage === 1}
+                                  className="px-3 py-1.5 rounded-xl border border-gray-200 bg-white hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed font-semibold text-gray-700 shadow-2xs transition-all cursor-pointer"
+                                >
+                                  Previous
+                                </button>
+                                {Array.from({ length: poTotalPages }, (_, i) => i + 1).map((pageNum) => (
+                                  <button
+                                    key={pageNum}
+                                    type="button"
+                                    onClick={() => setPoPage(pageNum)}
+                                    className={`w-8 h-8 rounded-xl font-bold text-xs transition-all cursor-pointer ${poPage === pageNum
+                                      ? 'bg-[#272727] text-white shadow-xs'
+                                      : 'border border-gray-200 bg-white hover:bg-gray-50 text-gray-700'
+                                      }`}
+                                  >
+                                    {pageNum}
+                                  </button>
+                                ))}
+                                <button
+                                  type="button"
+                                  onClick={() => setPoPage(p => Math.min(p + 1, poTotalPages))}
+                                  disabled={poPage === poTotalPages}
+                                  className="px-3 py-1.5 rounded-xl border border-gray-200 bg-white hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed font-semibold text-gray-700 shadow-2xs transition-all cursor-pointer"
+                                >
+                                  Next
+                                </button>
+                              </div>
+                            </div>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  )}
+
+                  {/* TAB 2: SUPPLIER DIRECTORY & PARTNER MASTER */}
+                  {(activeTab === 'vendors' || activeTab === 'suppliers') && (
+                    <div className="bg-white rounded-[28px] border border-[#EBEBEB] p-4 sm:p-6 shadow-finsera space-y-4">
+                      {/* Universal Back Navigation Bar */}
+                      <div className="flex items-center justify-between pb-3 border-b border-gray-100 flex-wrap gap-2 animate-in fade-in">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          {/* Back to Overview */}
+                          <button
+                            type="button"
+                            onClick={() => handleCreatorNav('overview')}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-purple-50 text-gray-700 hover:text-purple-900 border border-gray-200 text-xs font-bold transition-all active:scale-95 cursor-pointer shadow-2xs group"
+                            title="Back to Overview Dashboard"
+                          >
+                            <ArrowLeft className="w-3.5 h-3.5 text-gray-500 group-hover:-translate-x-1 transition-transform group-hover:text-purple-600" />
+                            <span>Back to Overview</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => handleCreatorNav('requisitions', 'all')}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-purple-50 text-purple-700 hover:text-purple-900 border border-purple-200 text-xs font-bold transition-all active:scale-95 cursor-pointer shadow-2xs group"
+                            title="Go to Purchase Requisitions"
+                          >
+                            <FileText className="w-3.5 h-3.5 text-purple-600" />
+                            <span>Go to PRs</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => handleCreatorNav('orders', 'all')}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-indigo-50 text-indigo-700 hover:text-indigo-900 border border-indigo-200 text-xs font-bold transition-all active:scale-95 cursor-pointer shadow-2xs group"
+                            title="Go to Purchase Orders"
+                          >
+                            <ShoppingCart className="w-3.5 h-3.5 text-indigo-600" />
+                            <span>Go to POs</span>
+                          </button>
+                        </div>
+
+                        <div className="flex items-center gap-2 text-xs text-gray-500 font-semibold">
+                          <span className="font-mono text-[11px] text-gray-400 capitalize">
+                            Suppliers & Partners Directory
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Header with Title and Right Controls */}
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-gray-100">
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <h3 className="text-base sm:text-lg font-bold text-[#1F1F1F]">Suppliers & Partners Directory</h3>
+                            <span className="px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-800 text-[11px] font-bold">
+                              {displayVendors.length} Partners
+                            </span>
+                          </div>
+                          <p className="text-xs text-[#888888] mt-0.5">
+                            Official supplier register, subcontractor partners, quality compliance ratings & commercial terms.
+                          </p>
+                        </div>
+
+                        {/* Controls: Search, Filter Columns, Refresh & Register */}
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <div className="relative w-64">
+                            <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+                            <input
+                              type="text"
+                              value={partnerSearchQuery}
+                              onChange={(e) => { setPartnerSearchQuery(e.target.value); setPartnerPage(1); }}
+                              placeholder="Search code, name, city, GSTIN..."
+                              className="w-full pl-9 pr-3 py-1.5 bg-gray-50 border border-gray-200 rounded-full text-xs text-gray-800 placeholder-gray-400 focus:outline-none focus:border-[#272727] focus:bg-white"
+                            />
+                            {partnerSearchQuery && (
+                              <button
+                                type="button"
+                                onClick={() => { setPartnerSearchQuery(''); setPartnerPage(1); }}
+                                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 cursor-pointer"
+                              >
+                                <X className="w-3 h-3" />
+                              </button>
+                            )}
+                          </div>
+
+                          <ColumnVisibilityDropdown
+                            columns={PARTNER_COLUMNS_DEF}
+                            visibleKeys={partnerVisibleColumns}
+                            onToggleKey={(key) => {
+                              setPartnerVisibleColumns(prev =>
+                                prev.includes(key)
+                                  ? (prev.length > 1 ? prev.filter(k => k !== key) : prev)
+                                  : [...prev, key]
+                              );
+                            }}
+                            onShowAll={() => setPartnerVisibleColumns(PARTNER_COLUMNS_DEF.map(c => c.key))}
+                            onReset={() => setPartnerVisibleColumns(PARTNER_COLUMNS_DEF.map(c => c.key))}
+                            label="Filter Columns"
+                          />
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              useErpStore.getState().reloadFromStorage();
+                              setFeedback({ type: 'success', text: 'Partner directory refreshed from live store.' });
+                            }}
+                            title="Refresh Partners"
+                            className="p-2 border border-gray-200 rounded-xl hover:bg-gray-50 text-gray-600 transition-all cursor-pointer shadow-2xs"
+                          >
+                            <RotateCw className="w-4 h-4" />
+                          </button>
+
+                          {canCreate && (
+                            <button
+                              type="button"
+                              onClick={() => setActiveTab('create-vendor')}
+                              className="flex items-center gap-1.5 px-4 py-1.5 bg-gradient-to-r from-blue-600 to-indigo-700 text-white rounded-full text-xs font-bold shadow-md hover:opacity-95 transition-all active:scale-95 cursor-pointer"
+                            >
+                              <Plus className="w-4 h-4" />
+                              <span>Register Partner</span>
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Table */}
+                      {filteredPartners.length === 0 ? (
+                        <EmptyState
+                          icon={Building2}
+                          title="No Partners Found"
+                          description={partnerSearchQuery ? "No suppliers or subcontractors matched your search." : "Zero partner records registered."}
+                          actionLabel={canCreate ? 'Register First Partner' : null}
+                          onAction={() => setActiveTab('create-vendor')}
+                        />
+                      ) : (
+                        <div className="overflow-x-auto rounded-2xl border border-gray-100">
+                          <table className="w-full text-left text-xs">
+                            <thead>
+                              <tr className="bg-gray-50/70 border-b border-gray-100 text-gray-400 uppercase tracking-wider text-[10px]">
+                                {partnerVisibleColumns.includes('partnerName') && <th className="py-3 px-4">Partner Code & Company</th>}
+                                {partnerVisibleColumns.includes('category') && <th className="py-3 px-4">Capabilities & Type</th>}
+                                {partnerVisibleColumns.includes('contact') && <th className="py-3 px-4">Contact Person & Phone</th>}
+                                {partnerVisibleColumns.includes('email') && <th className="py-3 px-4">Email Address</th>}
+                                {partnerVisibleColumns.includes('location') && <th className="py-3 px-4">Location</th>}
+                                {partnerVisibleColumns.includes('gstin') && <th className="py-3 px-4">Terms & GSTIN</th>}
+                                {partnerVisibleColumns.includes('status') && <th className="py-3 px-4">Status</th>}
+                                {partnerVisibleColumns.includes('actions') && <th className="py-3 px-4 text-right">Actions</th>}
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-gray-100 bg-white">
+                              {paginatedPartners.map((v) => {
+                                const isSub = (v.partner_type || '').toLowerCase() === 'subcontractor' || (v.code || '').startsWith('SUB');
+                                const rawStatus = String(v.status || v.partner_status || 'PENDING_APPROVAL').toUpperCase();
+                                const isApproved = rawStatus === 'APPROVED' || rawStatus === 'ACTIVE';
+                                const isRejectedOrBlocked = rawStatus === 'REJECTED' || rawStatus === 'BLOCKED' || rawStatus === 'BLACKLISTED';
+                                const statusLabel = isApproved ? 'Approved' : (rawStatus === 'BLOCKED' ? 'Blocked' : rawStatus === 'REJECTED' ? 'Rejected' : 'Pending Approval');
+                                return (
+                                  <tr key={v.id || v.code} className="hover:bg-gray-50/70 transition-colors">
+                                    {partnerVisibleColumns.includes('partnerName') && (
+                                      <td className="py-3.5 px-4 whitespace-nowrap">
+                                        <div className="flex items-center gap-2">
+                                          <span className="px-2 py-0.5 rounded-md bg-gray-100 border border-gray-200 font-mono font-bold text-[#272727]">
+                                            {v.code || v.partner_code || v.id}
+                                          </span>
+                                          <span className="font-bold text-gray-900">{v.name || v.partner_name}</span>
+                                        </div>
+                                      </td>
+                                    )}
+
+                                    {partnerVisibleColumns.includes('category') && (
+                                      <td className="py-3.5 px-4 text-gray-700 max-w-xs truncate">
+                                        <div className="flex items-center gap-2">
+                                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${isSub
+                                            ? 'bg-purple-50 text-purple-700 border border-purple-200'
+                                            : 'bg-blue-50 text-blue-700 border border-blue-200'
+                                            }`}>
+                                            {isSub ? 'Subcontractor' : 'Supplier'}
+                                          </span>
+                                          <span className="truncate">{v.category || (isSub ? 'Outside Processing & Machining' : 'Raw Materials & Components')}</span>
+                                        </div>
+                                      </td>
+                                    )}
+
+                                    {partnerVisibleColumns.includes('contact') && (
+                                      <td className="py-3.5 px-4 whitespace-nowrap text-gray-600">
+                                        <div className="font-medium text-gray-800">{v.contactPerson || v.contact_person || 'Purchase Desk'}</div>
+                                        <div className="text-[11px] text-gray-400 font-mono">{v.phone || v.contactPhone || '—'}</div>
+                                      </td>
+                                    )}
+
+                                    {partnerVisibleColumns.includes('email') && (
+                                      <td className="py-3.5 px-4 whitespace-nowrap text-[11px] text-blue-600 font-mono">
+                                        {v.email || '—'}
+                                      </td>
+                                    )}
+
+                                    {partnerVisibleColumns.includes('location') && (
+                                      <td className="py-3.5 px-4 whitespace-nowrap text-gray-600">
+                                        <div className="font-semibold text-gray-800">{v.city || 'Bengaluru'}</div>
+                                        <div className="text-[10px] text-gray-400">{v.state || 'Karnataka'}, {v.country || 'India'}</div>
+                                      </td>
+                                    )}
+
+                                    {partnerVisibleColumns.includes('gstin') && (
+                                      <td className="py-3.5 px-4 whitespace-nowrap font-mono text-[11px] text-gray-700">
+                                        <div>{v.paymentTerms || v.payment_terms || 'Net 30'} • {v.currency || 'INR'}</div>
+                                        <div className="text-[10px] text-gray-400">GST: {v.gstin || '—'}</div>
+                                      </td>
+                                    )}
+
+                                    {partnerVisibleColumns.includes('status') && (
+                                      <td className="py-3.5 px-4 whitespace-nowrap">
+                                        <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${isApproved
+                                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                          : isRejectedOrBlocked
+                                            ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                            : 'bg-amber-50 text-amber-700 border-amber-200'
+                                          }`}>
+                                          <span className={`w-1.5 h-1.5 rounded-full ${isApproved ? 'bg-emerald-500' : isRejectedOrBlocked ? 'bg-rose-500' : 'bg-amber-500 animate-pulse'}`} />
+                                          <span>{statusLabel}</span>
+                                        </span>
+                                      </td>
+                                    )}
+
+                                    {partnerVisibleColumns.includes('actions') && (
+                                      <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                                        <div className="flex items-center justify-end gap-1.5">
+                                          <button
+                                            onClick={() => setSelectedPartnerDetails(v)}
+                                            title="View Partner Details"
+                                            className="p-1.5 rounded-lg bg-gray-50 hover:bg-gray-200 text-gray-700 transition-colors cursor-pointer"
+                                          >
+                                            <Eye className="w-3.5 h-3.5" />
+                                          </button>
+
+                                          {v.status === 'PENDING_APPROVAL' && canApprove && (
+                                            <button
+                                              onClick={() => handleApproveVendor(v.id)}
+                                              className="px-2.5 py-1 bg-emerald-600 text-white rounded-lg text-xs font-bold hover:bg-emerald-700 shadow-2xs transition-all cursor-pointer"
+                                            >
+                                              Approve
+                                            </button>
+                                          )}
+                                        </div>
+                                      </td>
+                                    )}
+                                  </tr>
+                                );
+                              })}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
+
+                      {/* Pagination */}
+                      {filteredPartners.length > 0 && (
+                        <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-4 border-t border-gray-100 text-xs text-gray-500">
+                          <div>
+                            Showing <span className="font-bold text-gray-900">{Math.min((partnerPage - 1) * partnerPageSize + 1, filteredPartners.length)}</span> to{' '}
+                            <span className="font-bold text-gray-900">{Math.min(partnerPage * partnerPageSize, filteredPartners.length)}</span> of{' '}
+                            <span className="font-bold text-gray-900">{filteredPartners.length}</span> partners (10 per page)
+                          </div>
+
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              onClick={() => setPartnerPage(p => Math.max(1, p - 1))}
+                              disabled={partnerPage === 1}
+                              className="p-1.5 rounded-lg border border-gray-200 hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed text-gray-700 transition-all cursor-pointer"
+                            >
+                              <ChevronLeft className="w-4 h-4" />
+                            </button>
+                            <span className="px-3 py-1 font-mono font-bold text-gray-800 bg-gray-50 rounded-lg border border-gray-200 text-xs">
+                              {partnerPage} / {totalPartnerPages}
+                            </span>
+                            <button
+                              onClick={() => setPartnerPage(p => Math.min(totalPartnerPages, p + 1))}
+                              disabled={partnerPage === totalPartnerPages}
+                              className="p-1.5 rounded-lg border border-gray-200 hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed text-gray-700 transition-all cursor-pointer"
+                            >
+                              <ChevronRight className="w-4 h-4" />
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
+                    </div>
+                  )}
+
+
+
+                  {/* TAB 4: REGISTER VENDOR FORM */}
+                  {activeTab === 'create-vendor' && (
+                    <div className="bg-white rounded-[28px] border border-[#EBEBEB] p-7 shadow-finsera max-w-4xl mx-auto">
+                      <div className="flex items-center justify-between pb-4 mb-6 border-b border-gray-100">
+                        <div>
+                          <h3 className="text-lg font-bold text-[#1F1F1F]">Register Vendor Master</h3>
+                          <p className="text-xs text-[#888888]">Vendor master belongs exclusively to Purchase department.</p>
+                        </div>
+                        <button onClick={() => setActiveTab('vendors')} className="text-xs text-gray-500 hover:text-black">Cancel</button>
+                      </div>
+
+                      <form onSubmit={handleCreateVendor} className="space-y-4">
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                          <div>
+                            <label className="block text-xs font-semibold text-gray-700 mb-1">
+                              Vendor Code *
+                            </label>
+                            <input
+                              type="text"
+                              required
+                              placeholder="e.g. VND-ST-01"
+                              value={vendorForm.code}
+                              onChange={(e) => setVendorForm({ ...vendorForm, code: e.target.value.toUpperCase() })}
+                              className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-300 rounded-xl text-xs font-mono font-bold focus:outline-none focus:border-[#272727]"
+                            />
+                          </div>
+
+                          <div className="sm:col-span-2">
+                            <label className="block text-xs font-semibold text-gray-700 mb-1">
+                              Vendor Name *
+                            </label>
+                            <input
+                              type="text"
+                              required
+                              placeholder="e.g. Steel Precision Castings Pvt Ltd"
+                              value={vendorForm.name}
+                              onChange={(e) => setVendorForm({ ...vendorForm, name: e.target.value })}
+                              className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-300 rounded-xl text-xs focus:outline-none focus:border-[#272727]"
+                            />
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                          <div>
+                            <label className="block text-xs font-semibold text-gray-700 mb-1">
+                              Vendor Category
+                            </label>
+                            <select
+                              value={vendorForm.category}
+                              onChange={(e) => setVendorForm({ ...vendorForm, category: e.target.value })}
+                              className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-300 rounded-xl text-xs focus:outline-none focus:border-[#272727]"
+                            >
+                              <option value="Raw Materials">Raw Materials (Castings, Forgings)</option>
+                              <option value="Subcontractor / Job Work">Subcontractor / Job Work (Hardening, Grinding)</option>
+                              <option value="Hardware">Fasteners & Standard Hardware</option>
+                              <option value="Packaging">Packaging Materials</option>
+                            </select>
+                          </div>
+
+                          <div>
+                            <label className="block text-xs font-semibold text-gray-700 mb-1">
+                              Contact Person
+                            </label>
+                            <input
+                              type="text"
+                              placeholder="e.g. Anil Sharma"
+                              value={vendorForm.contactPerson}
+                              onChange={(e) => setVendorForm({ ...vendorForm, contactPerson: e.target.value })}
+                              className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-300 rounded-xl text-xs focus:outline-none focus:border-[#272727]"
+                            />
+                          </div>
+
+                          <div>
+                            <label className="block text-xs font-semibold text-gray-700 mb-1">
+                              GSTIN Number
+                            </label>
+                            <input
+                              type="text"
+                              placeholder="e.g. 33AABCS1429B1Z8"
+                              value={vendorForm.gstin}
+                              onChange={(e) => setVendorForm({ ...vendorForm, gstin: e.target.value.toUpperCase() })}
+                              className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-300 rounded-xl text-xs font-mono focus:outline-none focus:border-[#272727]"
+                            />
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                          <div>
+                            <label className="block text-xs font-semibold text-gray-700 mb-1">
+                              Payment Terms
+                            </label>
+                            <input
+                              type="text"
+                              value={vendorForm.paymentTerms}
+                              onChange={(e) => setVendorForm({ ...vendorForm, paymentTerms: e.target.value })}
+                              className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-300 rounded-xl text-xs focus:outline-none focus:border-[#272727]"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-xs font-semibold text-gray-700 mb-1">
+                              Delivery Terms
+                            </label>
+                            <input
+                              type="text"
+                              value={vendorForm.deliveryTerms}
+                              onChange={(e) => setVendorForm({ ...vendorForm, deliveryTerms: e.target.value })}
+                              className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-300 rounded-xl text-xs focus:outline-none focus:border-[#272727]"
+                            />
+                          </div>
+                        </div>
+
+                        <div className="flex items-center justify-end gap-3 pt-4 border-t border-gray-100">
+                          <button
+                            type="button"
+                            onClick={() => setActiveTab('vendors')}
+                            className="px-4 py-2 bg-gray-100 text-gray-700 rounded-full text-xs font-semibold hover:bg-gray-200"
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="submit"
+                            className="px-6 py-2.5 bg-[#272727] text-white rounded-full text-xs font-bold hover:bg-black transition-all shadow-md active:scale-95"
+                          >
+                            Submit Vendor for Approval
+                          </button>
+                        </div>
+                      </form>
+                    </div>
+                  )}
+
+                  {/* TAB 5: VENDOR-ITEM MAPPINGS */}
+                  {activeTab === 'mapping' && (
+                    <div className="bg-white rounded-[28px] border border-[#EBEBEB] p-6 shadow-finsera">
+                      <h3 className="text-base font-bold text-[#1F1F1F] mb-1">Vendor-Item Technical Mappings</h3>
+                      <p className="text-xs text-[#888888] mb-6">Supports multiple approved suppliers for the same technical item.</p>
+
+                      {vendorItemMappings.length === 0 ? (
+                        <EmptyState
+                          icon={Link2}
+                          title="No Vendor Mappings Created"
+                          description="Zero vendor-to-item mappings registered yet. Create mappings to link approved suppliers with items."
+                        />
+                      ) : (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                          {vendorItemMappings.map((m) => (
+                            <div key={m.id} className="p-4 rounded-2xl border border-gray-200 bg-gray-50/50">
+                              <div className="font-bold text-sm text-[#272727]">{m.vendorName} → {m.itemCode}</div>
+                              <div className="text-xs text-gray-500 mt-1">{m.itemName}</div>
+                              <div className="text-xs font-mono mt-2">Standard Rate: ₹{m.standardRate} • Lead time: {m.leadTimeDays} days</div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </>
+              )}
 
             </div>
           )}
         </main>
       </div>
 
-      
+
       {/* =================================================================== */}
       {/* MODAL: REJECT PURCHASE ORDER (MANAGER)                              */}
       {/* =================================================================== */}
       {rejectPoModalData && (
-        <div 
+        <div
           onClick={() => setRejectPoModalData(null)}
           className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-200"
         >
-          <div 
+          <div
             onClick={(e) => e.stopPropagation()}
             className="w-full max-w-lg bg-white rounded-3xl shadow-2xl border border-gray-100 p-6 space-y-4 animate-in zoom-in-95 duration-200"
           >
@@ -5625,11 +5581,11 @@ export const PurchasePortal = ({
       {/* MODAL: RECTIFY & RESUBMIT REQUISITION (STAFF)                        */}
       {/* =================================================================== */}
       {resubmitPrModalData && (
-        <div 
+        <div
           onClick={() => setResubmitPrModalData(null)}
           className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-200"
         >
-          <div 
+          <div
             onClick={(e) => e.stopPropagation()}
             className="w-full max-w-lg bg-white rounded-3xl shadow-2xl border border-gray-100 p-6 space-y-4 animate-in zoom-in-95 duration-200"
           >
@@ -5700,11 +5656,11 @@ export const PurchasePortal = ({
       {/* MODAL: RECTIFY & RESUBMIT PURCHASE ORDER (STAFF)                    */}
       {/* =================================================================== */}
       {resubmitPoModalData && (
-        <div 
+        <div
           onClick={() => setResubmitPoModalData(null)}
           className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-200"
         >
-          <div 
+          <div
             onClick={(e) => e.stopPropagation()}
             className="w-full max-w-lg bg-white rounded-3xl shadow-2xl border border-gray-100 p-6 space-y-4 animate-in zoom-in-95 duration-200"
           >
@@ -5853,7 +5809,7 @@ export const PurchasePortal = ({
 
                     <div>
                       <label className="block text-xs font-semibold text-gray-700 mb-1">
-                        Select Approved Item Master *
+                        Select Approved Item *
                       </label>
                       <SearchableSelect
                         value={poForm.itemId}
@@ -5915,7 +5871,7 @@ export const PurchasePortal = ({
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
                       <label className="block text-xs font-semibold text-gray-700 mb-1">
-                        Expected Delivery Date *
+                        Required Delivery Date *
                       </label>
                       <input
                         type="date"
@@ -5979,11 +5935,11 @@ export const PurchasePortal = ({
       {/* MODAL 1: CREATE PURCHASE REQUISITION                                */}
       {/* =================================================================== */}
       {isCreatePrModalOpen && (
-        <div 
+        <div
           onClick={() => setIsCreatePrModalOpen(false)}
           className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto animate-in fade-in duration-200"
         >
-          <div 
+          <div
             onClick={(e) => e.stopPropagation()}
             className="relative w-full max-w-4xl bg-white rounded-3xl shadow-2xl border border-gray-100 overflow-hidden my-auto max-h-[92vh] flex flex-col animate-in zoom-in-95 duration-200"
           >
@@ -6343,7 +6299,7 @@ export const PurchasePortal = ({
       {/* MODAL 2: ADD FIELD – OPTIONAL DETAILS                               */}
       {/* =================================================================== */}
       {isAddPrFieldsModalOpen && (
-        <div 
+        <div
           onClick={(e) => {
             e.stopPropagation();
             setIsAddPrFieldsModalOpen(false);
@@ -6351,7 +6307,7 @@ export const PurchasePortal = ({
           style={{ zIndex: 9999 }}
           className="fixed inset-0 bg-black/50 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto animate-in fade-in duration-200"
         >
-          <div 
+          <div
             onClick={(e) => e.stopPropagation()}
             style={{ zIndex: 10000 }}
             className="relative w-full max-w-lg bg-white rounded-3xl shadow-2xl border border-gray-100 p-5 sm:p-6 space-y-4 my-auto animate-in zoom-in-95 duration-200"
@@ -6385,7 +6341,7 @@ export const PurchasePortal = ({
             {/* Categorized Fields List */}
             <div className="max-h-72 overflow-y-auto space-y-4 pr-1">
               {Object.entries(OPTIONAL_PR_FIELDS_CONFIG).map(([categoryKey, cat]) => {
-                const matchingFields = cat.fields.filter(f => 
+                const matchingFields = cat.fields.filter(f =>
                   f.label.toLowerCase().includes(prFieldSearchQuery.toLowerCase()) ||
                   (f.placeholder && f.placeholder.toLowerCase().includes(prFieldSearchQuery.toLowerCase()))
                 );
@@ -6405,11 +6361,10 @@ export const PurchasePortal = ({
                         return (
                           <label
                             key={field.id}
-                            className={`flex items-center justify-between p-2.5 rounded-xl border cursor-pointer transition-all ${
-                              isChecked
-                                ? 'bg-purple-50/60 border-purple-300 text-purple-900'
-                                : 'bg-gray-50 border-gray-200 text-gray-700 hover:bg-gray-100/70'
-                            }`}
+                            className={`flex items-center justify-between p-2.5 rounded-xl border cursor-pointer transition-all ${isChecked
+                              ? 'bg-purple-50/60 border-purple-300 text-purple-900'
+                              : 'bg-gray-50 border-gray-200 text-gray-700 hover:bg-gray-100/70'
+                              }`}
                           >
                             <span className="text-xs font-medium">{field.label}</span>
                             <input
@@ -6462,11 +6417,11 @@ export const PurchasePortal = ({
       {/* MODAL 3: PR SPECIFICATION & LINE ITEMS VIEWER                       */}
       {/* =================================================================== */}
       {selectedPrDetails && (
-        <div 
+        <div
           onClick={() => setSelectedPrDetails(null)}
           className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto animate-in fade-in duration-200"
         >
-          <div 
+          <div
             onClick={(e) => e.stopPropagation()}
             className="relative w-full max-w-4xl bg-white rounded-3xl shadow-2xl border border-gray-100 overflow-hidden my-auto max-h-[92vh] flex flex-col animate-in zoom-in-95 duration-200"
           >
@@ -6811,7 +6766,7 @@ export const PurchasePortal = ({
       {/* MODAL 4: REJECT PR MODAL WITH REASON                                */}
       {/* =================================================================== */}
       {rejectPrModalData && (
-        <div 
+        <div
           onClick={(e) => {
             e.stopPropagation();
             setRejectPrModalData(null);
@@ -6819,7 +6774,7 @@ export const PurchasePortal = ({
           style={{ zIndex: 9999 }}
           className="fixed inset-0 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-200"
         >
-          <div 
+          <div
             onClick={(e) => e.stopPropagation()}
             style={{ zIndex: 10000 }}
             className="relative w-full max-w-md bg-white rounded-3xl shadow-2xl border border-gray-100 p-6 space-y-4 animate-in zoom-in-95 duration-200"
@@ -6875,16 +6830,16 @@ export const PurchasePortal = ({
       {/* =================================================================== */}
       {/* MODAL 5: DELETE PR CONFIRMATION MODAL                               */}
       {/* =================================================================== */}
-      
+
       {/* =================================================================== */}
       {/* MODAL: DELETE PURCHASE ORDER CONFIRMATION AUDIT                      */}
       {/* =================================================================== */}
       {deletePoConfirmData && (
-        <div 
+        <div
           onClick={() => setDeletePoConfirmData(null)}
           className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto animate-in fade-in duration-200"
         >
-          <div 
+          <div
             onClick={(e) => e.stopPropagation()}
             className="relative w-full max-w-md bg-white rounded-3xl shadow-2xl border border-gray-100 overflow-hidden my-auto p-6 space-y-4 animate-in zoom-in-95 duration-200"
           >
@@ -6937,7 +6892,7 @@ export const PurchasePortal = ({
       )}
 
       {deletePrConfirmData && (
-        <div 
+        <div
           onClick={(e) => {
             e.stopPropagation();
             setDeletePrConfirmData(null);
@@ -6945,7 +6900,7 @@ export const PurchasePortal = ({
           style={{ zIndex: 9999 }}
           className="fixed inset-0 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-200"
         >
-          <div 
+          <div
             onClick={(e) => e.stopPropagation()}
             style={{ zIndex: 10000 }}
             className="relative w-full max-w-md bg-white rounded-3xl shadow-2xl border border-gray-100 p-6 space-y-4 animate-in zoom-in-95 duration-200"
@@ -7001,11 +6956,11 @@ export const PurchasePortal = ({
       {/* MODAL 6: PURCHASE ORDER DETAILS & COMPONENT LINES VIEWER            */}
       {/* =================================================================== */}
       {selectedPoDetails && (
-        <div 
+        <div
           onClick={() => setSelectedPoDetails(null)}
           className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto animate-in fade-in duration-200"
         >
-          <div 
+          <div
             onClick={(e) => e.stopPropagation()}
             className="relative w-full max-w-4xl bg-white rounded-3xl shadow-2xl border border-gray-100 overflow-hidden my-auto max-h-[92vh] flex flex-col animate-in zoom-in-95 duration-200"
           >
@@ -7167,13 +7122,12 @@ export const PurchasePortal = ({
                                 Received {g.receivedQuantity} {g.uom || 'NOS'} • Staged at <span className="font-mono font-bold text-gray-700">{g.rackLocation}</span>
                               </div>
                             </div>
-                            <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold w-fit ${
-                              isQcPending 
-                                ? 'bg-amber-50 text-amber-800 border border-amber-200'
-                                : isOkst
+                            <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold w-fit ${isQcPending
+                              ? 'bg-amber-50 text-amber-800 border border-amber-200'
+                              : isOkst
                                 ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
                                 : 'bg-rose-50 text-rose-800 border border-rose-200'
-                            }`}>
+                              }`}>
                               {isQcPending ? '⏳ Awaiting Quality Inspection' : isOkst ? '✓ OKST Conforming (Released to Stores)' : '✗ RJST Rejected (Red Bin)'}
                             </span>
                           </div>
@@ -7277,11 +7231,11 @@ export const PurchasePortal = ({
       {/* MODAL 7: PARTNER / SUPPLIER DETAILS VIEWER                           */}
       {/* =================================================================== */}
       {selectedPartnerDetails && (
-        <div 
+        <div
           onClick={() => setSelectedPartnerDetails(null)}
           className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto animate-in fade-in duration-200"
         >
-          <div 
+          <div
             onClick={(e) => e.stopPropagation()}
             className="relative w-full max-w-2xl bg-white rounded-3xl shadow-2xl border border-gray-100 overflow-hidden my-auto max-h-[90vh] flex flex-col animate-in zoom-in-95 duration-200"
           >
@@ -7296,11 +7250,10 @@ export const PurchasePortal = ({
                     <h2 className="text-base sm:text-lg font-bold text-gray-900">
                       {selectedPartnerDetails.name || selectedPartnerDetails.partner_name}
                     </h2>
-                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                      (selectedPartnerDetails.partner_type || '').toLowerCase() === 'subcontractor' || (selectedPartnerDetails.code || '').startsWith('SUB')
-                        ? 'bg-purple-50 text-purple-700 border border-purple-200'
-                        : 'bg-blue-50 text-blue-700 border border-blue-200'
-                    }`}>
+                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${(selectedPartnerDetails.partner_type || '').toLowerCase() === 'subcontractor' || (selectedPartnerDetails.code || '').startsWith('SUB')
+                      ? 'bg-purple-50 text-purple-700 border border-purple-200'
+                      : 'bg-blue-50 text-blue-700 border border-blue-200'
+                      }`}>
                       {selectedPartnerDetails.partner_type || 'Supplier'}
                     </span>
                   </div>

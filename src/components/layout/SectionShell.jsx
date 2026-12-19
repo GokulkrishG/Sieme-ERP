@@ -1138,14 +1138,14 @@ export const SectionShell = ({
       case 'sales':
         return {
           title: `${greeting}, ${currentEmployee?.name || userDisplayName || (isSalesManager ? 'CEO' : 'Sales Staff')}!`,
-          subtitle: 'Order Acknowledgements (OA) & Forecast — Create customer Order Acknowledgements for CEO approval and plan phased calendar delivery forecasts.',
+          subtitle: 'Order Acknowledgements (OA) & Sale Order Forecast Projection — Create customer Order Acknowledgements for CEO approval and manage balance-tracked forecast projections.',
           buttons: [
             { label: 'Create Order Acknowledgement (OA)', onClick: () => handleTabChange('oa', 'CREATE_OA') },
-            { label: 'Forecast & Delivery Calendar', onClick: () => handleTabChange('forecast', 'ALL') }
+            { label: 'Sale Order Forecast Projection', onClick: () => handleTabChange('forecast', 'ALL') }
           ],
           quickActions: [
             { label: 'Create OA', desc: 'Draft Order Acknowledgement for CEO sign-off', icon: Plus, onClick: () => handleTabChange('oa', 'CREATE_OA') },
-            { label: 'Delivery Forecast', desc: 'Phased calendar schedule linked to OA & FG Stock', icon: Calendar, onClick: () => handleTabChange('forecast', 'ALL') }
+            { label: 'Sale Order Forecast Projection', desc: 'Phased monthly projection linked to OA & balance', icon: Calendar, onClick: () => handleTabChange('forecast', 'ALL') }
           ]
         };
       case 'procurement':
@@ -3625,7 +3625,7 @@ export const SectionShell = ({
                 )}
               </div>
 
-              {/* 2. FORECAST & DELIVERY CALENDAR */}
+              {/* 2. SALE ORDER FORECAST PROJECTION */}
               <div className="space-y-1">
                 {isSidebarOpen ? (
                   <button
@@ -3635,7 +3635,7 @@ export const SectionShell = ({
                   >
                     <div className="flex items-center gap-1.5">
                       <Calendar className="w-3.5 h-3.5 text-purple-700" />
-                      <span>Forecast &amp; Calendar</span>
+                      <span>Forecast Projection</span>
                     </div>
                     <div className="flex items-center gap-1">
                       <span className="text-[9px] font-bold text-gray-400">
@@ -3648,7 +3648,7 @@ export const SectionShell = ({
                   <button
                     type="button"
                     onClick={() => handleTabChange('forecast', 'ALL')}
-                    title="Forecast & Delivery Calendar"
+                    title="Sale Order Forecast Projection"
                     className={`w-full flex justify-center p-2 rounded-xl text-xs transition-all cursor-pointer ${
                       activeTab === 'forecast'
                         ? 'bg-purple-100/70 text-purple-900 font-bold'
@@ -3672,7 +3672,7 @@ export const SectionShell = ({
                     >
                       <div className="flex items-center gap-2 truncate">
                         <Calendar className="w-3.5 h-3.5 text-purple-600 shrink-0" />
-                        <span className="truncate">Delivery Forecast Matrix</span>
+                        <span className="truncate">Sale Order Forecast Projection</span>
                       </div>
                       <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-purple-100 text-purple-800 shrink-0">
                         {salesCounts?.oaForecastsCount || 0}

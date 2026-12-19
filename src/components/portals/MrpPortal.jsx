@@ -715,7 +715,7 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
               const selNetFgNeeded = Math.max(0, selOaQty - selFgOkst);
               const selOaDates = selectedSo
                 ? (store.oaForecasts || [])
-                    .filter((f) => String(f.oaNo || '').toUpperCase() === String(selectedSo.oa_no || selectedSo.so_no || '').toUpperCase())
+                    .filter((f) => String(f.oaNo || '').toUpperCase() === String(selectedSo.oa_no || selectedSo.so_no || '').toUpperCase() && String(f.approvalStatus || f.status || '').toUpperCase() === 'APPROVED')
                     .sort((a, b) => String(a.date).localeCompare(String(b.date)))
                 : [];
               return (
@@ -1013,19 +1013,22 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
               )}
             </div>
 
-            {/* Live Sales OA Scheduled Delivery Dates Wired to MRP */}
-            {(store.oaForecasts || []).length > 0 && (
+            {/* Live CEO-Approved Sales OA Forecast Projection Dates Wired to MRP */}
+            {(() => {
+              const approvedFc = (store.oaForecasts || []).filter((f) => String(f.approvalStatus || f.status || '').toUpperCase() === 'APPROVED');
+              if (approvedFc.length === 0) return null;
+              return (
               <div className="p-3.5 rounded-2xl bg-indigo-50/70 border border-indigo-200 space-y-2">
                 <div className="flex items-center justify-between flex-wrap gap-2">
                   <span className="text-[11px] font-extrabold uppercase tracking-wider text-indigo-900">
-                    Sales OA Scheduled Delivery Dates Wired to MRP ({(store.oaForecasts || []).length} entries)
+                    CEO-Approved Sales Forecast Projection Dates Wired to MRP ({approvedFc.length} entries)
                   </span>
                   <span className="text-[10px] font-semibold text-indigo-700">
-                    Exact dates planned by Sales automatically drive component dates &amp; shortages below
+                    Only CEO-approved projection dates drive component dates &amp; shortages below
                   </span>
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  {[...(store.oaForecasts || [])]
+                  {[...approvedFc]
                     .sort((a, b) => String(a.date).localeCompare(String(b.date)))
                     .slice(0, 8)
                     .map((fc) => (
@@ -1041,7 +1044,8 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
                     ))}
                 </div>
               </div>
-            )}
+              );
+            })()}
           </div>
 
           {/* MRP RUN RESULT: DATE-WISE REQUIREMENT, OKST STOCK, PENDING PO, SHORTAGE/EXCESS & SUGGESTIONS */}

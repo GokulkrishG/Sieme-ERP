@@ -257,6 +257,8 @@ export const SalesPortal = ({
   const deleteSalesOrder = useErpStore((s) => s.deleteSalesOrder);
   const saveOaForecastEntry = useErpStore((s) => s.saveOaForecastEntry);
   const deleteOaForecastEntry = useErpStore((s) => s.deleteOaForecastEntry);
+  const setOaForecastHorizon = useErpStore((s) => s.setOaForecastHorizon);
+  const submitOaForecastForCeo = useErpStore((s) => s.submitOaForecastForCeo);
 
   const isCEO = activeRole === 'CEO';
   const isManager = isCEO;
@@ -310,8 +312,12 @@ export const SalesPortal = ({
       if (!key) return 0;
       const fromItem = stockMap.get(key) || 0;
       const fromBuckets = bucketFgByCode.get(key) || 0;
-      const fromFgUnits = finishedGoods.filter((f) => String(f.itemCode || f.model || '').toUpperCase() === key).length;
-      return Math.max(fromItem, fromBuckets, fromFgUnits);
+      const fromFgUnits = finishedGoods.filter((f) => {
+        const fgCode = String(f.itemCode || f.productCode || f.fgCode || f.model || '').toUpperCase();
+        const st = String(f.status || '').toUpperCase();
+        return fgCode === key && !['DISPATCHED', 'SCRAPPED', 'HELD', 'REJECTED'].includes(st);
+      }).length;
+      return fromFgUnits > 0 ? fromFgUnits : (fromBuckets > 0 ? fromBuckets : fromItem);
     };
   }, [items, batchBuckets, finishedGoods]);
 
@@ -328,6 +334,8 @@ export const SalesPortal = ({
     productModel: 'Transformer Oil Pump Assembly',
     orderedQuantity: 12,
     pricePerUnit: 18000,
+    thirdPartyInspection: false,
+    thirdPartyInspectionAgency: '',
     acknowledgement_terms: 'Order Acknowledgement issued subject to approved engineering drawings, 18% GST, and payment terms. Dispatch follows QC & hydraulic testing.',
     remarks: ''
   });
@@ -337,10 +345,13 @@ export const SalesPortal = ({
     const now = new Date();
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
   }, []);
-  const [calendarStartYm, setCalendarStartYm] = useState(() => currentYm);
-  const [activeCalendarYm, setActiveCalendarYm] = useState(() => shiftMonthKey(currentYm, 1)); // Default next month for forward planning
+  const [calendarStartYm, setCalendarStartYm] = useState(() => currentYm); // Include current month (e.g. Dec 2026) + N forecast months
+  const [activeCalendarYm, setActiveCalendarYm] = useState(() => shiftMonthKey(currentYm, 1));
   const [selectedDateIso, setSelectedDateIso] = useState(() => `${shiftMonthKey(currentYm, 1)}-20`);
   const [selectedOaNo, setSelectedOaNo] = useState('');
+  const [projectionMode, setProjectionMode] = useState('OA'); // 'OA' | 'FORECAST'
+  const [selectedFcItemCode, setSelectedFcItemCode] = useState('ALL');
+  const [standaloneFcHorizon, setStandaloneFcHorizon] = useState(3);
   const [forecastQtyInput, setForecastQtyInput] = useState(4);
   const [forecastNoteInput, setForecastNoteInput] = useState('');
 
@@ -444,15 +455,105 @@ export const SalesPortal = ({
     [filteredOas, currentPage, pageSize]
   );
 
-  // Rolling 6 calendar months for Forecast strip & Matrix Table
-  const visibleCalendarMonths = useMemo(() => buildMonthRange(calendarStartYm, 6), [calendarStartYm]);
+  // Standalone Forecast groups (No OA yet — e.g. FC-2027-1515)
+  const standaloneForecastRows = useMemo(() => {
+    const groups = new Map();
+    oaForecasts.forEach((fc) => {
+      const isStandalone = fc.entryType === 'FORECAST' || String(fc.oaNo || '').startsWith('FC-');
+      if (!isStandalone) return;
+      const key = fc.oaNo;
+      if (!groups.has(key)) {
+        groups.set(key, {
+          isStandaloneForecast: true,
+          oaNo: key,
+          soNo: key,
+          itemCode: String(fc.itemCode || 'FT-1515-ASM').toUpperCase(),
+          productModel: fc.itemName || fc.itemCode || 'Pump Model',
+          customerDisplay: 'Advance Demand Forecast (No OA)',
+          qty: 0,
+          forecastHorizonMonths: Number(fc.horizonMonths || 3),
+          forecastStatus: String(fc.approvalStatus || fc.status || 'DRAFT').toUpperCase(),
+          oaStatus: 'Forecast (No OA)',
+          delivery_date: '',
+          entries: []
+        });
+      }
+      const g = groups.get(key);
+      g.entries.push(fc);
+      g.qty += Number(fc.qty || 0);
+      if (fc.approvalStatus === 'APPROVED') g.forecastStatus = 'APPROVED';
+      else if (fc.approvalStatus === 'PENDING_CEO_APPROVAL' && g.forecastStatus !== 'APPROVED') g.forecastStatus = 'PENDING_CEO_APPROVAL';
+      else if (fc.approvalStatus === 'REJECTED' && g.forecastStatus !== 'APPROVED') g.forecastStatus = 'REJECTED';
+      if (fc.horizonMonths) g.forecastHorizonMonths = Math.max(g.forecastHorizonMonths, Number(fc.horizonMonths));
+    });
+    return [...groups.values()];
+  }, [oaForecasts]);
+
+  // Active target for Calendar Builder (either Confirmed OA or Standalone Item Forecast)
+  const activeOaObj = useMemo(() => {
+    if (projectionMode === 'FORECAST') {
+      const code = selectedFcItemCode !== 'ALL'
+        ? selectedFcItemCode
+        : (fgPumpItems[0]?.code || fgPumpItems[0]?.item_code || 'FT-1515-ASM');
+      const shortCode = String(code).replace(/^FT-/, '').replace(/-ASM$/, '');
+      const fcRef = `FC-${new Date().getFullYear() + 1}-${shortCode}`;
+      const existing = standaloneForecastRows.find((r) => r.oaNo === fcRef || r.itemCode === code);
+      const matchItem = fgPumpItems.find((i) => String(i.code || i.item_code).toUpperCase() === String(code).toUpperCase());
+      return {
+        isStandaloneForecast: true,
+        oaNo: existing?.oaNo || fcRef,
+        soNo: existing?.oaNo || fcRef,
+        itemCode: String(code).toUpperCase(),
+        productModel: matchItem?.name || existing?.productModel || code,
+        customerDisplay: 'Advance Demand Forecast (No OA)',
+        qty: existing?.qty || 0,
+        forecastHorizonMonths: existing?.forecastHorizonMonths || standaloneFcHorizon || 3,
+        forecastStatus: existing?.forecastStatus || 'DRAFT',
+        forecastRejectionReason: existing?.entries?.[0]?.rejectionReason || null,
+        oaStatus: 'Forecast (No OA)'
+      };
+    }
+    const matchingOas = selectedFcItemCode !== 'ALL'
+      ? oaListNormalized.filter((o) => o.itemCode === selectedFcItemCode)
+      : oaListNormalized;
+    return matchingOas.find((o) => o.oaNo === selectedOaNo) || matchingOas[0] || oaListNormalized[0] || null;
+  }, [projectionMode, selectedFcItemCode, fgPumpItems, standaloneForecastRows, standaloneFcHorizon, oaListNormalized, selectedOaNo]);
+
+  // Dynamic Forecast Months: INCLUDE current month (e.g. Dec 2026) + next N forecast months (e.g. 4 Mo = Dec, Jan, Feb, Mar, Apr)
+  const activeHorizonMonths = useMemo(
+    () => Math.min(12, Math.max(1, Number(activeOaObj?.forecastHorizonMonths || 3))),
+    [activeOaObj]
+  );
+  const visibleCalendarMonths = useMemo(
+    () => buildMonthRange(calendarStartYm, 1 + activeHorizonMonths),
+    [calendarStartYm, activeHorizonMonths]
+  );
+  const matrixRowsCombined = useMemo(() => {
+    const oaRows = selectedFcItemCode !== 'ALL'
+      ? filteredOas.filter((o) => o.itemCode === selectedFcItemCode)
+      : filteredOas;
+    const fcRows = selectedFcItemCode !== 'ALL'
+      ? standaloneForecastRows.filter((f) => f.itemCode === selectedFcItemCode)
+      : standaloneForecastRows;
+    return [...oaRows, ...fcRows];
+  }, [filteredOas, standaloneForecastRows, selectedFcItemCode]);
+  const matrixCalendarMonths = useMemo(() => {
+    const maxMonths = Math.max(
+      activeHorizonMonths,
+      ...matrixRowsCombined.map((o) => Math.min(12, Math.max(1, Number(o.forecastHorizonMonths || 3))))
+    );
+    return buildMonthRange(currentYm, 1 + maxMonths);
+  }, [activeHorizonMonths, matrixRowsCombined, currentYm]);
   const activeMonthCells = useMemo(() => getCalendarCellsForMonth(activeCalendarYm), [activeCalendarYm]);
 
-  // Selected OA record for the Interactive Calendar Builder
-  const activeOaObj = useMemo(
-    () => oaListNormalized.find((o) => o.oaNo === selectedOaNo) || oaListNormalized[0] || null,
-    [oaListNormalized, selectedOaNo]
-  );
+  // Keep activeCalendarYm inside the visible window when switching OA horizon
+  useEffect(() => {
+    if (visibleCalendarMonths.length > 0 && !visibleCalendarMonths.some((m) => m.key === activeCalendarYm)) {
+      const firstKey = visibleCalendarMonths[0].key;
+      setActiveCalendarYm(firstKey);
+      setSelectedDateIso(`${firstKey}-${selectedDateIso.slice(8, 10) || '15'}`);
+    }
+  }, [visibleCalendarMonths, activeCalendarYm]);
 
   const selectedOaSchedules = useMemo(() => {
     if (!activeOaObj) return [];
@@ -540,8 +641,24 @@ export const SalesPortal = ({
       setFeedback({ type: 'error', text: 'Pick a calendar date and enter a valid quantity.' });
       return;
     }
+    const existingEntry = selectedOaSchedules.find((s) => s.date === selectedDateIso);
+    const otherScheduled = selectedOaSchedules.reduce(
+      (sum, s) => sum + (s.id === existingEntry?.id ? 0 : Number(s.qty || 0)),
+      0
+    );
+    const isStandalone = Boolean(activeOaObj.isStandaloneForecast);
+    const maxAllowed = isStandalone ? 999999 : Math.max(0, activeOaObj.qty - otherScheduled);
+    if (!isStandalone && qty > maxAllowed) {
+      setFeedback({
+        type: 'error',
+        text: `Cannot schedule ${qty} Nos — only ${maxAllowed} Nos balance remaining out of ${activeOaObj.qty} Nos for ${activeOaObj.oaNo}.`
+      });
+      return;
+    }
     try {
       saveOaForecastEntry({
+        entryType: isStandalone ? 'FORECAST' : 'OA',
+        horizonMonths: activeHorizonMonths,
         oaNo: activeOaObj.oaNo,
         soNo: activeOaObj.soNo,
         customerName: activeOaObj.customerDisplay,
@@ -551,15 +668,19 @@ export const SalesPortal = ({
         qty,
         remarks: forecastNoteInput.trim()
       });
+      const newBalance = isStandalone ? null : Math.max(0, activeOaObj.qty - (otherScheduled + qty));
       setFeedback({
         type: 'success',
         text: qty === 0
-          ? `Removed forecast schedule on ${selectedDateIso} for ${activeOaObj.oaNo}.`
-          : `Scheduled ${qty} Nos of ${activeOaObj.itemCode} for ${activeOaObj.oaNo} on ${selectedDateIso}.`
+          ? `Removed projection on ${selectedDateIso} for ${activeOaObj.oaNo}.`
+          : isStandalone
+          ? `Saved 3-Month Forecast: ${qty} Nos of ${activeOaObj.itemCode} on ${selectedDateIso} (${activeOaObj.oaNo}). Submit to CEO when ready.`
+          : `Projected ${qty} Nos on ${selectedDateIso} for ${activeOaObj.oaNo} (Remaining balance: ${newBalance} Nos). Submit to CEO when ready.`
       });
       setForecastNoteInput('');
+      if (!isStandalone && newBalance !== null) setForecastQtyInput(newBalance);
     } catch (err) {
-      setFeedback({ type: 'error', text: err.message || 'Failed to save forecast schedule.' });
+      setFeedback({ type: 'error', text: err.message || 'Failed to save forecast projection.' });
     }
   };
 
@@ -616,7 +737,7 @@ export const SalesPortal = ({
         'Customer Name': oa.customerDisplay,
         'FG Item Code': oa.itemCode,
         'Product Model': oa.productModel,
-        'FG Stock (Nos)': fgStock,
+        'Current FG Stock (Nos)': fgStock,
         'OA Total Qty (Nos)': oa.qty,
         'Forecast Scheduled (Nos)': totalScheduled
       };
@@ -679,7 +800,7 @@ export const SalesPortal = ({
                 <h3 className="text-lg font-bold text-[#1F1F1F]">
                   {activeTab === 'oa'
                     ? 'Order Acknowledgements (OA) Register'
-                    : 'Delivery Forecast & Calendar Schedule'}
+                    : 'Sale Order Forecast Projection'}
                 </h3>
                 <span className="px-2.5 py-0.5 rounded-full bg-indigo-100 text-indigo-800 text-xs font-bold border border-indigo-200">
                   {activeTab === 'oa' ? `${filteredOas.length} OAs` : `${oaForecasts.length} Date Entries`}
@@ -688,7 +809,7 @@ export const SalesPortal = ({
               <p className="text-xs text-gray-500 mt-0.5">
                 {activeTab === 'oa'
                   ? 'Create customer Order Acknowledgements (OA) and submit directly for CEO approval.'
-                  : 'Break down Order Acknowledgements across exact calendar delivery dates alongside live FG stock levels.'}
+                  : 'Plan Sale Order Forecast Projection across exact dates with live Current FG Stock and auto-deducted balance.'}
               </p>
             </div>
 
@@ -772,7 +893,7 @@ export const SalesPortal = ({
               }`}
             >
               <Calendar className="w-3.5 h-3.5" />
-              <span>Forecast &amp; Delivery Calendar</span>
+              <span>Sale Order Forecast Projection</span>
             </button>
           </div>
         </div>
@@ -831,6 +952,11 @@ export const SalesPortal = ({
                           <td className="py-3 px-4">
                             <div className="font-mono font-bold text-purple-800">{oa.itemCode}</div>
                             <div className="text-[11px] text-gray-600 truncate max-w-xs">{oa.productModel}</div>
+                            {(oa.thirdPartyInspection || oa.third_party_inspection) && (
+                              <span className="inline-block mt-0.5 px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-200 text-[9px] font-bold">
+                                Third Party Inspection ✓
+                              </span>
+                            )}
                           </td>
                         )}
                         {oaVisibleCols.includes('quantity') && (
@@ -873,7 +999,7 @@ export const SalesPortal = ({
                                   setSelectedOaNo(oa.oaNo);
                                   handleNav('forecast', 'ALL');
                                 }}
-                                title="Schedule Delivery Dates in Forecast Calendar"
+                                title="Open Sale Order Forecast Projection"
                                 className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-purple-50 hover:bg-purple-100 text-purple-800 text-[10px] font-bold border border-purple-200 cursor-pointer"
                               >
                                 <Calendar className="w-3 h-3" />
@@ -952,7 +1078,7 @@ export const SalesPortal = ({
         )}
 
         {/* =============================================================== */}
-        {/* TAB 2: OA DELIVERY FORECAST & INTERACTIVE CALENDAR              */}
+        {/* TAB 2: SALE ORDER FORECAST PROJECTION                           */}
         {/* =============================================================== */}
         {activeTab === 'forecast' && (
           <div className="space-y-6">
@@ -960,28 +1086,103 @@ export const SalesPortal = ({
             <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 bg-gradient-to-br from-indigo-50/50 via-white to-purple-50/40 border border-indigo-100 rounded-3xl p-5">
               {/* Left 7 Cols: Interactive Monthly Calendar */}
               <div className="xl:col-span-7 space-y-4">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="space-y-3">
                   <div>
                     <span className="text-[10px] font-extrabold uppercase tracking-wider text-indigo-700 block">
-                      Interactive Delivery Date Calendar
+                      Sale Order Forecast Projection (Item-First Flow)
                     </span>
                     <h4 className="text-sm font-bold text-gray-900">
-                      Click any month &amp; date to assign pump quantities for an OA
+                      1. Select FG Item → 2. Pick Confirmed Order (OA) or 3-Month Forecast → 3. Allocate Dates (Current Month + Forecast Months)
                     </h4>
                   </div>
 
-                  {/* Select OA to schedule */}
-                  <select
-                    value={activeOaObj?.oaNo || ''}
-                    onChange={(e) => setSelectedOaNo(e.target.value)}
-                    className="px-3.5 py-2 rounded-xl border border-indigo-200 bg-white text-xs font-bold text-gray-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 max-w-xs"
-                  >
-                    {oaListNormalized.map((oa) => (
-                      <option key={oa.oaNo + oa.soNo} value={oa.oaNo}>
-                        {oa.oaNo} — {oa.customerDisplay} ({oa.qty} Nos · {oa.itemCode})
-                      </option>
-                    ))}
-                  </select>
+                  {/* Step 1 & 2 Controls: Item Selector + Confirmed OA / Standalone Forecast Mode + Horizon */}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <select
+                      value={selectedFcItemCode}
+                      onChange={(e) => {
+                        setSelectedFcItemCode(e.target.value);
+                      }}
+                      className="px-3 py-2 rounded-xl border border-indigo-200 bg-white text-xs font-bold text-purple-900 focus:outline-none focus:ring-2 focus:ring-purple-500"
+                    >
+                      <option value="ALL">All FG Pump Models ({fgPumpItems.length})</option>
+                      {fgPumpItems.map((it) => {
+                        const c = String(it.code || it.item_code).toUpperCase();
+                        return (
+                          <option key={c} value={c}>
+                            {c} — {it.name} (Stock: {getFgStockQty(c)})
+                          </option>
+                        );
+                      })}
+                    </select>
+
+                    <div className="inline-flex rounded-xl border border-gray-200 bg-gray-100 p-0.5 text-[11px] font-bold">
+                      <button
+                        type="button"
+                        onClick={() => setProjectionMode('OA')}
+                        className={`px-3 py-1.5 rounded-lg cursor-pointer transition-colors ${
+                          projectionMode === 'OA' ? 'bg-indigo-700 text-white shadow-2xs' : 'text-gray-700 hover:bg-white'
+                        }`}
+                      >
+                        Confirmed Order (OA)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setProjectionMode('FORECAST');
+                          if (selectedFcItemCode === 'ALL' && fgPumpItems.length > 0) {
+                            setSelectedFcItemCode(String(fgPumpItems[0].code || fgPumpItems[0].item_code).toUpperCase());
+                          }
+                        }}
+                        className={`px-3 py-1.5 rounded-lg cursor-pointer transition-colors ${
+                          projectionMode === 'FORECAST' ? 'bg-purple-700 text-white shadow-2xs' : 'text-gray-700 hover:bg-white'
+                        }`}
+                      >
+                        Forecast (No OA)
+                      </button>
+                    </div>
+
+                    {projectionMode === 'OA' && (
+                      <select
+                        value={activeOaObj?.oaNo || ''}
+                        onChange={(e) => setSelectedOaNo(e.target.value)}
+                        className="px-3 py-2 rounded-xl border border-indigo-200 bg-white text-xs font-bold text-gray-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 max-w-xs"
+                      >
+                        {(selectedFcItemCode !== 'ALL'
+                          ? oaListNormalized.filter((o) => o.itemCode === selectedFcItemCode)
+                          : oaListNormalized
+                        ).map((oa) => (
+                          <option key={oa.oaNo + oa.soNo} value={oa.oaNo}>
+                            {oa.oaNo} — {oa.customerDisplay} ({oa.qty} Nos · {oa.forecastHorizonMonths || 3} Mo)
+                          </option>
+                        ))}
+                      </select>
+                    )}
+
+                    <label className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-purple-200 bg-white text-xs font-bold text-purple-900">
+                      <span className="text-[10px] uppercase tracking-wider text-purple-700 whitespace-nowrap">Forecast Months</span>
+                      <select
+                        value={activeHorizonMonths}
+                        onChange={(e) => {
+                          const mCount = Number(e.target.value);
+                          if (projectionMode === 'FORECAST') setStandaloneFcHorizon(mCount);
+                          if (activeOaObj) {
+                            setOaForecastHorizon(activeOaObj.oaNo, mCount);
+                            setCalendarStartYm(currentYm); // Always include current month + N forecast months
+                            setFeedback({
+                              type: 'info',
+                              text: `${activeOaObj.oaNo} showing current month + next ${mCount} forecast month(s).`
+                            });
+                          }
+                        }}
+                        className="font-mono font-black text-purple-900 bg-purple-50 px-2 py-0.5 rounded-lg border border-purple-200 cursor-pointer"
+                      >
+                        {[1, 2, 3, 4, 5, 6, 9, 12].map((m) => (
+                          <option key={m} value={m}>{m} Mo</option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
                 </div>
 
                 {/* Month Window Navigator */}
@@ -1097,45 +1298,84 @@ export const SalesPortal = ({
                 </div>
               </div>
 
-              {/* Right 5 Cols: Selected Date Entry Form + Selected OA Phased List */}
+              {/* Right 5 Cols: Selected Date Entry Form + Live Balance Deduction + Phased List */}
               <div className="xl:col-span-5 flex flex-col justify-between gap-4 bg-white rounded-2xl border border-gray-200 p-4 shadow-2xs">
-                {activeOaObj ? (
+                {activeOaObj ? (() => {
+                  const existingOnDate = selectedOaSchedules.find((s) => s.date === selectedDateIso);
+                  const otherScheduled = selectedOaSchedules.reduce(
+                    (sum, s) => sum + (s.id === existingOnDate?.id ? 0 : Number(s.qty || 0)),
+                    0
+                  );
+                  const maxAllowedForDate = Math.max(0, activeOaObj.qty - otherScheduled);
+                  const enteredQtyNum = Number(forecastQtyInput || 0);
+                  const projectedTotalLive = otherScheduled + enteredQtyNum;
+                  const balanceAfterLive = activeOaObj.qty - projectedTotalLive;
+                  const isOverAllocated = balanceAfterLive < 0;
+
+                  return (
                   <>
                     <div className="space-y-3">
-                      {/* OA & FG Stock KPI Strip */}
+                      {/* OA, FG Stock & Live Balance Deduction KPI Strip */}
                       <div className="p-3 rounded-2xl bg-gray-50 border border-gray-100 space-y-2 text-xs">
                         <div className="flex items-center justify-between">
                           <span className="font-mono font-extrabold text-indigo-800">{activeOaObj.oaNo}</span>
                           <span className="font-mono font-bold text-purple-700">{activeOaObj.itemCode}</span>
                         </div>
-                        <div className="text-[11px] text-gray-600 truncate">
-                          {activeOaObj.customerDisplay} · {activeOaObj.productModel}
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="text-[11px] text-gray-600 truncate">
+                            {activeOaObj.customerDisplay} · {activeOaObj.productModel}
+                          </div>
+                          {(activeOaObj.thirdPartyInspection || activeOaObj.third_party_inspection) && (
+                            <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 text-[9px] font-bold shrink-0">
+                              TPI ✓
+                            </span>
+                          )}
                         </div>
-                        <div className="grid grid-cols-3 gap-2 pt-1">
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
                           <div className="p-2 rounded-xl bg-white border border-gray-200/80 text-center">
                             <span className="block text-[9px] font-bold text-gray-400 uppercase">OA Qty</span>
-                            <span className="font-mono font-black text-gray-900">{activeOaObj.qty} Nos</span>
+                            <span className="font-mono font-black text-gray-900">{activeOaObj.qty}</span>
                           </div>
                           <div className="p-2 rounded-xl bg-white border border-gray-200/80 text-center">
-                            <span className="block text-[9px] font-bold text-gray-400 uppercase">FG Stock</span>
+                            <span className="block text-[9px] font-bold text-gray-400 uppercase">Current FG Stock</span>
                             <span className="font-mono font-black text-emerald-700">
-                              {getFgStockQty(activeOaObj.itemCode)} Nos
+                              {getFgStockQty(activeOaObj.itemCode)}
                             </span>
                           </div>
-                          <div className="p-2 rounded-xl bg-white border border-gray-200/80 text-center">
-                            <span className="block text-[9px] font-bold text-gray-400 uppercase">Scheduled</span>
-                            <span
-                              className={`font-mono font-black ${
-                                selectedOaScheduledTotal === activeOaObj.qty
-                                  ? 'text-emerald-700'
-                                  : selectedOaScheduledTotal > activeOaObj.qty
-                                  ? 'text-amber-700'
-                                  : 'text-indigo-700'
-                              }`}
-                            >
-                              {selectedOaScheduledTotal} / {activeOaObj.qty}
+                          <div className="p-2 rounded-xl bg-white border border-indigo-200 text-center">
+                            <span className="block text-[9px] font-bold text-indigo-500 uppercase">Projected</span>
+                            <span className="font-mono font-black text-indigo-800">
+                              {projectedTotalLive} / {activeOaObj.qty}
                             </span>
                           </div>
+                          <div className={`p-2 rounded-xl border text-center ${
+                            isOverAllocated
+                              ? 'bg-rose-50 border-rose-300'
+                              : balanceAfterLive === 0
+                              ? 'bg-emerald-50 border-emerald-300'
+                              : 'bg-amber-50 border-amber-300'
+                          }`}>
+                            <span className={`block text-[9px] font-bold uppercase ${
+                              isOverAllocated ? 'text-rose-700' : balanceAfterLive === 0 ? 'text-emerald-700' : 'text-amber-700'
+                            }`}>
+                              Balance
+                            </span>
+                            <span className={`font-mono font-black ${
+                              isOverAllocated ? 'text-rose-800' : balanceAfterLive === 0 ? 'text-emerald-800' : 'text-amber-900'
+                            }`}>
+                              {balanceAfterLive}
+                            </span>
+                          </div>
+                        </div>
+                        <div className="text-[10px] font-semibold flex items-center justify-between px-1 pt-0.5 text-gray-600">
+                          <span>Available to assign on {selectedDateIso}:</span>
+                          <button
+                            type="button"
+                            onClick={() => setForecastQtyInput(maxAllowedForDate)}
+                            className="font-mono font-bold text-indigo-700 hover:underline cursor-pointer"
+                          >
+                            Use Balance ({maxAllowedForDate} Nos)
+                          </button>
                         </div>
                       </div>
 
@@ -1166,15 +1406,25 @@ export const SalesPortal = ({
                               type="number"
                               required
                               min="0"
+                              max={maxAllowedForDate}
                               value={forecastQtyInput}
                               onChange={(e) => setForecastQtyInput(e.target.value)}
-                              className="w-full px-3 py-2 rounded-xl border border-gray-200 bg-gray-50 font-mono font-bold focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                              className={`w-full px-3 py-2 rounded-xl border font-mono font-bold focus:bg-white focus:outline-none focus:ring-2 ${
+                                isOverAllocated
+                                  ? 'border-rose-400 bg-rose-50 text-rose-800 focus:ring-rose-500'
+                                  : 'border-gray-200 bg-gray-50 focus:ring-indigo-500'
+                              }`}
                             />
                           </div>
                         </div>
+                        {isOverAllocated && (
+                          <p className="text-[11px] font-bold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3 py-1.5">
+                            Exceeds OA Qty ({activeOaObj.qty} Nos). Max allowed for {selectedDateIso} is {maxAllowedForDate} Nos.
+                          </p>
+                        )}
                         <div>
                           <label className="block text-[11px] font-bold text-gray-700 mb-1">
-                            Schedule Remark (Optional)
+                            Projection Remark (Optional)
                           </label>
                           <input
                             type="text"
@@ -1186,21 +1436,48 @@ export const SalesPortal = ({
                         </div>
                         <button
                           type="submit"
-                          className="w-full py-2.5 rounded-full bg-indigo-700 hover:bg-indigo-800 text-white font-bold text-xs shadow-sm cursor-pointer transition-all active:scale-99"
+                          disabled={isOverAllocated}
+                          className="w-full py-2.5 rounded-full bg-indigo-700 hover:bg-indigo-800 disabled:opacity-40 text-white font-bold text-xs shadow-sm cursor-pointer transition-all active:scale-99"
                         >
-                          Save Date Forecast ({selectedDateIso}: {forecastQtyInput || 0} Nos)
+                          Save Projection ({selectedDateIso}: {forecastQtyInput || 0} Nos · Balance: {Math.max(0, balanceAfterLive)} Nos)
                         </button>
                       </form>
                     </div>
 
-                    {/* Phased Schedule Breakdown for Active OA */}
-                    <div className="pt-3 border-t border-gray-100 space-y-2">
-                      <span className="text-[10px] font-extrabold uppercase tracking-wider text-gray-500 block">
-                        Scheduled Dates for {activeOaObj.oaNo} ({selectedOaSchedules.length})
-                      </span>
+                    {/* Phased Schedule Breakdown + CEO Approval Submission */}
+                    <div className="pt-3 border-t border-gray-100 space-y-2.5">
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <span className="text-[10px] font-extrabold uppercase tracking-wider text-gray-500">
+                          Projected Dates for {activeOaObj.oaNo} ({selectedOaSchedules.length})
+                        </span>
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                          activeOaObj.forecastStatus === 'APPROVED'
+                            ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                            : activeOaObj.forecastStatus === 'PENDING_CEO_APPROVAL'
+                            ? 'bg-amber-50 text-amber-800 border-amber-200'
+                            : activeOaObj.forecastStatus === 'REJECTED'
+                            ? 'bg-rose-50 text-rose-800 border-rose-200'
+                            : 'bg-gray-100 text-gray-700 border-gray-200'
+                        }`}>
+                          {activeOaObj.forecastStatus === 'APPROVED'
+                            ? 'Approved by CEO → Released to Production'
+                            : activeOaObj.forecastStatus === 'PENDING_CEO_APPROVAL'
+                            ? 'Pending CEO Approval'
+                            : activeOaObj.forecastStatus === 'REJECTED'
+                            ? 'Rejected by CEO'
+                            : 'Draft (Not yet sent to CEO)'}
+                        </span>
+                      </div>
+
+                      {activeOaObj.forecastRejectionReason && activeOaObj.forecastStatus === 'REJECTED' && (
+                        <div className="px-3 py-2 rounded-xl bg-rose-50 border border-rose-200 text-[11px] text-rose-800">
+                          <strong>CEO Remarks:</strong> {activeOaObj.forecastRejectionReason}
+                        </div>
+                      )}
+
                       {selectedOaSchedules.length === 0 ? (
                         <p className="text-[11px] text-gray-400 italic">
-                          No calendar dates scheduled yet. Click any date on the calendar to add.
+                          No projection dates added yet. Click any date on the calendar to allocate from {activeOaObj.qty} Nos balance.
                         </p>
                       ) : (
                         <div className="max-h-36 overflow-y-auto space-y-1.5 pr-1">
@@ -1228,10 +1505,10 @@ export const SalesPortal = ({
                                   onClick={(e) => {
                                     e.stopPropagation();
                                     deleteOaForecastEntry(entry.id);
-                                    setFeedback({ type: 'info', text: `Deleted forecast entry on ${entry.date}.` });
+                                    setFeedback({ type: 'info', text: `Deleted projection entry on ${entry.date}. Balance updated.` });
                                   }}
                                   className="p-1 rounded hover:bg-rose-100 text-rose-600 cursor-pointer"
-                                  title="Delete date schedule"
+                                  title="Delete projection date"
                                 >
                                   <Trash2 className="w-3 h-3" />
                                 </button>
@@ -1240,11 +1517,32 @@ export const SalesPortal = ({
                           ))}
                         </div>
                       )}
+
+                      {selectedOaSchedules.length > 0 && activeOaObj.forecastStatus !== 'APPROVED' && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const res = submitOaForecastForCeo(activeOaObj.oaNo);
+                            setFeedback({
+                              type: 'success',
+                              text: `Forecast projection for ${res.oaNo} (${res.totalQty} Nos across ${res.totalEntries} date(s)) submitted to CEO for approval. Once approved, it releases to Production Planner & MRP.`
+                            });
+                          }}
+                          className="w-full py-2.5 rounded-full bg-purple-700 hover:bg-purple-800 text-white font-bold text-xs shadow-sm cursor-pointer transition-all"
+                        >
+                          {activeOaObj.forecastStatus === 'PENDING_CEO_APPROVAL'
+                            ? 'Resubmit Forecast Projection to CEO'
+                            : activeOaObj.forecastStatus === 'REJECTED'
+                            ? 'Revise & Resubmit Forecast to CEO'
+                            : 'Submit Forecast Projection for CEO Approval'}
+                        </button>
+                      )}
                     </div>
                   </>
-                ) : (
+                  );
+                })() : (
                   <div className="py-10 text-center text-xs text-gray-400">
-                    No Order Acknowledgements available. Create an OA first to plan calendar forecasts.
+                    No Order Acknowledgements available. Create an OA first to plan Sale Order Forecast Projection.
                   </div>
                 )}
               </div>
@@ -1255,7 +1553,7 @@ export const SalesPortal = ({
               <div className="flex items-center justify-between flex-wrap gap-2">
                 <div>
                   <h4 className="text-sm font-extrabold text-gray-900">
-                    OA Calendar Forecast &amp; FG Stock Matrix
+                    Sale Order Forecast Projection Matrix
                   </h4>
                   <p className="text-[11px] text-gray-500">
                     Column 1: OA Reference · Column 2: FG Item &amp; Live Stock · Next Columns: Monthly &amp; Exact Date Schedules (click any month cell to edit dates)
@@ -1271,24 +1569,34 @@ export const SalesPortal = ({
                         OA Reference
                       </th>
                       <th className="py-3 px-4 font-bold min-w-[210px] border-r border-gray-200">
-                        Item &amp; FG Stock Details
+                        Item &amp; Current FG Stock
                       </th>
-                      {visibleCalendarMonths.map((m) => (
-                        <th key={m.key} className="py-3 px-3 font-bold text-center min-w-[125px]">
-                          {m.label}
+                      {matrixCalendarMonths.map((m) => (
+                        <th
+                          key={m.key}
+                          className={`py-3 px-3 font-bold text-center min-w-[125px] ${
+                            m.key === currentYm ? 'bg-indigo-100/70 text-indigo-950' : ''
+                          }`}
+                        >
+                          <div>{m.label}</div>
+                          {m.key === currentYm && (
+                            <span className="inline-block mt-0.5 px-1.5 py-0.2 rounded-full bg-indigo-700 text-white text-[8px] font-extrabold uppercase">
+                              Current
+                            </span>
+                          )}
                         </th>
                       ))}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-100">
-                    {filteredOas.length === 0 ? (
+                    {matrixRowsCombined.length === 0 ? (
                       <tr>
-                        <td colSpan={2 + visibleCalendarMonths.length} className="py-12 text-center text-gray-400">
-                          No Order Acknowledgements found. Create an OA to enter calendar forecasts.
+                        <td colSpan={2 + matrixCalendarMonths.length} className="py-12 text-center text-gray-400">
+                          No Confirmed OAs or Forecast Projections found for this filter.
                         </td>
                       </tr>
                     ) : (
-                      filteredOas.map((oa) => {
+                      matrixRowsCombined.map((oa) => {
                         const fgStock = getFgStockQty(oa.itemCode);
                         const oaAllEntries = oaForecasts.filter((f) => f.oaNo === oa.oaNo);
                         const totalScheduled = oaAllEntries.reduce((sum, x) => sum + Number(x.qty || 0), 0);
@@ -1316,16 +1624,16 @@ export const SalesPortal = ({
                                 <div className="text-[10px] font-mono text-gray-500 mt-0.5">
                                   OA Qty: <strong>{oa.qty} Nos</strong> · Due {oa.delivery_date || '—'}
                                 </div>
-                                <span
-                                  className={`inline-block mt-1 px-2 py-0.5 rounded-full text-[9px] font-bold border ${
-                                    oa.oaStatus.includes('Acknowledged')
-                                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                                      : oa.oaStatus.includes('Rejected')
-                                      ? 'bg-rose-50 text-rose-700 border-rose-200'
-                                      : 'bg-amber-50 text-amber-800 border-amber-200'
-                                  }`}
-                                >
-                                  {oa.oaStatus}
+                                <span className={`inline-block mt-1 px-2 py-0.5 rounded-full text-[9px] font-bold border ${
+                                  oa.isStandaloneForecast
+                                    ? 'bg-purple-50 text-purple-800 border-purple-200'
+                                    : oa.oaStatus.includes('Acknowledged')
+                                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                    : oa.oaStatus.includes('Rejected')
+                                    ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                    : 'bg-amber-50 text-amber-800 border-amber-200'
+                                }`}>
+                                  {oa.isStandaloneForecast ? 'Forecast (No OA)' : oa.oaStatus}
                                 </span>
                               </button>
                             </td>
@@ -1341,7 +1649,7 @@ export const SalesPortal = ({
                               </div>
                               <div className="flex flex-wrap gap-1">
                                 <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-mono font-bold">
-                                  FG Stock: {fgStock}
+                                  Current FG Stock: {fgStock}
                                 </span>
                                 <span
                                   className={`px-2 py-0.5 rounded-md text-[10px] font-mono font-bold border ${
@@ -1355,11 +1663,38 @@ export const SalesPortal = ({
                                 <span className="px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-800 border border-indigo-200 text-[10px] font-mono font-bold">
                                   Plan: {totalScheduled}/{oa.qty}
                                 </span>
+                                <span className={`px-2 py-0.5 rounded-md border text-[10px] font-mono font-bold ${
+                                  Math.max(0, oa.qty - totalScheduled) === 0
+                                    ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                                    : 'bg-rose-50 text-rose-700 border-rose-200'
+                                }`}>
+                                  Bal: {Math.max(0, oa.qty - totalScheduled)}
+                                </span>
+                                <span className="px-2 py-0.5 rounded-md bg-purple-50 text-purple-800 border border-purple-200 text-[10px] font-mono font-bold">
+                                  {oa.forecastHorizonMonths || 3} Mo
+                                </span>
+                                <span className={`px-2 py-0.5 rounded-md border text-[10px] font-bold ${
+                                  oa.forecastStatus === 'APPROVED'
+                                    ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                                    : oa.forecastStatus === 'PENDING_CEO_APPROVAL'
+                                    ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                    : oa.forecastStatus === 'REJECTED'
+                                    ? 'bg-rose-50 text-rose-800 border-rose-200'
+                                    : 'bg-gray-100 text-gray-600 border-gray-200'
+                                }`}>
+                                  {oa.forecastStatus === 'APPROVED'
+                                    ? 'CEO Approved ✓'
+                                    : oa.forecastStatus === 'PENDING_CEO_APPROVAL'
+                                    ? 'Pending CEO'
+                                    : oa.forecastStatus === 'REJECTED'
+                                    ? 'CEO Rejected'
+                                    : 'Draft'}
+                                </span>
                               </div>
                             </td>
 
-                            {/* Calendar Month Columns */}
-                            {visibleCalendarMonths.map((m) => {
+                            {/* Calendar Month Columns (excluding current month) */}
+                            {matrixCalendarMonths.map((m) => {
                               const entries = forecastByOaAndMonth.get(`${oa.oaNo}|${m.key}`) || [];
                               const monthQty = entries.reduce((sum, x) => sum + Number(x.qty || 0), 0);
                               return (
@@ -1437,15 +1772,20 @@ export const SalesPortal = ({
                   </span>
                 </div>
                 <div>
-                  <label className="block text-[10px] font-bold uppercase tracking-wider text-indigo-700 mb-1">
-                    OA Date *
-                  </label>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-[10px] font-bold uppercase tracking-wider text-indigo-700">
+                      OA Date *
+                    </label>
+                    <span className="text-[9px] font-bold text-indigo-700 bg-white px-1.5 py-0.5 rounded border border-indigo-200">
+                      Fixed
+                    </span>
+                  </div>
                   <input
                     type="date"
-                    required
+                    readOnly
+                    disabled
                     value={oaForm.oa_date}
-                    onChange={(e) => setOaForm({ ...oaForm, oa_date: e.target.value })}
-                    className="w-full px-2.5 py-1.5 rounded-xl border border-indigo-200 bg-white text-xs font-mono"
+                    className="w-full px-2.5 py-1.5 rounded-xl border border-indigo-200 bg-gray-100 text-gray-700 text-xs font-mono font-bold cursor-not-allowed select-none"
                   />
                 </div>
                 <div>
@@ -1522,7 +1862,7 @@ export const SalesPortal = ({
                 </span>
                 <div>
                   <label className="block text-xs font-bold text-gray-700 mb-1">
-                    Select Pump / FG Item (Shows Live FG Stock) *
+                    Select Pump / FG Item (Shows Current FG Stock) *
                   </label>
                   <select
                     value={oaForm.productCode}
@@ -1543,7 +1883,7 @@ export const SalesPortal = ({
                       const fg = getFgStockQty(code);
                       return (
                         <option key={code} value={code}>
-                          {code} — {it.name} (FG Stock: {fg} {it.uom || 'Nos'})
+                          {code} — {it.name} (Current FG Stock: {fg} {it.uom || 'Nos'})
                         </option>
                       );
                     })}
@@ -1583,6 +1923,43 @@ export const SalesPortal = ({
                     </div>
                   </div>
                 </div>
+              </div>
+
+              {/* Third Party Inspection Verification Option */}
+              <div className={`p-3.5 rounded-2xl border transition-colors ${
+                oaForm.thirdPartyInspection
+                  ? 'bg-amber-50/80 border-amber-300'
+                  : 'bg-gray-50 border-gray-200'
+              }`}>
+                <label className="flex items-start gap-2.5 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(oaForm.thirdPartyInspection)}
+                    onChange={(e) => setOaForm({ ...oaForm, thirdPartyInspection: e.target.checked })}
+                    className="mt-0.5 w-4 h-4 accent-amber-600 rounded cursor-pointer"
+                  />
+                  <div className="text-xs">
+                    <span className="font-bold text-gray-900 block">
+                      Third Party Inspection (TPI) Required
+                    </span>
+                    <span className="text-[11px] text-gray-600">
+                      {oaForm.thirdPartyInspection
+                        ? 'Verified: Third party witness inspection is required before dispatch & CEO sign-off.'
+                        : 'Not needed (leave unchecked if standard internal QC only).'}
+                    </span>
+                  </div>
+                </label>
+                {oaForm.thirdPartyInspection && (
+                  <div className="mt-2.5 pl-6">
+                    <input
+                      type="text"
+                      value={oaForm.thirdPartyInspectionAgency || ''}
+                      onChange={(e) => setOaForm({ ...oaForm, thirdPartyInspectionAgency: e.target.value })}
+                      placeholder="Optional inspection agency / witness name (e.g. TUV, SGS, Customer QA)..."
+                      className="w-full px-3 py-1.5 rounded-xl border border-amber-300 bg-white text-xs"
+                    />
+                  </div>
+                )}
               </div>
 
               <div>
@@ -1640,12 +2017,16 @@ export const SalesPortal = ({
             <form onSubmit={handleUpdateOA} className="space-y-3 text-xs">
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-bold text-gray-700 mb-1">OA Date</label>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block font-bold text-gray-700">OA Date</label>
+                    <span className="text-[9px] font-bold text-gray-500 bg-gray-100 px-1.5 py-0.5 rounded">Fixed</span>
+                  </div>
                   <input
                     type="date"
+                    readOnly
+                    disabled
                     value={editFormData.oa_date || ''}
-                    onChange={(e) => setEditFormData({ ...editFormData, oa_date: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl border border-gray-200 font-mono"
+                    className="w-full px-3 py-2 rounded-xl border border-gray-200 bg-gray-100 text-gray-600 font-mono cursor-not-allowed"
                   />
                 </div>
                 <div>
@@ -1704,6 +2085,16 @@ export const SalesPortal = ({
                   />
                 </div>
               </div>
+              <label className="flex items-center gap-2 p-2.5 rounded-xl border border-amber-200 bg-amber-50/50 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={Boolean(editFormData.thirdPartyInspection ?? editFormData.third_party_inspection)}
+                  onChange={(e) => setEditFormData({ ...editFormData, thirdPartyInspection: e.target.checked, third_party_inspection: e.target.checked })}
+                  className="w-4 h-4 accent-amber-600 cursor-pointer"
+                />
+                <span className="font-bold text-gray-800">Third Party Inspection (TPI) Required</span>
+              </label>
+
               <div>
                 <label className="block font-bold text-gray-700 mb-1">OA Acknowledgement Terms</label>
                 <textarea
@@ -1846,6 +2237,18 @@ export const SalesPortal = ({
                       <span className="text-indigo-500 block text-[10px]">CEO Sign-Off</span>
                       <span className="font-semibold text-gray-900">{oaDoc.approved_by || 'Pending CEO Authorization'}</span>
                     </div>
+                    <div>
+                      <span className="text-indigo-500 block text-[10px]">Third Party Inspection</span>
+                      <span className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                        (oaDoc.thirdPartyInspection || oaDoc.third_party_inspection)
+                          ? 'bg-amber-100 text-amber-900 border border-amber-300'
+                          : 'bg-gray-100 text-gray-600'
+                      }`}>
+                        {(oaDoc.thirdPartyInspection || oaDoc.third_party_inspection)
+                          ? `Required${oaDoc.thirdPartyInspectionAgency ? ` (${oaDoc.thirdPartyInspectionAgency})` : ''}`
+                          : 'Not Needed'}
+                      </span>
+                    </div>
                   </div>
                   {oaDoc.acknowledgement_terms && (
                     <div className="text-[11px] text-indigo-950 bg-white/80 p-2.5 rounded-xl border border-indigo-100">
@@ -1872,7 +2275,7 @@ export const SalesPortal = ({
                   className="px-4 py-2 rounded-full bg-purple-50 border border-purple-200 text-purple-800 text-xs font-bold hover:bg-purple-100 cursor-pointer inline-flex items-center gap-1.5"
                 >
                   <Calendar className="w-3.5 h-3.5" />
-                  <span>Open Forecast Calendar</span>
+                  <span>Open Sale Order Forecast Projection</span>
                 </button>
                 <button
                   type="button"

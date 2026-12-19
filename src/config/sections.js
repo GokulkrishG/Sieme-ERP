@@ -82,10 +82,10 @@ export const SECTION_TABS = {
     { id: 'reports', label: 'Job Work reports' }
   ],
 
-  // 8. Sales > Order Acknowledgements (OA) & Calendar Delivery Forecast (CEO approves OA)
+  // 8. Sales > Order Acknowledgements (OA) & Sale Order Forecast Projection (CEO approves OA)
   sales: [
     { id: 'oa', label: 'Order Acknowledgements (OA)' },
-    { id: 'forecast', label: 'Forecast & Delivery Calendar' }
+    { id: 'forecast', label: 'Sale Order Forecast Projection' }
   ],
 
   financial: [
