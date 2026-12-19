@@ -1313,7 +1313,10 @@ export const ProductionPortal = ({
                           const fgOkst = Number(fgItem?.currentStock ?? 0);
                           const oaQty = Number(so.orderedQuantity || so.qty || 0);
                           const netNeeded = Math.max(0, oaQty - fgOkst);
-                          const oaDates = oaForecasts.filter((f) => f.oaNo === oaNo).sort((a, b) => String(a.date).localeCompare(String(b.date)));
+                          const oaDates = oaForecasts
+                            .filter((f) => f.oaNo === oaNo && String(f.approvalStatus || f.status || '').toUpperCase() === 'APPROVED')
+                            .sort((a, b) => String(a.date).localeCompare(String(b.date)));
+                          const fcPending = String(so.forecastStatus || '').toUpperCase() === 'PENDING_CEO_APPROVAL';
                           return (
                             <tr key={so.so_no || so.id} className="hover:bg-indigo-50/30">
                               <td className="py-2.5 px-3 font-mono font-bold text-indigo-800">{oaNo}</td>
@@ -1339,6 +1342,8 @@ export const ProductionPortal = ({
                               <td className="py-2.5 px-3 font-mono text-[11px] text-gray-700">
                                 {oaDates.length > 0
                                   ? oaDates.slice(0, 3).map((d) => `${d.date} (${d.qty})`).join(', ')
+                                  : fcPending
+                                  ? <span className="text-amber-700 font-sans font-bold">Awaiting CEO Forecast Approval</span>
                                   : (so.delivery_date || '—')}
                               </td>
                               {effectiveRole !== 'PRODUCTION_MANAGER' && (
@@ -2009,22 +2014,26 @@ export const ProductionPortal = ({
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-gray-100">
-                      {(oaForecasts.length > 0
-                        ? [...oaForecasts].sort((a, b) => String(a.date).localeCompare(String(b.date))).slice(0, 8)
-                        : salesOrders
-                            .filter((s) => String(s.status || '').toUpperCase() !== 'REJECTED')
-                            .slice(0, 5)
-                            .map((s) => ({
-                              id: s.so_no || s.id,
-                              oaNo: s.oa_no || s.so_no,
-                              customerName: s.customerName || s.customer_name,
-                              itemCode: s.item_code || s.productCode || 'FT-1530-ASM',
-                              itemName: s.productModel || 'Transformer Oil Pump',
-                              date: s.delivery_date,
-                              qty: s.orderedQuantity || s.qty || 1,
-                              remarks: s.oa_status || s.status
-                            }))
-                      ).map((row) => (
+                      {(() => {
+                        const approvedOaFc = oaForecasts.filter((f) => String(f.approvalStatus || f.status || '').toUpperCase() === 'APPROVED');
+                        const displayRows = approvedOaFc.length > 0
+                          ? [...approvedOaFc].sort((a, b) => String(a.date).localeCompare(String(b.date))).slice(0, 8)
+                          : salesOrders
+                              .filter((s) => String(s.status || '').toUpperCase() !== 'REJECTED')
+                              .slice(0, 5)
+                              .map((s) => ({
+                                id: s.so_no || s.id,
+                                oaNo: s.oa_no || s.so_no,
+                                customerName: s.customerName || s.customer_name,
+                                itemCode: s.item_code || s.productCode || 'FT-1530-ASM',
+                                itemName: s.productModel || 'Transformer Oil Pump',
+                                date: s.delivery_date,
+                                qty: s.orderedQuantity || s.qty || 1,
+                                remarks: String(s.forecastStatus || '').toUpperCase() === 'PENDING_CEO_APPROVAL'
+                                  ? 'Forecast Pending CEO Approval'
+                                  : (s.oa_status || s.status)
+                              }));
+                        return displayRows.map((row) => (
                         <tr key={row.id} className="hover:bg-indigo-50/30">
                           <td className="py-2 px-3 font-mono font-bold text-indigo-800">{row.oaNo}</td>
                           <td className="py-2 px-3 font-semibold text-gray-800">{row.customerName}</td>
@@ -2033,7 +2042,8 @@ export const ProductionPortal = ({
                           <td className="py-2 px-3 text-right font-mono font-extrabold text-emerald-800">{row.qty} Nos</td>
                           <td className="py-2 px-3 text-gray-500">{row.remarks || 'Sales OA Schedule'}</td>
                         </tr>
-                      ))}
+                      ));
+                      })()}
                     </tbody>
                   </table>
                 </div>

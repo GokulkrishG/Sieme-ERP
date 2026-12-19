@@ -20,6 +20,7 @@ import {
   INITIAL_MRP_DEMAND_ORDERS,
   INITIAL_MRP_MANUAL_PLANNED
 } from './mrpSeed.js';
+import { INITIAL_OA_FORECASTS } from './initialSalesSeed.js';
 
 // ZERO MOCK DATA - Strictly pristine empty state
 // All collections begin completely empty as requested in Part 1.
@@ -74,7 +75,7 @@ export const initialErpState = {
   // Department 5B: SIEME BEE MRP & Planning
   mrpConfig: INITIAL_MRP_CONFIG,
   salesForecasts: INITIAL_SALES_FORECASTS || [],
-  oaForecasts: [], // Calendar-date phased forecast schedules linked to Order Acknowledgements (OA)
+  oaForecasts: INITIAL_OA_FORECASTS || [], // Calendar-date phased forecast projections (Confirmed OA + Standalone Forecast)
   mrpDemandOrders: INITIAL_MRP_DEMAND_ORDERS || [],
   mrpRuns: [], // MRP_RUN_HEADER
   mrpRunDetails: [], // MRP_RUN_DETAILS

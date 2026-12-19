@@ -622,9 +622,11 @@ export const collectAndConsumeDemands = (state, periods, config = INITIAL_MRP_CO
     (state.items || []).map((i) => [(i.code || i.item_code || '').toUpperCase(), hydrateItemMrpFields(i)])
   );
 
-  // Index Sales OA phased calendar dates (e.g. OA-2026-0001 -> 2027-01-15: 4 Nos)
+  // Index ONLY CEO-Approved Sales OA phased calendar dates (e.g. OA-2026-0001 -> 2027-01-15: 4 Nos)
   const oaPhasedByRef = new Map();
   oaForecasts.forEach((fc) => {
+    const fcStatus = String(fc.approvalStatus || fc.status || '').toUpperCase();
+    if (fcStatus !== 'APPROVED') return; // Gate Production/MRP strictly on CEO approval
     const k1 = String(fc.oaNo || '').toUpperCase();
     const k2 = String(fc.soNo || '').toUpperCase();
     if (k1) {
