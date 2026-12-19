@@ -156,8 +156,20 @@ export const SECTION_METADATA = {
       subtitle: 'Stores (OKST), Quarantine, Red Bin (RJST) and barcode component identities'
     },
     inward: {
-      title: 'Approved POs Awaiting Inward Receipt',
-      subtitle: 'Verified vendor purchase orders staged for physical consignment receipt & barcode tagging'
+      title: 'Approved POs Awaiting Inward Receipt (PO → GRN)',
+      subtitle: 'Receive goods against CEO-approved POs; newly created GRNs land in Receipt staging before IQC verification'
+    },
+    issue: {
+      title: 'Issue Material to Production (OKST → 8-Stage WIP)',
+      subtitle: 'Issue only IQC-released OKST stock against Production MRS / Work Orders across Stages 1–8'
+    },
+    jobwork: {
+      title: 'Job Work — Estimator & Send Outward DC',
+      subtitle: 'Estimate processing cost & expected loss, then dispatch IQC-verified OKST items out on a Delivery Challan (DC)'
+    },
+    jobwork_receive: {
+      title: 'Job Work — Receive Return into Receipt (Pre-IQC)',
+      subtitle: 'Receive processed items against an open Outward DC; tagged as JOB WORK RETURN inside Receipt before IQC verification'
     },
     reports: {
       title: 'Stores Analytics & Departmental Reports',
@@ -240,10 +252,6 @@ export const SECTION_METADATA = {
     mrp_checks: {
       title: 'Functional Acceptance Tests (TC-001 – TC-025)',
       subtitle: 'Automated verification of all 25 SIEME BEE MRP business rules and scenarios'
-    },
-    mrp_settings: {
-      title: 'Working Calendar, Rules & User Permissions',
-      subtitle: 'Section 16 permission matrix, plant/warehouse/tenant access & working day holidays'
     }
   },
   'job-work': {
@@ -1587,7 +1595,87 @@ export const SectionShell = ({
                 )}
               </div>
 
-              {/* 2. WAREHOUSE PUTAWAY & RACKS (Accordion) */}
+              {/* 2. ISSUE TO MATERIAL (SEPARATE SECTION — OKST → PRODUCTION 8 STAGES) */}
+              <div className="space-y-1 pt-1 border-t border-gray-100">
+                {isSidebarOpen && (
+                  <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-emerald-700 flex items-center gap-1.5">
+                    <ArrowRight className="w-3 h-3 text-emerald-700" />
+                    <span>Issue to Material</span>
+                  </div>
+                )}
+                <button
+                  type="button"
+                  onClick={() => handleTabChange('issue')}
+                  title="Issue to Material (OKST → Production 8 Stages)"
+                  className={`w-full flex items-center ${isSidebarOpen ? 'justify-between px-3' : 'justify-center px-2'} py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${
+                    activeTab === 'issue'
+                      ? 'bg-emerald-100/90 text-emerald-950 font-bold shadow-2xs border border-emerald-200'
+                      : 'text-gray-700 hover:bg-gray-50 hover:text-gray-900'
+                  }`}
+                >
+                  <div className="flex items-center gap-2 truncate">
+                    <ArrowRight className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+                    {isSidebarOpen && <span className="truncate">Issue OKST → Production</span>}
+                  </div>
+                  {isSidebarOpen && (
+                    <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 shrink-0">
+                      {(store.materialRequisitions || []).filter((s) => String(s.status || '').toUpperCase() !== 'ISSUED').length}
+                    </span>
+                  )}
+                </button>
+              </div>
+
+              {/* 3. JOB WORK (Separate Dedicated Section — Send DC Out & Receive Return) */}
+              <div className="space-y-1 pt-1 border-t border-gray-100">
+                {isSidebarOpen && (
+                  <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-teal-700 flex items-center gap-1.5">
+                    <Truck className="w-3 h-3 text-teal-700" />
+                    <span>Job Work (DC Out &amp; In)</span>
+                  </div>
+                )}
+                <button
+                  type="button"
+                  onClick={() => handleTabChange('jobwork')}
+                  title="Job Work — Estimator & Send DC Out"
+                  className={`w-full flex items-center ${isSidebarOpen ? 'justify-between px-3' : 'justify-center px-2'} py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${
+                    activeTab === 'jobwork'
+                      ? 'bg-teal-100/90 text-teal-950 font-bold shadow-2xs border border-teal-200'
+                      : 'text-gray-700 hover:bg-gray-50 hover:text-gray-900'
+                  }`}
+                >
+                  <div className="flex items-center gap-2 truncate">
+                    <Truck className="w-3.5 h-3.5 text-teal-700 shrink-0" />
+                    {isSidebarOpen && <span className="truncate">Send to Job Work (DC Out)</span>}
+                  </div>
+                  {isSidebarOpen && (
+                    <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-teal-50 text-teal-800 border border-teal-200 shrink-0">
+                      {(store.jobWorkDispatches || []).length}
+                    </span>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleTabChange('jobwork_receive')}
+                  title="Job Work — Receive Return into Receipt"
+                  className={`w-full flex items-center ${isSidebarOpen ? 'justify-between px-3' : 'justify-center px-2'} py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${
+                    activeTab === 'jobwork_receive'
+                      ? 'bg-purple-100/90 text-purple-950 font-bold shadow-2xs border border-purple-200'
+                      : 'text-gray-700 hover:bg-gray-50 hover:text-gray-900'
+                  }`}
+                >
+                  <div className="flex items-center gap-2 truncate">
+                    <PackageCheck className="w-3.5 h-3.5 text-purple-700 shrink-0" />
+                    {isSidebarOpen && <span className="truncate">Receive JW Return (In)</span>}
+                  </div>
+                  {isSidebarOpen && (
+                    <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-purple-50 text-purple-800 border border-purple-200 shrink-0">
+                      {(store.jobWorkDispatches || []).filter((d) => Math.max(0, Number(d.totalPieces || d.quantity || 0) - Number(d.returnedQuantity || 0)) > 0).length}
+                    </span>
+                  )}
+                </button>
+              </div>
+
+              {/* 3. WAREHOUSE PUTAWAY & RACKS (Accordion) */}
               <div className="space-y-1">
                 {isSidebarOpen ? (
                   <button
@@ -2544,19 +2632,19 @@ export const SectionShell = ({
                   <div className="space-y-0.5 pl-2 border-l-2 border-indigo-200/70 ml-3">
                     {[
                       { id: 'mrp_dashboard', label: 'MRP Overview' },
-                      { id: 'mrp_run', label: 'MRP Run & Config' },
+                      { id: 'mrp_run', label: 'MRP Run & Results' },
                       { id: 'mrp_pump', label: 'Pump & Demand View' },
                       { id: 'mrp_md04', label: 'Stock & Requirements' },
                       { id: 'mrp_proposals', label: 'Proposals & Pegging' },
                       { id: 'mrp_messages', label: 'Action Messages' },
                       { id: 'mrp_exceptions', label: 'Exception Register' },
-                      { id: 'mrp_batches', label: 'Batch Availability' },
+                      { id: 'mrp_batches', label: 'Batch Availability (Read-Only)' },
                       { id: 'mrp_comparison', label: 'Run Comparison' },
-                      { id: 'mrp_reports', label: 'MRP Reports (14)' },
-                      { id: 'mrp_checks', label: 'Acceptance Tests (25)' },
-                      { id: 'mrp_settings', label: 'Calendar & Permissions' }
+                      { id: 'mrp_reports', label: 'MRP Reports' },
+                      { id: 'mrp_checks', label: 'QA Acceptance Suite' }
                     ]
                       .filter((m) => !(isPureProductionManager && m.id === 'mrp_dashboard'))
+                      .filter((m) => m.id !== 'mrp_checks' || activeRole === 'ADMIN' || activeRole === 'SUPER_ADMIN')
                       .map((m) => (
                       <button
                         key={m.id}

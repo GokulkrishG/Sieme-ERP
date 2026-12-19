@@ -26,6 +26,7 @@ const { useErpStore } = await import('../src/store/useErpStore.js');
 const { ROLES } = await import('../src/types/roles.js');
 const { DEPARTMENT_ROLES, ROUTE_PERMISSIONS } = await import('../src/types/permissions.js');
 const { SECTION_TABS } = await import('../src/config/sections.js');
+const { runSiemeMrpEngine } = await import('../src/services/mrpEngineService.js');
 
 let passed = 0;
 let failed = 0;
@@ -405,6 +406,15 @@ const plannerNotif = useErpStore.getState().notifications.find((n) => n.targetRo
 assert(Boolean(plannerNotif), 'Sales OA creation/approval notifies PRODUCTION_PLANNER directly');
 
 s.login('kavita.plan@sieme.com', 'Sieme@123');
+// Strictly gated: while OA-2026-CEO-999 is Pending Approval, MRP must exclude it
+const unapprovedScopedMrp = s.executeMrpRun({ selectedOaNo: 'OA-2026-CEO-999', fromDate: '2027-01-01', horizonMonths: 3 });
+const unapprovedFgRow = (unapprovedScopedMrp.mrpItemSummaries || []).find((sum) => sum.itemCode === 'FT-1530-ASM');
+assert(!unapprovedFgRow || unapprovedFgRow.total3MRequiredQty === 0, 'Unapproved OA (Pending Approval) is strictly excluded from MRP run');
+
+// Now CEO approves OA-2026-CEO-999 -> MRP includes it
+s.login('management@sieme.com', 'Sieme@123');
+s.approveSalesOrder(oaJan15Test.so_no, true);
+s.login('kavita.plan@sieme.com', 'Sieme@123');
 const scopedMrp = s.executeMrpRun({ selectedOaNo: 'OA-2026-CEO-999', fromDate: '2027-01-01', horizonMonths: 3 });
 assert(Array.isArray(scopedMrp.mrpItemSummaries) && scopedMrp.mrpItemSummaries.length > 0, 'Single-OA MRP run generates 3-Month mrpItemSummaries');
 const fgSummary = scopedMrp.mrpItemSummaries.find((sum) => sum.itemCode === 'FT-1530-ASM');
@@ -482,6 +492,151 @@ assert(useErpStore.getState().purchaseRequisitions.find((p) => p.id === createdP
 s.approvePurchaseRequisition(createdPr.id, useErpStore.getState().currentEmployee, 'Approved by CEO');
 assert(useErpStore.getState().purchaseRequisitions.find((p) => p.id === createdPr.id)?.status === 'APPROVED', 'CEO approvePurchaseRequisition marks PR APPROVED');
 assert(DEPARTMENT_ROLES.Procurement.manager === 'CEO', 'DEPARTMENT_ROLES.Procurement.manager routed to CEO');
+
+console.log('\n--- 11. MRP Direct PO Conversion, Pending CEO PO Exclusion, Demand Source Mode & Delayed PO ---');
+s.login('kavita.plan@sieme.com', 'Sieme@123');
+// Verify B3 (default NET_FG skips child explosion when FG OKST >= demand), B2 (freeze fence), B4 (batch valuation)
+const b3Check = runSiemeMrpEngine(
+  {
+    ...useErpStore.getState(),
+    manufacturingOrders: [],
+    demandOrders: [],
+    salesForecasts: [],
+    oaForecasts: [],
+    salesOrders: [{ so_no: 'SO-B3-1', oa_no: 'OA-B3-1', status: 'Approved', item_code: 'FT-1530-ASM', productCode: 'FT-1530-ASM', orderedQuantity: 2, dispatchedQuantity: 0, delivery_date: '2027-01-15' }]
+  },
+  { runMode: 'FULL', selectedOaNo: 'ALL', fromDate: '2027-01-01', horizonMonths: 3, demandSourceMode: 'CONFIRMED_OA_ONLY' }
+);
+assert(
+  !(b3Check.bomExplosionRows || []).some((r) => r.parentItemCode === 'FT-1530-ASM'),
+  'B3: FG OKST >= demand (40 >= 2) skips unnecessary child BOM explosion'
+);
+assert(
+  !(b3Check.runDetails || []).flatMap((d) => d.periodBuckets || []).some((b) => b.period < '2026-12' && b.isInsideFreezeFence),
+  'B2: Past months are NOT flagged inside the 10-day planning freeze fence'
+);
+
+// Use explodeGrossFg: true on a 6-month horizon to guarantee a deterministic PURCHASE proposal for Direct PO conversion test
+const baseMrpRun = s.executeMrpRun({ runMode: 'FULL', selectedOaNo: 'ALL', fromDate: '2026-10-01', horizonMonths: 6, explodeGrossFg: true });
+const buyProposal = (useErpStore.getState().mrpProposals || []).find((p) => p.proposalType === 'PURCHASE' && !p.converted);
+if (buyProposal) {
+  const beforePrCount = (useErpStore.getState().purchaseRequisitions || []).length;
+  const beforePoCount = (useErpStore.getState().purchaseOrders || []).length;
+  s.login('admin@sieme.com', 'Sieme@123');
+  s.approveMrpProposal(buyProposal.id);
+  const createdDocNo = s.convertMrpProposal(buyProposal.id);
+  const afterPrCount = (useErpStore.getState().purchaseRequisitions || []).length;
+  const afterPoCount = (useErpStore.getState().purchaseOrders || []).length;
+  const convertedPo = (useErpStore.getState().purchaseOrders || []).find((p) => p.poNumber === createdDocNo);
+  const ceoNotifForMrpPo = (useErpStore.getState().notifications || []).find((n) => n.targetRole === 'CEO' && (n.title || '').includes('PO Pending CEO Approval') && (n.message || '').includes(createdDocNo));
+  assert(afterPoCount === beforePoCount + 1 && afterPrCount === beforePrCount, 'convertMrpProposal (PURCHASE) creates Direct PO and NO Purchase Requisition');
+  assert(convertedPo?.status === 'PENDING_APPROVAL' && Boolean(ceoNotifForMrpPo), 'MRP-converted Direct PO starts as PENDING_APPROVAL and notifies CEO');
+} else {
+  assert(false, 'Expected at least one unconverted PURCHASE MRP proposal to test Direct PO conversion');
+}
+
+// Verify PENDING_APPROVAL PO goes to pendingCeoPoQty and NOT confirmed pendingPoQty, while delayed APPROVED PO sets hasDelayedPo
+const curSt = useErpStore.getState();
+const pendingTestPo = {
+  id: 'PO-TEST-PEND-901',
+  poNumber: 'PO-TEST-PEND-901',
+  status: 'PENDING_APPROVAL',
+  poDate: '2026-12-19',
+  expectedDeliveryDate: '2027-01-10',
+  vendorName: 'Pending CEO Vendor',
+  lines: [{ itemCode: 'FT-1530-CAS', orderedQty: 77, receivedQty: 0, expectedDeliveryDate: '2027-01-10' }],
+};
+const delayedApprovedPo = {
+  id: 'PO-TEST-DELAY-902',
+  poNumber: 'PO-TEST-DELAY-902',
+  status: 'APPROVED',
+  poDate: '2026-12-15',
+  expectedDeliveryDate: '2027-01-28',
+  vendorName: 'Delayed Approved Vendor',
+  lines: [{ itemCode: 'FT-1530-CAS', orderedQty: 5, receivedQty: 0, expectedDeliveryDate: '2027-01-28' }],
+};
+const engineWithPos = runSiemeMrpEngine(
+  {
+    ...curSt,
+    manufacturingOrders: [],
+    demandOrders: [],
+    purchaseOrders: [pendingTestPo, delayedApprovedPo],
+    salesOrders: [
+      {
+        so_no: 'SO-DELAY-TEST-1',
+        oa_no: 'OA-DELAY-TEST-1',
+        status: 'Approved',
+        item_code: 'FT-1530-ASM',
+        productCode: 'FT-1530-ASM',
+        orderedQuantity: 100,
+        dispatchedQuantity: 0,
+        delivery_date: '2027-01-15',
+      },
+    ],
+    oaForecasts: [],
+    salesForecasts: [
+      { itemCode: 'FT-1515-ASM', period: '2027-02', qty: 9, sourceCeoApproved: true, status: 'APPROVED' },
+    ],
+  },
+  { runMode: 'FULL', selectedOaNo: 'ALL', fromDate: '2027-01-01', horizonMonths: 3, demandSourceMode: 'COMBINED' }
+);
+const casSummary = (engineWithPos.mrpItemSummaries || []).find((x) => x.itemCode === 'FT-1530-CAS');
+assert(casSummary?.pendingCeoPoQty === 77, `PENDING_APPROVAL PO tracked in pendingCeoPoQty (got ${casSummary?.pendingCeoPoQty})`);
+assert(casSummary?.totalPendingPoQty === 5, `PENDING_APPROVAL PO excluded from confirmed totalPendingPoQty (got ${casSummary?.totalPendingPoQty})`);
+assert(
+  typeof casSummary?.iqcHoldStock === 'number' &&
+    typeof casSummary?.reservedStock === 'number' &&
+    typeof casSummary?.jobWorkerStock === 'number' &&
+    typeof casSummary?.recommendedOrderQty === 'number',
+  'mrpItemSummaries includes stock snapshot fields (IQC/Reserved/JW) and lot-sized recommendedOrderQty'
+);
+const casDelayRow = (engineWithPos.mrpDateSchedule || []).find((r) => r.itemCode === 'FT-1530-CAS' && r.hasDelayedPo);
+assert(Boolean(casDelayRow) && casDelayRow.delayedPoRef === 'PO-TEST-DELAY-902', 'Delayed APPROVED PO flags hasDelayedPo with delayedPoRef');
+
+// Verify Demand Source Mode gating
+const engineOaOnly = runSiemeMrpEngine(
+  {
+    ...curSt,
+    manufacturingOrders: [],
+    demandOrders: [],
+    purchaseOrders: [],
+    salesOrders: [
+      { so_no: 'SO-DM-1', oa_no: 'OA-DM-1', status: 'Approved', item_code: 'FT-1530-ASM', productCode: 'FT-1530-ASM', orderedQuantity: 6, dispatchedQuantity: 0, delivery_date: '2027-01-20' },
+    ],
+    oaForecasts: [],
+    salesForecasts: [
+      { itemCode: 'FT-1515-ASM', period: '2027-02', qty: 9, sourceCeoApproved: true, status: 'APPROVED' },
+    ],
+  },
+  { runMode: 'FULL', selectedOaNo: 'ALL', fromDate: '2027-01-01', horizonMonths: 3, demandSourceMode: 'CONFIRMED_OA_ONLY' }
+);
+assert(
+  (engineOaOnly.mrpItemSummaries || []).some((x) => x.itemCode === 'FT-1530-ASM') &&
+    !(engineOaOnly.mrpItemSummaries || []).some((x) => x.itemCode === 'FT-1515-ASM'),
+  'demandSourceMode CONFIRMED_OA_ONLY includes OA demand and excludes forecast-only demand'
+);
+
+const engineFcOnly = runSiemeMrpEngine(
+  {
+    ...curSt,
+    manufacturingOrders: [],
+    demandOrders: [],
+    purchaseOrders: [],
+    salesOrders: [
+      { so_no: 'SO-DM-1', oa_no: 'OA-DM-1', status: 'Approved', item_code: 'FT-1530-ASM', productCode: 'FT-1530-ASM', orderedQuantity: 6, dispatchedQuantity: 0, delivery_date: '2027-01-20' },
+    ],
+    oaForecasts: [],
+    salesForecasts: [
+      { itemCode: 'FT-1515-ASM', period: '2027-02', qty: 9, sourceCeoApproved: true, status: 'APPROVED' },
+    ],
+  },
+  { runMode: 'FULL', selectedOaNo: 'ALL', fromDate: '2027-01-01', horizonMonths: 3, demandSourceMode: 'APPROVED_FORECAST_ONLY' }
+);
+assert(
+  !(engineFcOnly.mrpItemSummaries || []).some((x) => x.itemCode === 'FT-1530-ASM') &&
+    (engineFcOnly.mrpItemSummaries || []).some((x) => x.itemCode === 'FT-1515-ASM'),
+  'demandSourceMode APPROVED_FORECAST_ONLY includes forecast demand and excludes OA-only demand'
+);
 
 console.log(`\n=== CROSS-MODULE AUDIT SUMMARY: ${passed} passed, ${failed} failed ===`);
 if (failed > 0) process.exit(1);

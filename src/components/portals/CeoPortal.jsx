@@ -131,6 +131,10 @@ export const CeoPortal = (sharedProps) => {
   const oaForecasts = useErpStore((s) => s.oaForecasts) || [];
   const finishedGoods = useErpStore((s) => s.finishedGoods) || [];
   const batchBuckets = useErpStore((s) => s.batchBuckets) || [];
+  const grns = useErpStore((s) => s.grns) || [];
+  const okstReleases = useErpStore((s) => s.okstReleases) || [];
+  const rjstRecords = useErpStore((s) => s.rjstRecords) || [];
+  const jobWorkDispatches = useErpStore((s) => s.jobWorkDispatches) || [];
   const deletedSalesOrders = useErpStore((s) => s.deletedSalesOrders) || [];
 
   const approveItem = useErpStore((s) => s.approveItem);
@@ -655,6 +659,19 @@ export const CeoPortal = (sharedProps) => {
                   <span className="flex items-center gap-2 truncate">
                     <FileCheck className="w-3.5 h-3.5 text-gray-500 shrink-0" />
                     {isSidebarOpen && <span>All SO &amp; OAs ({salesOrders.length})</span>}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => selectNav('stores-jobwork')}
+                  title="Stores Receipt & Job Work Custody"
+                  className={`w-full flex items-center ${isSidebarOpen ? 'justify-between px-3' : 'justify-center px-2'} py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                    activeNav === 'stores-jobwork' ? 'bg-teal-50 text-teal-900 font-bold' : 'text-gray-700 hover:bg-gray-50'
+                  }`}
+                >
+                  <span className="flex items-center gap-2 truncate">
+                    <Truck className="w-3.5 h-3.5 text-teal-700 shrink-0" />
+                    {isSidebarOpen && <span>Stores &amp; Job Work ({jobWorkDispatches.length})</span>}
                   </span>
                 </button>
                 <button
@@ -1415,6 +1432,126 @@ export const CeoPortal = (sharedProps) => {
             />
           </div>
         )}
+
+        {/* ================================================================= */}
+        {/* STORES RECEIPT, IQC STATUS & JOB WORK CUSTODY (READ-ONLY)         */}
+        {/* ================================================================= */}
+        {activeNav === 'stores-jobwork' && (() => {
+          const inReceiptGrns = grns.filter((g) => String(g.status || '').toUpperCase() === 'PENDING_STORE_APPROVAL');
+          const sentToIqcGrns = grns.filter((g) => String(g.status || '').toUpperCase() === 'QC_PENDING');
+          const todayIso = new Date().toISOString().slice(0, 10);
+          const totalAtSubcontractor = jobWorkDispatches.reduce((s, d) => s + Math.max(0, Number(d.totalPieces || d.quantity || 0) - Number(d.returnedQuantity || 0)), 0);
+          return (
+            <div className="space-y-6">
+              <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
+                <div className="p-4 rounded-2xl bg-white border border-amber-200 shadow-2xs">
+                  <span className="text-[10px] font-bold uppercase text-amber-700 block">In Receipt (Pre-IQC)</span>
+                  <span className="text-2xl font-black text-amber-900">{inReceiptGrns.length} GRNs</span>
+                </div>
+                <div className="p-4 rounded-2xl bg-white border border-blue-200 shadow-2xs">
+                  <span className="text-[10px] font-bold uppercase text-blue-700 block">Awaiting IQC</span>
+                  <span className="text-2xl font-black text-blue-900">{sentToIqcGrns.length} GRNs</span>
+                </div>
+                <div className="p-4 rounded-2xl bg-white border border-emerald-200 shadow-2xs">
+                  <span className="text-[10px] font-bold uppercase text-emerald-700 block">OKST Releases</span>
+                  <span className="text-2xl font-black text-emerald-900">{okstReleases.length} Lots</span>
+                </div>
+                <div className="p-4 rounded-2xl bg-white border border-rose-200 shadow-2xs">
+                  <span className="text-[10px] font-bold uppercase text-rose-700 block">RJST Red Bin</span>
+                  <span className="text-2xl font-black text-rose-900">{rjstRecords.length} Lots</span>
+                </div>
+                <div className="p-4 rounded-2xl bg-white border border-teal-200 shadow-2xs">
+                  <span className="text-[10px] font-bold uppercase text-teal-700 block">At Subcontractor</span>
+                  <span className="text-2xl font-black text-teal-900">{totalAtSubcontractor} Pcs</span>
+                </div>
+              </div>
+
+              <div className="bg-white rounded-[24px] border border-gray-200 p-6 shadow-2xs space-y-3">
+                <h3 className="text-base font-extrabold text-gray-900">Job Work Outward Custody &amp; Return Tracker ({jobWorkDispatches.length} DCs)</h3>
+                <div className="overflow-x-auto border border-gray-200 rounded-2xl">
+                  <table className="w-full text-xs text-left border-collapse bg-white">
+                    <thead className="bg-gray-50 border-b border-gray-200 text-gray-600 uppercase text-[10px] tracking-wider">
+                      <tr>
+                        <th className="py-3 px-4">DC No / Date</th>
+                        <th className="py-3 px-3">Subcontractor</th>
+                        <th className="py-3 px-3">Items Outside</th>
+                        <th className="py-3 px-3 text-right">Sent</th>
+                        <th className="py-3 px-3 text-right">Returned</th>
+                        <th className="py-3 px-3 text-right">At Vendor</th>
+                        <th className="py-3 px-3">Expected Return</th>
+                        <th className="py-3 px-4">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-100">
+                      {jobWorkDispatches.length === 0 ? (
+                        <tr><td colSpan={8} className="py-8 text-center text-gray-400">No items currently dispatched for Job Work.</td></tr>
+                      ) : jobWorkDispatches.map((dc) => {
+                        const sent = Number(dc.totalPieces || dc.quantity || 0);
+                        const ret = Number(dc.returnedQuantity || 0);
+                        const pending = Math.max(0, sent - ret);
+                        const isOverdue = pending > 0 && dc.expectedReturnDate && dc.expectedReturnDate < todayIso;
+                        return (
+                          <tr key={dc.id || dc.dcNumber} className="hover:bg-gray-50">
+                            <td className="py-2.5 px-4"><span className="font-mono font-bold text-gray-900">{dc.dcNumber}</span><span className="block text-[10px] text-gray-500">{dc.dispatchDate || '—'}</span></td>
+                            <td className="py-2.5 px-3 font-semibold text-gray-800">{dc.vendorName || '—'}</td>
+                            <td className="py-2.5 px-3 font-mono text-[11px]">{(dc.lines || []).map((l) => `${l.itemCode} × ${l.quantity}`).join(', ') || 'Subcontract Lot'}</td>
+                            <td className="py-2.5 px-3 text-right font-mono font-bold">{sent}</td>
+                            <td className="py-2.5 px-3 text-right font-mono text-emerald-700 font-bold">{ret}</td>
+                            <td className="py-2.5 px-3 text-right font-mono text-teal-800 font-extrabold">{pending}</td>
+                            <td className="py-2.5 px-3 font-mono">{dc.expectedReturnDate || '—'}{isOverdue && <span className="ml-1 px-1.5 py-0.5 rounded bg-rose-600 text-white text-[8px] font-bold">OVERDUE</span>}</td>
+                            <td className="py-2.5 px-4"><span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${pending === 0 ? 'bg-emerald-100 text-emerald-800' : isOverdue ? 'bg-rose-100 text-rose-800' : 'bg-teal-100 text-teal-800'}`}>{pending === 0 ? 'RETURNED' : dc.status || 'AT SUBCONTRACTOR'}</span></td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              <div className="bg-white rounded-[24px] border border-gray-200 p-6 shadow-2xs space-y-3">
+                <h3 className="text-base font-extrabold text-gray-900">Recent Stores Receipts &amp; IQC Status ({grns.length} GRNs)</h3>
+                <div className="overflow-x-auto border border-gray-200 rounded-2xl">
+                  <table className="w-full text-xs text-left border-collapse bg-white">
+                    <thead className="bg-gray-50 border-b border-gray-200 text-gray-600 uppercase text-[10px] tracking-wider">
+                      <tr>
+                        <th className="py-3 px-4">GRN No</th>
+                        <th className="py-3 px-3">Receipt Source</th>
+                        <th className="py-3 px-3">PO / DC Ref</th>
+                        <th className="py-3 px-3">Item</th>
+                        <th className="py-3 px-3">Vendor</th>
+                        <th className="py-3 px-3 text-right">Qty</th>
+                        <th className="py-3 px-4">Receipt / IQC Status</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-100">
+                      {grns.slice(0, 20).map((g) => {
+                        const isJw = g.source === 'JOB_WORK' || g.inwardType === 'JOB_WORK' || Boolean(g.linkedDcNo);
+                        const st = String(g.status || '').toUpperCase();
+                        const label = st === 'PENDING_STORE_APPROVAL' ? 'In Receipt (Pre-IQC)' : st === 'QC_PENDING' ? 'Sent to IQC' : st === 'APPROVED' || st === 'OKST' ? 'OKST Released' : st === 'REJECTED' || st === 'RJST' ? 'RJST Red Bin' : st;
+                        const cls = st === 'PENDING_STORE_APPROVAL' ? 'bg-amber-100 text-amber-800' : st === 'QC_PENDING' ? 'bg-blue-100 text-blue-800' : (st === 'APPROVED' || st === 'OKST') ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800';
+                        return (
+                          <tr key={g.id || g.grnNumber} className="hover:bg-gray-50">
+                            <td className="py-2.5 px-4 font-mono font-bold text-gray-900">{g.grnNumber}</td>
+                            <td className="py-2.5 px-3">
+                              <span className={`px-2 py-0.5 rounded-full text-[9.5px] font-bold border ${isJw ? 'bg-purple-100 text-purple-800 border-purple-200' : 'bg-blue-100 text-blue-800 border-blue-200'}`}>
+                                {isJw ? 'JOB WORK RETURN (DC)' : 'NEW MATERIAL (PO)'}
+                              </span>
+                            </td>
+                            <td className="py-2.5 px-3 font-mono text-gray-700">{g.poNumber || g.linkedDcNo || '—'}</td>
+                            <td className="py-2.5 px-3 font-mono">{g.itemCode} — {g.itemName}</td>
+                            <td className="py-2.5 px-3">{g.vendorName || '—'}</td>
+                            <td className="py-2.5 px-3 text-right font-mono font-bold">{g.receivedQuantity} {g.uom || 'NOS'}</td>
+                            <td className="py-2.5 px-4"><span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${cls}`}>{label}</span></td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
 
         {/* ================================================================= */}
         {/* SALE ORDER FORECAST PROJECTION APPROVALS (MATRIX TABLE VIEW)      */}

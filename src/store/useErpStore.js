@@ -8716,29 +8716,42 @@ export const useErpStore = create((set, get) => ({
     let createdDocNo = '';
 
     if (prop.proposalType === 'PURCHASE') {
-      const pr = get().createPurchaseRequisition({
-        department: 'Production',
-        mrpProposalId: prop.id,
-        mrpRunId: prop.runId,
-        parentItemCode: prop.pegs?.[0]?.parentItemCode || prop.itemCode,
-        parentItemName: prop.itemName,
-        requiredDate: prop.requiredDate,
-        priority: prop.isPastDue ? 'HIGH' : 'NORMAL',
-        status: 'APPROVED',
-        remarks: `Converted from SIEME BEE MRP Proposal ${prop.id} (Run ${prop.runId})`,
+      const matchedVendor = (get().vendors || []).find(
+        (v) =>
+          (prop.vendorCode && (String(v.code || v.partner_code || '').toUpperCase() === String(prop.vendorCode).toUpperCase() || String(v.id || '').toUpperCase() === String(prop.vendorCode).toUpperCase())) ||
+          (prop.vendorName && String(v.name || v.partner_name || '').toUpperCase() === String(prop.vendorName).toUpperCase())
+      );
+      const unitRate = Number(itemObj?.purchase_price || itemObj?.standardCost || 500);
+      const po = get().createPurchaseOrder({
+        poType: 'RAW_MATERIAL',
+        vendorId: matchedVendor?.id || prop.vendorCode || 'VEN-TBD',
+        vendorCode: matchedVendor?.code || matchedVendor?.partner_code || prop.vendorCode || 'VEN-TBD',
+        vendorName: matchedVendor?.name || matchedVendor?.partner_name || prop.vendorName || 'Approved Vendor',
+        itemId: itemObj?.id || prop.itemCode,
+        itemCode: prop.itemCode,
+        itemName: prop.itemName,
+        quantity: prop.qty,
+        uom: prop.uom || 'NOS',
+        rate: unitRate,
+        expectedDeliveryDate: prop.requiredDate,
+        supportingDocRef: `MRP-${prop.runId || 'RUN'} / ${prop.id}`,
+        purchaseConditions: `Direct PO converted from SIEME BEE MRP Proposal ${prop.id} (Run ${prop.runId}). Pending CEO Approval.`,
         lines: [
           {
             itemId: itemObj?.id || prop.itemCode,
             itemCode: prop.itemCode,
             itemName: prop.itemName,
-            requestedQty: prop.qty,
+            orderedQty: prop.qty,
+            quantity: prop.qty,
             uom: prop.uom || 'NOS',
-            requiredDate: prop.requiredDate,
-            unitCostEstimate: Number(itemObj?.standardCost || itemObj?.purchase_price || 500)
+            unitPrice: unitRate,
+            rate: unitRate,
+            expectedDeliveryDate: prop.requiredDate,
+            lineTotal: prop.qty * unitRate
           }
         ]
       });
-      createdDocNo = pr.requisitionNo;
+      createdDocNo = po.poNumber;
     } else if (prop.proposalType === 'PRODUCTION') {
       const mo = get().createManufacturingOrder({
         productCode: prop.itemCode,

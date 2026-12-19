@@ -1265,17 +1265,36 @@ export const ProductionPortal = ({
               </div>
             )}
 
-            {/* Production Planner Indicator: Live Sales Order Acknowledgements (OA) & FG Stock Readiness */}
-            {salesOrders.filter((s) => String(s.status || '').toUpperCase() !== 'REJECTED' && String(s.status || '').toUpperCase() !== 'CANCELLED').length > 0 && (
-              <div className="bg-gradient-to-r from-indigo-50/90 via-white to-purple-50/70 rounded-[24px] border border-indigo-200 p-5 shadow-xs space-y-3">
+            {/* Production Planner Indicator: ONLY CEO-Approved Sales OAs & FG Stock Readiness */}
+            {(() => {
+              const isCeoApprovedSo = (s) => {
+                const st = String(s.status || '').toUpperCase();
+                return ['CONFIRMED', 'APPROVED', 'PARTIALLY DISPATCHED', 'COMPLETED', 'OPEN'].includes(st) ||
+                  String(s.oa_status || '').toUpperCase().includes('ACKNOWLEDGED');
+              };
+              const approvedOas = salesOrders.filter(isCeoApprovedSo);
+              const pendingOasCount = salesOrders.filter((s) => ['DRAFT', 'PENDING_APPROVAL', 'PENDING APPROVAL'].includes(String(s.status || '').toUpperCase())).length;
+              const fmtDate = (iso) => {
+                if (!iso) return '—';
+                const d = new Date(iso);
+                return Number.isNaN(d.getTime()) ? String(iso).slice(0, 10) : d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+              };
+              if (approvedOas.length === 0 && pendingOasCount === 0) return null;
+              return (
+              <div className="bg-white rounded-[24px] border border-gray-200 p-5 shadow-xs space-y-3">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <div>
-                    <span className="text-[10px] font-extrabold uppercase tracking-wider text-indigo-700 block">
-                      Sales Portal → Production Planner Indicator
+                    <span className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-700 block">
+                      CEO-Approved Sales OAs → Production Planner
                     </span>
                     <h3 className="text-sm font-extrabold text-gray-900">
-                      Active Sales Order Acknowledgements (OA) &amp; FG Stock Readiness
+                      Approved Order Acknowledgements (OA) &amp; Current FG Stock Readiness
                     </h3>
+                    {pendingOasCount > 0 && (
+                      <p className="text-[11px] text-amber-700 font-semibold mt-0.5">
+                        {pendingOasCount} Sales OA(s) awaiting CEO approval (hidden from Production Planner until approved).
+                      </p>
+                    )}
                   </div>
                   {effectiveRole !== 'PRODUCTION_MANAGER' && (
                     <button
@@ -1288,24 +1307,29 @@ export const ProductionPortal = ({
                     </button>
                   )}
                 </div>
-                <div className="overflow-x-auto rounded-2xl border border-indigo-100 bg-white">
+                <div className="overflow-x-auto rounded-2xl border border-gray-200 bg-white">
                   <table className="w-full text-left text-xs">
-                    <thead className="bg-indigo-50/70 border-b border-indigo-100 text-[10px] uppercase text-indigo-900">
+                    <thead className="bg-gray-50 border-b border-gray-200 text-[10px] uppercase text-gray-600">
                       <tr>
                         <th className="py-2.5 px-3 font-bold">OA / SO #</th>
-                        <th className="py-2.5 px-3 font-bold">Customer &amp; Status</th>
+                        <th className="py-2.5 px-3 font-bold">Customer &amp; CEO Sign-Off Date</th>
                         <th className="py-2.5 px-3 font-bold">FG Item</th>
                         <th className="py-2.5 px-3 text-right font-bold">OA Qty</th>
-                        <th className="py-2.5 px-3 text-right font-bold">FG OKST Stock</th>
+                        <th className="py-2.5 px-3 text-right font-bold">Current FG Stock</th>
                         <th className="py-2.5 px-3 text-right font-bold">Net FG Needed</th>
-                        <th className="py-2.5 px-3 font-bold">Delivery Date(s)</th>
+                        <th className="py-2.5 px-3 font-bold">CEO-Approved Date(s)</th>
                         {effectiveRole !== 'PRODUCTION_MANAGER' && <th className="py-2.5 px-3 text-right font-bold">Action</th>}
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-gray-100">
-                      {salesOrders
-                        .filter((s) => !['REJECTED', 'CANCELLED'].includes(String(s.status || '').toUpperCase()))
-                        .slice(0, 6)
+                    <tbody className="divide-y divide-gray-100 bg-white">
+                      {approvedOas.length === 0 ? (
+                        <tr>
+                          <td colSpan={effectiveRole !== 'PRODUCTION_MANAGER' ? 8 : 7} className="py-8 text-center text-gray-400">
+                            No CEO-approved OAs available yet.
+                          </td>
+                        </tr>
+                      ) : approvedOas
+                        .slice(0, 8)
                         .map((so) => {
                           const oaNo = so.oa_no || so.oaNumber || so.so_no;
                           const fgCode = so.item_code || so.productCode || 'FT-1530-ASM';
@@ -1317,15 +1341,14 @@ export const ProductionPortal = ({
                             .filter((f) => f.oaNo === oaNo && String(f.approvalStatus || f.status || '').toUpperCase() === 'APPROVED')
                             .sort((a, b) => String(a.date).localeCompare(String(b.date)));
                           const fcPending = String(so.forecastStatus || '').toUpperCase() === 'PENDING_CEO_APPROVAL';
+                          const ceoApprovedDate = fmtDate(so.approved_at || so.forecastApprovedAt || so.oa_date || so.order_date);
                           return (
-                            <tr key={so.so_no || so.id} className="hover:bg-indigo-50/30">
+                            <tr key={so.so_no || so.id} className="bg-white hover:bg-gray-50">
                               <td className="py-2.5 px-3 font-mono font-bold text-indigo-800">{oaNo}</td>
                               <td className="py-2.5 px-3">
-                                <div className="font-semibold text-gray-800">{so.customerName || so.customer_name}</div>
-                                <span className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                                  String(so.oa_status || '').includes('Acknowledged') ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
-                                }`}>
-                                  {so.oa_status || so.status}
+                                <div className="font-semibold text-gray-900">{so.customerName || so.customer_name}</div>
+                                <span className="inline-block mt-0.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
+                                  CEO Approved · {ceoApprovedDate}
                                 </span>
                               </td>
                               <td className="py-2.5 px-3 font-mono text-purple-800">
@@ -1343,7 +1366,7 @@ export const ProductionPortal = ({
                                 {oaDates.length > 0
                                   ? oaDates.slice(0, 3).map((d) => `${d.date} (${d.qty})`).join(', ')
                                   : fcPending
-                                  ? <span className="text-amber-700 font-sans font-bold">Awaiting CEO Forecast Approval</span>
+                                  ? <span className="text-amber-700 font-sans font-bold">Forecast Awaiting CEO Approval</span>
                                   : (so.delivery_date || '—')}
                               </td>
                               {effectiveRole !== 'PRODUCTION_MANAGER' && (
@@ -1364,7 +1387,8 @@ export const ProductionPortal = ({
                   </table>
                 </div>
               </div>
-            )}
+              );
+            })()}
 
             {/* Operational Metrics Cards */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -2019,7 +2043,7 @@ export const ProductionPortal = ({
                         const displayRows = approvedOaFc.length > 0
                           ? [...approvedOaFc].sort((a, b) => String(a.date).localeCompare(String(b.date))).slice(0, 8)
                           : salesOrders
-                              .filter((s) => String(s.status || '').toUpperCase() !== 'REJECTED')
+                              .filter((s) => ['CONFIRMED', 'APPROVED', 'PARTIALLY DISPATCHED', 'COMPLETED', 'OPEN'].includes(String(s.status || '').toUpperCase()))
                               .slice(0, 5)
                               .map((s) => ({
                                 id: s.so_no || s.id,
@@ -2029,9 +2053,7 @@ export const ProductionPortal = ({
                                 itemName: s.productModel || 'Transformer Oil Pump',
                                 date: s.delivery_date,
                                 qty: s.orderedQuantity || s.qty || 1,
-                                remarks: String(s.forecastStatus || '').toUpperCase() === 'PENDING_CEO_APPROVAL'
-                                  ? 'Forecast Pending CEO Approval'
-                                  : (s.oa_status || s.status)
+                                remarks: `CEO Approved · ${(s.approved_at || s.oa_date || '').slice(0, 10) || 'Verified'}`
                               }));
                         return displayRows.map((row) => (
                         <tr key={row.id} className="hover:bg-indigo-50/30">

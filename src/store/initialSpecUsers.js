@@ -69,22 +69,6 @@ export const SPEC_SAMPLE_USERS = [
     invitationStatus: "Accepted"
   },
   {
-    id: "EMP-501",
-    code: "EMP-501",
-    name: "Anil Reddy",
-    email: "anil.reddy@sieme.com",
-    password: "Sieme@123",
-    phone: "+91 98450 50101",
-    department: "Production",
-    role: "PRODUCTION_PLANNER",
-    reportingManager: "Production Manager",
-    startDate: "2026-03-10",
-    status: "Active",
-    twoFactorEnabled: false,
-    lastSignIn: "21 Nov 2026, 09:40:10",
-    invitationStatus: "Accepted"
-  },
-  {
     id: "EMP-502",
     code: "EMP-502",
     name: "Kavita Krishnan",
@@ -125,27 +109,11 @@ export const SPEC_SAMPLE_USERS = [
     phone: "+91 98450 70101",
     department: "Dispatch",
     role: "DISPATCH_STAFF",
-    reportingManager: "Dispatch Manager (sample)",
+    reportingManager: "Executive Management (CEO)",
     startDate: "2026-03-20",
     status: "Active",
     twoFactorEnabled: false,
     lastSignIn: "21 Nov 2026, 10:15:30",
-    invitationStatus: "Accepted"
-  },
-  {
-    id: "EMP-702",
-    code: "EMP-702",
-    name: "Dispatch Manager (sample)",
-    email: "dispatch.mgr@sieme.com",
-    password: "Sieme@123",
-    phone: "+91 98450 70202",
-    department: "Dispatch",
-    role: "DISPATCH_MANAGER",
-    reportingManager: "Flowtech Admin",
-    startDate: "2026-03-20",
-    status: "Active",
-    twoFactorEnabled: true,
-    lastSignIn: "21 Nov 2026, 10:35:45",
     invitationStatus: "Accepted"
   },
   {

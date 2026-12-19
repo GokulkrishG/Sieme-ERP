@@ -443,6 +443,31 @@ export const StoresPortal = ({
   const vendors = useErpStore((s) => s.vendors) || [];
   const items = useErpStore((s) => s.items) || [];
   const batchBuckets = useErpStore((s) => s.batchBuckets) || [];
+  const materialRequisitions = useErpStore((s) => s.materialRequisitions) || [];
+  const issueMaterialRequisitionSlip = useErpStore((s) => s.issueMaterialRequisitionSlip);
+  const jobWorkDispatches = useErpStore((s) => s.jobWorkDispatches) || [];
+  const dispatchJobWork = useErpStore((s) => s.dispatchJobWork);
+  const manufacturingOrders = useErpStore((s) => s.manufacturingOrders) || [];
+  const [jwOutForm, setJwOutForm] = useState({
+    itemCode: '',
+    vendorId: '',
+    quantity: 5,
+    unitRate: 250,
+    allowedLossPct: 2,
+    gstPct: 18,
+    expectedReturnDate: new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10),
+    vehicleNumber: '',
+    processName: 'CNC Machining & Coating',
+    remarks: ''
+  });
+  const [jwReturnForm, setJwReturnForm] = useState({
+    dcId: '',
+    returnedQuantity: 5,
+    lossQuantity: 0,
+    supplierDcNo: '',
+    supplierInvoiceNo: '',
+    remarks: ''
+  });
   const rejectedGrns = useMemo(() => grns.filter(g => (g.status || '').toUpperCase() === 'REJECTED' || (g.qcStatus || '').toUpperCase() === 'RJST'), [grns]);
   const pendingStoreApprovalGrns = useMemo(() => grns.filter(g => (g.status || '').toUpperCase() === 'PENDING_STORE_APPROVAL' || (g.status || '').toUpperCase() === 'PENDING_APPROVAL' || (g.storeApprovalStatus || '').toUpperCase() === 'PENDING'), [grns]);
 
@@ -649,7 +674,14 @@ export const StoresPortal = ({
         ]
       }));
 
-    return [...baseGrns, ...synthesizedJwGrns];
+    // Deduplicate combined GRNs strictly by canonical key so React keys never collide (e.g. JWR-GRN-2026-0003)
+    const seenKeys = new Set();
+    return [...baseGrns, ...synthesizedJwGrns].filter((g, i) => {
+      const k = String(g.id || g.grnNumber || `ROW-${i}`);
+      if (seenKeys.has(k)) return false;
+      seenKeys.add(k);
+      return true;
+    });
   }, [grns, store.jobWorkReturns]);
 
   const supplierGrnsCount = useMemo(() => {
@@ -1097,7 +1129,37 @@ export const StoresPortal = ({
                     : 'bg-white text-gray-700 hover:bg-gray-100'
                 }`}
               >
-                GRN History ({grns.length})
+                Receipt &amp; GRN ({grns.length})
+              </button>
+              <button
+                onClick={() => setActiveTab('issue')}
+                className={`px-4 py-2 rounded-full text-xs font-bold transition-all ${
+                  activeTab === 'issue'
+                    ? 'bg-emerald-700 text-white shadow-sm'
+                    : 'bg-white text-emerald-800 border border-emerald-200 hover:bg-emerald-50'
+                }`}
+              >
+                Issue Material ({materialRequisitions.filter((m) => String(m.status || '').toUpperCase() !== 'ISSUED').length})
+              </button>
+              <button
+                onClick={() => setActiveTab('jobwork')}
+                className={`px-4 py-2 rounded-full text-xs font-bold transition-all ${
+                  activeTab === 'jobwork'
+                    ? 'bg-teal-700 text-white shadow-sm'
+                    : 'bg-white text-teal-800 border border-teal-200 hover:bg-teal-50'
+                }`}
+              >
+                Job Work — Send ({jobWorkDispatches.length})
+              </button>
+              <button
+                onClick={() => setActiveTab('jobwork_receive')}
+                className={`px-4 py-2 rounded-full text-xs font-bold transition-all ${
+                  activeTab === 'jobwork_receive'
+                    ? 'bg-purple-700 text-white shadow-sm'
+                    : 'bg-white text-purple-800 border border-purple-200 hover:bg-purple-50'
+                }`}
+              >
+                Job Work — Receive ({jobWorkDispatches.filter((d) => Math.max(0, Number(d.totalPieces || d.quantity || 0) - Number(d.returnedQuantity || 0)) > 0).length})
               </button>
               <button
                 onClick={() => setActiveTab('racks')}
@@ -2117,8 +2179,38 @@ export const StoresPortal = ({
                   </span>
                 </div>
                 <p className="text-xs text-[#888888] mt-0.5">
-                  Physical inward dock receipts, Delivery Challan reconciliation, 2D DataMatrix piece tagging & quarantine routing.
+                  Tracks every item sitting in <strong>Receipt (Pre-IQC)</strong> — clearly separated as <strong>New Material (PO)</strong> vs. <strong>Job Work Return (DC)</strong> before IQC verifies OKST/RJST.
                 </p>
+                <div className="flex flex-wrap gap-1.5 mt-2">
+                  <button
+                    type="button"
+                    onClick={() => { setGrnCategoryTab('ALL'); setGrnPage(1); }}
+                    className={`px-2.5 py-1 rounded-full text-[10px] font-bold border cursor-pointer ${grnCategoryTab === 'ALL' ? 'bg-gray-900 text-white border-gray-900' : 'bg-white text-gray-700 border-gray-200 hover:bg-gray-50'}`}
+                  >
+                    All Receipts ({allStoresGrns.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setGrnCategoryTab('PURCHASE_ORDER'); setGrnPage(1); }}
+                    className={`px-2.5 py-1 rounded-full text-[10px] font-bold border cursor-pointer ${grnCategoryTab === 'PURCHASE_ORDER' ? 'bg-blue-700 text-white border-blue-700' : 'bg-blue-50 text-blue-800 border-blue-200 hover:bg-blue-100'}`}
+                  >
+                    New Material / PO ({supplierGrnsCount})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setGrnCategoryTab('JOB_WORK'); setGrnPage(1); }}
+                    className={`px-2.5 py-1 rounded-full text-[10px] font-bold border cursor-pointer ${grnCategoryTab === 'JOB_WORK' ? 'bg-purple-700 text-white border-purple-700' : 'bg-purple-50 text-purple-800 border-purple-200 hover:bg-purple-100'}`}
+                  >
+                    Job Work Returns / DC ({jobWorkGrnsCount})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('jobwork')}
+                    className="px-2.5 py-1 rounded-full text-[10px] font-bold border bg-teal-50 text-teal-800 border-teal-200 hover:bg-teal-100 cursor-pointer"
+                  >
+                    Sent for Job Work Outside ({jobWorkDispatches.filter((d) => Math.max(0, Number(d.totalPieces || d.quantity || 0) - Number(d.returnedQuantity || 0)) > 0).length} DCs) →
+                  </button>
+                </div>
               </div>
 
               <div className="flex items-center gap-2.5 flex-wrap">
@@ -2248,14 +2340,14 @@ export const StoresPortal = ({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-100 bg-white">
-                    {paginatedGRNs.map((g) => {
+                    {paginatedGRNs.map((g, rowIdx) => {
                       const isPendingStoreApproval = (g.status || '').toUpperCase() === 'PENDING_STORE_APPROVAL' || (g.status || '').toUpperCase() === 'PENDING_APPROVAL' || (g.storeApprovalStatus || '').toUpperCase() === 'PENDING';
                       const isQCApproved = (g.status || '').toUpperCase() === 'APPROVED' || (g.status || '').toUpperCase() === 'INSPECTED' || (g.status || '').toUpperCase() === 'OKST' || (g.qcStatus || '').toUpperCase() === 'OKST';
                       const isQCRejected = (g.status || '').toUpperCase() === 'REJECTED' || (g.status || '').toUpperCase() === 'RJST' || (g.qcStatus || '').toUpperCase() === 'RJST';
                       const isDeleted = g.isDeleted || grnFilter === 'DELETED';
 
                       return (
-                        <tr key={g.id || g.grnNumber} className={`hover:bg-gray-50/70 transition-colors ${isDeleted ? 'bg-gray-50/50' : ''}`}>
+                        <tr key={`${g.id || g.grnNumber}-${rowIdx}`} className={`hover:bg-gray-50/70 transition-colors ${isDeleted ? 'bg-gray-50/50' : ''}`}>
                           {grnVisibleColumns.includes('grnNo') && (
                             <td className="py-3.5 px-4 font-mono font-bold text-[#272727] whitespace-nowrap">
                               <span className="px-2 py-0.5 rounded-md bg-gray-100 border border-gray-200">
@@ -2272,7 +2364,7 @@ export const StoresPortal = ({
                               ) : (
                                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9.5px] font-bold bg-blue-100 text-blue-800 border border-blue-200 mt-1">
                                   <ShoppingCart className="w-3 h-3 text-blue-600" />
-                                  <span>Supplier PO</span>
+                                  <span>New Material · PO</span>
                                 </span>
                               )}
                               {isDeleted && g.deletedBy && (
@@ -2393,7 +2485,9 @@ export const StoresPortal = ({
                                     ? 'OKST Conforming' 
                                     : isQCRejected 
                                     ? 'RJST Rejected (Red Bin)' 
-                                    : 'Awaiting Inward IQC'}
+                                    : isPendingStoreApproval
+                                    ? 'In Receipt (Not Sent to IQC)'
+                                    : 'Sent to IQC (Awaiting Check)'}
                                 </span>
                               </span>
                             </td>
@@ -2450,7 +2544,7 @@ export const StoresPortal = ({
                                       title="Accept GRN & Route to IQC"
                                     >
                                       <CheckCircle2 className="w-3.5 h-3.5" />
-                                      <span>Accept & Route to IQC</span>
+                                      <span>Send to IQC →</span>
                                     </button>
 
                                     {isStoreManager && (
@@ -3729,6 +3823,575 @@ export const StoresPortal = ({
             </div>
           </div>
         )}
+
+        {/* TAB: ISSUE MATERIAL (OKST → PRODUCTION 8 STAGES) */}
+        {activeTab === 'issue' && (() => {
+          const getOkstForItem = (code) => {
+            const u = String(code || '').toUpperCase();
+            const okstSerialCount = componentIdentities.filter((c) => String(c.itemCode || '').toUpperCase() === u && c.qualityStatus === 'OKST' && c.custodyLocation !== 'PRODUCTION' && c.custodyLocation !== 'JOB_WORKER' && c.lifecycleStatus !== 'WIP').length;
+            const it = items.find((i) => String(i.code || i.item_code || '').toUpperCase() === u);
+            return Math.max(okstSerialCount, Number(it?.currentStock ?? it?.okstQty ?? 0));
+          };
+          const pendingSlips = materialRequisitions.filter((m) => String(m.status || '').toUpperCase() !== 'ISSUED');
+          const issuedSlips = materialRequisitions.filter((m) => String(m.status || '').toUpperCase() === 'ISSUED');
+          const okstReadyItems = items
+            .map((it) => ({
+              code: it.code || it.item_code,
+              name: it.name || it.item_name,
+              uom: it.uom || 'NOS',
+              rack: it.assignedRack || it.issueStorageLocation || 'RCK-A-01',
+              okst: getOkstForItem(it.code || it.item_code)
+            }))
+            .filter((x) => x.okst > 0);
+          return (
+            <div className="space-y-6">
+              <div className="p-4 rounded-2xl bg-emerald-50/70 border border-emerald-200 text-xs text-emerald-950 font-medium">
+                <strong>Strict Flow Rule:</strong> Only <strong>IQC-Verified OKST</strong> stock can be issued to Production. Goods in Receipt (pending IQC) or RJST (Red Bin) are strictly blocked from issue. Issued stock moves immediately to <strong>Production WIP (Stages 1–8)</strong> and writes an immutable entry to the <strong>Stock Ledger</strong>.
+              </div>
+
+              <div className="bg-white rounded-[24px] border border-gray-200 p-6 space-y-4 shadow-2xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-base font-extrabold text-gray-900">Pending Production Material Requisitions (MRS)</h3>
+                    <p className="text-xs text-gray-500">Issue OKST stock directly to active Manufacturing Orders &amp; shopfloor stages (1–8).</p>
+                  </div>
+                  <span className="px-3 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-bold">
+                    {pendingSlips.length} Pending · {issuedSlips.length} Issued
+                  </span>
+                </div>
+                <div className="overflow-x-auto border border-gray-200 rounded-2xl">
+                  <table className="w-full text-xs text-left border-collapse bg-white">
+                    <thead className="bg-gray-50 border-b border-gray-200 text-gray-600 uppercase text-[10px] tracking-wider">
+                      <tr>
+                        <th className="py-3 px-4 font-bold">MRS No / Date</th>
+                        <th className="py-3 px-3 font-bold">Linked MO &amp; Stage</th>
+                        <th className="py-3 px-3 font-bold">Item</th>
+                        <th className="py-3 px-3 text-right font-bold">Req Qty</th>
+                        <th className="py-3 px-3 text-right font-bold">OKST Avail</th>
+                        <th className="py-3 px-3 font-bold">Status</th>
+                        <th className="py-3 px-4 text-right font-bold">Action</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-100">
+                      {pendingSlips.length === 0 ? (
+                        <tr>
+                          <td colSpan={7} className="py-8 text-center text-gray-400">
+                            No pending Material Requisition Slips from Production. All approved MRS requests are issued.
+                          </td>
+                        </tr>
+                      ) : pendingSlips.map((slip) => {
+                        const reqQty = Number(slip.requestedQuantity || 0);
+                        const avail = getOkstForItem(slip.itemCode);
+                        const linkedMo = manufacturingOrders.find((m) => m.moNumber === slip.moNumber || m.id === slip.moNumber);
+                        const stageLabel = linkedMo?.currentStage ? `Stage ${linkedMo.currentStage}` : (slip.stageName || 'Stage 1–8 Floor');
+                        const canIssueNow = avail >= reqQty && reqQty > 0;
+                        return (
+                          <tr key={slip.id || slip.slipNumber} className="hover:bg-gray-50">
+                            <td className="py-3 px-4">
+                              <span className="font-mono font-bold text-gray-900">{slip.slipNumber || slip.id}</span>
+                              <span className="block text-[10px] text-gray-500">{(slip.requestedAt || slip.createdAt || '').slice(0, 10) || '—'}</span>
+                            </td>
+                            <td className="py-3 px-3">
+                              <span className="font-mono font-bold text-indigo-800">{slip.moNumber || 'MO-FLOOR'}</span>
+                              <span className="block text-[10px] font-semibold text-gray-600">{stageLabel}</span>
+                            </td>
+                            <td className="py-3 px-3">
+                              <span className="font-mono font-bold text-gray-900">{slip.itemCode}</span>
+                              <span className="block text-[11px] text-gray-500">{slip.itemName}</span>
+                            </td>
+                            <td className="py-3 px-3 text-right font-mono font-bold">{reqQty} {slip.uom || 'NOS'}</td>
+                            <td className={`py-3 px-3 text-right font-mono font-bold ${canIssueNow ? 'text-emerald-700' : 'text-rose-700'}`}>
+                              {avail} {slip.uom || 'NOS'}
+                            </td>
+                            <td className="py-3 px-3">
+                              <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-bold">
+                                {slip.status || 'PENDING'}
+                              </span>
+                            </td>
+                            <td className="py-3 px-4 text-right">
+                              <button
+                                type="button"
+                                disabled={!canIssueNow}
+                                onClick={() => {
+                                  try {
+                                    const matchingSerials = componentIdentities
+                                      .filter((c) => String(c.itemCode || '').toUpperCase() === String(slip.itemCode || '').toUpperCase() && c.qualityStatus === 'OKST' && c.custodyLocation !== 'PRODUCTION' && c.lifecycleStatus !== 'WIP')
+                                      .slice(0, reqQty)
+                                      .map((c) => c.componentId);
+                                    const res = issueMaterialRequisitionSlip({
+                                      slipId: slip.id || slip.slipNumber,
+                                      rackScanned: slip.sourceRack || 'RCK-A-01',
+                                      issuedSerials: matchingSerials
+                                    });
+                                    setFeedback({ type: 'success', text: `Issued ${reqQty} ${slip.uom || 'NOS'} of ${slip.itemCode} via ${res.slipNumber} → Production WIP (${stageLabel}). Stock Ledger updated.` });
+                                  } catch (err) {
+                                    setFeedback({ type: 'error', text: err.message });
+                                  }
+                                }}
+                                className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white text-xs font-bold cursor-pointer"
+                              >
+                                Issue OKST → Prod
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              <div className="bg-white rounded-[24px] border border-gray-200 p-6 space-y-3 shadow-2xs">
+                <h3 className="text-sm font-extrabold text-gray-900">OKST Usable Stock Ready for Issue ({okstReadyItems.length} Items)</h3>
+                <div className="overflow-x-auto max-h-64 overflow-y-auto border border-gray-200 rounded-2xl">
+                  <table className="w-full text-xs text-left border-collapse bg-white">
+                    <thead className="bg-gray-50 border-b border-gray-200 text-gray-600 uppercase text-[10px]">
+                      <tr>
+                        <th className="py-2.5 px-4">Item Code</th>
+                        <th className="py-2.5 px-3">Description</th>
+                        <th className="py-2.5 px-3">Rack / Bin</th>
+                        <th className="py-2.5 px-4 text-right">OKST Available</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-100">
+                      {okstReadyItems.map((row) => (
+                        <tr key={row.code} className="hover:bg-gray-50">
+                          <td className="py-2 px-4 font-mono font-bold text-gray-900">{row.code}</td>
+                          <td className="py-2 px-3 text-gray-700">{row.name}</td>
+                          <td className="py-2 px-3 font-mono text-gray-500">{row.rack}</td>
+                          <td className="py-2 px-4 text-right font-mono font-extrabold text-emerald-700">{row.okst} {row.uom}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
+
+        {/* TAB: JOB WORK (OUTWARD DC & RETURN — SEPARATE SECTION INSIDE STORES) */}
+        {activeTab === 'jobwork' && (() => {
+          const subcontractItems = items.filter((it) => {
+            const pt = String(it.procurementType || it.makeOrBuy || '').toUpperCase();
+            const sp = String(it.specialProcurement || '').toUpperCase();
+            return pt.includes('SUBCONTRACT') || sp.includes('SUBCONTRACT') || it.jobWorkRequired === true;
+          });
+          const getOkstForItem = (code) => {
+            const u = String(code || '').toUpperCase();
+            const it = items.find((i) => String(i.code || i.item_code || '').toUpperCase() === u);
+            return Number(it?.currentStock ?? it?.okstQty ?? 0);
+          };
+          const todayIso = new Date().toISOString().slice(0, 10);
+          return (
+            <div className="space-y-6">
+              {/* Subcontract-Flagged Items from Item Master */}
+              <div className="bg-white rounded-[24px] border border-gray-200 p-6 space-y-3 shadow-2xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-base font-extrabold text-gray-900">Items Marked for Job Work (from Item Master)</h3>
+                    <p className="text-xs text-gray-500">Items classified as <strong>Subcontract / Job Work</strong> in Engineering Item Master automatically appear here for outward tracking.</p>
+                  </div>
+                  <span className="px-3 py-1 rounded-full bg-teal-50 text-teal-800 border border-teal-200 text-xs font-bold">
+                    {subcontractItems.length} Job Work Item(s)
+                  </span>
+                </div>
+                {subcontractItems.length === 0 ? (
+                  <p className="text-xs text-gray-400 py-2">No items flagged as Subcontract in Item Master yet. You can still dispatch any OKST item below.</p>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                    {subcontractItems.map((it) => {
+                      const code = it.code || it.item_code;
+                      const okst = getOkstForItem(code);
+                      return (
+                        <div key={code} className="p-3.5 rounded-2xl bg-teal-50/40 border border-teal-200 text-xs space-y-1">
+                          <div className="flex items-center justify-between">
+                            <span className="font-mono font-extrabold text-teal-950">{code}</span>
+                            <span className="px-2 py-0.5 rounded-full bg-white text-teal-800 border border-teal-200 text-[10px] font-bold">
+                              OKST: {okst} {it.uom || 'NOS'}
+                            </span>
+                          </div>
+                          <div className="font-semibold text-gray-800">{it.name || it.item_name}</div>
+                          <div className="text-[10px] text-gray-500">
+                            Vendor: {it.preferredSubcontractor || it.preferredSupplier || 'Assign on DC'} · LT: {it.jobWorkLeadTimeDays || it.procurementLeadTimeDays || 7}d
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {/* Send OKST Item Outward for Job Work (DC) + Live Estimator */}
+              <div className="bg-white rounded-[24px] border border-gray-200 p-6 space-y-4 shadow-2xs">
+                <div>
+                  <h3 className="text-sm font-extrabold text-gray-900">Job Work Cost &amp; Loss Estimator + Create Outward DC</h3>
+                  <p className="text-xs text-gray-500">Estimate processing cost, allowed loss &amp; expected return qty first, then send IQC-verified OKST items out on a Delivery Challan (DC). Custody moves to <strong>AT SUBCONTRACTOR</strong> and appears live in Management (CEO).</p>
+                </div>
+                {(() => {
+                  const estQty = Math.max(0, Number(jwOutForm.quantity || 0));
+                  const estLossPct = Math.max(0, Number(jwOutForm.allowedLossPct || 0));
+                  const estLossQty = Math.round((estQty * estLossPct / 100) * 100) / 100;
+                  const estNetReturn = Math.max(0, Math.round((estQty - estLossQty) * 100) / 100);
+                  const estRate = Math.max(0, Number(jwOutForm.unitRate || 0));
+                  const estSubtotal = Math.round(estQty * estRate * 100) / 100;
+                  const estGst = Math.round(estSubtotal * (Number(jwOutForm.gstPct || 18) / 100) * 100) / 100;
+                  const estTotal = Math.round((estSubtotal + estGst) * 100) / 100;
+                  return (
+                    <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 p-3.5 rounded-2xl bg-teal-50/50 border border-teal-200 text-xs">
+                      <div><span className="text-[10px] font-bold uppercase text-teal-700 block">Dispatch Qty</span><span className="font-mono font-extrabold text-gray-900 text-sm">{estQty} Nos</span></div>
+                      <div><span className="text-[10px] font-bold uppercase text-amber-700 block">Allowed Loss ({estLossPct}%)</span><span className="font-mono font-extrabold text-amber-800 text-sm">{estLossQty} Nos</span></div>
+                      <div><span className="text-[10px] font-bold uppercase text-emerald-700 block">Expected Return</span><span className="font-mono font-extrabold text-emerald-800 text-sm">{estNetReturn} Nos</span></div>
+                      <div><span className="text-[10px] font-bold uppercase text-gray-500 block">Processing Cost</span><span className="font-mono font-extrabold text-gray-900 text-sm">₹{estSubtotal.toLocaleString('en-IN')}</span></div>
+                      <div><span className="text-[10px] font-bold uppercase text-indigo-700 block">Est. Total (incl. GST)</span><span className="font-mono font-extrabold text-indigo-900 text-sm">₹{estTotal.toLocaleString('en-IN')}</span></div>
+                    </div>
+                  );
+                })()}
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const selItem = items.find((i) => (i.code || i.item_code) === jwOutForm.itemCode);
+                    const selVen = vendors.find((v) => (v.id || v.code) === jwOutForm.vendorId);
+                    const qty = Number(jwOutForm.quantity || 0);
+                    if (!selItem || !selVen || qty <= 0) {
+                      setFeedback({ type: 'error', text: 'Select an item, subcontractor vendor, and valid quantity.' });
+                      return;
+                    }
+                    const avail = getOkstForItem(selItem.code || selItem.item_code);
+                    if (qty > avail) {
+                      setFeedback({ type: 'error', text: `Insufficient OKST stock (${avail}) for ${selItem.code || selItem.item_code}. Only OKST stock can go for Job Work.` });
+                      return;
+                    }
+                    const res = dispatchJobWork({
+                      vendorId: selVen.code || selVen.id,
+                      vendorName: selVen.name || selVen.partner_name,
+                      processName: jwOutForm.processName || 'Outside Processing',
+                      expectedReturnDate: jwOutForm.expectedReturnDate,
+                      vehicleNumber: jwOutForm.vehicleNumber || 'KA-01-JW-01',
+                      remarks: jwOutForm.remarks || `Outward from Stores (${selItem.code || selItem.item_code} x ${qty}, Est ₹${Math.round(qty * Number(jwOutForm.unitRate || 0) * (1 + Number(jwOutForm.gstPct || 18) / 100))}, Loss ${jwOutForm.allowedLossPct || 0}%)`,
+                      lines: [{ itemCode: selItem.code || selItem.item_code, itemName: selItem.name || selItem.item_name, quantity: qty }]
+                    });
+                    setFeedback({ type: 'success', text: `Outward DC ${res?.dcNumber || 'created'} dispatched! ${selItem.code || selItem.item_code} × ${qty} moved to AT SUBCONTRACTOR (visible in Stores & CEO).` });
+                  }}
+                  className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-8 gap-3 text-xs items-end"
+                >
+                  <label className="space-y-1 lg:col-span-2">
+                    <span className="font-bold text-gray-600 block">Item (OKST Only) *</span>
+                    <select
+                      value={jwOutForm.itemCode}
+                      onChange={(e) => setJwOutForm({ ...jwOutForm, itemCode: e.target.value })}
+                      className="w-full h-[38px] px-3 rounded-xl border border-gray-300 bg-white font-semibold"
+                    >
+                      <option value="">-- Select Item --</option>
+                      {items.map((it) => {
+                        const code = it.code || it.item_code;
+                        return (
+                          <option key={code} value={code}>
+                            {code} — {it.name || it.item_name} (OKST: {getOkstForItem(code)})
+                          </option>
+                        );
+                      })}
+                    </select>
+                  </label>
+                  <label className="space-y-1">
+                    <span className="font-bold text-gray-600 block">Subcontractor *</span>
+                    <select
+                      value={jwOutForm.vendorId}
+                      onChange={(e) => setJwOutForm({ ...jwOutForm, vendorId: e.target.value })}
+                      className="w-full h-[38px] px-3 rounded-xl border border-gray-300 bg-white font-semibold"
+                    >
+                      <option value="">-- Vendor --</option>
+                      {vendors.map((v) => (
+                        <option key={v.id || v.code} value={v.id || v.code}>
+                          {v.name || v.partner_name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="space-y-1">
+                    <span className="font-bold text-gray-600 block">Qty *</span>
+                    <input
+                      type="number"
+                      min="1"
+                      value={jwOutForm.quantity}
+                      onChange={(e) => setJwOutForm({ ...jwOutForm, quantity: Number(e.target.value || 0) })}
+                      className="w-full h-[38px] px-3 rounded-xl border border-gray-300 bg-white font-semibold"
+                    />
+                  </label>
+                  <label className="space-y-1">
+                    <span className="font-bold text-gray-600 block">Rate (₹/unit)</span>
+                    <input
+                      type="number"
+                      min="0"
+                      value={jwOutForm.unitRate}
+                      onChange={(e) => setJwOutForm({ ...jwOutForm, unitRate: Number(e.target.value || 0) })}
+                      className="w-full h-[38px] px-3 rounded-xl border border-gray-300 bg-white font-semibold"
+                    />
+                  </label>
+                  <label className="space-y-1">
+                    <span className="font-bold text-gray-600 block">Loss %</span>
+                    <input
+                      type="number"
+                      min="0"
+                      max="50"
+                      step="0.5"
+                      value={jwOutForm.allowedLossPct}
+                      onChange={(e) => setJwOutForm({ ...jwOutForm, allowedLossPct: Number(e.target.value || 0) })}
+                      className="w-full h-[38px] px-3 rounded-xl border border-gray-300 bg-white font-semibold"
+                    />
+                  </label>
+                  <label className="space-y-1">
+                    <span className="font-bold text-gray-600 block">Expected Return</span>
+                    <input
+                      type="date"
+                      value={jwOutForm.expectedReturnDate}
+                      onChange={(e) => setJwOutForm({ ...jwOutForm, expectedReturnDate: e.target.value })}
+                      className="w-full h-[38px] px-3 rounded-xl border border-gray-300 bg-white font-semibold"
+                    />
+                  </label>
+                  <button
+                    type="submit"
+                    className="h-[38px] px-4 rounded-xl bg-teal-700 hover:bg-teal-800 text-white font-bold cursor-pointer"
+                  >
+                    Dispatch DC Out →
+                  </button>
+                </form>
+              </div>
+
+              {/* Active Job Work Custody Table (AT SUBCONTRACTOR) */}
+              <div className="bg-white rounded-[24px] border border-gray-200 p-6 space-y-3 shadow-2xs">
+                <h3 className="text-sm font-extrabold text-gray-900">Job Work Custody Register — Items Outside at Subcontractor ({jobWorkDispatches.length})</h3>
+                <div className="overflow-x-auto border border-gray-200 rounded-2xl">
+                  <table className="w-full text-xs text-left border-collapse bg-white">
+                    <thead className="bg-gray-50 border-b border-gray-200 text-gray-600 uppercase text-[10px] tracking-wider">
+                      <tr>
+                        <th className="py-3 px-4">DC No / Date</th>
+                        <th className="py-3 px-3">Subcontractor</th>
+                        <th className="py-3 px-3">Items Dispatched</th>
+                        <th className="py-3 px-3 text-right">Sent</th>
+                        <th className="py-3 px-3 text-right">Returned</th>
+                        <th className="py-3 px-3 text-right">At Vendor</th>
+                        <th className="py-3 px-3">Expected Return</th>
+                        <th className="py-3 px-3">Status</th>
+                        <th className="py-3 px-4 text-right">Action</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-100">
+                      {jobWorkDispatches.length === 0 ? (
+                        <tr>
+                          <td colSpan={9} className="py-8 text-center text-gray-400">
+                            No outward Job Work DCs recorded yet.
+                          </td>
+                        </tr>
+                      ) : jobWorkDispatches.map((dc) => {
+                        const sent = Number(dc.totalPieces || dc.quantity || 0);
+                        const returned = Number(dc.returnedQuantity || 0);
+                        const pending = Math.max(0, sent - returned);
+                        const isOverdue = pending > 0 && dc.expectedReturnDate && dc.expectedReturnDate < todayIso;
+                        const itemSummary = (dc.lines || []).map((l) => `${l.itemCode} × ${l.quantity}`).join(', ') || 'Subcontract Lot';
+                        return (
+                          <tr key={dc.id || dc.dcNumber} className="hover:bg-gray-50">
+                            <td className="py-3 px-4">
+                              <span className="font-mono font-bold text-gray-900">{dc.dcNumber}</span>
+                              <span className="block text-[10px] text-gray-500">{dc.dispatchDate || '—'}</span>
+                            </td>
+                            <td className="py-3 px-3 font-semibold text-gray-800">{dc.vendorName || '—'}</td>
+                            <td className="py-3 px-3 font-mono text-[11px] text-gray-700">{itemSummary}</td>
+                            <td className="py-3 px-3 text-right font-mono font-bold">{sent}</td>
+                            <td className="py-3 px-3 text-right font-mono text-emerald-700 font-bold">{returned}</td>
+                            <td className="py-3 px-3 text-right font-mono text-teal-800 font-extrabold">{pending}</td>
+                            <td className="py-3 px-3 font-mono">
+                              {dc.expectedReturnDate || '—'}
+                              {isOverdue && <span className="ml-1.5 px-1.5 py-0.5 rounded bg-rose-600 text-white text-[8px] font-bold">OVERDUE</span>}
+                            </td>
+                            <td className="py-3 px-3">
+                              <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${pending === 0 ? 'bg-emerald-100 text-emerald-800' : isOverdue ? 'bg-rose-100 text-rose-800' : 'bg-teal-100 text-teal-800'}`}>
+                                {pending === 0 ? 'RETURNED' : dc.status || 'AT SUBCONTRACTOR'}
+                              </span>
+                            </td>
+                            <td className="py-3 px-4 text-right">
+                              {pending > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setJwReturnForm({
+                                      dcId: dc.id || dc.dcNumber,
+                                      returnedQuantity: pending,
+                                      lossQuantity: 0,
+                                      supplierDcNo: '',
+                                      supplierInvoiceNo: '',
+                                      remarks: ''
+                                    });
+                                    setActiveTab('jobwork_receive');
+                                  }}
+                                  className="px-2.5 py-1 rounded-lg bg-purple-50 hover:bg-purple-100 border border-purple-200 text-purple-800 text-[10px] font-bold cursor-pointer"
+                                >
+                                  Receive Return →
+                                </button>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
+
+        {/* TAB: JOB WORK — RECEIVE RETURN INTO RECEIPT (PRE-IQC) */}
+        {activeTab === 'jobwork_receive' && (() => {
+          const openDcs = jobWorkDispatches.filter(
+            (d) => Math.max(0, Number(d.totalPieces || d.quantity || 0) - Number(d.returnedQuantity || 0)) > 0
+          );
+          const selectedDc = jobWorkDispatches.find(
+            (d) => d.id === jwReturnForm.dcId || d.dcNumber === jwReturnForm.dcId
+          ) || null;
+          const jwGrns = allStoresGrns.filter((g) => g.inwardType === 'JOB_WORK' || g.isJobWork);
+          return (
+            <div className="space-y-6">
+              <div className="p-4 rounded-2xl bg-purple-50/70 border border-purple-200 text-xs text-purple-950 font-medium">
+                <strong>Receipt Segregation Rule:</strong> Receiving a Job Work return here creates a GRN tagged explicitly as <strong>JOB WORK RETURN (DC-xxxx)</strong> inside <strong>Receipt (Pre-IQC)</strong> — never mixed with fresh Supplier PO receipts. Once IQC approves it as <strong>OKST</strong>, it immediately unlocks inside <strong>Store Operations → Issue Material (OKST → Prod)</strong>.
+              </div>
+
+              <div className="bg-white rounded-[24px] border border-gray-200 p-6 space-y-4 shadow-2xs">
+                <h3 className="text-base font-extrabold text-gray-900">Receive Returning Job Work Material Against Outward DC</h3>
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (!selectedDc) {
+                      setFeedback({ type: 'error', text: 'Please select an open Outward Job Work DC first.' });
+                      return;
+                    }
+                    const retQty = Number(jwReturnForm.returnedQuantity || 0);
+                    if (retQty <= 0) {
+                      setFeedback({ type: 'error', text: 'Returned quantity must be greater than zero.' });
+                      return;
+                    }
+                    try {
+                      const res = receiveGoods({
+                        inwardType: 'JOB_WORK',
+                        jobWorkDcId: selectedDc.id || selectedDc.dcNumber,
+                        quantity: retQty,
+                        supplierDcNo: jwReturnForm.supplierDcNo || `DC-RET-${Date.now().toString().slice(-4)}`,
+                        supplierInvoiceNo: jwReturnForm.supplierInvoiceNo || `INV-JW-${Date.now().toString().slice(-4)}`,
+                        remarks: jwReturnForm.remarks || `Job Work return against ${selectedDc.dcNumber} (Loss: ${jwReturnForm.lossQuantity || 0})`
+                      });
+                      setFeedback({
+                        type: 'success',
+                        text: `Job Work Return GRN ${res.grn.grnNumber} created and placed in Receipt (Pre-IQC) tagged JOB WORK RETURN (${selectedDc.dcNumber}). Open Receipt & GRN to send to IQC.`
+                      });
+                      setActiveTab('grns');
+                      setGrnCategoryTab('JOB_WORK');
+                    } catch (err) {
+                      setFeedback({ type: 'error', text: err.message });
+                    }
+                  }}
+                  className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 text-xs items-end"
+                >
+                  <label className="space-y-1 lg:col-span-2">
+                    <span className="font-bold text-gray-600 block">Open Outward DC *</span>
+                    <select
+                      value={jwReturnForm.dcId}
+                      onChange={(e) => {
+                        const dc = jobWorkDispatches.find((d) => (d.id || d.dcNumber) === e.target.value);
+                        const rem = dc ? Math.max(0, Number(dc.totalPieces || dc.quantity || 0) - Number(dc.returnedQuantity || 0)) : 0;
+                        setJwReturnForm({ ...jwReturnForm, dcId: e.target.value, returnedQuantity: rem || 1 });
+                      }}
+                      className="w-full h-[38px] px-3 rounded-xl border border-gray-300 bg-white font-semibold"
+                    >
+                      <option value="">-- Select Open DC ({openDcs.length}) --</option>
+                      {openDcs.map((dc) => {
+                        const rem = Math.max(0, Number(dc.totalPieces || dc.quantity || 0) - Number(dc.returnedQuantity || 0));
+                        return (
+                          <option key={dc.id || dc.dcNumber} value={dc.id || dc.dcNumber}>
+                            {dc.dcNumber} · {dc.vendorName} · Pending: {rem} pcs
+                          </option>
+                        );
+                      })}
+                    </select>
+                  </label>
+                  <label className="space-y-1">
+                    <span className="font-bold text-gray-600 block">Returned Qty *</span>
+                    <input
+                      type="number"
+                      min="1"
+                      value={jwReturnForm.returnedQuantity}
+                      onChange={(e) => setJwReturnForm({ ...jwReturnForm, returnedQuantity: Number(e.target.value || 0) })}
+                      className="w-full h-[38px] px-3 rounded-xl border border-gray-300 bg-white font-semibold"
+                    />
+                  </label>
+                  <label className="space-y-1">
+                    <span className="font-bold text-gray-600 block">Loss / Scrap Qty</span>
+                    <input
+                      type="number"
+                      min="0"
+                      value={jwReturnForm.lossQuantity}
+                      onChange={(e) => setJwReturnForm({ ...jwReturnForm, lossQuantity: Number(e.target.value || 0) })}
+                      className="w-full h-[38px] px-3 rounded-xl border border-gray-300 bg-white font-semibold"
+                    />
+                  </label>
+                  <label className="space-y-1">
+                    <span className="font-bold text-gray-600 block">Vendor Return DC / Inv</span>
+                    <input
+                      type="text"
+                      placeholder="DC-RET-001"
+                      value={jwReturnForm.supplierDcNo}
+                      onChange={(e) => setJwReturnForm({ ...jwReturnForm, supplierDcNo: e.target.value })}
+                      className="w-full h-[38px] px-3 rounded-xl border border-gray-300 bg-white font-semibold"
+                    />
+                  </label>
+                  <button
+                    type="submit"
+                    className="h-[38px] px-4 rounded-xl bg-purple-700 hover:bg-purple-800 text-white font-bold cursor-pointer"
+                  >
+                    Receive to Receipt →
+                  </button>
+                </form>
+              </div>
+
+              <div className="bg-white rounded-[24px] border border-gray-200 p-6 space-y-3 shadow-2xs">
+                <h3 className="text-sm font-extrabold text-gray-900">Job Work Returns in Receipt / IQC ({jwGrns.length})</h3>
+                <div className="overflow-x-auto border border-gray-200 rounded-2xl">
+                  <table className="w-full text-xs text-left border-collapse bg-white">
+                    <thead className="bg-gray-50 border-b border-gray-200 text-gray-600 uppercase text-[10px]">
+                      <tr>
+                        <th className="py-2.5 px-4">GRN No</th>
+                        <th className="py-2.5 px-3">Source Tag</th>
+                        <th className="py-2.5 px-3">Linked DC</th>
+                        <th className="py-2.5 px-3">Vendor</th>
+                        <th className="py-2.5 px-3">Item</th>
+                        <th className="py-2.5 px-3 text-right">Qty</th>
+                        <th className="py-2.5 px-4">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-100">
+                      {jwGrns.length === 0 ? (
+                        <tr><td colSpan={7} className="py-6 text-center text-gray-400">No Job Work return GRNs recorded yet.</td></tr>
+                      ) : jwGrns.slice(0, 15).map((g) => (
+                        <tr key={g.id || g.grnNumber} className="hover:bg-gray-50">
+                          <td className="py-2.5 px-4 font-mono font-bold text-gray-900">{g.grnNumber}</td>
+                          <td className="py-2.5 px-3"><span className="px-2 py-0.5 rounded-full bg-purple-100 text-purple-800 border border-purple-200 text-[9.5px] font-bold">JOB WORK RETURN</span></td>
+                          <td className="py-2.5 px-3 font-mono font-bold text-teal-800">{g.linkedDcNo || g.poNumber || '—'}</td>
+                          <td className="py-2.5 px-3">{g.vendorName || '—'}</td>
+                          <td className="py-2.5 px-3 font-mono">{g.itemCode}</td>
+                          <td className="py-2.5 px-3 text-right font-mono font-bold">{g.receivedQuantity} {g.uom || 'NOS'}</td>
+                          <td className="py-2.5 px-4">
+                            <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-bold">
+                              {g.status === 'PENDING_STORE_APPROVAL' ? 'In Receipt (Pre-IQC)' : g.status}
+                            </span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
 
       </div>
 

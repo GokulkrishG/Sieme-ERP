@@ -35,11 +35,16 @@ export const SECTION_TABS = {
     { id: 'reports', label: 'IQC reports' }
   ],
 
-  // 4. Stores > Putaway, Stock ledger, Stock adjustments
+  // 4. Stores > Store Operations (Inward Receipt, GRN Register, Issue Material, Putaway, Ledger, Adjustments) + Separate Job Work (Send DC Out & Receive Return)
   inventory: [
-    { id: 'putaway', label: 'Putaway' },
+    { id: 'inward', label: 'Inward receipt (PO → GRN)' },
+    { id: 'grns', label: 'GRN & receipt register' },
+    { id: 'issue', label: 'Issue material (OKST → Prod)' },
+    { id: 'putaway', label: 'Putaway & racks' },
     { id: 'ledger', label: 'Stock ledger' },
-    { id: 'adjustments', label: 'Stock adjustments' }
+    { id: 'adjustments', label: 'Stock adjustments' },
+    { id: 'jobwork', label: 'Job work — Send (DC Out)' },
+    { id: 'jobwork_receive', label: 'Job work — Receive return' }
   ],
 
   // 5. Assembly > Overview, Pump assembly, Pump tests, Fastener counts, Assembly reports
@@ -68,8 +73,7 @@ export const SECTION_TABS = {
     { id: 'mrp_batches', label: 'Batch Availability' },
     { id: 'mrp_comparison', label: 'Run Comparison' },
     { id: 'mrp_reports', label: 'MRP Reports (14)' },
-    { id: 'mrp_checks', label: 'Acceptance Tests (25)' },
-    { id: 'mrp_settings', label: 'Calendar & Permissions' }
+    { id: 'mrp_checks', label: 'Acceptance Tests (25)' }
   ],
 
   // 7. Job Work > JW manufacturing orders, JW material slips, Job work POs, Job work DCs, JW returns, Reports
