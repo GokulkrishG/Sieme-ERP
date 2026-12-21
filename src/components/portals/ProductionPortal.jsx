@@ -333,6 +333,7 @@ export const ProductionPortal = ({
   const [approvalSubSection, setApprovalSubSection] = useState('pending-mrs'); // MRS-only approval queue
   const [mrsSubSection, setMrsSubSection] = useState('all'); // 'all' | 'pending' | 'approved' | 'issued'
   const [selectedStageFilter, setSelectedStageFilter] = useState('ALL'); // 'ALL' | 1..8
+  const [selectedTrackSlip, setSelectedTrackSlip] = useState(null);
 
   // Modals & Interactive State
   const [isCreateMoModalOpen, setIsCreateMoModalOpen] = useState(false);
@@ -484,6 +485,7 @@ export const ProductionPortal = ({
   const createMaterialRequisitionSlip = useErpStore((s) => s.createMaterialRequisitionSlip);
   const approveMaterialRequisitionSlip = useErpStore((s) => s.approveMaterialRequisitionSlip);
   const advanceMrsStage = useErpStore((s) => s.advanceMrsStage);
+  const advanceMrsComponentStage = useErpStore((s) => s.advanceMrsComponentStage);
   const deleteMaterialRequisitionSlip = useErpStore((s) => s.deleteMaterialRequisitionSlip);
   const issueMaterialRequisitionSlip = useErpStore((s) => s.issueMaterialRequisitionSlip);
   const logMachiningMove = useErpStore((s) => s.logMachiningMove);
@@ -1084,7 +1086,7 @@ export const ProductionPortal = ({
     { id: 'overview', label: 'Overview', icon: LayoutGrid },
     { id: 'approvals', label: 'Approval Queue', icon: ShieldCheck, badge: pendingMrsCount },
     { id: 'slips', label: 'Material Requisitions (MRS)', icon: FileSpreadsheet, badge: materialRequisitions.length },
-    { id: 'stages', label: 'Production Stages', icon: Layers, badge: approvedMrsBadgeCount },
+    { id: 'stages', label: 'Track OA Status', icon: Layers, badge: approvedMrsBadgeCount },
     { id: 'wip', label: 'Machining & WIP Moves', icon: Cog },
     { id: 'assembly', label: 'Pump Assembly Build', icon: Wrench },
     { id: 'tests', label: 'Performance Testing', icon: Gauge },
@@ -1427,7 +1429,7 @@ export const ProductionPortal = ({
                 className="bg-white p-5 rounded-2xl border border-blue-200 shadow-finsera bg-blue-50/20 hover:border-blue-300 transition-all cursor-pointer group"
               >
                 <div className="flex items-center justify-between">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-blue-700">Production Stages</span>
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-blue-700">Track OA Status</span>
                   <Layers className="w-4 h-4 text-blue-600" />
                 </div>
                 <div className="text-2xl font-black font-mono text-blue-800 mt-1">
@@ -1500,7 +1502,7 @@ export const ProductionPortal = ({
                 >
                   <Layers className="w-5 h-5 text-blue-600" />
                   <div>
-                    <div className="font-bold text-xs">Production Stages</div>
+                    <div className="font-bold text-xs">Track OA Status</div>
                     <div className="text-[10px] text-blue-700/80 mt-0.5">Stages 1–8 (Approved MRS)</div>
                   </div>
                 </button>
@@ -1638,10 +1640,10 @@ export const ProductionPortal = ({
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <h3 className="text-base font-extrabold text-gray-900">
-                      Production Stages — MRS Approval Gate (Stages 1–8)
+                      Track OA Status — Stages 1–8
                     </h3>
                     <p className="text-xs text-gray-500">
-                      Only MRS slips <strong>approved by Production Manager</strong> enter the 8 Production Stages. Shared by <strong>Production Planner</strong> and <strong>Production Manager</strong>.
+                      Every OA / MR issued from <strong>Stores → Issue MR</strong> appears below. Click any OA row to view its pump items &amp; live stage status.
                     </p>
                   </div>
                   <div className="flex items-center gap-2">
@@ -1739,15 +1741,15 @@ export const ProductionPortal = ({
                     })}
                   </div>
 
-                  {/* Live Approved MRS Production Stages Table */}
+                  {/* OA-Level Track OA Status Table (Click any OA Row to open item-wise Stage Tracking Popup) */}
                   <div className="bg-white rounded-[24px] border border-gray-200 p-6 shadow-2xs space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
                         <h4 className="text-sm font-extrabold text-gray-900">
-                          Approved MRS Tracking Across 8 Production Stages {selectedStageFilter !== 'ALL' ? `— Stage ${selectedStageFilter}` : '(All Stages)'}
+                          Track OA Status {selectedStageFilter !== 'ALL' ? `— Stage ${selectedStageFilter}` : '(All Stages)'}
                         </h4>
                         <p className="text-xs text-gray-500">
-                          Update stage directly from the dropdown as each approved MRS advances through Stages 1–8.
+                          Click any OA row to open its pump items &amp; update Stages 1–8 directly.
                         </p>
                       </div>
                       {selectedStageFilter !== 'ALL' && (
@@ -1764,45 +1766,61 @@ export const ProductionPortal = ({
                       <table className="w-full text-xs text-left border-collapse bg-white">
                         <thead className="bg-gray-50 border-b border-gray-200 text-gray-600 uppercase text-[10px] tracking-wider">
                           <tr>
-                            <th className="py-3 px-4">MRS No &amp; Item</th>
+                            <th className="py-3 px-4">OA No &amp; Customer</th>
+                            <th className="py-3 px-3">MR No &amp; Date</th>
+                            <th className="py-3 px-3">FG Pump Item</th>
                             <th className="py-3 px-3 text-right">Qty &amp; UOM</th>
-                            <th className="py-3 px-3">Approved By</th>
                             <th className="py-3 px-3">Stores Issue Status</th>
                             <th className="py-3 px-3">Current Stage</th>
-                            <th className="py-3 px-3 min-w-[160px]">8-Step Progress Bar</th>
-                            <th className="py-3 px-4 text-right">Stage</th>
+                            <th className="py-3 px-3 min-w-[140px]">8-Step Progress</th>
+                            <th className="py-3 px-4 text-right">Action</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-gray-100">
                           {filteredStageMrs.length === 0 ? (
-                            <tr><td colSpan={7} className="py-8 text-center text-gray-400">No approved MRS slips currently at Stage {selectedStageFilter}.</td></tr>
+                            <tr><td colSpan={8} className="py-8 text-center text-gray-400">No OA / MR records currently at Stage {selectedStageFilter}.</td></tr>
                           ) : filteredStageMrs.map((slip) => {
                             const curStage = Math.min(8, Math.max(1, Number(slip.currentStage || 1)));
                             const isDone = String(slip.stageStatus || '').toUpperCase() === 'COMPLETED' || curStage >= 8;
                             const isIssued = String(slip.status || '').toUpperCase() === 'ISSUED';
+                            const issuedComps = Array.isArray(slip.issuedComponents) ? slip.issuedComponents : [];
+                            const oaRef = slip.oaNo || slip.moNumber || '—';
+                            const matchedSo = salesOrders.find((so) => (so.oa_no || so.so_no) === oaRef);
+                            const customerLabel = slip.customerName || matchedSo?.customerName || matchedSo?.customer_name || 'Sales Order Customer';
                             const stageInfo = PUMP_PRODUCTION_STAGES.find((s) => s.stageNo === curStage) || PUMP_PRODUCTION_STAGES[0];
                             return (
-                              <tr key={slip.id || slip.slipNumber} className="hover:bg-gray-50">
+                              <tr
+                                key={slip.id || slip.slipNumber}
+                                onClick={() => setSelectedTrackSlip(slip)}
+                                className="hover:bg-indigo-50/40 transition-colors cursor-pointer"
+                              >
                                 <td className="py-3 px-4">
+                                  <span className="font-mono font-bold text-indigo-800">{oaRef}</span>
+                                  <span className="block text-[11px] text-gray-600">{customerLabel}</span>
+                                </td>
+                                <td className="py-3 px-3">
                                   <span className="font-mono font-bold text-gray-900">{slip.slipNumber}</span>
-                                  <span className="block text-[11px] text-gray-600">{slip.itemCode} — {slip.itemName}</span>
+                                  <span className="block text-[10px] text-gray-400 font-mono">{String(slip.createdAt || '').slice(0, 10) || '—'}</span>
+                                </td>
+                                <td className="py-3 px-3">
+                                  <span className="font-mono font-bold text-purple-900">{slip.itemCode}</span>
+                                  <span className="block text-[11px] text-gray-600">{slip.itemName}</span>
                                 </td>
                                 <td className="py-3 px-3 text-right font-mono font-bold whitespace-nowrap">
                                   {slip.requestedQuantity || 0} {slip.uom || 'NOS'}
                                 </td>
                                 <td className="py-3 px-3">
-                                  <span className="font-semibold text-gray-800">{slip.approvedBy || 'Production Manager'}</span>
-                                  {slip.approvedAt && (
-                                    <span className="block text-[10px] text-gray-400 font-mono">
-                                      {String(slip.approvedAt).slice(0, 10)}
-                                    </span>
-                                  )}
-                                </td>
-                                <td className="py-3 px-3">
                                   {isIssued ? (
-                                    <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 text-[10px] font-bold">
-                                      OKST Issued ({slip.issuedQuantity || slip.requestedQuantity})
-                                    </span>
+                                    <div className="space-y-1">
+                                      <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 text-[10px] font-bold">
+                                        OKST Issued ({slip.issuedQuantity || slip.requestedQuantity})
+                                      </span>
+                                      {issuedComps.length > 0 && (
+                                        <span className="block text-[10px] font-bold text-indigo-700">
+                                          {issuedComps.length} item{issuedComps.length > 1 ? 's' : ''} issued from Stores
+                                        </span>
+                                      )}
+                                    </div>
                                   ) : (
                                     <span className="px-2 py-0.5 rounded-full bg-blue-50 text-blue-800 border border-blue-200 text-[10px] font-bold">
                                       Awaiting Stores Issue
@@ -1837,30 +1855,17 @@ export const ProductionPortal = ({
                                   </div>
                                 </td>
                                 <td className="py-3 px-4 text-right whitespace-nowrap">
-                                  <select
-                                    value={curStage}
-                                    onChange={(e) => {
-                                      try {
-                                        const target = Number(e.target.value);
-                                        const res = advanceMrsStage(slip.id || slip.slipNumber, target);
-                                        setFeedback({
-                                          type: 'success',
-                                          text: res.isFinished
-                                            ? `${res.slipNumber} completed Stage 8 (${res.stageName}) and moved directly to Sales → Dispatch${res.dispatchNumber ? ` (${res.dispatchNumber})` : ''}!`
-                                            : `${res.slipNumber} moved to Stage ${res.stageNo}/8: ${res.stageName}`
-                                        });
-                                      } catch (err) {
-                                        setFeedback({ type: 'error', text: err.message });
-                                      }
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setSelectedTrackSlip(slip);
                                     }}
-                                    className="px-2 py-1 rounded-lg border border-indigo-200 bg-white text-[10px] font-bold text-indigo-900 cursor-pointer"
+                                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-indigo-700 hover:bg-indigo-800 text-white text-[11px] font-bold cursor-pointer"
                                   >
-                                    {PUMP_PRODUCTION_STAGES.map((st) => (
-                                      <option key={st.stageNo} value={st.stageNo}>
-                                        Stage {st.stageNo}: {st.name}
-                                      </option>
-                                    ))}
-                                  </select>
+                                    <Eye className="w-3 h-3" />
+                                    <span>Track Items</span>
+                                  </button>
                                 </td>
                               </tr>
                             );
@@ -1869,6 +1874,248 @@ export const ProductionPortal = ({
                       </table>
                     </div>
                   </div>
+
+                  {/* POPUP MODAL: TRACK OA STATUS — EXACT SCREENSHOT ITEM-WISE 8-STAGE TABLE */}
+                  {selectedTrackSlip && (() => {
+                    const liveSlip = materialRequisitions.find((m) => (m.id || m.slipNumber) === (selectedTrackSlip.id || selectedTrackSlip.slipNumber)) || selectedTrackSlip;
+                    const oaRef = liveSlip.oaNo || liveSlip.moNumber || '—';
+                    const matchedSo = salesOrders.find((so) => (so.oa_no || so.so_no) === oaRef);
+                    const customerLabel = liveSlip.customerName || matchedSo?.customerName || matchedSo?.customer_name || 'Sales Order Customer';
+                    const oaDate = (matchedSo?.oa_date || matchedSo?.order_date || matchedSo?.delivery_date || '—').slice(0, 10);
+                    const curStage = Math.min(8, Math.max(1, Number(liveSlip.currentStage || 1)));
+                    const isDone = String(liveSlip.stageStatus || '').toUpperCase() === 'COMPLETED' || curStage >= 8;
+                    const isIssued = String(liveSlip.status || '').toUpperCase() === 'ISSUED';
+                    const issuedComps = Array.isArray(liveSlip.issuedComponents) ? liveSlip.issuedComponents : [];
+                    const stageInfo = PUMP_PRODUCTION_STAGES.find((s) => s.stageNo === curStage) || PUMP_PRODUCTION_STAGES[0];
+                    return (
+                      <div
+                        className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4"
+                        onClick={() => setSelectedTrackSlip(null)}
+                      >
+                        <div
+                          className="bg-white rounded-3xl max-w-6xl w-full shadow-2xl border border-gray-200 max-h-[92vh] overflow-y-auto p-6 space-y-5"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <div className="flex items-start justify-between border-b border-gray-100 pb-3">
+                            <div>
+                              <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-700">Production · Track OA Status</span>
+                              <h3 className="text-lg font-black text-gray-900">
+                                {oaRef} — {liveSlip.itemCode} ({liveSlip.itemName})
+                              </h3>
+                              <p className="text-xs text-gray-500 mt-0.5">
+                                Customer: <strong>{customerLabel}</strong> · OA Date: <span className="font-mono">{oaDate}</span> · MR: <span className="font-mono font-bold">{liveSlip.slipNumber}</span> · Qty: <span className="font-mono font-bold">{liveSlip.requestedQuantity} {liveSlip.uom || 'NOS'}</span>
+                              </p>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => setSelectedTrackSlip(null)}
+                              className="p-2 rounded-full hover:bg-gray-100 text-gray-500 cursor-pointer"
+                            >
+                              <X className="w-4 h-4" />
+                            </button>
+                          </div>
+
+                          {/* Exact Screenshot-Style 8-Stage Tracking Table */}
+                          <div className="overflow-x-auto border border-gray-200 rounded-2xl">
+                            <table className="w-full text-xs text-left border-collapse bg-white">
+                              <thead className="bg-gray-50 border-b border-gray-200 text-gray-600 uppercase text-[10px] tracking-wider">
+                                <tr>
+                                  <th className="py-3 px-4">MRS No &amp; Item</th>
+                                  <th className="py-3 px-3 text-right">Qty &amp; UOM</th>
+                                  <th className="py-3 px-3">Approved By</th>
+                                  <th className="py-3 px-3">Stores Issue Status</th>
+                                  <th className="py-3 px-3">Current Stage</th>
+                                  <th className="py-3 px-3 min-w-[160px]">8-Step Progress Bar</th>
+                                  <th className="py-3 px-4 text-right">Stage</th>
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-gray-100">
+                                {/* Primary FG / MRS Row */}
+                                <tr className="bg-indigo-50/20 hover:bg-gray-50">
+                                  <td className="py-3 px-4">
+                                    <span className="font-mono font-bold text-gray-900">{liveSlip.slipNumber}</span>
+                                    <span className="block text-[11px] text-gray-600">{liveSlip.itemCode} — {liveSlip.itemName}</span>
+                                  </td>
+                                  <td className="py-3 px-3 text-right font-mono font-bold whitespace-nowrap">
+                                    {liveSlip.requestedQuantity || 0} {liveSlip.uom || 'NOS'}
+                                  </td>
+                                  <td className="py-3 px-3">
+                                    <span className="font-semibold text-gray-800">{liveSlip.approvedBy || 'Production Manager'}</span>
+                                    {liveSlip.approvedAt && (
+                                      <span className="block text-[10px] text-gray-400 font-mono">{String(liveSlip.approvedAt).slice(0, 10)}</span>
+                                    )}
+                                  </td>
+                                  <td className="py-3 px-3">
+                                    {isIssued ? (
+                                      <div className="space-y-1">
+                                        <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 text-[10px] font-bold">
+                                          OKST Issued ({liveSlip.issuedQuantity || liveSlip.requestedQuantity})
+                                        </span>
+                                        {issuedComps.length > 0 && (
+                                          <div className="flex flex-wrap gap-1 pt-0.5">
+                                            {issuedComps.map((ic) => (
+                                              <span
+                                                key={ic.itemCode}
+                                                className="px-1.5 py-0.5 rounded-full bg-indigo-50 text-indigo-800 border border-indigo-200 text-[9.5px] font-bold"
+                                              >
+                                                {ic.itemCode} → {ic.stageLabel}
+                                              </span>
+                                            ))}
+                                          </div>
+                                        )}
+                                      </div>
+                                    ) : (
+                                      <span className="px-2 py-0.5 rounded-full bg-blue-50 text-blue-800 border border-blue-200 text-[10px] font-bold">
+                                        Awaiting Stores Issue
+                                      </span>
+                                    )}
+                                  </td>
+                                  <td className="py-3 px-3">
+                                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${isDone ? 'bg-emerald-100 text-emerald-800' : 'bg-indigo-100 text-indigo-900'}`}>
+                                      {isDone ? 'Completed (Stage 8)' : `Stage ${curStage}/8 · ${stageInfo.name}`}
+                                    </span>
+                                    {isDone && liveSlip.dispatchNumber && (
+                                      <span className="block mt-1 px-2 py-0.5 rounded-full bg-purple-50 text-purple-800 border border-purple-200 text-[9.5px] font-mono font-bold w-fit">
+                                        → Sales Dispatch · {liveSlip.dispatchNumber}
+                                      </span>
+                                    )}
+                                  </td>
+                                  <td className="py-3 px-3">
+                                    <div className="flex items-center gap-0.5">
+                                      {PUMP_PRODUCTION_STAGES.map((st) => (
+                                        <div
+                                          key={st.stageNo}
+                                          title={`Stage ${st.stageNo}: ${st.name}`}
+                                          className={`h-2.5 flex-1 rounded-sm ${
+                                            isDone || st.stageNo < curStage
+                                              ? 'bg-emerald-500'
+                                              : st.stageNo === curStage
+                                              ? 'bg-indigo-600'
+                                              : 'bg-gray-200'
+                                          }`}
+                                        />
+                                      ))}
+                                    </div>
+                                  </td>
+                                  <td className="py-3 px-4 text-right whitespace-nowrap">
+                                    <select
+                                      value={curStage}
+                                      onChange={(e) => {
+                                        try {
+                                          const target = Number(e.target.value);
+                                          const res = advanceMrsStage(liveSlip.id || liveSlip.slipNumber, target);
+                                          setFeedback({
+                                            type: 'success',
+                                            text: res.isFinished
+                                              ? `${res.slipNumber} completed Stage 8 (${res.stageName}) and moved directly to Sales → Dispatch${res.dispatchNumber ? ` (${res.dispatchNumber})` : ''}!`
+                                              : `${res.slipNumber} moved to Stage ${res.stageNo}/8: ${res.stageName}`
+                                          });
+                                        } catch (err) {
+                                          setFeedback({ type: 'error', text: err.message });
+                                        }
+                                      }}
+                                      className="px-2 py-1 rounded-lg border border-indigo-200 bg-white text-[10px] font-bold text-indigo-900 cursor-pointer"
+                                    >
+                                      {PUMP_PRODUCTION_STAGES.map((st) => (
+                                        <option key={st.stageNo} value={st.stageNo}>
+                                          Stage {st.stageNo}: {st.name}
+                                        </option>
+                                      ))}
+                                    </select>
+                                  </td>
+                                </tr>
+
+                                {/* Individual Pump Items Issued from Stores */}
+                                {issuedComps.map((ic) => {
+                                  const icStage = Math.min(8, Math.max(1, Number(ic.stageNo || 1)));
+                                  const icDone = icStage >= 8;
+                                  const icInfo = PUMP_PRODUCTION_STAGES.find((s) => s.stageNo === icStage) || PUMP_PRODUCTION_STAGES[0];
+                                  return (
+                                    <tr key={ic.itemCode} className="hover:bg-gray-50">
+                                      <td className="py-3 px-4 pl-8">
+                                        <span className="font-mono font-bold text-purple-900">{ic.itemCode}</span>
+                                        <span className="block text-[11px] text-gray-600">{ic.itemName}</span>
+                                      </td>
+                                      <td className="py-3 px-3 text-right font-mono font-bold whitespace-nowrap">
+                                        {ic.qty} {ic.uom || 'NOS'}
+                                      </td>
+                                      <td className="py-3 px-3">
+                                        <span className="font-semibold text-gray-700">{ic.issuedBy || 'Stores Staff'}</span>
+                                        {ic.issuedAt && (
+                                          <span className="block text-[10px] text-gray-400 font-mono">{String(ic.issuedAt).slice(0, 10)}</span>
+                                        )}
+                                      </td>
+                                      <td className="py-3 px-3">
+                                        <span className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-800 border border-indigo-200 text-[10px] font-bold">
+                                          {ic.itemCode} → {ic.stageLabel}
+                                        </span>
+                                      </td>
+                                      <td className="py-3 px-3">
+                                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${icDone ? 'bg-emerald-100 text-emerald-800' : 'bg-indigo-100 text-indigo-900'}`}>
+                                          {icDone ? 'Completed (Stage 8)' : `Stage ${icStage}/8 · ${icInfo.name}`}
+                                        </span>
+                                      </td>
+                                      <td className="py-3 px-3">
+                                        <div className="flex items-center gap-0.5">
+                                          {PUMP_PRODUCTION_STAGES.map((st) => (
+                                            <div
+                                              key={st.stageNo}
+                                              title={`Stage ${st.stageNo}: ${st.name}`}
+                                              className={`h-2.5 flex-1 rounded-sm ${
+                                                icDone || st.stageNo < icStage
+                                                  ? 'bg-emerald-500'
+                                                  : st.stageNo === icStage
+                                                  ? 'bg-indigo-600'
+                                                  : 'bg-gray-200'
+                                              }`}
+                                            />
+                                          ))}
+                                        </div>
+                                      </td>
+                                      <td className="py-3 px-4 text-right whitespace-nowrap">
+                                        <select
+                                          value={icStage}
+                                          onChange={(e) => {
+                                            const target = Number(e.target.value);
+                                            advanceMrsComponentStage({
+                                              slipId: liveSlip.id || liveSlip.slipNumber,
+                                              itemCode: ic.itemCode,
+                                              nextStage: target
+                                            });
+                                            setFeedback({
+                                              type: 'success',
+                                              text: `${ic.itemCode} updated to Stage ${target}/8`
+                                            });
+                                          }}
+                                          className="px-2 py-1 rounded-lg border border-indigo-200 bg-white text-[10px] font-bold text-indigo-900 cursor-pointer"
+                                        >
+                                          {PUMP_PRODUCTION_STAGES.map((st) => (
+                                            <option key={st.stageNo} value={st.stageNo}>
+                                              Stage {st.stageNo}: {st.name}
+                                            </option>
+                                          ))}
+                                        </select>
+                                      </td>
+                                    </tr>
+                                  );
+                                })}
+                              </tbody>
+                            </table>
+                          </div>
+
+                          <div className="flex justify-end pt-2 border-t border-gray-100">
+                            <button
+                              type="button"
+                              onClick={() => setSelectedTrackSlip(null)}
+                              className="px-5 py-2 rounded-full bg-[#272727] hover:bg-black text-white text-xs font-bold cursor-pointer"
+                            >
+                              Close
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })()}
                 </>
               )}
             </div>

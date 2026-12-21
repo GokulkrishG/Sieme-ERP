@@ -160,8 +160,8 @@ export const SECTION_METADATA = {
       subtitle: 'Receive goods against CEO-approved POs; newly created GRNs land in Receipt staging before IQC verification'
     },
     issue: {
-      title: 'Issue Material to Production (OKST → 8-Stage WIP)',
-      subtitle: 'Issue only IQC-released OKST stock against Production MRS / Work Orders across Stages 1–8'
+      title: 'Issue MR',
+      subtitle: 'Fetch Production MR/MRS slips for FG goods, open Issue Material breakdown with live OKST stock & direct-to-stage routing'
     },
     jobwork: {
       title: 'Job Work — Estimator & Send Outward DC',
@@ -183,7 +183,7 @@ export const SECTION_METADATA = {
     },
     approvals: {
       title: 'Manager Authorization & MRS Approval Queue',
-      subtitle: 'Production Manager sign-off for material requisition slips (MRS) — unlocks the 8 Production Stages'
+      subtitle: 'Production Manager sign-off for material requisition slips (MRS) — unlocks Track OA Status'
     },
     orders: {
       title: 'Manufacturing Orders (MO) Register',
@@ -194,8 +194,8 @@ export const SECTION_METADATA = {
       subtitle: 'Direct MRS requests approved by Production Manager, then issued from Stores OKST into 8-Stage Production'
     },
     stages: {
-      title: 'Production Stages (Stage 1–8 · MRS Approved Only)',
-      subtitle: 'Unlocked automatically once an MRS is approved by Production Manager — shared by Production Planner & Production Manager'
+      title: 'Track OA Status',
+      subtitle: 'Track every Sales OA & issued pump items from Stores across all 8 stages — click any OA row to view its full item-wise stage status'
     },
     wip: {
       title: 'Machining Moves & Shop Floor WIP',
@@ -1039,7 +1039,7 @@ export const SectionShell = ({
           { label: 'TOTAL MRS SLIPS', value: `${store.materialRequisitions?.length || 0} MRS`, badge: `${unlockedMrsCount} Approved`, icon: FileSpreadsheet, color: 'purple', onClick: () => handleTabChange('slips', 'all') },
           { label: 'PENDING SIGN-OFF', value: `${productionCounts?.pendingSlips || 0}`, badge: 'Awaiting Manager', icon: Clock, color: 'amber', onClick: () => handleTabChange('approvals', 'pending-mrs') },
           { label: 'MRP PROPOSALS', value: `${(store.mrpProposals || []).filter(p => !p.converted).length}`, badge: `${(store.mrpExceptions || []).filter(e => e.status !== 'Resolved').length} Exceptions`, icon: Calculator, color: 'blue', onClick: () => handleTabChange(isPureProductionManager ? 'mrp_proposals' : 'mrp_dashboard') },
-          { label: 'PRODUCTION STAGES', value: `${unlockedMrsCount} Active`, badge: 'Stages 1–8', icon: Layers, color: 'emerald', onClick: () => handleTabChange('stages') }
+          { label: 'TRACK OA STATUS', value: `${unlockedMrsCount} Active`, badge: 'Stages 1–8', icon: Layers, color: 'emerald', onClick: () => handleTabChange('stages') }
         ];
       }
       case 'job-work':
@@ -1224,7 +1224,7 @@ export const SectionShell = ({
           subtitle: 'Production Dashboard summary — Manage Sales-scheduled demand dates, MRP runs, shop floor batches, and BOM requisitions.',
           buttons: [
             ...(!isPureProductionManager ? [{ label: 'Run MRP', onClick: () => handleTabChange('mrp_run') }] : []),
-            { label: 'Production Stages', onClick: () => handleTabChange('stages') },
+            { label: 'Track OA Status', onClick: () => handleTabChange('stages') },
             { label: 'Create MRS', onClick: () => handleTabChange('slips', `CREATE_MRS_${Date.now()}`) }
           ],
           quickActions: [
@@ -1232,7 +1232,7 @@ export const SectionShell = ({
               ? [{ label: 'MRP & Planning', desc: 'Run MRP, pegging & proposals', icon: Calculator, onClick: () => handleTabChange('mrp_run') }]
               : [{ label: 'Approval Queue', desc: 'Approve pending MRS slips', icon: ShieldCheck, onClick: () => handleTabChange('approvals', 'pending-mrs') }]),
             { label: 'New MRS', desc: 'Material requisition slip', icon: FileText, onClick: () => handleTabChange('slips', `CREATE_MRS_${Date.now()}`) },
-            { label: 'Production Stages', desc: 'Stages 1–8 (Approved MRS)', icon: Layers, onClick: () => handleTabChange('stages') },
+            { label: 'Track OA Status', desc: 'OA-wise item status (Stages 1–8)', icon: Layers, onClick: () => handleTabChange('stages') },
             { label: 'Production Reports', desc: 'Shop floor execution & velocity', icon: FileSpreadsheet, onClick: () => handleTabChange('reports') }
           ]
         };
@@ -1606,18 +1606,18 @@ export const SectionShell = ({
                 )}
               </div>
 
-              {/* 2. ISSUE TO MATERIAL (SEPARATE SECTION — OKST → PRODUCTION 8 STAGES) */}
+              {/* 2. ISSUE MR (SEPARATE SECTION — ISSUE MATERIAL TO PRODUCTION) */}
               <div className="space-y-1 pt-1 border-t border-gray-100">
                 {isSidebarOpen && (
                   <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-emerald-700 flex items-center gap-1.5">
                     <ArrowRight className="w-3 h-3 text-emerald-700" />
-                    <span>Issue to Material</span>
+                    <span>Issue MR</span>
                   </div>
                 )}
                 <button
                   type="button"
                   onClick={() => handleTabChange('issue')}
-                  title="Issue to Material (OKST → Production 8 Stages)"
+                  title="Issue MR — Issue Material (OKST → Production)"
                   className={`w-full flex items-center ${isSidebarOpen ? 'justify-between px-3' : 'justify-center px-2'} py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${
                     activeTab === 'issue'
                       ? 'bg-emerald-100/90 text-emerald-950 font-bold shadow-2xs border border-emerald-200'
@@ -1626,7 +1626,7 @@ export const SectionShell = ({
                 >
                   <div className="flex items-center gap-2 truncate">
                     <ArrowRight className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
-                    {isSidebarOpen && <span className="truncate">Issue OKST → Production</span>}
+                    {isSidebarOpen && <span className="truncate">Issue Material</span>}
                   </div>
                   {isSidebarOpen && (
                     <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 shrink-0">
@@ -2675,18 +2675,18 @@ export const SectionShell = ({
               </div>
               )}
 
-              {/* 0. DEDICATED PRODUCTION STAGES (Visible to BOTH Production Planner & Manager — Unlocked on Approved MRS) */}
+              {/* 0. DEDICATED TRACK OA STATUS (Visible to BOTH Production Planner & Manager) */}
               {isProductionTeam && (
                 <div className="space-y-1 pb-1 border-b border-gray-100">
                   {isSidebarOpen && (
                     <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-indigo-700">
-                      Production Stages
+                      Track OA Status
                     </div>
                   )}
                   <button
                     type="button"
                     onClick={() => handleTabChange('stages')}
-                    title="Production Stages (Approved MRS Only)"
+                    title="Track OA Status (Stages 1–8)"
                     className={`w-full flex items-center ${isSidebarOpen ? 'justify-between px-3' : 'justify-center px-2'} py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${
                       activeTab === 'stages'
                         ? 'bg-indigo-100 text-indigo-950 font-bold shadow-2xs border border-indigo-200'
@@ -2695,7 +2695,7 @@ export const SectionShell = ({
                   >
                     <div className="flex items-center gap-2 truncate">
                       <Layers className="w-3.5 h-3.5 text-indigo-700 shrink-0" />
-                      {isSidebarOpen && <span className="truncate font-semibold">Production Stages</span>}
+                      {isSidebarOpen && <span className="truncate font-semibold">Track OA Status</span>}
                     </div>
                     {isSidebarOpen && (
                       <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-indigo-50 text-indigo-800 border border-indigo-200 shrink-0">

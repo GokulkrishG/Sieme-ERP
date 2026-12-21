@@ -39,7 +39,7 @@ export const SECTION_TABS = {
   inventory: [
     { id: 'inward', label: 'Inward receipt (PO → GRN)' },
     { id: 'grns', label: 'GRN & receipt register' },
-    { id: 'issue', label: 'Issue material (OKST → Prod)' },
+    { id: 'issue', label: 'Issue MR' },
     { id: 'putaway', label: 'Putaway & racks' },
     { id: 'ledger', label: 'Stock ledger' },
     { id: 'adjustments', label: 'Stock adjustments' },
@@ -61,7 +61,7 @@ export const SECTION_TABS = {
     { id: 'overview', label: 'Overview' },
     { id: 'approvals', label: 'Approval queue' },
     { id: 'slips', label: 'Material requisition slips (MRS)' },
-    { id: 'stages', label: 'Production Stages' },
+    { id: 'stages', label: 'Track OA Status' },
     { id: 'reports', label: 'Production reports' },
     { id: 'mrp_dashboard', label: 'MRP Overview' },
     { id: 'mrp_run', label: 'MRP Run & Config' },

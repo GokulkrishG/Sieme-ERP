@@ -5557,6 +5557,90 @@ export const useErpStore = create((set, get) => ({
     };
   },
 
+  issueMrComponentToStage: ({ slipId, itemCode, itemName, qty = 1, uom = 'NOS', stageLabel = 'Assembly', stageNo = 5 }) => {
+    const slip = (get().materialRequisitions || []).find(s => s.id === slipId || s.slipNumber === slipId);
+    if (!slip) throw new Error('Material Requisition Slip not found.');
+    const emp = get().currentEmployee;
+    const actor = emp ? `${emp.name} (${emp.role || 'Stores Staff'})` : (get().activeRole || 'Stores Staff');
+    const ts = new Date().toISOString();
+    const targetStageNo = Math.min(8, Math.max(1, Number(stageNo || 1)));
+    const entry = {
+      itemCode,
+      itemName: itemName || itemCode,
+      qty: Number(qty) || 1,
+      uom: uom || 'NOS',
+      stageLabel,
+      stageNo: targetStageNo,
+      issuedBy: actor,
+      issuedAt: ts
+    };
+
+    get()._updateAndSave((state) => ({
+      materialRequisitions: (state.materialRequisitions || []).map((s) => {
+        if (s.id !== slip.id && s.slipNumber !== slip.slipNumber) return s;
+        const prevIssued = Array.isArray(s.issuedComponents) ? s.issuedComponents : [];
+        const filteredPrev = prevIssued.filter((c) => String(c.itemCode).toUpperCase() !== String(itemCode).toUpperCase());
+        return {
+          ...s,
+          status: 'ISSUED',
+          issuedQuantity: Math.max(Number(s.issuedQuantity || 0), Number(s.requestedQuantity || 1)),
+          currentStage: targetStageNo,
+          stageName: stageLabel,
+          stageStatus: targetStageNo >= 8 ? 'COMPLETED' : 'IN_PROGRESS',
+          issuedBy: actor,
+          issuedAt: ts,
+          issuedComponents: [...filteredPrev, entry]
+        };
+      }),
+      auditLogs: [
+        {
+          id: `AUD-ISS-COMP-${Date.now()}`,
+          action: 'ISSUE_MR_COMPONENT_TO_STAGE',
+          module: 'Stores',
+          documentId: slip.slipNumber || slip.id,
+          details: `Issued ${itemCode} (${entry.qty} ${entry.uom}) directly to ${stageLabel} (Stage ${targetStageNo}) for ${slip.slipNumber || slip.id}`,
+          actor,
+          timestamp: ts
+        },
+        ...(state.auditLogs || [])
+      ]
+    }));
+
+    return entry;
+  },
+
+  advanceMrsComponentStage: ({ slipId, itemCode, nextStage }) => {
+    const slip = (get().materialRequisitions || []).find(s => s.id === slipId || s.slipNumber === slipId);
+    if (!slip) throw new Error('Material Requisition Slip not found.');
+    const targetStageNo = Math.min(8, Math.max(1, Number(nextStage || 1)));
+    const stageMeta = PUMP_PRODUCTION_STAGES.find(s => s.stageNo === targetStageNo) || {
+      stageNo: targetStageNo,
+      name: `Stage ${targetStageNo}`
+    };
+    const ts = new Date().toISOString();
+
+    get()._updateAndSave((state) => ({
+      materialRequisitions: (state.materialRequisitions || []).map((s) => {
+        if (s.id !== slip.id && s.slipNumber !== slip.slipNumber) return s;
+        const nextIssued = (s.issuedComponents || []).map((ic) => {
+          if (String(ic.itemCode).toUpperCase() !== String(itemCode).toUpperCase()) return ic;
+          return {
+            ...ic,
+            stageNo: targetStageNo,
+            stageLabel: stageMeta.name,
+            updatedAt: ts
+          };
+        });
+        return {
+          ...s,
+          issuedComponents: nextIssued
+        };
+      })
+    }));
+
+    return { slipNumber: slip.slipNumber || slip.id, itemCode, stageNo: targetStageNo, stageName: stageMeta.name };
+  },
+
   deleteMaterialRequisitionSlip: (slipId, reason) => {
     get()._updateAndSave((state) => ({
       materialRequisitions: (state.materialRequisitions || []).filter(s => s.id !== slipId && s.slipNumber !== slipId)

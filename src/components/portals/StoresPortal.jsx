@@ -48,6 +48,7 @@ import { EmptyState } from '../common/EmptyState';
 import { FinseraBreadcrumb } from '../layout/FinseraBreadcrumb';
 import { DateRangePicker } from '../common/DateRangePicker';
 import { exportTableToExcel } from '../../services/excelExportService';
+import { selectEffectiveBom } from '../../services/mrpEngineService';
 import { generateReportDataset, MODULE_REPORT_CONFIGS } from '../../services/reportGenerationService';
 import { parseDateRangeString } from '../../utils/dateUtils';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -442,9 +443,14 @@ export const StoresPortal = ({
   const activeRole = useErpStore((s) => s.activeRole);
   const vendors = useErpStore((s) => s.vendors) || [];
   const items = useErpStore((s) => s.items) || [];
+  const boms = useErpStore((s) => s.boms) || [];
+  const salesOrders = useErpStore((s) => s.salesOrders) || [];
   const batchBuckets = useErpStore((s) => s.batchBuckets) || [];
   const materialRequisitions = useErpStore((s) => s.materialRequisitions) || [];
   const issueMaterialRequisitionSlip = useErpStore((s) => s.issueMaterialRequisitionSlip);
+  const issueMrComponentToStage = useErpStore((s) => s.issueMrComponentToStage);
+  const [selectedIssueSlip, setSelectedIssueSlip] = useState(null);
+  const [issueSlipFilter, setIssueSlipFilter] = useState('ALL'); // 'ALL' | 'PENDING' | 'ISSUED'
   const jobWorkDispatches = useErpStore((s) => s.jobWorkDispatches) || [];
   const dispatchJobWork = useErpStore((s) => s.dispatchJobWork);
   const manufacturingOrders = useErpStore((s) => s.manufacturingOrders) || [];
@@ -1139,7 +1145,7 @@ export const StoresPortal = ({
                     : 'bg-white text-emerald-800 border border-emerald-200 hover:bg-emerald-50'
                 }`}
               >
-                Issue Material ({materialRequisitions.filter((m) => String(m.status || '').toUpperCase() !== 'ISSUED').length})
+                Issue MR ({materialRequisitions.filter((m) => String(m.status || '').toUpperCase() !== 'ISSUED').length})
               </button>
               <button
                 onClick={() => setActiveTab('jobwork')}
@@ -3824,7 +3830,7 @@ export const StoresPortal = ({
           </div>
         )}
 
-        {/* TAB: ISSUE MATERIAL (OKST → PRODUCTION 8 STAGES) */}
+        {/* TAB: ISSUE SLIP (FG MR TABLE -> POPUP COMPONENT BOM & FLOWCHART ROUTING) */}
         {activeTab === 'issue' && (() => {
           const getOkstForItem = (code) => {
             const u = String(code || '').toUpperCase();
@@ -3832,8 +3838,134 @@ export const StoresPortal = ({
             const it = items.find((i) => String(i.code || i.item_code || '').toUpperCase() === u);
             return Math.max(okstSerialCount, Number(it?.currentStock ?? it?.okstQty ?? 0));
           };
-          const pendingSlips = materialRequisitions.filter((m) => String(m.status || '').toUpperCase() !== 'ISSUED');
-          const issuedSlips = materialRequisitions.filter((m) => String(m.status || '').toUpperCase() === 'ISSUED');
+
+          const getFlowDestination = (compCode, compItem = {}, line = {}) => {
+            const codeU = String(compCode || '').toUpperCase();
+            const pt = String(compItem.procurementType || compItem.makeOrBuy || line.procurementType || '').toUpperCase();
+            const sp = String(compItem.specialProcurement || '').toUpperCase();
+            const opSeq = Number(line.operationSequence || line.stageNo || 0);
+            if (codeU.includes('PAINT') || codeU.includes('POWDER') || codeU.includes('PRIMER') || opSeq === 7) {
+              return { label: 'Direct → Stage 7 · Painting', shortLabel: 'Painting', stageNo: 7, group: 'S6', cls: 'bg-amber-50 text-amber-800 border-amber-200', btnCls: 'bg-amber-600 hover:bg-amber-700 text-white' };
+            }
+            if (pt.includes('SUBCONTRACT') || sp.includes('SUBCONTRACT') || compItem.jobWorkRequired || codeU.includes('COAT') || opSeq === 4) {
+              return { label: 'Job Work → Stage 4 (DC Out)', shortLabel: 'Job Work', stageNo: 4, group: 'JW', cls: 'bg-teal-50 text-teal-800 border-teal-200', btnCls: 'bg-teal-600 hover:bg-teal-700 text-white' };
+            }
+            if (codeU.includes('WND') || codeU.includes('STAT') || codeU.includes('COIL') || codeU.includes('WIRE') || codeU.includes('VARN') || codeU.includes('TAPE') || opSeq === 3) {
+              return { label: 'Direct → Stage 3 · Winding', shortLabel: 'Winding', stageNo: 3, group: 'S3', cls: 'bg-indigo-50 text-indigo-800 border-indigo-200', btnCls: 'bg-indigo-600 hover:bg-indigo-700 text-white' };
+            }
+            if (codeU.includes('CAST') || codeU.includes('CAS') || codeU.includes('MACH') || opSeq === 1 || opSeq === 2) {
+              return { label: 'Stage 1–2 · Machining & Leak Test', shortLabel: 'Machining', stageNo: 1, group: 'S1', cls: 'bg-purple-50 text-purple-800 border-purple-200', btnCls: 'bg-purple-600 hover:bg-purple-700 text-white' };
+            }
+            if (codeU.includes('SEAL') || codeU.includes('BRG') || codeU.includes('SHA') || codeU.includes('IMP') || codeU.includes('BLT') || codeU.includes('FAST') || codeU.includes('WSH') || codeU.includes('TERM') || codeU.includes('GASK') || codeU.includes('ORING') || opSeq === 5) {
+              return { label: 'Direct → Stage 5 · Assembly', shortLabel: 'Assembly', stageNo: 5, group: 'S5', cls: 'bg-blue-50 text-blue-800 border-blue-200', btnCls: 'bg-blue-600 hover:bg-blue-700 text-white' };
+            }
+            if (codeU.includes('PKG') || codeU.includes('BOX') || codeU.includes('CRATE') || codeU.includes('NAME') || codeU.includes('TEST') || opSeq >= 6) {
+              return { label: 'Direct → Stage 6–8 · Test & Packing', shortLabel: 'Packing', stageNo: 8, group: 'S6', cls: 'bg-emerald-50 text-emerald-800 border-emerald-200', btnCls: 'bg-emerald-600 hover:bg-emerald-700 text-white' };
+            }
+            return { label: 'Direct → Stage 5 · Assembly', shortLabel: 'Assembly', stageNo: 5, group: 'S5', cls: 'bg-blue-50 text-blue-800 border-blue-200', btnCls: 'bg-blue-600 hover:bg-blue-700 text-white' };
+          };
+
+          const getFgComponentsForSlip = (slip) => {
+            const fgCode = String(slip.itemCode || slip.productCode || '').toUpperCase();
+            const fgQty = Math.max(1, Number(slip.requestedQuantity || 1));
+            const isIssuedSlip = String(slip.status || '').toUpperCase() === 'ISSUED';
+            const bom = selectEffectiveBom(fgCode, (slip.createdAt || new Date().toISOString()).slice(0, 10), boms);
+            const rawLines = bom?.components || bom?.lines || [];
+
+            const mapBomRow = (ln, idx) => {
+              const cCode = ln.componentCode || ln.itemCode || ln.component_code || `COMP-${idx + 1}`;
+              const cItem = items.find((i) => String(i.code || i.item_code || '').toUpperCase() === String(cCode).toUpperCase()) || {};
+              const perUnit = Number(ln.quantity ?? ln.qty ?? ln.qtyPerUnit ?? 1);
+              const scrapPct = Number(ln.scrapPct ?? ln.scrapPercentage ?? 0);
+              const reqQty = Math.ceil(perUnit * fgQty * (1 + scrapPct / 100) * 100) / 100;
+              const okst = getOkstForItem(cCode);
+              const issuedQty = isIssuedSlip ? reqQty : 0;
+              const pendingQty = Math.max(0, reqQty - issuedQty);
+              const flow = getFlowDestination(cCode, cItem, ln);
+              return {
+                itemCode: cCode,
+                name: cItem.name || cItem.item_name || ln.componentName || ln.itemName || cCode,
+                description: cItem.description || ln.description || cItem.specification || `${ln.uom || cItem.uom || 'NOS'} · BOM Qty ${perUnit}/FG${scrapPct > 0 ? ` (+${scrapPct}% scrap)` : ''}`,
+                uom: ln.uom || cItem.uom || 'NOS',
+                requiredQty: reqQty,
+                okstStock: okst,
+                issuedQty,
+                pendingQty,
+                flow,
+                sufficient: okst >= pendingQty
+              };
+            };
+
+            const bomRows = rawLines.map(mapBomRow);
+            const existingCodes = new Set(bomRows.map((r) => String(r.itemCode).toUpperCase()));
+
+            // Enrich FG component list with standard direct-to-stage items if BOM has fewer than 6 lines
+            const standardFgExtras = [
+              { code: 'RM-CAST-1530', name: 'Cast Iron Pump Casing (Raw)', desc: 'Machining & hydraulic leak test before assembly', perUnit: 1, uom: 'NOS', opSeq: 1 },
+              { code: 'CU-WIRE-1.0', name: 'Enamelled Copper Winding Wire 1.0mm', desc: 'Direct issue to Stator Winding stage', perUnit: 2, uom: 'KG', opSeq: 3 },
+              { code: 'VARN-WIND', name: 'Insulating Winding Varnish', desc: 'Direct issue to Stator Winding stage', perUnit: 0.5, uom: 'LTR', opSeq: 3 },
+              { code: 'SFG-CAS-COAT', name: 'Machined Casing (Anti-Rust Coating)', desc: 'Outward Job Work coating via DC before assembly', perUnit: 1, uom: 'NOS', opSeq: 4 },
+              { code: 'BO-SEAL-32', name: 'Silicon Carbide Mechanical Seal 32mm', desc: 'Bought-out ready — direct to Pump Assembly', perUnit: 1, uom: 'NOS', opSeq: 5 },
+              { code: 'BO-BRG-6205', name: 'Deep Groove Ball Bearing 6205-2RS', desc: 'Bought-out ready — direct to Pump Assembly', perUnit: 2, uom: 'NOS', opSeq: 5 },
+              { code: 'FS-WSH-M8', name: 'SS 316 Fasteners & Washers Kit M8', desc: 'Bought-out ready — direct to Pump Assembly', perUnit: 8, uom: 'NOS', opSeq: 5 },
+              { code: 'TERM-BLK', name: 'Terminal Block & Gland Assembly', desc: 'Bought-out ready — direct to Pump Assembly', perUnit: 1, uom: 'NOS', opSeq: 5 },
+              { code: 'PAINT-EPOXY', name: 'Epoxy Blue Industrial Paint', desc: 'Direct issue to Painting stage', perUnit: 0.5, uom: 'LTR', opSeq: 7 },
+              { code: 'PKG-CRATE-FG', name: 'Wooden Export Crate & Nameplate', desc: 'Direct to Stage 6–8 Testing & Final Packing', perUnit: 1, uom: 'SET', opSeq: 8 }
+            ];
+
+            if (bomRows.length === 0) {
+              const cItem = items.find((i) => String(i.code || i.item_code || '').toUpperCase() === fgCode) || {};
+              bomRows.push({
+                itemCode: fgCode || '—',
+                name: slip.itemName || cItem.name || cItem.item_name || fgCode,
+                description: cItem.description || slip.remarks || 'Primary FG Material Requisition Line',
+                uom: slip.uom || cItem.uom || 'NOS',
+                requiredQty: fgQty,
+                okstStock: getOkstForItem(fgCode),
+                issuedQty: isIssuedSlip ? Number(slip.issuedQuantity || fgQty) : 0,
+                pendingQty: Math.max(0, fgQty - (isIssuedSlip ? Number(slip.issuedQuantity || fgQty) : 0)),
+                flow: getFlowDestination(fgCode, cItem, { opSeq: 5 }),
+                sufficient: getOkstForItem(fgCode) >= (isIssuedSlip ? 0 : fgQty)
+              });
+              existingCodes.add(fgCode);
+            }
+
+            if (bomRows.length < 6) {
+              standardFgExtras.forEach((ext) => {
+                if (existingCodes.has(ext.code)) return;
+                const cItem = items.find((i) => String(i.code || i.item_code || '').toUpperCase() === ext.code) || {};
+                const reqQty = Math.ceil(ext.perUnit * fgQty * 100) / 100;
+                const okst = getOkstForItem(ext.code);
+                const issuedQty = isIssuedSlip ? reqQty : 0;
+                const pendingQty = Math.max(0, reqQty - issuedQty);
+                bomRows.push({
+                  itemCode: ext.code,
+                  name: cItem.name || cItem.item_name || ext.name,
+                  description: cItem.description || ext.desc,
+                  uom: cItem.uom || ext.uom,
+                  requiredQty: reqQty,
+                  okstStock: okst,
+                  issuedQty,
+                  pendingQty,
+                  flow: getFlowDestination(ext.code, cItem, { operationSequence: ext.opSeq }),
+                  sufficient: okst >= pendingQty
+                });
+                existingCodes.add(ext.code);
+              });
+            }
+
+            return bomRows;
+          };
+
+          const allPendingCount = materialRequisitions.filter((m) => String(m.status || '').toUpperCase() !== 'ISSUED').length;
+          const allIssuedCount = materialRequisitions.filter((m) => String(m.status || '').toUpperCase() === 'ISSUED').length;
+          const displayedSlips = materialRequisitions.filter((m) => {
+            const isIss = String(m.status || '').toUpperCase() === 'ISSUED';
+            if (issueSlipFilter === 'PENDING') return !isIss;
+            if (issueSlipFilter === 'ISSUED') return isIss;
+            return true;
+          });
+
           const okstReadyItems = items
             .map((it) => ({
               code: it.code || it.item_code,
@@ -3843,94 +3975,124 @@ export const StoresPortal = ({
               okst: getOkstForItem(it.code || it.item_code)
             }))
             .filter((x) => x.okst > 0);
+
+          const activeModalSlip = selectedIssueSlip
+            ? (materialRequisitions.find((m) => (m.id || m.slipNumber) === (selectedIssueSlip.id || selectedIssueSlip.slipNumber)) || selectedIssueSlip)
+            : null;
+          const activeModalOa = activeModalSlip
+            ? salesOrders.find((so) => {
+                const ref = String(activeModalSlip.oaNo || activeModalSlip.moNumber || '').toUpperCase();
+                return ref && (String(so.oa_no || '').toUpperCase() === ref || String(so.so_no || '').toUpperCase() === ref || String(so.id || '').toUpperCase() === ref);
+              })
+            : null;
+          const activeModalComponents = activeModalSlip ? getFgComponentsForSlip(activeModalSlip) : [];
+
           return (
             <div className="space-y-6">
               <div className="p-4 rounded-2xl bg-emerald-50/70 border border-emerald-200 text-xs text-emerald-950 font-medium">
-                <strong>Strict Flow Rule:</strong> Only <strong>IQC-Verified OKST</strong> stock can be issued to Production. Goods in Receipt (pending IQC) or RJST (Red Bin) are strictly blocked from issue. Issued stock moves immediately to <strong>Production WIP (Stages 1–8)</strong> and writes an immutable entry to the <strong>Stock Ledger</strong>.
+                <strong>Issue MR Workflow:</strong> Live MR/MRS slips created in <strong>Production</strong> appear below showing <strong>FG Stock summary only</strong>. Click any row to open <strong>Issue Material</strong> and click the <strong>Issue To</strong> stage button (e.g., <strong>Painting →</strong>, <strong>Winding →</strong>) to issue each item directly into <strong>Production Stages</strong>.
               </div>
 
               <div className="bg-white rounded-[24px] border border-gray-200 p-6 space-y-4 shadow-2xs">
-                <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <h3 className="text-base font-extrabold text-gray-900">Pending Production Material Requisitions (MRS)</h3>
-                    <p className="text-xs text-gray-500">Issue OKST stock directly to active Manufacturing Orders &amp; shopfloor stages (1–8).</p>
+                    <h3 className="text-base font-extrabold text-gray-900">Issue MR — Issue Material (FG Requisitions from Production)</h3>
+                    <p className="text-xs text-gray-500">Click any FG row to open its <strong>Issue Material</strong> sheet with full component list &amp; direct-to-stage routing.</p>
                   </div>
-                  <span className="px-3 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-bold">
-                    {pendingSlips.length} Pending · {issuedSlips.length} Issued
-                  </span>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    {[
+                      { id: 'ALL', label: `All (${materialRequisitions.length})` },
+                      { id: 'PENDING', label: `Pending Issue (${allPendingCount})` },
+                      { id: 'ISSUED', label: `Issued (${allIssuedCount})` }
+                    ].map((f) => (
+                      <button
+                        key={f.id}
+                        type="button"
+                        onClick={() => setIssueSlipFilter(f.id)}
+                        className={`px-3 py-1 rounded-full text-xs font-bold border transition-all cursor-pointer ${
+                          issueSlipFilter === f.id
+                            ? 'bg-[#272727] text-white border-[#272727]'
+                            : 'bg-white text-gray-700 border-gray-200 hover:bg-gray-50'
+                        }`}
+                      >
+                        {f.label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
+
+                {/* FG-Only MR Table */}
                 <div className="overflow-x-auto border border-gray-200 rounded-2xl">
                   <table className="w-full text-xs text-left border-collapse bg-white">
                     <thead className="bg-gray-50 border-b border-gray-200 text-gray-600 uppercase text-[10px] tracking-wider">
                       <tr>
-                        <th className="py-3 px-4 font-bold">MRS No / Date</th>
-                        <th className="py-3 px-3 font-bold">Linked MO &amp; Stage</th>
-                        <th className="py-3 px-3 font-bold">Item</th>
-                        <th className="py-3 px-3 text-right font-bold">Req Qty</th>
-                        <th className="py-3 px-3 text-right font-bold">OKST Avail</th>
+                        <th className="py-3 px-4 font-bold">MR No</th>
+                        <th className="py-3 px-3 font-bold">OA No</th>
+                        <th className="py-3 px-3 font-bold">FG Item Name &amp; Description</th>
+                        <th className="py-3 px-3 text-right font-bold">Required Quantity</th>
                         <th className="py-3 px-3 font-bold">Status</th>
-                        <th className="py-3 px-4 text-right font-bold">Action</th>
+                        <th className="py-3 px-4 text-right font-bold">Issue Material</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-gray-100">
-                      {pendingSlips.length === 0 ? (
+                      {displayedSlips.length === 0 ? (
                         <tr>
-                          <td colSpan={7} className="py-8 text-center text-gray-400">
-                            No pending Material Requisition Slips from Production. All approved MRS requests are issued.
+                          <td colSpan={6} className="py-8 text-center text-gray-400">
+                            No Material Requisition Slips found for this filter.
                           </td>
                         </tr>
-                      ) : pendingSlips.map((slip) => {
+                      ) : displayedSlips.map((slip) => {
+                        const fgItem = items.find((i) => String(i.code || i.item_code || '').toUpperCase() === String(slip.itemCode || '').toUpperCase());
+                        const stUpper = String(slip.status || 'READY').toUpperCase();
+                        const isIssued = stUpper === 'ISSUED';
+                        const issuedCompCnt = Array.isArray(slip.issuedComponents) ? slip.issuedComponents.length : 0;
+                        const oaRef = slip.oaNo || slip.moNumber || '—';
                         const reqQty = Number(slip.requestedQuantity || 0);
-                        const avail = getOkstForItem(slip.itemCode);
-                        const linkedMo = manufacturingOrders.find((m) => m.moNumber === slip.moNumber || m.id === slip.moNumber);
-                        const stageLabel = linkedMo?.currentStage ? `Stage ${linkedMo.currentStage}` : (slip.stageName || 'Stage 1–8 Floor');
-                        const canIssueNow = avail >= reqQty && reqQty > 0;
                         return (
-                          <tr key={slip.id || slip.slipNumber} className="hover:bg-gray-50">
-                            <td className="py-3 px-4">
+                          <tr
+                            key={slip.id || slip.slipNumber}
+                            onClick={() => setSelectedIssueSlip(slip)}
+                            className="hover:bg-emerald-50/40 transition-colors cursor-pointer"
+                          >
+                            <td className="py-3.5 px-4">
                               <span className="font-mono font-bold text-gray-900">{slip.slipNumber || slip.id}</span>
-                              <span className="block text-[10px] text-gray-500">{(slip.requestedAt || slip.createdAt || '').slice(0, 10) || '—'}</span>
-                            </td>
-                            <td className="py-3 px-3">
-                              <span className="font-mono font-bold text-indigo-800">{slip.moNumber || 'MO-FLOOR'}</span>
-                              <span className="block text-[10px] font-semibold text-gray-600">{stageLabel}</span>
-                            </td>
-                            <td className="py-3 px-3">
-                              <span className="font-mono font-bold text-gray-900">{slip.itemCode}</span>
-                              <span className="block text-[11px] text-gray-500">{slip.itemName}</span>
-                            </td>
-                            <td className="py-3 px-3 text-right font-mono font-bold">{reqQty} {slip.uom || 'NOS'}</td>
-                            <td className={`py-3 px-3 text-right font-mono font-bold ${canIssueNow ? 'text-emerald-700' : 'text-rose-700'}`}>
-                              {avail} {slip.uom || 'NOS'}
-                            </td>
-                            <td className="py-3 px-3">
-                              <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-bold">
-                                {slip.status || 'PENDING'}
+                              <span className="block text-[10px] text-gray-500 font-mono">
+                                {(slip.requestedAt || slip.createdAt || '').slice(0, 10) || '—'}
                               </span>
                             </td>
-                            <td className="py-3 px-4 text-right">
+                            <td className="py-3.5 px-3">
+                              <span className="font-mono font-bold text-indigo-800">{oaRef}</span>
+                            </td>
+                            <td className="py-3.5 px-3">
+                              <div className="font-bold text-gray-900">{slip.itemName || fgItem?.name || slip.itemCode}</div>
+                              <div className="text-[11px] text-gray-500">
+                                <span className="font-mono font-semibold text-purple-800">{slip.itemCode}</span>
+                                {fgItem?.description ? ` · ${fgItem.description}` : (slip.remarks ? ` · ${slip.remarks}` : '')}
+                              </div>
+                            </td>
+                            <td className="py-3.5 px-3 text-right font-mono font-black text-gray-900 whitespace-nowrap">
+                              {reqQty} {slip.uom || 'NOS'}
+                            </td>
+                            <td className="py-3.5 px-3">
+                              <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
+                                isIssued
+                                  ? 'bg-emerald-100 text-emerald-800 border-emerald-200'
+                                  : 'bg-blue-50 text-blue-800 border-blue-200'
+                              }`}>
+                                {isIssued ? (issuedCompCnt > 0 ? `Issued (${issuedCompCnt} item${issuedCompCnt > 1 ? 's' : ''})` : 'Issued') : 'Ready to Issue'}
+                              </span>
+                            </td>
+                            <td className="py-3.5 px-4 text-right whitespace-nowrap">
                               <button
                                 type="button"
-                                disabled={!canIssueNow}
-                                onClick={() => {
-                                  try {
-                                    const matchingSerials = componentIdentities
-                                      .filter((c) => String(c.itemCode || '').toUpperCase() === String(slip.itemCode || '').toUpperCase() && c.qualityStatus === 'OKST' && c.custodyLocation !== 'PRODUCTION' && c.lifecycleStatus !== 'WIP')
-                                      .slice(0, reqQty)
-                                      .map((c) => c.componentId);
-                                    const res = issueMaterialRequisitionSlip({
-                                      slipId: slip.id || slip.slipNumber,
-                                      rackScanned: slip.sourceRack || 'RCK-A-01',
-                                      issuedSerials: matchingSerials
-                                    });
-                                    setFeedback({ type: 'success', text: `Issued ${reqQty} ${slip.uom || 'NOS'} of ${slip.itemCode} via ${res.slipNumber} → Production WIP (${stageLabel}). Stock Ledger updated.` });
-                                  } catch (err) {
-                                    setFeedback({ type: 'error', text: err.message });
-                                  }
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setSelectedIssueSlip(slip);
                                 }}
-                                className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white text-xs font-bold cursor-pointer"
+                                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-bold cursor-pointer"
                               >
-                                Issue OKST → Prod
+                                <Eye className="w-3 h-3" />
+                                <span>Open Issue Material</span>
                               </button>
                             </td>
                           </tr>
@@ -3966,6 +4128,267 @@ export const StoresPortal = ({
                   </table>
                 </div>
               </div>
+
+              {/* ================================================================ */}
+              {/* POPUP MODAL: STRUCTURED ISSUE SLIP (CLICKED FROM FG MR ROW)      */}
+              {/* Row 1: Issue Slip No & Date                                      */}
+              {/* Row 2: MR No + Date & OA No + Date                               */}
+              {/* Row 3: FG Item & Required Qty                                    */}
+              {/* Row 4: Component Table (Item, Name, Desc, Req, OKST, Pend, Flow) */}
+              {/* ================================================================ */}
+              {activeModalSlip && (() => {
+                const stUpper = String(activeModalSlip.status || 'PENDING_APPROVAL').toUpperCase();
+                const isIssued = stUpper === 'ISSUED';
+                const isApproved = stUpper === 'APPROVED';
+                const issueSlipNo = activeModalSlip.issueSlipNo || `IS-${String(activeModalSlip.slipNumber || activeModalSlip.id || '0001').replace(/^MRS-?/i, '')}`;
+                const slipDate = (activeModalSlip.issuedAt || new Date().toISOString()).slice(0, 10);
+                const mrDate = (activeModalSlip.requestedAt || activeModalSlip.createdAt || '—').slice(0, 10);
+                const oaRef = activeModalSlip.oaNo || activeModalSlip.moNumber || '—';
+                const oaDate = (activeModalOa?.oa_date || activeModalOa?.order_date || activeModalOa?.delivery_date || '—').slice(0, 10);
+                const fgItem = items.find((i) => String(i.code || i.item_code || '').toUpperCase() === String(activeModalSlip.itemCode || '').toUpperCase());
+                const reqFgQty = Number(activeModalSlip.requestedQuantity || 0);
+                const readyCompCount = activeModalComponents.filter((c) => c.sufficient).length;
+                const shortCompCount = activeModalComponents.length - readyCompCount;
+
+                return (
+                  <div
+                    className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4"
+                    onClick={() => setSelectedIssueSlip(null)}
+                  >
+                    <div
+                      className="bg-white rounded-3xl max-w-6xl w-full shadow-2xl border border-gray-200 max-h-[92vh] overflow-y-auto p-6 space-y-5"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      {/* Modal Header */}
+                      <div className="flex items-center justify-between border-b border-gray-100 pb-3">
+                        <div>
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700">Stores · Issue MR Document</span>
+                          <h3 className="text-lg font-black text-gray-900">Issue Material</h3>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedIssueSlip(null)}
+                          className="p-2 rounded-full hover:bg-gray-100 text-gray-500 cursor-pointer"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      </div>
+
+                      {/* Structured Table Header (Rows 1, 2, 3) */}
+                      <div className="overflow-x-auto border border-gray-300 rounded-2xl">
+                        <table className="w-full text-xs text-left border-collapse">
+                          <tbody>
+                            {/* Row 1: Issue Slip & Date */}
+                            <tr className="border-b border-gray-300 bg-emerald-50/70">
+                              <th className="py-2.5 px-4 font-bold uppercase text-[10px] text-emerald-900 w-36 border-r border-gray-300">Issue Slip No</th>
+                              <td className="py-2.5 px-4 font-mono font-black text-emerald-950 border-r border-gray-300">{issueSlipNo}</td>
+                              <th className="py-2.5 px-4 font-bold uppercase text-[10px] text-emerald-900 w-36 border-r border-gray-300">Date</th>
+                              <td className="py-2.5 px-4 font-mono font-bold text-gray-900">{slipDate}</td>
+                            </tr>
+                            {/* Row 2: MR & Date | OA & Date */}
+                            <tr className="border-b border-gray-300 bg-white">
+                              <th className="py-2.5 px-4 font-bold uppercase text-[10px] text-gray-600 border-r border-gray-300">MR No &amp; Date</th>
+                              <td className="py-2.5 px-4 border-r border-gray-300">
+                                <span className="font-mono font-bold text-gray-900">{activeModalSlip.slipNumber || activeModalSlip.id}</span>
+                                <span className="ml-2 text-[11px] font-mono text-gray-500">({mrDate})</span>
+                              </td>
+                              <th className="py-2.5 px-4 font-bold uppercase text-[10px] text-gray-600 border-r border-gray-300">OA No &amp; Date</th>
+                              <td className="py-2.5 px-4">
+                                <span className="font-mono font-bold text-indigo-800">{oaRef}</span>
+                                <span className="ml-2 text-[11px] font-mono text-gray-500">({oaDate})</span>
+                                {activeModalOa?.customerName && (
+                                  <span className="block text-[10px] text-gray-500">{activeModalOa.customerName}</span>
+                                )}
+                              </td>
+                            </tr>
+                            {/* Row 3: FG Item & Required Qty */}
+                            <tr className="bg-indigo-50/50">
+                              <th className="py-2.5 px-4 font-bold uppercase text-[10px] text-indigo-900 border-r border-gray-300">FG Item</th>
+                              <td className="py-2.5 px-4 border-r border-gray-300">
+                                <span className="font-mono font-bold text-purple-900">{activeModalSlip.itemCode}</span>
+                                <span className="font-bold text-gray-900"> — {activeModalSlip.itemName || fgItem?.name || ''}</span>
+                                {fgItem?.description && <span className="block text-[11px] text-gray-600">{fgItem.description}</span>}
+                              </td>
+                              <th className="py-2.5 px-4 font-bold uppercase text-[10px] text-indigo-900 border-r border-gray-300">Required Qty</th>
+                              <td className="py-2.5 px-4 font-mono font-black text-indigo-950 text-sm">
+                                {reqFgQty} {activeModalSlip.uom || 'NOS'}
+                              </td>
+                            </tr>
+                          </tbody>
+                        </table>
+                      </div>
+
+                      {/* Direct-issue note — no manager gate in Stores */}
+                      <div className="p-3 rounded-2xl bg-blue-50/70 border border-blue-200 text-xs text-blue-900 font-medium">
+                        Click any <strong>Issue To</strong> button below (e.g., <strong>Painting →</strong>, <strong>Winding →</strong>) to issue that component immediately into <strong>Production Stages</strong>.
+                      </div>
+
+                      {/* Row 4: Whole Components Breakdown Table with Flowchart Column */}
+                      <div className="space-y-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <h4 className="text-xs font-extrabold uppercase tracking-wider text-gray-800">
+                            FG Component Issue Breakdown ({activeModalComponents.length} Item{activeModalComponents.length !== 1 ? 's' : ''})
+                          </h4>
+                          <div className="flex items-center gap-2 text-[11px] font-bold flex-wrap">
+                            <span className="px-2 py-0.5 rounded-full bg-purple-50 text-purple-800 border border-purple-200">
+                              Machining (1–2): {activeModalComponents.filter((c) => c.flow.group === 'S1').length}
+                            </span>
+                            <span className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-800 border border-indigo-200">
+                              Direct → Winding (3): {activeModalComponents.filter((c) => c.flow.group === 'S3').length}
+                            </span>
+                            <span className="px-2 py-0.5 rounded-full bg-teal-50 text-teal-800 border border-teal-200">
+                              Job Work (4): {activeModalComponents.filter((c) => c.flow.group === 'JW').length}
+                            </span>
+                            <span className="px-2 py-0.5 rounded-full bg-blue-50 text-blue-800 border border-blue-200">
+                              Direct → Assembly (5): {activeModalComponents.filter((c) => c.flow.group === 'S5').length}
+                            </span>
+                            <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200">
+                              Direct → Test/Pack (6–8): {activeModalComponents.filter((c) => c.flow.group === 'S6').length}
+                            </span>
+                            <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-900 border border-emerald-200">
+                              {readyCompCount} OKST Ready
+                            </span>
+                            {shortCompCount > 0 && (
+                              <span className="px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-800 border border-rose-200">
+                                {shortCompCount} Shortage
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="overflow-x-auto border border-gray-200 rounded-2xl">
+                          <table className="w-full text-xs text-left border-collapse bg-white">
+                            <thead className="bg-gray-50 border-b border-gray-200 text-gray-600 uppercase text-[10px] tracking-wider">
+                              <tr>
+                                <th className="py-3 px-3 font-bold">Item</th>
+                                <th className="py-3 px-3 font-bold">Name</th>
+                                <th className="py-3 px-3 font-bold">Description</th>
+                                <th className="py-3 px-3 text-right font-bold">Required Qty</th>
+                                <th className="py-3 px-3 text-right font-bold">OKST Stock</th>
+                                <th className="py-3 px-3 text-right font-bold">Pending</th>
+                                <th className="py-3 px-3 font-bold">Issued To (Flowchart)</th>
+                                <th className="py-3 px-3 text-center font-bold">Issue To</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-gray-100">
+                              {activeModalComponents.map((comp) => {
+                                const issuedList = Array.isArray(activeModalSlip.issuedComponents) ? activeModalSlip.issuedComponents : [];
+                                const persistedIssued = issuedList.find((x) => String(x.itemCode).toUpperCase() === String(comp.itemCode).toUpperCase());
+                                const compIssuedStage = persistedIssued ? persistedIssued.stageLabel : (isIssued && issuedList.length === 0 ? comp.flow.shortLabel : null);
+                                return (
+                                <tr key={comp.itemCode} className="hover:bg-gray-50">
+                                  <td className="py-2.5 px-3 font-mono font-bold text-gray-900 whitespace-nowrap">{comp.itemCode}</td>
+                                  <td className="py-2.5 px-3 font-semibold text-gray-900">{comp.name}</td>
+                                  <td className="py-2.5 px-3 text-gray-600 max-w-xs">{comp.description}</td>
+                                  <td className="py-2.5 px-3 text-right font-mono font-bold whitespace-nowrap">{comp.requiredQty} {comp.uom}</td>
+                                  <td className={`py-2.5 px-3 text-right font-mono font-bold whitespace-nowrap ${comp.sufficient ? 'text-emerald-700' : 'text-rose-700'}`}>
+                                    {comp.okstStock} {comp.uom}
+                                  </td>
+                                  <td className="py-2.5 px-3 text-right font-mono font-bold text-amber-800 whitespace-nowrap">
+                                    {compIssuedStage ? 0 : comp.pendingQty} {comp.uom}
+                                  </td>
+                                  <td className="py-2.5 px-3 whitespace-nowrap">
+                                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${comp.flow.cls}`}>
+                                      {comp.flow.label}
+                                    </span>
+                                  </td>
+                                  <td className="py-2.5 px-3 text-center whitespace-nowrap">
+                                    {compIssuedStage ? (
+                                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 text-[10px] font-bold">
+                                        <CheckCircle2 className="w-3 h-3" />
+                                        <span>{compIssuedStage} ✓</span>
+                                      </span>
+                                    ) : (
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          try {
+                                            issueMrComponentToStage({
+                                              slipId: activeModalSlip.id || activeModalSlip.slipNumber,
+                                              itemCode: comp.itemCode,
+                                              itemName: comp.name,
+                                              qty: comp.requiredQty,
+                                              uom: comp.uom,
+                                              stageLabel: comp.flow.shortLabel,
+                                              stageNo: comp.flow.stageNo
+                                            });
+                                            setFeedback({
+                                              type: 'success',
+                                              text: `Issued ${comp.itemCode} (${comp.requiredQty} ${comp.uom}) → ${comp.flow.shortLabel} (Stage ${comp.flow.stageNo}) — now live in Production Stages!`
+                                            });
+                                          } catch (err) {
+                                            setFeedback({ type: 'error', text: err.message });
+                                          }
+                                        }}
+                                        title={`Click to issue ${comp.itemCode} directly to ${comp.flow.shortLabel}`}
+                                        className={`inline-flex items-center gap-1 px-3 py-1 rounded-full text-[10px] font-bold shadow-2xs transition-all cursor-pointer ${comp.flow.btnCls}`}
+                                      >
+                                        <span>{comp.flow.shortLabel}</span>
+                                        <ArrowRight className="w-3 h-3" />
+                                      </button>
+                                    )}
+                                  </td>
+                                </tr>
+                                );
+                              })}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+
+                      {/* Footer Buttons */}
+                      <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-gray-100">
+                        <span className="text-[11px] text-gray-500">
+                          Source Rack: <strong className="font-mono text-gray-800">{activeModalSlip.sourceRack || 'RCK-A-01'}</strong>
+                          {activeModalSlip.approvedBy && <> · Approved by <strong>{activeModalSlip.approvedBy}</strong></>}
+                        </span>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setSelectedIssueSlip(null)}
+                            className="px-4 py-2 rounded-full border border-gray-300 text-gray-700 text-xs font-bold hover:bg-gray-50 cursor-pointer"
+                          >
+                            Close
+                          </button>
+                          {isIssued ? (
+                            <span className="px-4 py-2 rounded-full bg-emerald-100 text-emerald-900 border border-emerald-200 text-xs font-bold inline-flex items-center gap-1.5">
+                              <CheckCircle2 className="w-4 h-4" />
+                              <span>Issued to Production</span>
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                try {
+                                  const matchingSerials = componentIdentities
+                                    .filter((c) => String(c.itemCode || '').toUpperCase() === String(activeModalSlip.itemCode || '').toUpperCase() && c.qualityStatus === 'OKST' && c.custodyLocation !== 'PRODUCTION' && c.lifecycleStatus !== 'WIP')
+                                    .slice(0, reqFgQty)
+                                    .map((c) => c.componentId);
+                                  const res = issueMaterialRequisitionSlip({
+                                    slipId: activeModalSlip.id || activeModalSlip.slipNumber,
+                                    rackScanned: activeModalSlip.sourceRack || 'RCK-A-01',
+                                    issuedSerials: matchingSerials
+                                  });
+                                  setFeedback({
+                                    type: 'success',
+                                    text: `Issue Material ${issueSlipNo} issued ${reqFgQty} ${activeModalSlip.uom || 'NOS'} for ${activeModalSlip.itemCode} (MR ${res.slipNumber}) → Production Stages.`
+                                  });
+                                } catch (err) {
+                                  setFeedback({ type: 'error', text: err.message });
+                                }
+                              }}
+                              className="px-5 py-2 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer inline-flex items-center gap-1.5"
+                            >
+                              <ArrowRight className="w-3.5 h-3.5" />
+                              <span>Issue OKST Material</span>
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
           );
         })()}
@@ -4253,7 +4676,7 @@ export const StoresPortal = ({
           return (
             <div className="space-y-6">
               <div className="p-4 rounded-2xl bg-purple-50/70 border border-purple-200 text-xs text-purple-950 font-medium">
-                <strong>Receipt Segregation Rule:</strong> Receiving a Job Work return here creates a GRN tagged explicitly as <strong>JOB WORK RETURN (DC-xxxx)</strong> inside <strong>Receipt (Pre-IQC)</strong> — never mixed with fresh Supplier PO receipts. Once IQC approves it as <strong>OKST</strong>, it immediately unlocks inside <strong>Store Operations → Issue Material (OKST → Prod)</strong>.
+                <strong>Receipt Segregation Rule:</strong> Receiving a Job Work return here creates a GRN tagged explicitly as <strong>JOB WORK RETURN (DC-xxxx)</strong> inside <strong>Receipt (Pre-IQC)</strong> — never mixed with fresh Supplier PO receipts. Once IQC approves it as <strong>OKST</strong>, it immediately unlocks inside <strong>Store Operations → Issue MR</strong>.
               </div>
 
               <div className="bg-white rounded-[24px] border border-gray-200 p-6 space-y-4 shadow-2xs">
