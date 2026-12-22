@@ -334,6 +334,20 @@ export const ProductionPortal = ({
   const [mrsSubSection, setMrsSubSection] = useState('all'); // 'all' | 'pending' | 'approved' | 'issued'
   const [selectedStageFilter, setSelectedStageFilter] = useState('ALL'); // 'ALL' | 1..8
   const [selectedTrackSlip, setSelectedTrackSlip] = useState(null);
+  const [jwForm, setJwForm] = useState({
+    dcNumber: '',
+    processType: 'CNC Machining',
+    priority: 'Normal',
+    requestedDispatchDate: '',
+    expectedReturnDate: '2027-01-01',
+    referenceMo: '',
+    stageReference: '',
+    processDescription: '',
+    deliveryInstructions: ''
+  });
+  const [jwLines, setJwLines] = useState([
+    { itemCode: '', itemName: '', qty: 1, rate: 0, allowedLossPct: 0, taxPct: 0, processRef: '' }
+  ]);
 
   // Modals & Interactive State
   const [isCreateMoModalOpen, setIsCreateMoModalOpen] = useState(false);
@@ -449,6 +463,7 @@ export const ProductionPortal = ({
 
   // Store bindings
   const manufacturingOrders = useErpStore((s) => s.manufacturingOrders) || [];
+  const jwManufacturingOrders = useErpStore((s) => s.jwManufacturingOrders) || [];
   const deletedManufacturingOrders = useErpStore((s) => s.deletedManufacturingOrders) || [];
   const materialRequisitions = useErpStore((s) => s.materialRequisitions) || [];
   const wipOperations = useErpStore((s) => s.wipOperations) || [];
@@ -483,6 +498,7 @@ export const ProductionPortal = ({
   const updateManufacturingOrder = useErpStore((s) => s.updateManufacturingOrder);
   const deleteManufacturingOrder = useErpStore((s) => s.deleteManufacturingOrder);
   const createMaterialRequisitionSlip = useErpStore((s) => s.createMaterialRequisitionSlip);
+  const createJwManufacturingOrder = useErpStore((s) => s.createJwManufacturingOrder);
   const approveMaterialRequisitionSlip = useErpStore((s) => s.approveMaterialRequisitionSlip);
   const advanceMrsStage = useErpStore((s) => s.advanceMrsStage);
   const advanceMrsComponentStage = useErpStore((s) => s.advanceMrsComponentStage);
@@ -1086,6 +1102,7 @@ export const ProductionPortal = ({
     { id: 'overview', label: 'Overview', icon: LayoutGrid },
     { id: 'approvals', label: 'Approval Queue', icon: ShieldCheck, badge: pendingMrsCount },
     { id: 'slips', label: 'Material Requisitions (MRS)', icon: FileSpreadsheet, badge: materialRequisitions.length },
+    { id: 'issue_jobwork', label: 'Create Job Work', icon: Truck, badge: jwManufacturingOrders.length },
     { id: 'stages', label: 'Track OA Status', icon: Layers, badge: approvedMrsBadgeCount },
     { id: 'wip', label: 'Machining & WIP Moves', icon: Cog },
     { id: 'assembly', label: 'Pump Assembly Build', icon: Wrench },
@@ -3046,6 +3063,355 @@ export const ProductionPortal = ({
             )}
           </div>
         )}
+
+        {/* ======================================================== */}
+        {/* TAB: ISSUE JOB WORK (PRODUCTION PLANNER → JOB WORK)      */}
+        {/* ======================================================== */}
+        {activeTab === 'issue_jobwork' && (() => {
+          const jwEligibleItems = (() => {
+            const subcon = items.filter((it) => {
+              const pt = String(it.procurementType || it.makeOrBuy || '').toUpperCase();
+              const sp = String(it.specialProcurement || '').toUpperCase();
+              return pt.includes('SUBCONTRACT') || sp.includes('SUBCONTRACT') || it.jobWorkRequired === true;
+            });
+            const others = items.filter((it) => !subcon.includes(it));
+            return [...subcon, ...others];
+          })();
+
+          const totalBaseCost = jwLines.reduce((sum, l) => sum + ((Number(l.qty) || 0) * (Number(l.rate) || 0)), 0);
+          const totalTaxAmt = jwLines.reduce((sum, l) => sum + ((Number(l.qty) || 0) * (Number(l.rate) || 0) * ((Number(l.taxPct) || 0) / 100)), 0);
+          const grandTotal = totalBaseCost + totalTaxAmt;
+
+          const yearSuffix = new Date().getFullYear().toString().slice(-2);
+          const nextJwoNumber = `JWO-${yearSuffix}-${String(jwManufacturingOrders.length + 1).padStart(4, '0')}`;
+
+          const handleSubmitJobWork = (e) => {
+            e.preventDefault();
+            const validLines = jwLines.filter((l) => l.itemCode && Number(l.qty) > 0);
+            if (validLines.length === 0) {
+              setFeedback({ type: 'error', text: 'Please select at least one Job Work Item with Qty > 0.' });
+              return;
+            }
+            if (!jwForm.expectedReturnDate) {
+              setFeedback({ type: 'error', text: 'Expected Return Date is required.' });
+              return;
+            }
+            try {
+              const created = createJwManufacturingOrder({
+                ...jwForm,
+                jwoNumber: nextJwoNumber,
+                processName: jwForm.processType,
+                lines: validLines,
+                status: 'PENDING_APPROVAL',
+                sourceModule: 'Production Planner'
+              });
+              setFeedback({
+                type: 'success',
+                text: `Job Work ${created.moNumber} (${created.processType}, ${validLines.length} line(s)) submitted and synced live to the Job Work Portal!`
+              });
+              setJwForm({
+                dcNumber: '',
+                processType: 'CNC Machining',
+                priority: 'Normal',
+                requestedDispatchDate: '',
+                expectedReturnDate: '2027-01-01',
+                referenceMo: '',
+                stageReference: '',
+                processDescription: '',
+                deliveryInstructions: ''
+              });
+              setJwLines([{ itemCode: '', itemName: '', qty: 1, rate: 0, allowedLossPct: 0, taxPct: 0, processRef: '' }]);
+            } catch (err) {
+              setFeedback({ type: 'error', text: err.message });
+            }
+          };
+
+          return (
+            <div className="space-y-6 animate-in fade-in duration-200">
+              {/* Create Job Work Form Card */}
+              <form onSubmit={handleSubmitJobWork} className="bg-white rounded-[28px] border border-gray-200 p-6 shadow-finsera space-y-6">
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-gray-100">
+                  <div>
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-teal-700">Production Planner · External Subcontracting</span>
+                    <h3 className="text-lg font-extrabold text-gray-900">Create Job Work Request</h3>
+                    <p className="text-xs text-gray-500">Submitted requests appear immediately inside the separate <strong>Job Work Portal</strong> (`/job-work`).</p>
+                  </div>
+                  <span className="px-3 py-1 rounded-full bg-teal-50 text-teal-800 border border-teal-200 text-xs font-bold">
+                    {jwManufacturingOrders.length} Total JW Orders
+                  </span>
+                </div>
+
+                {/* Top Header Fields */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 text-xs">
+                  <div>
+                    <label className="flex items-center justify-between font-bold text-gray-700 mb-1">
+                      <span>JWO Request Number <span className="text-rose-500">*</span></span>
+                      <span className="px-2 py-0.5 rounded-full bg-teal-50 text-teal-700 border border-teal-200 text-[9px] font-extrabold uppercase">
+                        Auto-Generated
+                      </span>
+                    </label>
+                    <input
+                      type="text"
+                      readOnly
+                      value={nextJwoNumber}
+                      className="w-full px-3.5 py-2.5 bg-teal-50/60 border border-teal-200 rounded-xl font-mono font-black text-teal-900 cursor-not-allowed"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block font-bold text-gray-700 mb-1">DC Number</label>
+                    <input
+                      type="text"
+                      placeholder="e.g. DC-26-0045"
+                      value={jwForm.dcNumber}
+                      onChange={(e) => setJwForm({ ...jwForm, dcNumber: e.target.value })}
+                      className="w-full px-3.5 py-2.5 bg-white border border-gray-200 rounded-xl font-mono text-gray-900 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block font-bold text-gray-700 mb-1">Process Type <span className="text-rose-500">*</span></label>
+                    <select
+                      required
+                      value={jwForm.processType}
+                      onChange={(e) => setJwForm({ ...jwForm, processType: e.target.value })}
+                      className="w-full px-3.5 py-2.5 bg-white border border-gray-200 rounded-xl font-semibold text-gray-900 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                    >
+                      <option value="CNC Machining">CNC Machining</option>
+                      <option value="Surface Coating / Painting">Surface Coating / Painting</option>
+                      <option value="Heat Treatment">Heat Treatment</option>
+                      <option value="Dynamic Balancing">Dynamic Balancing</option>
+                      <option value="Stator Winding">Stator Winding</option>
+                      <option value="Grinding & Finishing">Grinding &amp; Finishing</option>
+                      <option value="Casting Fettling">Casting Fettling</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block font-bold text-gray-700 mb-1">Priority</label>
+                    <select
+                      value={jwForm.priority}
+                      onChange={(e) => setJwForm({ ...jwForm, priority: e.target.value })}
+                      className="w-full px-3.5 py-2.5 bg-white border border-gray-200 rounded-xl font-semibold text-gray-900 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                    >
+                      <option value="Normal">Normal</option>
+                      <option value="High">High</option>
+                      <option value="Urgent">Urgent</option>
+                      <option value="Low">Low</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block font-bold text-gray-700 mb-1">Requested Dispatch Date</label>
+                    <input
+                      type="date"
+                      value={jwForm.requestedDispatchDate}
+                      onChange={(e) => setJwForm({ ...jwForm, requestedDispatchDate: e.target.value })}
+                      className="w-full px-3.5 py-2.5 bg-white border border-gray-200 rounded-xl font-mono text-gray-900 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block font-bold text-gray-700 mb-1">Expected Return Date <span className="text-rose-500">*</span></label>
+                    <input
+                      type="date"
+                      required
+                      value={jwForm.expectedReturnDate}
+                      onChange={(e) => setJwForm({ ...jwForm, expectedReturnDate: e.target.value })}
+                      className="w-full px-3.5 py-2.5 bg-white border border-gray-200 rounded-xl font-mono font-bold text-gray-900 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block font-bold text-gray-700 mb-1">Reference Manufacturing Order</label>
+                    <input
+                      type="text"
+                      placeholder="e.g. MO-2026-0012"
+                      value={jwForm.referenceMo}
+                      onChange={(e) => setJwForm({ ...jwForm, referenceMo: e.target.value })}
+                      className="w-full px-3.5 py-2.5 bg-white border border-gray-200 rounded-xl font-mono text-gray-900 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block font-bold text-gray-700 mb-1">Production Stage Reference</label>
+                    <input
+                      type="text"
+                      placeholder="e.g. Stage 2 — Machining"
+                      value={jwForm.stageReference}
+                      onChange={(e) => setJwForm({ ...jwForm, stageReference: e.target.value })}
+                      className="w-full px-3.5 py-2.5 bg-white border border-gray-200 rounded-xl text-gray-900 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+                  <div>
+                    <label className="block font-bold text-gray-700 mb-1">Process Description</label>
+                    <textarea
+                      rows={2}
+                      placeholder="Scope of external work, tolerances, or special handling…"
+                      value={jwForm.processDescription}
+                      onChange={(e) => setJwForm({ ...jwForm, processDescription: e.target.value })}
+                      className="w-full px-3.5 py-2.5 bg-white border border-gray-200 rounded-xl text-gray-900 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-gray-700 mb-1">Delivery Instructions / Remarks</label>
+                    <textarea
+                      rows={2}
+                      placeholder="Packing, vehicle, or vendor delivery notes…"
+                      value={jwForm.deliveryInstructions}
+                      onChange={(e) => setJwForm({ ...jwForm, deliveryInstructions: e.target.value })}
+                      className="w-full px-3.5 py-2.5 bg-white border border-gray-200 rounded-xl text-gray-900 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                    />
+                  </div>
+                </div>
+
+                {/* Component Lines (Matching Uploaded Screenshot Layout) */}
+                <div className="pt-4 border-t border-gray-200 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <h4 className="text-sm font-extrabold text-gray-900">Component Lines ({jwLines.length})</h4>
+                      <span className="px-2.5 py-0.5 rounded-full bg-gray-100 text-gray-600 text-[11px] font-bold">
+                        Eligible Items ({jwEligibleItems.length})
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setJwLines((prev) => [...prev, { itemCode: '', itemName: '', qty: 1, rate: 0, allowedLossPct: 0, taxPct: 0, processRef: '' }])}
+                      className="px-4 py-1.5 rounded-full border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-bold cursor-pointer inline-flex items-center gap-1"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Add Component Row</span>
+                    </button>
+                  </div>
+
+                  {jwLines.map((line, idx) => (
+                      <div key={idx} className="p-4 rounded-2xl border border-gray-200 bg-gray-50/40 space-y-3">
+                        <div className="flex items-center justify-between">
+                          <span className="text-[11px] font-black uppercase tracking-wider text-emerald-700">COMPONENT {idx + 1}</span>
+                          {jwLines.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => setJwLines((prev) => prev.filter((_, i) => i !== idx))}
+                              className="text-xs font-bold text-rose-600 hover:text-rose-800 cursor-pointer"
+                            >
+                              Remove
+                            </button>
+                          )}
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 text-xs">
+                          <div className="lg:col-span-6">
+                            <label className="block font-bold text-gray-700 mb-1">Job Work Item <span className="text-rose-500">*</span></label>
+                            <select
+                              required
+                              value={line.itemCode}
+                              onChange={(e) => {
+                                const code = e.target.value;
+                                const found = jwEligibleItems.find((it) => (it.code || it.item_code) === code);
+                                setJwLines((prev) => prev.map((row, i) => i === idx ? {
+                                  ...row,
+                                  itemCode: code,
+                                  itemName: found ? (found.name || found.item_name || code) : ''
+                                } : row));
+                              }}
+                              className="w-full px-3.5 py-2.5 bg-white border border-gray-200 rounded-full text-gray-900 font-medium focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                            >
+                              <option value="">Select approved Job Work item...</option>
+                              {jwEligibleItems.map((it) => {
+                                const c = it.code || it.item_code;
+                                return (
+                                  <option key={c} value={c}>
+                                    {c} — {it.name || it.item_name}
+                                  </option>
+                                );
+                              })}
+                            </select>
+                          </div>
+
+                          <div className="lg:col-span-2">
+                            <label className="block font-bold text-gray-700 mb-1">Qty <span className="text-rose-500">*</span></label>
+                            <input
+                              type="number"
+                              min="1"
+                              required
+                              value={line.qty}
+                              onChange={(e) => setJwLines((prev) => prev.map((row, i) => i === idx ? { ...row, qty: Number(e.target.value) } : row))}
+                              className="w-full px-3.5 py-2.5 bg-white border border-gray-200 rounded-full font-mono font-bold text-gray-900"
+                            />
+                          </div>
+
+                          <div className="lg:col-span-4">
+                            <label className="block font-bold text-gray-700 mb-1">Process Ref</label>
+                            <input
+                              type="text"
+                              placeholder="Optional spec / drawing note"
+                              value={line.processRef}
+                              onChange={(e) => setJwLines((prev) => prev.map((row, i) => i === idx ? { ...row, processRef: e.target.value } : row))}
+                              className="w-full px-3.5 py-2.5 bg-white border border-gray-200 rounded-full text-gray-900"
+                            />
+                          </div>
+                        </div>
+                      </div>
+                  ))}
+                </div>
+
+                {/* Footer Submit */}
+                <div className="flex flex-wrap items-center justify-end gap-4 pt-4 border-t border-gray-200">
+                  <button
+                    type="submit"
+                    className="px-6 py-2.5 rounded-full bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold shadow-md cursor-pointer inline-flex items-center gap-2"
+                  >
+                    <Truck className="w-4 h-4" />
+                    <span>Submit for Job Work</span>
+                  </button>
+                </div>
+              </form>
+
+              {/* Submitted Job Work Requests Register (Live from Job Work store) */}
+              <div className="bg-white rounded-[28px] border border-gray-200 p-6 shadow-finsera space-y-3">
+                <h4 className="text-sm font-extrabold text-gray-900">Submitted Job Work Orders (Synced with Job Work Portal)</h4>
+                <div className="overflow-x-auto border border-gray-200 rounded-2xl">
+                  <table className="w-full text-xs text-left border-collapse bg-white">
+                    <thead className="bg-gray-50 border-b border-gray-200 text-gray-600 uppercase text-[10px]">
+                      <tr>
+                        <th className="py-3 px-4">JWO Request No</th>
+                        <th className="py-3 px-3">DC No</th>
+                        <th className="py-3 px-3">Process Type</th>
+                        <th className="py-3 px-3">Item(s)</th>
+                        <th className="py-3 px-3 text-right">Qty</th>
+                        <th className="py-3 px-3">Return Date</th>
+                        <th className="py-3 px-3">Priority</th>
+                        <th className="py-3 px-4 text-right">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-100">
+                      {jwManufacturingOrders.slice(0, 15).map((jw) => (
+                        <tr key={jw.id || jw.moNumber} className="hover:bg-gray-50">
+                          <td className="py-3 px-4 font-mono font-bold text-teal-800">{jw.jwoRequestNumber || jw.moNumber}</td>
+                          <td className="py-3 px-3 font-mono text-gray-700">{jw.dcNumber || jw.dc_no || '—'}</td>
+                          <td className="py-3 px-3 font-semibold text-gray-900">{jw.processType || jw.processName}</td>
+                          <td className="py-3 px-3">
+                            <span className="font-mono font-bold text-gray-800">{jw.outputItemCode}</span>
+                            <span className="block text-[11px] text-gray-500">{jw.outputItemName}</span>
+                          </td>
+                          <td className="py-3 px-3 text-right font-mono font-bold">{jw.plannedQuantity || 0}</td>
+                          <td className="py-3 px-3 font-mono text-gray-600">{jw.expectedReturnDate || jw.expectedCompletionDate || '—'}</td>
+                          <td className="py-3 px-3">{jw.priority || 'Normal'}</td>
+                          <td className="py-3 px-4 text-right">
+                            <StatusBadge status={jw.status || 'PENDING_APPROVAL'} />
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
 
         {activeTab === 'wip' && (
           <div className="bg-white rounded-[28px] border border-[#EBEBEB] p-6 shadow-finsera space-y-4">

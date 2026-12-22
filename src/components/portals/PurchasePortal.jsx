@@ -761,10 +761,46 @@ export const PurchasePortal = ({
     }, 300);
   };
 
+  const getPoReceiptStats = useMemo(() => {
+    const grnList = Array.isArray(grns) ? grns : [];
+    const rcvByPo = new Map();
+    grnList.forEach((g) => {
+      const ref = String(g.poNumber || g.po_no || g.poId || '').trim().toUpperCase();
+      if (!ref) return;
+      const gQty = Number(g.receivedQuantity ?? g.quantityReceived ?? g.qtyReceived ?? g.received_qty ?? 0);
+      if (gQty > 0) rcvByPo.set(ref, (rcvByPo.get(ref) || 0) + gQty);
+    });
+    return (po) => {
+      const orderedQty = Number(
+        po.totalQuantity ||
+        (po.lines || []).reduce((sum, l) => sum + Number(l.orderedQty || l.quantity || 0), 0) ||
+        po.quantity ||
+        0
+      );
+      const lineRcv = (po.lines || []).reduce((sum, l) => sum + Number(l.receivedQty || l.received_qty || 0), 0);
+      const poNoU = String(po.poNumber || '').trim().toUpperCase();
+      const poIdU = String(po.id || '').trim().toUpperCase();
+      const grnRcv = (poNoU && rcvByPo.get(poNoU)) || (poIdU && rcvByPo.get(poIdU)) || 0;
+      const explicitRcv = Number(po.receivedQuantity ?? po.receivedQty ?? 0);
+      const receivedQty = Math.max(grnRcv, lineRcv, explicitRcv);
+      const balanceQty = Math.max(0, orderedQty - receivedQty);
+      const stUpper = String(po.status || '').toUpperCase();
+      const isClosedOrFull = stUpper === 'CLOSED' || stUpper === 'FULLY_RECEIVED' || (orderedQty > 0 && receivedQty >= orderedQty);
+      const isPartial = stUpper === 'PARTIALLY_RECEIVED' || (receivedQty > 0 && orderedQty > 0 && receivedQty < orderedQty);
+      const receiptStage = isClosedOrFull ? 'RECEIVED' : isPartial ? 'PARTIAL' : 'OPEN';
+      const pct = orderedQty > 0 ? Math.min(100, Math.round((receivedQty / orderedQty) * 100)) : 0;
+      return { orderedQty, receivedQty, balanceQty, receiptStage, pct };
+    };
+  }, [grns]);
+
   const poCounts = useMemo(() => {
     const list = purchaseOrders.length > 0 ? purchaseOrders : [];
+    const activeForReceipt = list.filter(p => !['REJECTED', 'CANCELLED', 'DELETED'].includes(String(p.status || '').toUpperCase()));
     return {
       all: list.length,
+      openStage: activeForReceipt.filter(p => getPoReceiptStats(p).receiptStage === 'OPEN').length,
+      partialStage: activeForReceipt.filter(p => getPoReceiptStats(p).receiptStage === 'PARTIAL').length,
+      receivedStage: activeForReceipt.filter(p => getPoReceiptStats(p).receiptStage === 'RECEIVED').length,
       sent: list.filter(p => (p.status || '').toUpperCase() === 'SENT_TO_SUPPLIER').length,
       partial: list.filter(p => (p.status || '').toUpperCase() === 'PARTIALLY_RECEIVED').length,
       closed: list.filter(p => (p.status || '').toUpperCase() === 'CLOSED').length,
@@ -774,12 +810,18 @@ export const PurchasePortal = ({
       rejected: list.filter(p => (p.status || '').toUpperCase() === 'REJECTED').length,
       deleted: deletedPurchaseOrders.length
     };
-  }, [purchaseOrders, deletedPurchaseOrders]);
+  }, [purchaseOrders, deletedPurchaseOrders, getPoReceiptStats]);
 
   const filteredPOs = useMemo(() => {
     let list = poFilter === 'DELETED' ? deletedPurchaseOrders : (purchaseOrders.length > 0 ? purchaseOrders : []);
     let res = list;
-    if (poFilter !== 'ALL' && poFilter !== 'DELETED') {
+    if (poFilter === 'STAGE_OPEN') {
+      res = res.filter(p => !['REJECTED', 'CANCELLED'].includes(String(p.status || '').toUpperCase()) && getPoReceiptStats(p).receiptStage === 'OPEN');
+    } else if (poFilter === 'STAGE_PARTIAL') {
+      res = res.filter(p => !['REJECTED', 'CANCELLED'].includes(String(p.status || '').toUpperCase()) && getPoReceiptStats(p).receiptStage === 'PARTIAL');
+    } else if (poFilter === 'STAGE_RECEIVED') {
+      res = res.filter(p => !['REJECTED', 'CANCELLED'].includes(String(p.status || '').toUpperCase()) && getPoReceiptStats(p).receiptStage === 'RECEIVED');
+    } else if (poFilter !== 'ALL' && poFilter !== 'DELETED') {
       res = res.filter(p => (p.status || '').toUpperCase() === poFilter);
     }
     if (poSearchQuery.trim()) {
@@ -4703,26 +4745,53 @@ export const PurchasePortal = ({
                         </div>
                       </div>
 
-                      {/* Header with Title and Controls (No duplicate filter pills above table; left sidebar controls active view) */}
+                      {/* Live PO Receiving Status Tracker (Open / Partial / Received) */}
+                      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                        {[
+                          { id: 'ALL', label: 'All POs', count: poCounts.all, sub: 'Total purchase orders', cls: 'bg-gray-50 border-gray-200 text-gray-900', activeCls: 'ring-2 ring-gray-800 bg-white' },
+                          { id: 'STAGE_OPEN', label: 'Open PO (0 Received)', count: poCounts.openStage, sub: 'Ordered, not received yet', cls: 'bg-blue-50/70 border-blue-200 text-blue-950', activeCls: 'ring-2 ring-blue-600 bg-blue-50' },
+                          { id: 'STAGE_PARTIAL', label: 'Partial Received', count: poCounts.partialStage, sub: 'Some qty received, balance open', cls: 'bg-amber-50/70 border-amber-200 text-amber-950', activeCls: 'ring-2 ring-amber-600 bg-amber-50' },
+                          { id: 'STAGE_RECEIVED', label: 'Fully Received / Closed', count: poCounts.receivedStage, sub: 'All ordered qty received', cls: 'bg-emerald-50/70 border-emerald-200 text-emerald-950', activeCls: 'ring-2 ring-emerald-600 bg-emerald-50' }
+                        ].map((card) => (
+                          <button
+                            key={card.id}
+                            type="button"
+                            onClick={() => setPoFilter(card.id)}
+                            className={`p-3.5 rounded-2xl border text-left transition-all cursor-pointer ${card.cls} ${poFilter === card.id ? card.activeCls : 'hover:opacity-90'}`}
+                          >
+                            <div className="text-[10px] font-bold uppercase tracking-wider opacity-80">{card.label}</div>
+                            <div className="text-2xl font-black font-mono mt-0.5">{card.count}</div>
+                            <div className="text-[10px] opacity-75 mt-0.5">{card.sub}</div>
+                          </button>
+                        ))}
+                      </div>
+
+                      {/* Header with Title and Controls */}
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-gray-100">
                         <div>
                           <div className="flex items-center gap-2">
                             <h3 className="text-base font-bold text-[#1F1F1F]">
                               {poFilter === 'DELETED'
                                 ? 'Deleted Purchase Orders Tracking (Audit Trail)'
-                                : poFilter === 'REJECTED'
-                                  ? 'Rejected Purchase Orders (Action Required)'
-                                  : poFilter === 'PENDING_APPROVAL'
-                                    ? 'Purchase Orders Pending Approval'
-                                    : poFilter === 'APPROVED'
-                                      ? 'Approved Purchase Orders (Ready for Inward)'
-                                      : poFilter === 'SENT_TO_SUPPLIER'
-                                        ? 'Purchase Orders Sent to Supplier'
-                                        : poFilter === 'PARTIALLY_RECEIVED'
-                                          ? 'Partially Received Purchase Orders'
-                                          : poFilter === 'CLOSED'
-                                            ? 'Closed Purchase Orders'
-                                            : 'Purchase Orders (PO) Register'}
+                                : poFilter === 'STAGE_OPEN'
+                                  ? 'Open Purchase Orders (0 Received)'
+                                  : poFilter === 'STAGE_PARTIAL'
+                                    ? 'Partially Received Purchase Orders'
+                                    : poFilter === 'STAGE_RECEIVED'
+                                      ? 'Fully Received / Closed Purchase Orders'
+                                      : poFilter === 'REJECTED'
+                                        ? 'Rejected Purchase Orders (Action Required)'
+                                        : poFilter === 'PENDING_APPROVAL'
+                                          ? 'Purchase Orders Pending Approval'
+                                          : poFilter === 'APPROVED'
+                                            ? 'Approved Purchase Orders (Ready for Inward)'
+                                            : poFilter === 'SENT_TO_SUPPLIER'
+                                              ? 'Purchase Orders Sent to Supplier'
+                                              : poFilter === 'PARTIALLY_RECEIVED'
+                                                ? 'Partially Received Purchase Orders'
+                                                : poFilter === 'CLOSED'
+                                                  ? 'Closed Purchase Orders'
+                                                  : 'Purchase Orders (PO) Register'}
                             </h3>
                             <span className="px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-800 text-[11px] font-bold">
                               {filteredPOs.length}
@@ -4873,14 +4942,25 @@ export const PurchasePortal = ({
                                         </td>
                                       )}
 
-                                      {poVisibleColumns.includes('qtyRate') && (
-                                        <td className="py-3.5 px-4">
-                                          <div className="font-bold text-gray-900">{linesCount} Line Items</div>
-                                          <div className="text-[11px] text-gray-500 font-mono mt-0.5">
-                                            {totalQty} NOS Total
+                                      {poVisibleColumns.includes('qtyRate') && (() => {
+                                        const rStats = getPoReceiptStats(po);
+                                        return (
+                                        <td className="py-3.5 px-4 min-w-[165px]">
+                                          <div className="font-bold text-gray-900">{linesCount} Line Items · {rStats.orderedQty || totalQty} Ord</div>
+                                          <div className="text-[10.5px] font-mono mt-0.5 flex items-center gap-2">
+                                            <span className="text-emerald-700 font-bold">Rcvd: {rStats.receivedQty}</span>
+                                            <span className="text-gray-300">|</span>
+                                            <span className={rStats.balanceQty > 0 ? 'text-amber-700 font-bold' : 'text-gray-400'}>Bal: {rStats.balanceQty}</span>
+                                          </div>
+                                          <div className="w-full h-1.5 bg-gray-100 rounded-full overflow-hidden mt-1">
+                                            <div
+                                              className={`h-full rounded-full ${rStats.receiptStage === 'RECEIVED' ? 'bg-emerald-500' : rStats.receiptStage === 'PARTIAL' ? 'bg-amber-500' : 'bg-blue-400'}`}
+                                              style={{ width: `${rStats.pct}%` }}
+                                            />
                                           </div>
                                         </td>
-                                      )}
+                                        );
+                                      })()}
 
                                       {poVisibleColumns.includes('netAmount') && (
                                         <td className="py-3.5 px-4">
@@ -4906,21 +4986,43 @@ export const PurchasePortal = ({
                                         </td>
                                       )}
 
-                                      {poVisibleColumns.includes('status') && (
-                                        <td className="py-3.5 px-4">
+                                      {poVisibleColumns.includes('status') && (() => {
+                                        const rStats = getPoReceiptStats(po);
+                                        const stUpper = String(po.status || '').toUpperCase();
+                                        const showReceiptBadge = !['REJECTED', 'CANCELLED', 'DELETED', 'DRAFT'].includes(stUpper);
+                                        return (
+                                        <td className="py-3.5 px-4 space-y-1">
                                           <StatusBadge status={po.status || 'SENT_TO_SUPPLIER'} />
+                                          {showReceiptBadge && (
+                                            <div>
+                                              <span className={`inline-block px-2 py-0.5 rounded-full text-[9.5px] font-black uppercase tracking-wider border ${
+                                                rStats.receiptStage === 'RECEIVED'
+                                                  ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                                                  : rStats.receiptStage === 'PARTIAL'
+                                                  ? 'bg-amber-50 text-amber-900 border-amber-200'
+                                                  : 'bg-blue-50 text-blue-800 border-blue-200'
+                                              }`}>
+                                                {rStats.receiptStage === 'RECEIVED'
+                                                  ? 'Received (100%)'
+                                                  : rStats.receiptStage === 'PARTIAL'
+                                                  ? `Partial (${rStats.receivedQty}/${rStats.orderedQty})`
+                                                  : 'Open PO'}
+                                              </span>
+                                            </div>
+                                          )}
                                           {po.deletionReason && (
                                             <p className="text-[10px] text-rose-600 mt-1 max-w-[160px] truncate" title={po.deletionReason}>
                                               Reason: {po.deletionReason}
                                             </p>
                                           )}
-                                          {(po.status === 'REJECTED' || (po.status || '').toUpperCase() === 'REJECTED') && po.rejectionReason && (
+                                          {(po.status === 'REJECTED' || stUpper === 'REJECTED') && po.rejectionReason && (
                                             <p className="text-[10px] text-rose-600 mt-1 max-w-[150px] truncate" title={po.rejectionReason}>
                                               {po.rejectionReason}
                                             </p>
                                           )}
                                         </td>
-                                      )}
+                                        );
+                                      })()}
 
                                       {poVisibleColumns.includes('actions') && (
                                         <td className="py-3.5 px-4 text-right">

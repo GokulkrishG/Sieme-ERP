@@ -452,9 +452,14 @@ export const StoresPortal = ({
   const [selectedIssueSlip, setSelectedIssueSlip] = useState(null);
   const [issueSlipFilter, setIssueSlipFilter] = useState('ALL'); // 'ALL' | 'PENDING' | 'ISSUED'
   const jobWorkDispatches = useErpStore((s) => s.jobWorkDispatches) || [];
+  const jwManufacturingOrders = useErpStore((s) => s.jwManufacturingOrders) || [];
   const dispatchJobWork = useErpStore((s) => s.dispatchJobWork);
+  const receiveJobWorkReturn = useErpStore((s) => s.receiveJobWorkReturn);
+  const approveJwManufacturingOrder = useErpStore((s) => s.approveJwManufacturingOrder);
   const manufacturingOrders = useErpStore((s) => s.manufacturingOrders) || [];
   const [jwOutForm, setJwOutForm] = useState({
+    jwMoNumber: '',
+    dcNumber: '',
     itemCode: '',
     vendorId: '',
     quantity: 5,
@@ -3834,9 +3839,11 @@ export const StoresPortal = ({
         {activeTab === 'issue' && (() => {
           const getOkstForItem = (code) => {
             const u = String(code || '').toUpperCase();
-            const okstSerialCount = componentIdentities.filter((c) => String(c.itemCode || '').toUpperCase() === u && c.qualityStatus === 'OKST' && c.custodyLocation !== 'PRODUCTION' && c.custodyLocation !== 'JOB_WORKER' && c.lifecycleStatus !== 'WIP').length;
             const it = items.find((i) => String(i.code || i.item_code || '').toUpperCase() === u);
-            return Math.max(okstSerialCount, Number(it?.currentStock ?? it?.okstQty ?? 0));
+            if (it && (it.currentStock !== undefined || it.okstQty !== undefined)) {
+              return Math.max(0, Number(it.currentStock ?? it.okstQty ?? 0));
+            }
+            return componentIdentities.filter((c) => String(c.itemCode || '').toUpperCase() === u && c.qualityStatus === 'OKST' && c.custodyLocation !== 'PRODUCTION' && c.custodyLocation !== 'JOB_WORKER' && c.lifecycleStatus !== 'WIP').length;
           };
 
           const getFlowDestination = (compCode, compItem = {}, line = {}) => {
@@ -3868,7 +3875,11 @@ export const StoresPortal = ({
           const getFgComponentsForSlip = (slip) => {
             const fgCode = String(slip.itemCode || slip.productCode || '').toUpperCase();
             const fgQty = Math.max(1, Number(slip.requestedQuantity || 1));
-            const isIssuedSlip = String(slip.status || '').toUpperCase() === 'ISSUED';
+            const issuedSet = new Set(
+              (Array.isArray(slip.issuedComponents) ? slip.issuedComponents : []).map((x) =>
+                String(x.itemCode || '').toUpperCase()
+              )
+            );
             const bom = selectEffectiveBom(fgCode, (slip.createdAt || new Date().toISOString()).slice(0, 10), boms);
             const rawLines = bom?.components || bom?.lines || [];
 
@@ -3879,7 +3890,8 @@ export const StoresPortal = ({
               const scrapPct = Number(ln.scrapPct ?? ln.scrapPercentage ?? 0);
               const reqQty = Math.ceil(perUnit * fgQty * (1 + scrapPct / 100) * 100) / 100;
               const okst = getOkstForItem(cCode);
-              const issuedQty = isIssuedSlip ? reqQty : 0;
+              const compIssued = issuedSet.has(String(cCode).toUpperCase());
+              const issuedQty = compIssued ? reqQty : 0;
               const pendingQty = Math.max(0, reqQty - issuedQty);
               const flow = getFlowDestination(cCode, cItem, ln);
               return {
@@ -3915,6 +3927,9 @@ export const StoresPortal = ({
 
             if (bomRows.length === 0) {
               const cItem = items.find((i) => String(i.code || i.item_code || '').toUpperCase() === fgCode) || {};
+              const compIssued = issuedSet.has(fgCode);
+              const issuedQty = compIssued ? fgQty : 0;
+              const pendingQty = Math.max(0, fgQty - issuedQty);
               bomRows.push({
                 itemCode: fgCode || '—',
                 name: slip.itemName || cItem.name || cItem.item_name || fgCode,
@@ -3922,10 +3937,10 @@ export const StoresPortal = ({
                 uom: slip.uom || cItem.uom || 'NOS',
                 requiredQty: fgQty,
                 okstStock: getOkstForItem(fgCode),
-                issuedQty: isIssuedSlip ? Number(slip.issuedQuantity || fgQty) : 0,
-                pendingQty: Math.max(0, fgQty - (isIssuedSlip ? Number(slip.issuedQuantity || fgQty) : 0)),
+                issuedQty,
+                pendingQty,
                 flow: getFlowDestination(fgCode, cItem, { opSeq: 5 }),
-                sufficient: getOkstForItem(fgCode) >= (isIssuedSlip ? 0 : fgQty)
+                sufficient: getOkstForItem(fgCode) >= pendingQty
               });
               existingCodes.add(fgCode);
             }
@@ -3936,7 +3951,8 @@ export const StoresPortal = ({
                 const cItem = items.find((i) => String(i.code || i.item_code || '').toUpperCase() === ext.code) || {};
                 const reqQty = Math.ceil(ext.perUnit * fgQty * 100) / 100;
                 const okst = getOkstForItem(ext.code);
-                const issuedQty = isIssuedSlip ? reqQty : 0;
+                const compIssued = issuedSet.has(String(ext.code).toUpperCase());
+                const issuedQty = compIssued ? reqQty : 0;
                 const pendingQty = Math.max(0, reqQty - issuedQty);
                 bomRows.push({
                   itemCode: ext.code,
@@ -4218,9 +4234,9 @@ export const StoresPortal = ({
                         </table>
                       </div>
 
-                      {/* Direct-issue note — no manager gate in Stores */}
+                      {/* Direct-issue note */}
                       <div className="p-3 rounded-2xl bg-blue-50/70 border border-blue-200 text-xs text-blue-900 font-medium">
-                        Click any <strong>Issue To</strong> button below (e.g., <strong>Painting →</strong>, <strong>Winding →</strong>) to issue that component immediately into <strong>Production Stages</strong>.
+                        Review the component list, OKST stock, and flowchart routing below, then click <strong>Issue to Production</strong> at the bottom right.
                       </div>
 
                       {/* Row 4: Whole Components Breakdown Table with Flowchart Column */}
@@ -4267,14 +4283,14 @@ export const StoresPortal = ({
                                 <th className="py-3 px-3 text-right font-bold">OKST Stock</th>
                                 <th className="py-3 px-3 text-right font-bold">Pending</th>
                                 <th className="py-3 px-3 font-bold">Issued To (Flowchart)</th>
-                                <th className="py-3 px-3 text-center font-bold">Issue To</th>
+                                <th className="py-3 px-3 text-center font-bold">Status</th>
                               </tr>
                             </thead>
                             <tbody className="divide-y divide-gray-100">
                               {activeModalComponents.map((comp) => {
                                 const issuedList = Array.isArray(activeModalSlip.issuedComponents) ? activeModalSlip.issuedComponents : [];
                                 const persistedIssued = issuedList.find((x) => String(x.itemCode).toUpperCase() === String(comp.itemCode).toUpperCase());
-                                const compIssuedStage = persistedIssued ? persistedIssued.stageLabel : (isIssued && issuedList.length === 0 ? comp.flow.shortLabel : null);
+                                const rowIsIssued = isIssued || Boolean(persistedIssued);
                                 return (
                                 <tr key={comp.itemCode} className="hover:bg-gray-50">
                                   <td className="py-2.5 px-3 font-mono font-bold text-gray-900 whitespace-nowrap">{comp.itemCode}</td>
@@ -4285,7 +4301,7 @@ export const StoresPortal = ({
                                     {comp.okstStock} {comp.uom}
                                   </td>
                                   <td className="py-2.5 px-3 text-right font-mono font-bold text-amber-800 whitespace-nowrap">
-                                    {compIssuedStage ? 0 : comp.pendingQty} {comp.uom}
+                                    {rowIsIssued ? 0 : comp.pendingQty} {comp.uom}
                                   </td>
                                   <td className="py-2.5 px-3 whitespace-nowrap">
                                     <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${comp.flow.cls}`}>
@@ -4293,40 +4309,15 @@ export const StoresPortal = ({
                                     </span>
                                   </td>
                                   <td className="py-2.5 px-3 text-center whitespace-nowrap">
-                                    {compIssuedStage ? (
-                                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 text-[10px] font-bold">
-                                        <CheckCircle2 className="w-3 h-3" />
-                                        <span>{compIssuedStage} ✓</span>
-                                      </span>
-                                    ) : (
-                                      <button
-                                        type="button"
-                                        onClick={() => {
-                                          try {
-                                            issueMrComponentToStage({
-                                              slipId: activeModalSlip.id || activeModalSlip.slipNumber,
-                                              itemCode: comp.itemCode,
-                                              itemName: comp.name,
-                                              qty: comp.requiredQty,
-                                              uom: comp.uom,
-                                              stageLabel: comp.flow.shortLabel,
-                                              stageNo: comp.flow.stageNo
-                                            });
-                                            setFeedback({
-                                              type: 'success',
-                                              text: `Issued ${comp.itemCode} (${comp.requiredQty} ${comp.uom}) → ${comp.flow.shortLabel} (Stage ${comp.flow.stageNo}) — now live in Production Stages!`
-                                            });
-                                          } catch (err) {
-                                            setFeedback({ type: 'error', text: err.message });
-                                          }
-                                        }}
-                                        title={`Click to issue ${comp.itemCode} directly to ${comp.flow.shortLabel}`}
-                                        className={`inline-flex items-center gap-1 px-3 py-1 rounded-full text-[10px] font-bold shadow-2xs transition-all cursor-pointer ${comp.flow.btnCls}`}
-                                      >
-                                        <span>{comp.flow.shortLabel}</span>
-                                        <ArrowRight className="w-3 h-3" />
-                                      </button>
-                                    )}
+                                    <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
+                                      rowIsIssued
+                                        ? 'bg-emerald-100 text-emerald-800 border-emerald-200'
+                                        : comp.sufficient
+                                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                        : 'bg-rose-50 text-rose-700 border-rose-200'
+                                    }`}>
+                                      {rowIsIssued ? 'Issued' : comp.sufficient ? 'OKST Ready' : 'Shortage'}
+                                    </span>
                                   </td>
                                 </tr>
                                 );
@@ -4335,6 +4326,18 @@ export const StoresPortal = ({
                           </table>
                         </div>
                       </div>
+
+                      {/* In-Modal Feedback Banner (visible immediately when clicking Issue to Production) */}
+                      {feedback && (
+                        <div className={`p-3 rounded-2xl text-xs font-semibold flex items-center justify-between border ${
+                          feedback.type === 'error'
+                            ? 'bg-rose-50 text-rose-800 border-rose-200'
+                            : 'bg-emerald-50 text-emerald-900 border-emerald-200'
+                        }`}>
+                          <span>{feedback.text}</span>
+                          <button type="button" onClick={() => setFeedback(null)} className="text-gray-400 hover:text-black cursor-pointer ml-2">✕</button>
+                        </div>
+                      )}
 
                       {/* Footer Buttons */}
                       <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-gray-100">
@@ -4350,39 +4353,44 @@ export const StoresPortal = ({
                           >
                             Close
                           </button>
-                          {isIssued ? (
-                            <span className="px-4 py-2 rounded-full bg-emerald-100 text-emerald-900 border border-emerald-200 text-xs font-bold inline-flex items-center gap-1.5">
+                          {isIssued && (
+                            <span className="px-3.5 py-2 rounded-full bg-emerald-50 text-emerald-900 border border-emerald-200 text-xs font-bold inline-flex items-center gap-1.5">
                               <CheckCircle2 className="w-4 h-4" />
-                              <span>Issued to Production</span>
+                              <span>Issued</span>
                             </span>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                try {
-                                  const matchingSerials = componentIdentities
-                                    .filter((c) => String(c.itemCode || '').toUpperCase() === String(activeModalSlip.itemCode || '').toUpperCase() && c.qualityStatus === 'OKST' && c.custodyLocation !== 'PRODUCTION' && c.lifecycleStatus !== 'WIP')
-                                    .slice(0, reqFgQty)
-                                    .map((c) => c.componentId);
-                                  const res = issueMaterialRequisitionSlip({
-                                    slipId: activeModalSlip.id || activeModalSlip.slipNumber,
-                                    rackScanned: activeModalSlip.sourceRack || 'RCK-A-01',
-                                    issuedSerials: matchingSerials
-                                  });
-                                  setFeedback({
-                                    type: 'success',
-                                    text: `Issue Material ${issueSlipNo} issued ${reqFgQty} ${activeModalSlip.uom || 'NOS'} for ${activeModalSlip.itemCode} (MR ${res.slipNumber}) → Production Stages.`
-                                  });
-                                } catch (err) {
-                                  setFeedback({ type: 'error', text: err.message });
-                                }
-                              }}
-                              className="px-5 py-2 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer inline-flex items-center gap-1.5"
-                            >
-                              <ArrowRight className="w-3.5 h-3.5" />
-                              <span>Issue OKST Material</span>
-                            </button>
                           )}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              try {
+                                const matchingSerials = componentIdentities
+                                  .filter((c) => String(c.itemCode || '').toUpperCase() === String(activeModalSlip.itemCode || '').toUpperCase() && c.qualityStatus === 'OKST' && c.custodyLocation !== 'PRODUCTION' && c.lifecycleStatus !== 'WIP')
+                                  .slice(0, reqFgQty)
+                                  .map((c) => c.componentId);
+                                const res = issueMaterialRequisitionSlip({
+                                  slipId: activeModalSlip.id || activeModalSlip.slipNumber,
+                                  rackScanned: activeModalSlip.sourceRack || 'RCK-A-01',
+                                  issuedSerials: matchingSerials,
+                                  components: activeModalComponents.map((c) => ({
+                                    itemCode: c.itemCode,
+                                    requiredQty: c.requiredQty,
+                                    uom: c.uom,
+                                    name: c.name
+                                  }))
+                                });
+                                setFeedback({
+                                  type: 'success',
+                                  text: `Issued to Production via ${issueSlipNo} (${res.deductedItems} item stock balance(s) deducted from OKST & Stock Ledger updated).`
+                                });
+                              } catch (err) {
+                                setFeedback({ type: 'error', text: err.message });
+                              }
+                            }}
+                            className="px-5 py-2 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer inline-flex items-center gap-1.5 shadow-sm"
+                          >
+                            <ArrowRight className="w-3.5 h-3.5" />
+                            <span>{isIssued ? 'Re-Issue & Deduct OKST' : 'Issue to Production'}</span>
+                          </button>
                         </div>
                       </div>
                     </div>
@@ -4447,10 +4455,103 @@ export const StoresPortal = ({
 
               {/* Send OKST Item Outward for Job Work (DC) + Live Estimator */}
               <div className="bg-white rounded-[24px] border border-gray-200 p-6 space-y-4 shadow-2xs">
-                <div>
-                  <h3 className="text-sm font-extrabold text-gray-900">Job Work Cost &amp; Loss Estimator + Create Outward DC</h3>
-                  <p className="text-xs text-gray-500">Estimate processing cost, allowed loss &amp; expected return qty first, then send IQC-verified OKST items out on a Delivery Challan (DC). Custody moves to <strong>AT SUBCONTRACTOR</strong> and appears live in Management (CEO).</p>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-sm font-extrabold text-gray-900">Job Work Cost &amp; Loss Estimator + Create Outward DC</h3>
+                    <p className="text-xs text-gray-500">Select a <strong>JWO Request Number</strong> submitted by Production Planner to auto-fill all details, enter subcontractor &amp; price, then click <strong>Dispatch DC Out</strong> to generate a DC No.</p>
+                  </div>
+                  <span className="px-2.5 py-1 rounded-full bg-teal-50 text-teal-800 border border-teal-200 text-[10px] font-bold">
+                    {jwManufacturingOrders.length} JWO Request(s)
+                  </span>
                 </div>
+
+                {/* JWO Request Number Selector (Fetched Live from Production Planner -> Create Job Work) */}
+                {(() => {
+                  const selectedJwo = jwManufacturingOrders.find(
+                    (m) => (m.jwoRequestNumber || m.moNumber || m.id) === jwOutForm.jwMoNumber
+                  );
+                  return (
+                    <div className="space-y-3">
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                        <label className="space-y-1">
+                          <span className="font-bold text-teal-900 block">JWO Request Number (from Production Planner)</span>
+                          <select
+                            value={jwOutForm.jwMoNumber}
+                            onChange={(e) => {
+                              const chosen = e.target.value;
+                              const req = jwManufacturingOrders.find(
+                                (m) => (m.jwoRequestNumber || m.moNumber || m.id) === chosen
+                              );
+                              if (!req) {
+                                setJwOutForm((prev) => ({ ...prev, jwMoNumber: '', dcNumber: '' }));
+                                return;
+                              }
+                              const firstLine = (req.lines && req.lines[0]) || (req.inputComponents && req.inputComponents[0]) || {};
+                              setJwOutForm((prev) => ({
+                                ...prev,
+                                jwMoNumber: chosen,
+                                dcNumber: req.dcNumber || req.dc_no || '',
+                                itemCode: firstLine.itemCode || req.outputItemCode || prev.itemCode,
+                                quantity: Number(req.plannedQuantity || firstLine.qty || firstLine.requiredQty || prev.quantity || 1),
+                                expectedReturnDate: req.expectedReturnDate || req.expectedCompletionDate || prev.expectedReturnDate,
+                                processName: req.processType || req.processName || prev.processName,
+                                remarks: req.processDescription || req.deliveryInstructions || prev.remarks
+                              }));
+                            }}
+                            className="w-full h-[40px] px-3 rounded-xl border border-teal-300 bg-teal-50/50 font-mono font-bold text-teal-950"
+                          >
+                            <option value="">-- Select JWO Request Number (or enter manually) --</option>
+                            {jwManufacturingOrders.map((m) => {
+                              const refNo = m.jwoRequestNumber || m.moNumber || m.id;
+                              return (
+                                <option key={refNo} value={refNo}>
+                                  {refNo} — {m.processType || m.processName} ({m.outputItemCode} × {m.plannedQuantity || 0}) [{m.status || 'PENDING'}]
+                                </option>
+                              );
+                            })}
+                          </select>
+                        </label>
+                        <label className="space-y-1">
+                          <span className="font-bold text-gray-600 block">DC Number (Auto-generated if blank)</span>
+                          <input
+                            type="text"
+                            placeholder="Auto: DC-26-XXXX (or keep Planner DC No)"
+                            value={jwOutForm.dcNumber}
+                            onChange={(e) => setJwOutForm({ ...jwOutForm, dcNumber: e.target.value })}
+                            className="w-full h-[40px] px-3 rounded-xl border border-gray-300 bg-white font-mono font-semibold"
+                          />
+                        </label>
+                      </div>
+
+                      {selectedJwo && (
+                        <div className="p-3.5 rounded-2xl bg-indigo-50/50 border border-indigo-200 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                          <div>
+                            <span className="text-[10px] font-bold uppercase text-indigo-700 block">Process &amp; Priority</span>
+                            <span className="font-bold text-gray-900">{selectedJwo.processType || selectedJwo.processName}</span>
+                            <span className="block text-[10px] text-gray-500">Priority: {selectedJwo.priority || 'Normal'}</span>
+                          </div>
+                          <div>
+                            <span className="text-[10px] font-bold uppercase text-indigo-700 block">Item &amp; Qty</span>
+                            <span className="font-mono font-bold text-gray-900">{selectedJwo.outputItemCode} × {selectedJwo.plannedQuantity || 0}</span>
+                            <span className="block text-[10px] text-gray-500">{selectedJwo.outputItemName}</span>
+                          </div>
+                          <div>
+                            <span className="text-[10px] font-bold uppercase text-indigo-700 block">Dispatch / Return</span>
+                            <span className="font-mono font-semibold text-gray-900">{selectedJwo.requestedDispatchDate || '—'} → {selectedJwo.expectedReturnDate || selectedJwo.expectedCompletionDate || '—'}</span>
+                            <span className="block text-[10px] text-gray-500">Ref MO: {selectedJwo.referenceMo || '—'}</span>
+                          </div>
+                          <div>
+                            <span className="text-[10px] font-bold uppercase text-indigo-700 block">Stage &amp; Notes</span>
+                            <span className="font-semibold text-gray-800">{selectedJwo.stageReference || '—'}</span>
+                            <span className="block text-[10px] text-gray-500 truncate" title={selectedJwo.processDescription || selectedJwo.deliveryInstructions}>
+                              {selectedJwo.processDescription || selectedJwo.deliveryInstructions || '—'}
+                            </span>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
                 {(() => {
                   const estQty = Math.max(0, Number(jwOutForm.quantity || 0));
                   const estLossPct = Math.max(0, Number(jwOutForm.allowedLossPct || 0));
@@ -4481,20 +4582,25 @@ export const StoresPortal = ({
                       return;
                     }
                     const avail = getOkstForItem(selItem.code || selItem.item_code);
-                    if (qty > avail) {
+                    if (!jwOutForm.jwMoNumber && qty > avail) {
                       setFeedback({ type: 'error', text: `Insufficient OKST stock (${avail}) for ${selItem.code || selItem.item_code}. Only OKST stock can go for Job Work.` });
                       return;
                     }
                     const res = dispatchJobWork({
+                      jwMoNumber: jwOutForm.jwMoNumber || undefined,
+                      dcNumber: jwOutForm.dcNumber?.trim() || undefined,
                       vendorId: selVen.code || selVen.id,
                       vendorName: selVen.name || selVen.partner_name,
                       processName: jwOutForm.processName || 'Outside Processing',
                       expectedReturnDate: jwOutForm.expectedReturnDate,
                       vehicleNumber: jwOutForm.vehicleNumber || 'KA-01-JW-01',
-                      remarks: jwOutForm.remarks || `Outward from Stores (${selItem.code || selItem.item_code} x ${qty}, Est ₹${Math.round(qty * Number(jwOutForm.unitRate || 0) * (1 + Number(jwOutForm.gstPct || 18) / 100))}, Loss ${jwOutForm.allowedLossPct || 0}%)`,
+                      remarks: jwOutForm.remarks || `Outward (${selItem.code || selItem.item_code} x ${qty}, Est ₹${Math.round(qty * Number(jwOutForm.unitRate || 0) * (1 + Number(jwOutForm.gstPct || 18) / 100))}, Loss ${jwOutForm.allowedLossPct || 0}%)`,
                       lines: [{ itemCode: selItem.code || selItem.item_code, itemName: selItem.name || selItem.item_name, quantity: qty }]
                     });
-                    setFeedback({ type: 'success', text: `Outward DC ${res?.dcNumber || 'created'} dispatched! ${selItem.code || selItem.item_code} × ${qty} moved to AT SUBCONTRACTOR (visible in Stores & CEO).` });
+                    if (jwOutForm.jwMoNumber && approveJwManufacturingOrder) {
+                      approveJwManufacturingOrder(jwOutForm.jwMoNumber);
+                    }
+                    setFeedback({ type: 'success', text: `Outward DC ${res?.dcNumber || 'created'} dispatched! ${selItem.code || selItem.item_code} × ${qty} moved to AT SUBCONTRACTOR (linked to ${jwOutForm.jwMoNumber || 'Direct DC'}).` });
                   }}
                   className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-8 gap-3 text-xs items-end"
                 >
@@ -4702,9 +4808,22 @@ export const StoresPortal = ({
                         supplierInvoiceNo: jwReturnForm.supplierInvoiceNo || `INV-JW-${Date.now().toString().slice(-4)}`,
                         remarks: jwReturnForm.remarks || `Job Work return against ${selectedDc.dcNumber} (Loss: ${jwReturnForm.lossQuantity || 0})`
                       });
+                      if (receiveJobWorkReturn) {
+                        receiveJobWorkReturn({
+                          dcNumber: selectedDc.dcNumber || selectedDc.id,
+                          dispatchId: selectedDc.id || selectedDc.dcNumber,
+                          grnNumber: res?.grn?.grnNumber,
+                          returnedQuantity: retQty,
+                          acceptedQuantity: 0,
+                          rejectedQuantity: 0,
+                          reworkQuantity: 0,
+                          vendorDcNo: jwReturnForm.supplierDcNo || `DC-RET-${Date.now().toString().slice(-4)}`,
+                          remarks: jwReturnForm.remarks || `Received via Stores GRN ${res?.grn?.grnNumber} — Pending IQC`
+                        });
+                      }
                       setFeedback({
                         type: 'success',
-                        text: `Job Work Return GRN ${res.grn.grnNumber} created and placed in Receipt (Pre-IQC) tagged JOB WORK RETURN (${selectedDc.dcNumber}). Open Receipt & GRN to send to IQC.`
+                        text: `Job Work Return GRN ${res.grn.grnNumber} created in Receipt (Pre-IQC) tagged JOB WORK RETURN (${selectedDc.dcNumber}) and synced live to Job Work Portal → JW returns!`
                       });
                       setActiveTab('grns');
                       setGrnCategoryTab('JOB_WORK');

@@ -101,6 +101,22 @@ export const SPEC_SAMPLE_USERS = [
     invitationStatus: "Accepted"
   },
   {
+    id: "EMP-013",
+    code: "JW-MGR-01",
+    name: "Subramanian Iyer",
+    email: "subbu.jw@sieme.com",
+    password: "Sieme@123",
+    phone: "+91 98450 50404",
+    department: "Subcontracting & Job Work",
+    role: "JOB_WORK_MANAGER",
+    reportingManager: "Executive Management (CEO)",
+    startDate: "2026-04-10",
+    status: "Active",
+    twoFactorEnabled: false,
+    lastSignIn: "21 Nov 2026, 10:00:00",
+    invitationStatus: "Accepted"
+  },
+  {
     id: "EMP-601",
     code: "EMP-601",
     name: "Sales Staff (sample)",

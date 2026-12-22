@@ -5647,13 +5647,79 @@ export const useErpStore = create((set, get) => ({
     }));
   },
 
-  issueMaterialRequisitionSlip: ({ slipId, rackScanned, issuedSerials = [] }) => {
+  issueMaterialRequisitionSlip: ({ slipId, rackScanned, issuedSerials = [], components = [] }) => {
     const slip = (get().materialRequisitions || []).find(s => s.id === slipId || s.slipNumber === slipId);
     if (!slip) throw new Error('Material Requisition Slip not found.');
     const currentEmp = get().currentEmployee;
     const timestamp = new Date().toISOString();
     const actor = currentEmp ? currentEmp.name : 'Stores Issuer';
     const qty = Number(slip.requestedQuantity || 1);
+
+    // Build per-item deduction map (all popup component lines if passed, else primary slip item)
+    const deductMap = new Map();
+    if (Array.isArray(components) && components.length > 0) {
+      components.forEach((c) => {
+        const codeU = String(c.itemCode || '').toUpperCase();
+        const cQty = Number(c.requiredQty ?? c.qty ?? 0);
+        if (codeU && cQty > 0) {
+          deductMap.set(codeU, (deductMap.get(codeU) || 0) + cQty);
+        }
+      });
+    }
+    const primaryCodeU = String(slip.itemCode || '').toUpperCase();
+    if (deductMap.size === 0 && primaryCodeU && qty > 0) {
+      deductMap.set(primaryCodeU, qty);
+    }
+
+    // Track serials to transition from OKST -> PRODUCTION WIP
+    const serialSet = new Set(issuedSerials);
+    const allComps = get().componentIdentities || [];
+    deductMap.forEach((needQty, codeU) => {
+      const alreadyPicked = allComps.filter(
+        (c) => serialSet.has(c.componentId) && String(c.itemCode || '').toUpperCase() === codeU
+      ).length;
+      const remainingToPick = Math.max(0, Math.floor(needQty) - alreadyPicked);
+      if (remainingToPick > 0) {
+        allComps
+          .filter(
+            (c) =>
+              String(c.itemCode || '').toUpperCase() === codeU &&
+              c.qualityStatus === 'OKST' &&
+              c.custodyLocation !== 'PRODUCTION' &&
+              c.custodyLocation !== 'JOB_WORKER' &&
+              c.lifecycleStatus !== 'WIP' &&
+              !serialSet.has(c.componentId)
+          )
+          .slice(0, remainingToPick)
+          .forEach((c) => serialSet.add(c.componentId));
+      }
+    });
+    const finalSerials = Array.from(serialSet);
+
+    const ledgerEntries = [];
+    const updatedItems = (get().items || []).map((it) => {
+      const codeU = String(it.code || it.item_code || '').toUpperCase();
+      if (!deductMap.has(codeU)) return it;
+      const deductQty = deductMap.get(codeU);
+      const prevStock = Number(it.currentStock ?? it.okstQty ?? 0);
+      const nextStock = Math.max(0, Math.round((prevStock - deductQty) * 100) / 100);
+      ledgerEntries.push({
+        ledger_id: `SL-${Date.now()}-${codeU}`,
+        id: `SL-${Date.now()}-${codeU}`,
+        date: timestamp,
+        item_code: it.code || it.item_code || codeU,
+        item_name: it.name || it.item_name || codeU,
+        transaction_type: 'MATERIAL_ISSUE',
+        reference_doc: slip.slipNumber,
+        from_location: rackScanned || slip.sourceRack || 'RCK-A-01',
+        to_location: `PRODUCTION_WIP (${slip.oaNo || slip.moNumber || 'FLOOR'})`,
+        qty_in: 0,
+        qty_out: deductQty,
+        balance_qty: nextStock,
+        recorded_by: actor
+      });
+      return hydrateItemMrpFields({ ...it, currentStock: nextStock, okstQty: nextStock });
+    });
 
     get()._updateAndSave((state) => ({
       materialRequisitions: (state.materialRequisitions || []).map((s) =>
@@ -5664,62 +5730,75 @@ export const useErpStore = create((set, get) => ({
               issuedQuantity: qty,
               issuedBy: actor,
               issuedAt: timestamp,
-              issuedSerials
+              issuedSerials: finalSerials
             }
           : s
       ),
-      componentIdentities: issuedSerials.length > 0
+      componentIdentities: finalSerials.length > 0
         ? (state.componentIdentities || []).map((c) =>
-            issuedSerials.includes(c.componentId)
+            serialSet.has(c.componentId)
               ? { ...c, custodyLocation: 'PRODUCTION', lifecycleStatus: 'WIP', currentRack: 'PRODUCTION_FLOOR' }
               : c
           )
         : state.componentIdentities,
-      items: (state.items || []).map((it) =>
-        String(it.code || it.item_code || '').toUpperCase() === String(slip.itemCode || '').toUpperCase()
-          ? hydrateItemMrpFields({ ...it, currentStock: Math.max(0, Number(it.currentStock ?? it.okstQty ?? 0) - qty) })
-          : it
-      ),
+      items: updatedItems,
+      batchBuckets: (state.batchBuckets || []).map((b) => {
+        const codeU = String(b.itemCode || '').toUpperCase();
+        if (!deductMap.has(codeU)) return b;
+        const okstBal = Number(b.buckets?.OKST || 0);
+        if (okstBal <= 0) return b;
+        const take = Math.min(okstBal, deductMap.get(codeU));
+        return {
+          ...b,
+          buckets: {
+            ...b.buckets,
+            OKST: Math.max(0, Math.round((okstBal - take) * 100) / 100),
+            WIP: Math.round((Number(b.buckets?.WIP || 0) + take) * 100) / 100
+          }
+        };
+      }),
       transactions: [
         {
           id: `TX-${Date.now()}`,
           transactionId: `TX-MRS-${Date.now()}`,
           materialId: slip.itemCode,
-          batchId: issuedSerials[0] || slip.slipNumber,
+          batchId: finalSerials[0] || slip.slipNumber,
           quantity: qty,
           uom: slip.uom || 'NOS',
           sourceLocation: rackScanned || slip.sourceRack || 'RCK-A-01',
-          destinationLocation: `PRODUCTION (${slip.moNumber || 'FLOOR'})`,
+          destinationLocation: `PRODUCTION (${slip.oaNo || slip.moNumber || 'FLOOR'})`,
           type: 'MATERIAL_ISSUE',
           qualityState: 'OKST',
           lifecycleState: 'WIP',
           employee: actor,
           timestamp,
           linkedDocument: slip.slipNumber,
-          remarks: `Issued ${qty} ${slip.uom || 'NOS'} of ${slip.itemCode} against ${slip.slipNumber}`
+          remarks: `Issued ${qty} ${slip.uom || 'NOS'} of ${slip.itemCode} against ${slip.slipNumber} — OKST stock deducted`
         },
         ...(state.transactions || [])
       ],
       stockLedger: [
-        {
-          ledger_id: `SL-${Date.now()}`,
-          id: `SL-${Date.now()}`,
-          date: timestamp,
-          item_code: slip.itemCode,
-          item_name: slip.itemName,
-          transaction_type: 'MATERIAL_ISSUE',
-          reference_doc: slip.slipNumber,
-          from_location: rackScanned || slip.sourceRack || 'RCK-A-01',
-          to_location: `PRODUCTION_WIP (${slip.moNumber || 'FLOOR'})`,
-          qty_in: 0,
-          qty_out: qty,
-          balance_qty: Math.max(0, ((state.stockLedger?.[0]?.balance_qty || qty) - qty)),
-          recorded_by: actor
-        },
+        ...(ledgerEntries.length > 0
+          ? ledgerEntries
+          : [{
+              ledger_id: `SL-${Date.now()}`,
+              id: `SL-${Date.now()}`,
+              date: timestamp,
+              item_code: slip.itemCode,
+              item_name: slip.itemName,
+              transaction_type: 'MATERIAL_ISSUE',
+              reference_doc: slip.slipNumber,
+              from_location: rackScanned || slip.sourceRack || 'RCK-A-01',
+              to_location: `PRODUCTION_WIP (${slip.oaNo || slip.moNumber || 'FLOOR'})`,
+              qty_in: 0,
+              qty_out: qty,
+              balance_qty: 0,
+              recorded_by: actor
+            }]),
         ...(state.stockLedger || [])
       ]
     }));
-    return { slipNumber: slip.slipNumber, status: 'ISSUED' };
+    return { slipNumber: slip.slipNumber, status: 'ISSUED', deductedItems: ledgerEntries.length };
   },
 
   issueMaterialToProduction: (issueData) => {
@@ -5945,35 +6024,92 @@ export const useErpStore = create((set, get) => ({
   createJwManufacturingOrder: (moData) => {
     const currentEmp = get().currentEmployee;
     const yearSuffix = new Date().getFullYear().toString().slice(-2);
-    const moNumber = `JWMO-${yearSuffix}-${String((get().jwManufacturingOrders?.length || 0) + 1).padStart(4, '0')}`;
-    
+    const moNumber = moData.jwoNumber || moData.moNumber || `JWO-${yearSuffix}-${String((get().jwManufacturingOrders?.length || 0) + 1).padStart(4, '0')}`;
+    const ts = new Date().toISOString();
+    const lines = Array.isArray(moData.lines) ? moData.lines : [];
+    const firstLine = lines[0] || {};
+    const totalQty = lines.length > 0
+      ? lines.reduce((sum, l) => sum + (Number(l.qty) || 0), 0)
+      : (Number(moData.plannedQuantity) || 10);
+    const totalCost = lines.reduce((sum, l) => sum + ((Number(l.qty) || 0) * (Number(l.rate) || 0)), 0);
+    const totalTax = lines.reduce((sum, l) => sum + ((Number(l.qty) || 0) * (Number(l.rate) || 0) * ((Number(l.taxPct) || 0) / 100)), 0);
+
     const newMo = {
       id: `JWMO-${Date.now()}`,
       moNumber,
+      jwoRequestNumber: moNumber,
+      dcNumber: moData.dcNumber || '',
+      dc_no: moData.dcNumber || '',
       vendorId: moData.vendorId || 'JW-01',
-      vendorName: moData.vendorName || 'Bangalore Die Cast Works',
-      outputItemCode: moData.outputItemCode || 'SA-100',
-      outputItemName: moData.outputItemName || 'Shaft with Rotor Sub-Assembly',
-      plannedQuantity: Number(moData.plannedQuantity) || 10,
-      rate: Number(moData.rate) || 150,
+      vendorName: moData.vendorName || 'Assigned by Job Work Team',
+      outputItemCode: moData.outputItemCode || firstLine.itemCode || 'SA-100',
+      outputItemName: moData.outputItemName || firstLine.itemName || 'Job Work Item',
+      plannedQuantity: totalQty,
+      rate: Number(moData.rate ?? firstLine.rate) || 0,
       currency: 'INR',
-      processName: moData.processName || 'Rotor Shrink-Fitting & Dynamic Shaft Balancing',
+      processName: moData.processName || moData.processType || 'CNC Machining',
+      processType: moData.processType || moData.processName || 'CNC Machining',
+      priority: moData.priority || 'Normal',
+      requestedDispatchDate: moData.requestedDispatchDate || ts.slice(0, 10),
+      expectedCompletionDate: moData.expectedCompletionDate || moData.expectedReturnDate || '2027-01-01',
+      expectedReturnDate: moData.expectedReturnDate || moData.expectedCompletionDate || '2027-01-01',
+      referenceMo: moData.referenceMo || '',
+      stageReference: moData.stageReference || '',
+      processDescription: moData.processDescription || '',
+      deliveryInstructions: moData.deliveryInstructions || '',
       targetRack: moData.targetRack || 'RCK-B-01',
-      status: 'APPROVED',
-      startDate: moData.startDate || new Date().toISOString().slice(0, 10),
-      expectedCompletionDate: moData.expectedCompletionDate || '2026-11-25',
-      inputComponents: moData.inputComponents || [
-        { itemCode: 'SH-100', itemName: 'Shaft Blank', requiredQty: Number(moData.plannedQuantity) || 10 },
-        { itemCode: 'RT-100', itemName: 'Rotor Core', requiredQty: Number(moData.plannedQuantity) || 10 }
-      ],
-      createdBy: currentEmp ? currentEmp.name : 'Job Work Manager',
-      createdAt: new Date().toISOString(),
-      approvedBy: currentEmp ? currentEmp.name : 'Job Work Manager',
-      approvedAt: new Date().toISOString()
+      status: moData.status || 'PENDING_APPROVAL',
+      sourceModule: moData.sourceModule || 'Production Planner',
+      startDate: moData.requestedDispatchDate || moData.startDate || ts.slice(0, 10),
+      lines,
+      totalCost,
+      totalTax,
+      grandTotal: totalCost + totalTax,
+      inputComponents: lines.length > 0
+        ? lines.map((l) => ({
+            itemCode: l.itemCode,
+            itemName: l.itemName || l.itemCode,
+            requiredQty: Number(l.qty) || 1,
+            rate: Number(l.rate) || 0,
+            allowedLossPct: Number(l.allowedLossPct) || 0,
+            taxPct: Number(l.taxPct) || 0,
+            processRef: l.processRef || ''
+          }))
+        : (moData.inputComponents || [
+            { itemCode: 'SH-100', itemName: 'Shaft Blank', requiredQty: Number(moData.plannedQuantity) || 10 }
+          ]),
+      createdBy: currentEmp ? `${currentEmp.name} (${currentEmp.role || 'Production Planner'})` : 'Production Planner',
+      createdAt: ts,
+      approvedBy: moData.status === 'APPROVED' ? (currentEmp ? currentEmp.name : 'Job Work Manager') : null,
+      approvedAt: moData.status === 'APPROVED' ? ts : null
     };
 
     get()._updateAndSave((state) => ({
-      jwManufacturingOrders: [newMo, ...(state.jwManufacturingOrders || [])]
+      jwManufacturingOrders: [newMo, ...(state.jwManufacturingOrders || [])],
+      notifications: [
+        {
+          id: `NOTIF-JW-${Date.now()}`,
+          department: 'Job Work',
+          targetRole: 'JOB_WORK_MANAGER',
+          title: 'New Job Work Request from Production',
+          message: `${newMo.moNumber} (${newMo.processType} · ${newMo.plannedQuantity} qty) submitted by ${newMo.createdBy} — Return by ${newMo.expectedReturnDate}.`,
+          timestamp: ts,
+          read: false
+        },
+        ...(state.notifications || [])
+      ],
+      auditLogs: [
+        {
+          id: `AUD-JW-${Date.now()}`,
+          action: 'SUBMIT_JOB_WORK_FROM_PRODUCTION',
+          module: 'Production',
+          documentId: newMo.moNumber,
+          details: `Submitted Job Work ${newMo.moNumber} (${newMo.processType}, ${lines.length || 1} line(s), Total ₹${newMo.grandTotal.toFixed(2)}) to Job Work Portal`,
+          actor: newMo.createdBy,
+          timestamp: ts
+        },
+        ...(state.auditLogs || [])
+      ]
     }));
 
     return newMo;

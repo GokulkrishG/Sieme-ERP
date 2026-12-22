@@ -98,6 +98,7 @@ export const QualityPortal = ({
     externalTab === 'okst' ? 'okst' : (externalTab === 'rjst' ? 'rjst' : (externalTab === 'reports' ? 'reports' : 'inspections'))
   );
   const [inspectionsSubTab, setInspectionsSubTab] = useState('pending'); // 'pending' | 'history'
+  const [iqcSourceFilter, setIqcSourceFilter] = useState('ALL'); // 'ALL' | 'PO' | 'JOB_WORK'
   const [rjstSubTab, setRjstSubTab] = useState('quarantine'); // 'quarantine' | 'returns' | 'scrap'
   const [activeReportId, setActiveReportId] = useState('qc_inspections');
   const [reportDateRange, setReportDateRange] = useState('Last 30 Days');
@@ -325,8 +326,17 @@ export const QualityPortal = ({
     const pieces = (pendingQC || []).map(p => ({ ...p, _kind: 'PIECE' }));
     const grns = (pendingGrns || []).map(g => ({ ...g, _kind: 'GRN' }));
     const jws = (pendingJwReturns || []).map(r => ({ ...r, _kind: 'JWR' }));
-    return [...pieces, ...grns, ...jws];
-  }, [pendingQC, pendingGrns, pendingJwReturns]);
+    const isJwRec = (rec) =>
+      rec._kind === 'JWR' ||
+      rec.source === 'JOB_WORK' ||
+      rec.inwardType === 'JOB_WORK' ||
+      rec.isJobWork === true ||
+      Boolean(rec.linkedDcNo);
+    const combined = [...pieces, ...grns, ...jws];
+    if (iqcSourceFilter === 'PO') return combined.filter(rec => !isJwRec(rec));
+    if (iqcSourceFilter === 'JOB_WORK') return combined.filter(rec => isJwRec(rec));
+    return combined;
+  }, [pendingQC, pendingGrns, pendingJwReturns, iqcSourceFilter]);
   const totalAwaitingPages = Math.max(1, Math.ceil(allPendingItems.length / IQC_PAGE_SIZE));
   const paginatedAwaiting = useMemo(() => {
     const start = (awaitingPage - 1) * IQC_PAGE_SIZE;
@@ -954,7 +964,29 @@ export const QualityPortal = ({
                 </div>
               </div>
 
-              {pendingQC.length === 0 && pendingGrns.length === 0 && pendingJwReturns.length === 0 ? (
+              {/* PO vs Job Work Source Filter Pills */}
+              <div className="flex items-center gap-2 flex-wrap mb-4">
+                {[
+                  { id: 'ALL', label: `All (${(pendingQC?.length || 0) + (pendingGrns?.length || 0) + (pendingJwReturns?.length || 0)})`, cls: 'bg-[#272727] text-white border-[#272727]' },
+                  { id: 'PO', label: `Against PO / Supplier GRN (${(pendingQC?.length || 0) + (pendingGrns?.filter(g => g.source !== 'JOB_WORK' && g.inwardType !== 'JOB_WORK' && !g.linkedDcNo).length || 0)})`, cls: 'bg-blue-700 text-white border-blue-700' },
+                  { id: 'JOB_WORK', label: `Against Job Work (DC Return) (${(pendingJwReturns?.length || 0) + (pendingGrns?.filter(g => g.source === 'JOB_WORK' || g.inwardType === 'JOB_WORK' || Boolean(g.linkedDcNo)).length || 0)})`, cls: 'bg-teal-700 text-white border-teal-700' }
+                ].map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => { setIqcSourceFilter(f.id); setAwaitingPage(1); }}
+                    className={`px-3.5 py-1.5 rounded-full text-xs font-bold border transition-all cursor-pointer ${
+                      iqcSourceFilter === f.id
+                        ? f.cls
+                        : 'bg-white text-gray-700 border-gray-200 hover:bg-gray-50'
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+
+              {allPendingItems.length === 0 ? (
                 <EmptyState
                   icon={ShieldCheck}
                   title="No Inspections Pending"

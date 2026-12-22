@@ -7,7 +7,7 @@ export const SECTIONS = [
   { id: 'inventory', name: 'Stores', path: '/inventory', defaultTab: 'putaway', icon: 'PackageCheck' },
   { id: 'traceability', name: 'Assembly', path: '/traceability', defaultTab: 'overview', icon: 'Boxes' },
   { id: 'production', name: 'Production', path: '/production', defaultTab: 'overview', icon: 'Factory' },
-  { id: 'job-work', name: 'Job Work', path: '/job-work', defaultTab: 'jw_mo', icon: 'Truck' },
+  { id: 'job-work', name: 'Job Work', path: '/job-work', defaultTab: 'send_jw', icon: 'Truck' },
   { id: 'sales', name: 'Sales', path: '/sales', defaultTab: 'orders', icon: 'Send' },
   { id: 'financial', name: 'Financial Exposure', path: '/financial', defaultTab: 'ppv', icon: 'IndianRupee' },
   { id: 'alerts', name: 'Open Alerts', path: '/alerts', defaultTab: 'shortages', icon: 'Bell' },
@@ -61,6 +61,7 @@ export const SECTION_TABS = {
     { id: 'overview', label: 'Overview' },
     { id: 'approvals', label: 'Approval queue' },
     { id: 'slips', label: 'Material requisition slips (MRS)' },
+    { id: 'issue_jobwork', label: 'Create Job Work' },
     { id: 'stages', label: 'Track OA Status' },
     { id: 'reports', label: 'Production reports' },
     { id: 'mrp_dashboard', label: 'MRP Overview' },
@@ -76,11 +77,9 @@ export const SECTION_TABS = {
     { id: 'mrp_checks', label: 'Acceptance Tests (25)' }
   ],
 
-  // 7. Job Work > JW manufacturing orders, JW material slips, Job work POs, Job work DCs, JW returns, Reports
+  // 7. Job Work > Send to Job Work (DC Out), Job work DCs, JW returns, Reports
   'job-work': [
-    { id: 'jw_mo', label: 'JW manufacturing orders' },
-    { id: 'jw_slips', label: 'JW material slips' },
-    { id: 'pos', label: 'Job work POs' },
+    { id: 'send_jw', label: 'Send to Job Work (DC Out)' },
     { id: 'dcs', label: 'Job work DCs' },
     { id: 'returns', label: 'JW returns' },
     { id: 'reports', label: 'Job Work reports' }

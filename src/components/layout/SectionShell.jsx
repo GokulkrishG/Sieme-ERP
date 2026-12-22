@@ -193,6 +193,10 @@ export const SECTION_METADATA = {
       title: 'Material Requisition Slips (MRS)',
       subtitle: 'Direct MRS requests approved by Production Manager, then issued from Stores OKST into 8-Stage Production'
     },
+    issue_jobwork: {
+      title: 'Create Job Work (Production → Job Work Portal)',
+      subtitle: 'Submit external Job Work requests with JWO Request Number, DC Number & component lines — synced live to the Job Work Portal'
+    },
     stages: {
       title: 'Track OA Status',
       subtitle: 'Track every Sales OA & issued pump items from Stores across all 8 stages — click any OA row to view its full item-wise stage status'
@@ -278,6 +282,10 @@ export const SECTION_METADATA = {
     dcs: {
       title: 'Delivery Challans (DCs Out)',
       subtitle: 'Printed outward gate passes, vehicle tracking & partner custody transfer'
+    },
+    send_jw: {
+      title: 'Send to Job Work (DC Out)',
+      subtitle: 'Select a JWO Request from Production Planner, estimate cost & loss, assign subcontractor, and dispatch an Outward Delivery Challan (DC)'
     },
     returns: {
       title: 'Inward Returns & Reconciliation (JWR)',
@@ -2877,6 +2885,37 @@ export const SectionShell = ({
                   </div>
                 )}
               </div>
+
+              {/* 3B. CREATE JOB WORK (Production Planner -> Job Work Portal) */}
+              {isProductionTeam && (
+                <div className="space-y-1">
+                  {isSidebarOpen && (
+                    <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-teal-700">
+                      Create Job Work
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => handleTabChange('issue_jobwork', 'all')}
+                    title="Create Job Work"
+                    className={`w-full flex items-center ${isSidebarOpen ? 'justify-between px-3' : 'justify-center px-2'} py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${
+                      activeTab === 'issue_jobwork'
+                        ? 'bg-teal-100 text-teal-950 font-bold shadow-2xs border border-teal-200'
+                        : 'text-gray-700 hover:bg-teal-50/70 hover:text-teal-900'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2 truncate">
+                      <Truck className="w-3.5 h-3.5 text-teal-700 shrink-0" />
+                      {isSidebarOpen && <span className="truncate font-semibold">Create Job Work</span>}
+                    </div>
+                    {isSidebarOpen && (
+                      <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-teal-50 text-teal-800 border border-teal-200 shrink-0">
+                        {(store.jwManufacturingOrders || []).length}
+                      </span>
+                    )}
+                  </button>
+                </div>
+              )}
 
               {/* 4. DELETED ITEMS (Production Manager Exclusive - Matching Purchase Manager) */}
               {isProductionManager && (

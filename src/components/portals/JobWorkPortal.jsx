@@ -116,11 +116,23 @@ export const JobWorkPortal = ({
   onOpenBackupModal, 
   onOpenTestGuide,
   isEmbedded = false,
-  externalTab = 'jw_mo',
+  externalTab = 'send_jw',
   externalFilter = 'ALL',
   onSelectTab
 }) => {
-  const [activeTab, setActiveTab] = useState(externalTab || 'jw_mo');
+  const [activeTab, setActiveTab] = useState(['jw_mo', 'jw_slips', 'pos'].includes(externalTab) ? 'send_jw' : (externalTab || 'send_jw'));
+  const [sendJwForm, setSendJwForm] = useState({
+    jwMoNumber: '',
+    dcNumber: '',
+    itemCode: '',
+    vendorId: '',
+    quantity: 5,
+    unitRate: 0,
+    allowedLossPct: 0,
+    gstPct: 0,
+    expectedReturnDate: new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10),
+    processDescription: ''
+  });
   const navigate = useNavigate();
   const [feedback, setFeedback] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
@@ -866,9 +878,7 @@ export const JobWorkPortal = ({
         <div className="max-w-[1720px] mx-auto px-4 sm:px-8">
           <div className="flex items-center gap-2 overflow-x-auto pb-2 border-b border-gray-200">
             {[
-              { id: 'jw_mo', label: 'JW Orders (MO)', icon: Layers },
-              { id: 'jw_slips', label: 'JW Material Slips', icon: FileText },
-              { id: 'pos', label: 'Job Work POs', icon: FileCheck },
+              { id: 'send_jw', label: 'Send to Job Work (DC Out)', icon: Truck },
               { id: 'dcs', label: 'DCs Out', icon: Truck },
               { id: 'returns', label: 'Returns & Reconciliation', icon: RotateCcw },
               { id: 'genealogy', label: 'Component Genealogy', icon: GitBranch },
@@ -942,6 +952,315 @@ export const JobWorkPortal = ({
             </div>
           </div>
         )}
+
+        {/* ======================================================== */}
+        {/* TAB 0: SEND TO JOB WORK (DC OUT) — ESTIMATOR + JWO WIRE  */}
+        {/* ======================================================== */}
+        {activeTab === 'send_jw' && (() => {
+          const getOkstForItem = (code) => {
+            const u = String(code || '').toUpperCase();
+            const it = items.find((i) => String(i.code || i.item_code || '').toUpperCase() === u);
+            if (it && (it.currentStock !== undefined || it.okstQty !== undefined)) {
+              return Math.max(0, Number(it.currentStock ?? it.okstQty ?? 0));
+            }
+            return componentIdentities.filter((c) => String(c.itemCode || '').toUpperCase() === u && c.qualityStatus === 'OKST' && c.custodyLocation !== 'PRODUCTION' && c.custodyLocation !== 'JOB_WORKER' && c.lifecycleStatus !== 'WIP').length;
+          };
+          const selectedJwo = jwManufacturingOrders.find(
+            (m) => (m.jwoRequestNumber || m.moNumber || m.id) === sendJwForm.jwMoNumber
+          );
+          const estQty = Math.max(0, Number(sendJwForm.quantity || 0));
+          const estLossPct = Math.max(0, Number(sendJwForm.allowedLossPct || 0));
+          const estLossQty = Math.round((estQty * estLossPct / 100) * 100) / 100;
+          const estNetReturn = Math.max(0, Math.round((estQty - estLossQty) * 100) / 100);
+          const estRate = Math.max(0, Number(sendJwForm.unitRate || 0));
+          const estSubtotal = Math.round(estQty * estRate * 100) / 100;
+          const estTax = Math.round(estSubtotal * (Number(sendJwForm.gstPct || 0) / 100) * 100) / 100;
+          const estTotal = Math.round((estSubtotal + estTax) * 100) / 100;
+
+          const vendorList = subcontractorVendors.length > 0 ? subcontractorVendors : vendors;
+
+          const handleDispatchOut = (e) => {
+            e.preventDefault();
+            const selItem = items.find((i) => (i.code || i.item_code) === sendJwForm.itemCode);
+            const selVen = vendorList.find((v) => (v.id || v.code) === sendJwForm.vendorId);
+            if (!sendJwForm.itemCode || !selVen || estQty <= 0) {
+              setFeedback({ type: 'error', text: 'Please select an item, subcontractor vendor, and valid quantity.' });
+              return;
+            }
+            const res = dispatchJobWork({
+              jwMoNumber: sendJwForm.jwMoNumber || undefined,
+              dcNumber: sendJwForm.dcNumber?.trim() || undefined,
+              vendorId: selVen.code || selVen.id,
+              vendorName: selVen.name || selVen.partner_name,
+              processName: sendJwForm.processDescription || selectedJwo?.processType || 'Outside Processing',
+              expectedReturnDate: sendJwForm.expectedReturnDate,
+              vehicleNumber: 'KA-01-JW-01',
+              remarks: sendJwForm.processDescription || `Outward DC (${sendJwForm.itemCode} x ${estQty}, Total ₹${estTotal.toFixed(2)}, Loss ${estLossPct}%)`,
+              lines: [{
+                itemCode: sendJwForm.itemCode,
+                itemName: selItem?.name || selItem?.item_name || selectedJwo?.outputItemName || sendJwForm.itemCode,
+                quantity: estQty
+              }]
+            });
+            if (sendJwForm.jwMoNumber && approveJwManufacturingOrder) {
+              approveJwManufacturingOrder(sendJwForm.jwMoNumber);
+            }
+            setFeedback({
+              type: 'success',
+              text: `Outward DC ${res?.dcNumber || 'created'} dispatched! ${sendJwForm.itemCode} × ${estQty} moved to AT SUBCONTRACTOR (Est. Total ₹${estTotal.toFixed(2)}).`
+            });
+            setSendJwForm((prev) => ({
+              ...prev,
+              jwMoNumber: '',
+              dcNumber: '',
+              itemCode: '',
+              vendorId: '',
+              unitRate: 0,
+              allowedLossPct: 0,
+              gstPct: 0,
+              processDescription: ''
+            }));
+          };
+
+          return (
+            <div className="space-y-6">
+              <div className="bg-white rounded-[28px] border border-[#EBEBEB] p-6 shadow-finsera space-y-5">
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-gray-100">
+                  <div>
+                    <h3 className="text-base font-extrabold text-gray-900">Job Work Cost &amp; Loss Estimator + Create Outward DC</h3>
+                    <p className="text-xs text-gray-500">
+                      Select a <strong>JWO Request Number</strong> from Production Planner to auto-fill details, enter subcontractor &amp; price, and click <strong>Dispatch DC Out</strong>.
+                    </p>
+                  </div>
+                  <span className="px-3 py-1 rounded-full bg-teal-50 text-teal-800 border border-teal-200 text-xs font-bold">
+                    {jwManufacturingOrders.length} JWO Request(s)
+                  </span>
+                </div>
+
+                {/* Live JWO Request Number Selector (Wired from Production Planner -> Create Job Work) */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                  <label className="space-y-1">
+                    <span className="font-bold text-teal-900 block">JWO Request Number (from Production Planner)</span>
+                    <select
+                      value={sendJwForm.jwMoNumber}
+                      onChange={(e) => {
+                        const chosen = e.target.value;
+                        const req = jwManufacturingOrders.find(
+                          (m) => (m.jwoRequestNumber || m.moNumber || m.id) === chosen
+                        );
+                        if (!req) {
+                          setSendJwForm((prev) => ({ ...prev, jwMoNumber: '', dcNumber: '' }));
+                          return;
+                        }
+                        const firstLine = (req.lines && req.lines[0]) || (req.inputComponents && req.inputComponents[0]) || {};
+                        setSendJwForm((prev) => ({
+                          ...prev,
+                          jwMoNumber: chosen,
+                          dcNumber: req.dcNumber || req.dc_no || '',
+                          itemCode: firstLine.itemCode || req.outputItemCode || '',
+                          quantity: Number(req.plannedQuantity || firstLine.qty || firstLine.requiredQty || 1),
+                          expectedReturnDate: req.expectedReturnDate || req.expectedCompletionDate || prev.expectedReturnDate,
+                          processDescription: req.processDescription || req.processType || req.processName || ''
+                        }));
+                      }}
+                      className="w-full h-[40px] px-3 rounded-xl border border-teal-300 bg-teal-50/50 font-mono font-bold text-teal-950"
+                    >
+                      <option value="">-- Select JWO Request Number --</option>
+                      {jwManufacturingOrders.map((m) => {
+                        const refNo = m.jwoRequestNumber || m.moNumber || m.id;
+                        return (
+                          <option key={refNo} value={refNo}>
+                            {refNo} — {m.processType || m.processName} ({m.outputItemCode} × {m.plannedQuantity || 0}) [{m.status || 'PENDING'}]
+                          </option>
+                        );
+                      })}
+                    </select>
+                  </label>
+                  <label className="space-y-1">
+                    <span className="font-bold text-gray-600 block">DC Number (Auto-generated if blank)</span>
+                    <input
+                      type="text"
+                      placeholder="Auto: DC-26-XXXX (or Planner DC No)"
+                      value={sendJwForm.dcNumber}
+                      onChange={(e) => setSendJwForm({ ...sendJwForm, dcNumber: e.target.value })}
+                      className="w-full h-[40px] px-3 rounded-xl border border-gray-300 bg-white font-mono font-semibold"
+                    />
+                  </label>
+                </div>
+
+                {/* Auto-filled JWO Request Details Card */}
+                {selectedJwo && (
+                  <div className="p-4 rounded-2xl bg-indigo-50/50 border border-indigo-200 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                    <div>
+                      <span className="text-[10px] font-bold uppercase text-indigo-700 block">Process &amp; Priority</span>
+                      <span className="font-bold text-gray-900">{selectedJwo.processType || selectedJwo.processName}</span>
+                      <span className="block text-[10px] text-gray-500">Priority: {selectedJwo.priority || 'Normal'}</span>
+                    </div>
+                    <div>
+                      <span className="text-[10px] font-bold uppercase text-indigo-700 block">Item &amp; Qty</span>
+                      <span className="font-mono font-bold text-gray-900">{selectedJwo.outputItemCode} × {selectedJwo.plannedQuantity || 0}</span>
+                      <span className="block text-[10px] text-gray-500">{selectedJwo.outputItemName}</span>
+                    </div>
+                    <div>
+                      <span className="text-[10px] font-bold uppercase text-indigo-700 block">Dispatch / Return</span>
+                      <span className="font-mono font-semibold text-gray-900">{selectedJwo.requestedDispatchDate || '—'} → {selectedJwo.expectedReturnDate || selectedJwo.expectedCompletionDate || '—'}</span>
+                      <span className="block text-[10px] text-gray-500">Ref MO: {selectedJwo.referenceMo || '—'}</span>
+                    </div>
+                    <div>
+                      <span className="text-[10px] font-bold uppercase text-indigo-700 block">Stage &amp; Notes</span>
+                      <span className="font-semibold text-gray-800">{selectedJwo.stageReference || '—'}</span>
+                      <span className="block text-[10px] text-gray-500 truncate">{selectedJwo.processDescription || selectedJwo.deliveryInstructions || '—'}</span>
+                    </div>
+                  </div>
+                )}
+
+                {/* 5-Card Live Estimator Strip (Exact Screenshot Layout) */}
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 p-4 rounded-2xl bg-gray-50 border border-gray-200 text-xs">
+                  <div>
+                    <span className="text-[10px] font-bold uppercase text-gray-500 block">DISPATCH QTY</span>
+                    <span className="text-base font-black text-gray-900">{estQty}</span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] font-bold uppercase text-gray-500 block">ALLOWED LOSS ({estLossPct}%)</span>
+                    <span className="text-base font-black text-amber-600">{estLossQty}</span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] font-bold uppercase text-gray-500 block">EXPECTED RETURN</span>
+                    <span className="text-base font-black text-emerald-700">{estNetReturn}</span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] font-bold uppercase text-gray-500 block">PROCESSING COST</span>
+                    <span className="text-base font-black font-mono text-gray-900">₹{estSubtotal.toFixed(2)}</span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] font-bold uppercase text-gray-500 block">EST. TOTAL (INCL. TAX)</span>
+                    <span className="text-base font-black font-mono text-emerald-700">₹{estTotal.toFixed(2)}</span>
+                  </div>
+                </div>
+
+                {/* Estimator Form (Exact Screenshot Fields) */}
+                <form onSubmit={handleDispatchOut} className="space-y-4 text-xs">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end">
+                    <label className="space-y-1 lg:col-span-3">
+                      <span className="font-bold text-gray-700 block">Item (OKST Only) <span className="text-rose-500">*</span></span>
+                      <select
+                        required
+                        value={sendJwForm.itemCode}
+                        onChange={(e) => setSendJwForm({ ...sendJwForm, itemCode: e.target.value })}
+                        className="w-full h-[40px] px-3 rounded-full border border-gray-300 bg-white font-medium"
+                      >
+                        <option value="">Select OKST stock...</option>
+                        {items.map((it) => {
+                          const code = it.code || it.item_code;
+                          return (
+                            <option key={code} value={code}>
+                              {code} — {it.name || it.item_name} (OKST: {getOkstForItem(code)})
+                            </option>
+                          );
+                        })}
+                      </select>
+                    </label>
+
+                    <label className="space-y-1 lg:col-span-2">
+                      <span className="font-bold text-gray-700 block">Subcontractor <span className="text-rose-500">*</span></span>
+                      <select
+                        required
+                        value={sendJwForm.vendorId}
+                        onChange={(e) => setSendJwForm({ ...sendJwForm, vendorId: e.target.value })}
+                        className="w-full h-[40px] px-3 rounded-full border border-gray-300 bg-white font-medium"
+                      >
+                        <option value="">Vendor...</option>
+                        {vendorList.map((v) => (
+                          <option key={v.id || v.code} value={v.id || v.code}>
+                            {v.name || v.partner_name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+
+                    <label className="space-y-1 lg:col-span-1">
+                      <span className="font-bold text-gray-700 block">Qty <span className="text-rose-500">*</span></span>
+                      <input
+                        type="number"
+                        min="1"
+                        required
+                        value={sendJwForm.quantity}
+                        onChange={(e) => setSendJwForm({ ...sendJwForm, quantity: Number(e.target.value || 0) })}
+                        className="w-full h-[40px] px-3 rounded-full border border-gray-300 bg-white font-mono font-bold"
+                      />
+                    </label>
+
+                    <label className="space-y-1 lg:col-span-2">
+                      <span className="font-bold text-gray-700 block">Rate (₹/unit)</span>
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        value={sendJwForm.unitRate}
+                        onChange={(e) => setSendJwForm({ ...sendJwForm, unitRate: Number(e.target.value || 0) })}
+                        className="w-full h-[40px] px-3 rounded-full border border-gray-300 bg-white font-mono"
+                      />
+                    </label>
+
+                    <div className="space-y-1 lg:col-span-2">
+                      <span className="font-bold text-gray-700 block">Loss % / Tax %</span>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        <input
+                          type="number"
+                          min="0"
+                          max="100"
+                          step="0.1"
+                          value={sendJwForm.allowedLossPct}
+                          onChange={(e) => setSendJwForm({ ...sendJwForm, allowedLossPct: Number(e.target.value || 0) })}
+                          className="w-full h-[40px] px-2.5 rounded-full border border-gray-300 bg-white font-mono"
+                          title="Allowed Loss %"
+                        />
+                        <input
+                          type="number"
+                          min="0"
+                          max="100"
+                          step="0.1"
+                          value={sendJwForm.gstPct}
+                          onChange={(e) => setSendJwForm({ ...sendJwForm, gstPct: Number(e.target.value || 0) })}
+                          className="w-full h-[40px] px-2.5 rounded-full border border-gray-300 bg-white font-mono"
+                          title="Tax %"
+                        />
+                      </div>
+                    </div>
+
+                    <label className="space-y-1 lg:col-span-2">
+                      <span className="font-bold text-gray-700 block">Expected Return <span className="text-rose-500">*</span></span>
+                      <input
+                        type="date"
+                        required
+                        value={sendJwForm.expectedReturnDate}
+                        onChange={(e) => setSendJwForm({ ...sendJwForm, expectedReturnDate: e.target.value })}
+                        className="w-full h-[40px] px-3 rounded-full border border-gray-300 bg-white font-mono"
+                      />
+                    </label>
+                  </div>
+
+                  <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+                    <input
+                      type="text"
+                      placeholder="Process description (e.g. CNC balancing, heat treatment)..."
+                      value={sendJwForm.processDescription}
+                      onChange={(e) => setSendJwForm({ ...sendJwForm, processDescription: e.target.value })}
+                      className="flex-1 h-[42px] px-4 rounded-full border border-gray-300 bg-white"
+                    />
+                    <button
+                      type="submit"
+                      className="h-[42px] px-6 rounded-full bg-emerald-700 hover:bg-emerald-800 text-white font-bold shadow-sm cursor-pointer inline-flex items-center justify-center gap-2 shrink-0"
+                    >
+                      <Truck className="w-4 h-4" />
+                      <span>Dispatch DC Out</span>
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          );
+        })()}
 
         {/* ======================================================== */}
         {/* TAB 1: JOB WORK ORDERS (JW MO) */}
