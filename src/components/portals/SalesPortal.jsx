@@ -247,6 +247,8 @@ export const SalesPortal = ({
   const customers = useErpStore((s) => s.customers) || [];
   const salesOrders = useErpStore((s) => s.salesOrders) || [];
   const salesDispatches = useErpStore((s) => s.salesDispatches) || [];
+  const materialRequisitions = useErpStore((s) => s.materialRequisitions) || [];
+  const assemblies = useErpStore((s) => s.assemblies) || [];
   const oaForecasts = useErpStore((s) => s.oaForecasts) || [];
   const items = useErpStore((s) => s.items) || [];
   const finishedGoods = useErpStore((s) => s.finishedGoods) || [];
@@ -258,6 +260,7 @@ export const SalesPortal = ({
   const updateSalesOrder = useErpStore((s) => s.updateSalesOrder);
   const approveSalesOrder = useErpStore((s) => s.approveSalesOrder);
   const deleteSalesOrder = useErpStore((s) => s.deleteSalesOrder);
+  const createDispatch = useErpStore((s) => s.createDispatch);
   const approveDispatch = useErpStore((s) => s.approveDispatch);
   const saveOaForecastEntry = useErpStore((s) => s.saveOaForecastEntry);
   const deleteOaForecastEntry = useErpStore((s) => s.deleteOaForecastEntry);
@@ -281,6 +284,22 @@ export const SalesPortal = ({
   const [selectedRecord, setSelectedRecord] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [editFormData, setEditFormData] = useState(null);
+  const [isCreateDispatchModalOpen, setIsCreateDispatchModalOpen] = useState(false);
+  const [dispatchForm, setDispatchForm] = useState({
+    selectedKey: '',
+    oaNo: '',
+    soNo: '',
+    customerName: '',
+    itemCode: '',
+    itemName: '',
+    qty: 1,
+    dispatchDate: new Date().toISOString().slice(0, 10),
+    transporter: '',
+    vehicleNo: '',
+    lrNo: '',
+    packingType: 'Wooden Crate',
+    remarks: ''
+  });
 
   // Finished Good Pump Items catalog
   const fgPumpItems = useMemo(() => {
@@ -888,14 +907,25 @@ export const SalesPortal = ({
                 <span className="hidden sm:inline">Export Excel</span>
               </button>
 
-              <button
-                type="button"
-                onClick={() => setModalType('oa-form')}
-                className="px-4 py-2 bg-gradient-to-r from-[#7C3AED] to-[#9333EA] text-white rounded-full text-xs font-bold hover:opacity-95 transition-all flex items-center gap-1.5 shadow-md active:scale-95 shrink-0 cursor-pointer"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Create Order Acknowledgement (OA)</span>
-              </button>
+              {activeTab === 'dispatch' ? (
+                <button
+                  type="button"
+                  onClick={() => setIsCreateDispatchModalOpen(true)}
+                  className="px-4 py-2 bg-gradient-to-r from-emerald-600 to-emerald-700 text-white rounded-full text-xs font-bold hover:opacity-95 transition-all flex items-center gap-1.5 shadow-md active:scale-95 shrink-0 cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Create Dispatch</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setModalType('oa-form')}
+                  className="px-4 py-2 bg-gradient-to-r from-[#7C3AED] to-[#9333EA] text-white rounded-full text-xs font-bold hover:opacity-95 transition-all flex items-center gap-1.5 shadow-md active:scale-95 shrink-0 cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Create Order Acknowledgement (OA)</span>
+                </button>
+              )}
             </div>
           </div>
 
@@ -1782,6 +1812,7 @@ export const SalesPortal = ({
                   </tbody>
                 </table>
               </div>
+
             </div>
           </div>
         )}
@@ -1819,14 +1850,76 @@ export const SalesPortal = ({
             ].some((val) => String(val || '').toLowerCase().includes(q));
           });
 
+          // Build OA-based dispatch tracker combining Sales OAs, Production Stages (1–8) & Assembly completion
+          const confirmedOasForDispatch = salesOrders.filter((so) => {
+            const st = String(so.status || '').toUpperCase();
+            return ['CONFIRMED', 'APPROVED', 'PARTIALLY DISPATCHED', 'COMPLETED', 'OPEN'].includes(st) ||
+              String(so.oa_status || '').toUpperCase().includes('ACKNOWLEDGED');
+          });
+          const oaDispatchRows = confirmedOasForDispatch
+            .map((so) => {
+              const oaNo = so.oa_no || so.oaNumber || so.so_no || so.id;
+              const soNo = so.so_no || oaNo;
+              const fgCode = so.item_code || so.productCode || 'FT-1530-ASM';
+              const oaMrs = materialRequisitions.filter((m) => {
+                const ref = String(m.oaNo || m.moNumber || '').toUpperCase();
+                return ref === String(oaNo).toUpperCase() || ref === String(soNo).toUpperCase();
+              });
+              const stage8Done = oaMrs.some(
+                (m) => Number(m.currentStage || 0) >= 8 || String(m.stageStatus || '').toUpperCase() === 'COMPLETED'
+              );
+              const maxStage = oaMrs.reduce((mx, m) => Math.max(mx, Number(m.currentStage || 1)), 0);
+              const matchingAssemblies = assemblies.filter(
+                (a) =>
+                  String(a.oaNo || '').toUpperCase() === String(oaNo).toUpperCase() ||
+                  (a.moNumber && oaMrs.some((m) => m.moNumber && m.moNumber === a.moNumber))
+              );
+              const assemblyDone = matchingAssemblies.length > 0 || stage8Done;
+              const linkedDc = salesDispatches.find(
+                (d) =>
+                  String(d.oaNo || '').toUpperCase() === String(oaNo).toUpperCase() ||
+                  String(d.so_no || '').toUpperCase() === String(oaNo).toUpperCase() ||
+                  String(d.so_no || '').toUpperCase() === String(soNo).toUpperCase()
+              );
+              const isShipped =
+                String(so.status || '').toUpperCase() === 'COMPLETED' ||
+                (linkedDc && isDispatchedStatus(linkedDc));
+              const isReadyToShip = !isShipped && (stage8Done || (linkedDc && isReadyStatus(linkedDc)) || assemblyDone);
+              return {
+                oaNo,
+                soNo,
+                so,
+                fgCode,
+                fgName: so.productModel || so.item_name || fgCode,
+                customerName: so.customerName || so.customer_name || 'Customer',
+                qty: Number(so.orderedQuantity || so.qty || 1),
+                dueDate: so.delivery_date || '—',
+                stageLabel: stage8Done ? 'Stage 8/8 Completed' : oaMrs.length > 0 ? `Stage ${maxStage}/8 In Progress` : 'Not Started',
+                stage8Done,
+                assemblyDone,
+                assemblyCount: matchingAssemblies.length,
+                linkedDc,
+                isShipped,
+                isReadyToShip
+              };
+            })
+            .filter((row) => {
+              if (!row.stage8Done) return false;
+              if (!q) return true;
+              return [row.oaNo, row.soNo, row.customerName, row.fgCode, row.fgName].some((v) =>
+                String(v || '').toLowerCase().includes(q)
+              );
+            });
+          const readyOaCount = oaDispatchRows.filter((r) => r.isReadyToShip).length;
+
           return (
             <div className="space-y-5">
               {/* Summary KPIs */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div className="p-4 rounded-2xl bg-emerald-50/70 border border-emerald-200">
-                  <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-700">Ready from Production Stage 8</div>
-                  <div className="text-2xl font-black font-mono text-emerald-900 mt-1">{readyCount}</div>
-                  <div className="text-[11px] text-emerald-700 mt-0.5">Auto-transferred upon Stage 8 completion</div>
+                  <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-700">Ready from Production Stage 8 / Assembly</div>
+                  <div className="text-2xl font-black font-mono text-emerald-900 mt-1">{Math.max(readyCount, readyOaCount)}</div>
+                  <div className="text-[11px] text-emerald-700 mt-0.5">OA-linked units ready to dispatch</div>
                 </div>
                 <div className="p-4 rounded-2xl bg-amber-50/70 border border-amber-200">
                   <div className="text-[10px] font-bold uppercase tracking-wider text-amber-700">Prepared / Pending</div>
@@ -1840,27 +1933,37 @@ export const SalesPortal = ({
                 </div>
               </div>
 
-              {/* Filter Pills */}
-              <div className="flex items-center gap-2 flex-wrap">
-                {[
-                  { id: 'ALL', label: `All (${salesDispatches.length})` },
-                  { id: 'READY', label: `Ready from Stage 8 (${readyCount})` },
-                  { id: 'PREPARED', label: `Prepared (${preparedCount})` },
-                  { id: 'DISPATCHED', label: `Dispatched (${dispatchedCount})` }
-                ].map((f) => (
-                  <button
-                    key={f.id}
-                    type="button"
-                    onClick={() => setDispatchFilter(f.id)}
-                    className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer border ${
-                      dispatchFilter === f.id
-                        ? 'bg-[#272727] text-white border-[#272727]'
-                        : 'bg-white text-gray-700 border-gray-200 hover:bg-gray-50'
-                    }`}
-                  >
-                    {f.label}
-                  </button>
-                ))}
+              {/* Single Unified Filter & Action Bar */}
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2 flex-wrap">
+                  {[
+                    { id: 'ALL', label: `All (${salesDispatches.length})` },
+                    { id: 'READY', label: `Ready from Stage 8 (${readyCount})` },
+                    { id: 'PREPARED', label: `Prepared (${preparedCount})` },
+                    { id: 'DISPATCHED', label: `Dispatched (${dispatchedCount})` }
+                  ].map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => setDispatchFilter(f.id)}
+                      className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer border ${
+                        dispatchFilter === f.id
+                          ? 'bg-[#272727] text-white border-[#272727]'
+                          : 'bg-white text-gray-700 border-gray-200 hover:bg-gray-50'
+                      }`}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsCreateDispatchModalOpen(true)}
+                  className="px-4 py-1.5 rounded-full bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shadow-2xs"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Create Dispatch</span>
+                </button>
               </div>
 
               {/* Dispatch Table */}
@@ -1956,6 +2059,300 @@ export const SalesPortal = ({
                   </tbody>
                 </table>
               </div>
+
+              {/* =============================================================== */}
+              {/* MODAL: CREATE DISPATCH (STAGE-8 COMPLETED FG ITEMS ONLY)        */}
+              {/* =============================================================== */}
+              {isCreateDispatchModalOpen && (() => {
+                // Build strictly Stage-8 completed FG options (from OA Queue + Stage-8 auto-transferred DCs)
+                const stage8Options = [];
+                const seenOptKeys = new Set();
+
+                oaDispatchRows
+                  .filter((r) => r.stage8Done && !r.isShipped)
+                  .forEach((r) => {
+                    const key = `OA:${r.oaNo}`;
+                    seenOptKeys.add(key);
+                    stage8Options.push({
+                      key,
+                      label: `${r.fgCode} — ${r.fgName} (${r.oaNo} · ${r.qty} Nos)`,
+                      oaNo: r.oaNo,
+                      soNo: r.soNo,
+                      customerName: r.customerName,
+                      itemCode: r.fgCode,
+                      itemName: r.fgName,
+                      qty: r.qty,
+                      dueDate: r.dueDate,
+                      linkedDc: r.linkedDc || null,
+                      so: r.so || null
+                    });
+                  });
+
+                salesDispatches
+                  .filter((d) => d.sourceType === 'PRODUCTION_STAGE_8' && !isDispatchedStatus(d))
+                  .forEach((d) => {
+                    const dcNo = d.dispatch_no || d.dcNumber || d.id;
+                    const key = `DC:${dcNo}`;
+                    if (seenOptKeys.has(key)) return;
+                    if (d.oaNo && seenOptKeys.has(`OA:${d.oaNo}`)) return;
+                    seenOptKeys.add(key);
+                    stage8Options.push({
+                      key,
+                      label: `${d.item_code || 'FG'} — ${d.item_name || 'Finished Pump'} (Stage 8 · ${d.sourceMrsNumber || dcNo} · ${Number(d.total_qty || 1)} ${d.uom || 'NOS'})`,
+                      oaNo: d.oaNo || d.so_no || '',
+                      soNo: d.so_no || d.sales_order_id || '',
+                      customerName: d.customerName || 'Sales Dispatch Queue',
+                      itemCode: d.item_code || 'FT-1530-ASM',
+                      itemName: d.item_name || 'Finished Pump Unit',
+                      qty: Number(d.total_qty || 1),
+                      dueDate: String(d.stage8CompletedAt || d.dispatch_date || '').slice(0, 10),
+                      linkedDc: d,
+                      so: null
+                    });
+                  });
+
+                const selectedOpt = stage8Options.find((o) => o.key === dispatchForm.selectedKey) || null;
+
+                const handleCreateDispatchSubmit = (e) => {
+                  e.preventDefault();
+                  if (!selectedOpt) {
+                    setFeedback({ type: 'error', text: 'Please select a Stage-8 completed FG item to dispatch.' });
+                    return;
+                  }
+                  const qtyVal = Math.max(1, Number(dispatchForm.qty || selectedOpt.qty || 1));
+                  if (selectedOpt.linkedDc) {
+                    const dcNo = selectedOpt.linkedDc.dispatch_no || selectedOpt.linkedDc.dcNumber || selectedOpt.linkedDc.id;
+                    approveDispatch(dcNo);
+                    setFeedback({
+                      type: 'success',
+                      text: `Dispatch ${dcNo} confirmed for ${selectedOpt.itemCode} (${qtyVal} Nos) — Status: Dispatched!`
+                    });
+                  } else {
+                    const created = createDispatch({
+                      so_no: selectedOpt.soNo || selectedOpt.oaNo,
+                      oaNo: selectedOpt.oaNo,
+                      customer_id: selectedOpt.so?.customer_id,
+                      customer_code: selectedOpt.so?.customer_code,
+                      customerName: dispatchForm.customerName || selectedOpt.customerName,
+                      item_code: selectedOpt.itemCode,
+                      item_name: selectedOpt.itemName,
+                      total_qty: qtyVal,
+                      dispatch_date: dispatchForm.dispatchDate,
+                      transporter: dispatchForm.transporter || 'Standard Logistics',
+                      vehicle_no: dispatchForm.vehicleNo || 'TBD',
+                      lr_tracking_no: dispatchForm.lrNo || undefined,
+                      packing_type: dispatchForm.packingType || 'Wooden Crate',
+                      status: 'Dispatched',
+                      remarks: dispatchForm.remarks || `Dispatched Stage-8 completed FG (${selectedOpt.itemCode})`
+                    });
+                    approveDispatch(created.dispatch_no || created.dcNumber || created.id);
+                    setFeedback({
+                      type: 'success',
+                      text: `Dispatch ${created.dispatch_no} created & dispatched for ${selectedOpt.itemCode} (${qtyVal} Nos)!`
+                    });
+                  }
+                  setIsCreateDispatchModalOpen(false);
+                  setDispatchForm({
+                    selectedKey: '',
+                    oaNo: '',
+                    soNo: '',
+                    customerName: '',
+                    itemCode: '',
+                    itemName: '',
+                    qty: 1,
+                    dispatchDate: new Date().toISOString().slice(0, 10),
+                    transporter: '',
+                    vehicleNo: '',
+                    lrNo: '',
+                    packingType: 'Wooden Crate',
+                    remarks: ''
+                  });
+                };
+
+                return (
+                  <div
+                    className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4"
+                    onClick={() => setIsCreateDispatchModalOpen(false)}
+                  >
+                    <div
+                      className="bg-white rounded-3xl max-w-2xl w-full shadow-2xl border border-gray-200 max-h-[90vh] overflow-y-auto p-6 space-y-5"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <div className="flex items-start justify-between border-b border-gray-100 pb-3">
+                        <div>
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700">Sales · Stage 8 Completed FG Only</span>
+                          <h3 className="text-lg font-black text-gray-900">Create Dispatch</h3>
+                          <p className="text-xs text-gray-500 mt-0.5">
+                            Only finished goods that have completed all <strong>8 Production Stages</strong> appear in the dropdown below.
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setIsCreateDispatchModalOpen(false)}
+                          className="p-2 rounded-full hover:bg-gray-100 text-gray-500 cursor-pointer"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      </div>
+
+                      <form onSubmit={handleCreateDispatchSubmit} className="space-y-4 text-xs">
+                        <div>
+                          <label className="block font-bold text-gray-700 mb-1">
+                            Stage-8 Completed FG Item / OA <span className="text-rose-500">*</span>
+                          </label>
+                          <select
+                            required
+                            value={dispatchForm.selectedKey}
+                            onChange={(e) => {
+                              const k = e.target.value;
+                              const opt = stage8Options.find((o) => o.key === k);
+                              if (!opt) {
+                                setDispatchForm((prev) => ({ ...prev, selectedKey: '', oaNo: '', soNo: '', customerName: '', itemCode: '', itemName: '', qty: 1 }));
+                                return;
+                              }
+                              setDispatchForm((prev) => ({
+                                ...prev,
+                                selectedKey: k,
+                                oaNo: opt.oaNo,
+                                soNo: opt.soNo,
+                                customerName: opt.customerName,
+                                itemCode: opt.itemCode,
+                                itemName: opt.itemName,
+                                qty: opt.qty
+                              }));
+                            }}
+                            className="w-full px-3.5 py-2.5 rounded-xl border border-emerald-300 bg-emerald-50/40 font-semibold text-gray-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                          >
+                            <option value="">
+                              {stage8Options.length === 0
+                                ? '-- No Stage-8 Completed FG Items Available --'
+                                : `-- Select Stage-8 Completed FG (${stage8Options.length} Ready) --`}
+                            </option>
+                            {stage8Options.map((opt) => (
+                              <option key={opt.key} value={opt.key}>
+                                {opt.label}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        {selectedOpt && (
+                          <div className="p-3.5 rounded-2xl bg-emerald-50/60 border border-emerald-200 grid grid-cols-2 sm:grid-cols-4 gap-3">
+                            <div>
+                              <span className="text-[10px] font-bold uppercase text-emerald-700 block">OA / Ref</span>
+                              <span className="font-mono font-bold text-gray-900">{selectedOpt.oaNo || '—'}</span>
+                            </div>
+                            <div>
+                              <span className="text-[10px] font-bold uppercase text-emerald-700 block">Customer</span>
+                              <span className="font-semibold text-gray-900">{selectedOpt.customerName}</span>
+                            </div>
+                            <div>
+                              <span className="text-[10px] font-bold uppercase text-emerald-700 block">FG Item</span>
+                              <span className="font-mono font-bold text-purple-900">{selectedOpt.itemCode}</span>
+                            </div>
+                            <div>
+                              <span className="text-[10px] font-bold uppercase text-emerald-700 block">Ready Qty</span>
+                              <span className="font-mono font-black text-emerald-900">{selectedOpt.qty} Nos</span>
+                            </div>
+                          </div>
+                        )}
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          <label className="space-y-1">
+                            <span className="font-bold text-gray-700 block">Dispatch Qty *</span>
+                            <input
+                              type="number"
+                              min="1"
+                              required
+                              value={dispatchForm.qty}
+                              onChange={(e) => setDispatchForm({ ...dispatchForm, qty: Number(e.target.value || 1) })}
+                              className="w-full px-3 py-2 rounded-xl border border-gray-300 bg-white font-mono font-bold"
+                            />
+                          </label>
+                          <label className="space-y-1">
+                            <span className="font-bold text-gray-700 block">Dispatch Date *</span>
+                            <input
+                              type="date"
+                              required
+                              value={dispatchForm.dispatchDate}
+                              onChange={(e) => setDispatchForm({ ...dispatchForm, dispatchDate: e.target.value })}
+                              className="w-full px-3 py-2 rounded-xl border border-gray-300 bg-white font-mono"
+                            />
+                          </label>
+                          <label className="space-y-1">
+                            <span className="font-bold text-gray-700 block">Transporter / Courier</span>
+                            <input
+                              type="text"
+                              placeholder="e.g. VRL Logistics"
+                              value={dispatchForm.transporter}
+                              onChange={(e) => setDispatchForm({ ...dispatchForm, transporter: e.target.value })}
+                              className="w-full px-3 py-2 rounded-xl border border-gray-300 bg-white"
+                            />
+                          </label>
+                          <label className="space-y-1">
+                            <span className="font-bold text-gray-700 block">Vehicle No</span>
+                            <input
+                              type="text"
+                              placeholder="e.g. KA-01-AB-1234"
+                              value={dispatchForm.vehicleNo}
+                              onChange={(e) => setDispatchForm({ ...dispatchForm, vehicleNo: e.target.value })}
+                              className="w-full px-3 py-2 rounded-xl border border-gray-300 bg-white font-mono"
+                            />
+                          </label>
+                          <label className="space-y-1">
+                            <span className="font-bold text-gray-700 block">LR / Tracking No</span>
+                            <input
+                              type="text"
+                              placeholder="Auto-generated if blank"
+                              value={dispatchForm.lrNo}
+                              onChange={(e) => setDispatchForm({ ...dispatchForm, lrNo: e.target.value })}
+                              className="w-full px-3 py-2 rounded-xl border border-gray-300 bg-white font-mono"
+                            />
+                          </label>
+                          <label className="space-y-1">
+                            <span className="font-bold text-gray-700 block">Packing Type</span>
+                            <input
+                              type="text"
+                              value={dispatchForm.packingType}
+                              onChange={(e) => setDispatchForm({ ...dispatchForm, packingType: e.target.value })}
+                              className="w-full px-3 py-2 rounded-xl border border-gray-300 bg-white"
+                            />
+                          </label>
+                        </div>
+
+                        <label className="space-y-1 block">
+                          <span className="font-bold text-gray-700 block">Remarks</span>
+                          <textarea
+                            rows={2}
+                            placeholder="Delivery instructions or notes..."
+                            value={dispatchForm.remarks}
+                            onChange={(e) => setDispatchForm({ ...dispatchForm, remarks: e.target.value })}
+                            className="w-full px-3 py-2 rounded-xl border border-gray-300 bg-white"
+                          />
+                        </label>
+
+                        <div className="flex justify-end gap-2 pt-3 border-t border-gray-100">
+                          <button
+                            type="button"
+                            onClick={() => setIsCreateDispatchModalOpen(false)}
+                            className="px-4 py-2 rounded-full border border-gray-300 text-gray-700 font-bold hover:bg-gray-50 cursor-pointer"
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="submit"
+                            disabled={!selectedOpt}
+                            className="px-5 py-2 rounded-full bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold cursor-pointer inline-flex items-center gap-1.5"
+                          >
+                            <Truck className="w-3.5 h-3.5" />
+                            <span>Confirm &amp; Dispatch</span>
+                          </button>
+                        </div>
+                      </form>
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
           );
         })()}

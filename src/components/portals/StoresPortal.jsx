@@ -1597,7 +1597,7 @@ export const StoresPortal = ({
                                 <span className="text-[10px] text-gray-400 uppercase font-bold block">Dispatched Part {idx + 1}</span>
                                 <div className="font-mono font-bold text-xs text-gray-900 mt-0.5">{item.itemCode}</div>
                                 <div className="text-[11px] text-gray-600 truncate">{item.itemName}</div>
-                                <div className="text-[10px] font-mono font-bold text-blue-700 mt-1">Dispatched: {item.quantity || receiveForm.quantity} NOS</div>
+                                <div className="text-[10px] font-mono font-bold text-blue-700 mt-1">Ordered / Sent: {item.quantity || selectedDc.quantity || selectedDc.totalPieces || receiveForm.quantity} NOS</div>
                               </div>
                             ))}
                           </div>
@@ -1639,22 +1639,39 @@ export const StoresPortal = ({
                               </span>
                             </div>
 
-                            <div>
-                              <label className="block text-xs font-semibold text-gray-700 mb-1 flex items-center justify-between">
-                                <span>Inward Received Quantity (NOS) *</span>
-                                <span className="text-[10px] text-purple-700 font-bold">Assembly Inward</span>
-                              </label>
-                              <input
-                                type="number"
-                                min="1"
-                                required
-                                value={receiveForm.quantity}
-                                onChange={(e) => setReceiveForm({ ...receiveForm, quantity: Number(e.target.value) })}
-                                className="w-full px-3.5 py-2.5 bg-white border border-gray-300 rounded-xl text-xs font-bold text-[#272727] focus:outline-none focus:border-[#272727]"
-                              />
-                              <span className="text-[10px] text-gray-500 mt-0.5 block">
-                                Physical quantity arrived at Stores dock.
-                              </span>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                              <div>
+                                <label className="block text-xs font-semibold text-gray-700 mb-1">
+                                  Ordered / Dispatched Qty (DC)
+                                </label>
+                                <div className="w-full px-3.5 py-2.5 bg-gray-100 border border-gray-300 rounded-xl text-xs font-mono font-black text-gray-800 flex items-center justify-between">
+                                  <span>{Number(selectedDc.quantity || selectedDc.totalPieces || receiveForm.quantity || 0)} NOS</span>
+                                  <span className="text-[10px] font-bold text-gray-500 flex items-center gap-1"><Lock className="w-3 h-3" /> DC Qty</span>
+                                </div>
+                                <span className="text-[10px] text-gray-500 mt-0.5 block">
+                                  Quantity sent out on DC #{selectedDc.dcNumber}.
+                                </span>
+                              </div>
+
+                              <div>
+                                <label className="block text-xs font-semibold text-gray-700 mb-1 flex items-center justify-between">
+                                  <span>Received Return Qty (NOS) *</span>
+                                  <span className="text-[10px] text-purple-700 font-bold">
+                                    Bal: {Math.max(0, Number(selectedDc.quantity || selectedDc.totalPieces || 0) - Number(receiveForm.quantity || 0))} NOS
+                                  </span>
+                                </label>
+                                <input
+                                  type="number"
+                                  min="1"
+                                  required
+                                  value={receiveForm.quantity}
+                                  onChange={(e) => setReceiveForm({ ...receiveForm, quantity: Number(e.target.value) })}
+                                  className="w-full px-3.5 py-2.5 bg-white border border-gray-300 rounded-xl text-xs font-bold text-[#272727] focus:outline-none focus:border-[#272727]"
+                                />
+                                <span className="text-[10px] text-gray-500 mt-0.5 block">
+                                  Physical processed qty returned from subcontractor.
+                                </span>
+                              </div>
                             </div>
                           </div>
                         </div>

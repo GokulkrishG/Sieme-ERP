@@ -335,7 +335,6 @@ export const ProductionPortal = ({
   const [selectedStageFilter, setSelectedStageFilter] = useState('ALL'); // 'ALL' | 1..8
   const [selectedTrackSlip, setSelectedTrackSlip] = useState(null);
   const [jwForm, setJwForm] = useState({
-    dcNumber: '',
     processType: 'CNC Machining',
     priority: 'Normal',
     requestedDispatchDate: '',
@@ -3345,7 +3344,6 @@ export const ProductionPortal = ({
                 text: `Job Work ${created.moNumber} (${created.processType}, ${validLines.length} line(s)) submitted and synced live to the Job Work Portal!`
               });
               setJwForm({
-                dcNumber: '',
                 processType: 'CNC Machining',
                 priority: 'Normal',
                 requestedDispatchDate: '',
@@ -3394,32 +3392,15 @@ export const ProductionPortal = ({
                   </div>
 
                   <div>
-                    <label className="block font-bold text-gray-700 mb-1">DC Number</label>
+                    <label className="block font-bold text-gray-700 mb-1">Process Type <span className="text-rose-500">*</span></label>
                     <input
                       type="text"
-                      placeholder="e.g. DC-26-0045"
-                      value={jwForm.dcNumber}
-                      onChange={(e) => setJwForm({ ...jwForm, dcNumber: e.target.value })}
-                      className="w-full px-3.5 py-2.5 bg-white border border-gray-200 rounded-xl font-mono text-gray-900 focus:outline-none focus:ring-2 focus:ring-teal-500"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block font-bold text-gray-700 mb-1">Process Type <span className="text-rose-500">*</span></label>
-                    <select
                       required
+                      placeholder="e.g. CNC Machining, Surface Coating, Heat Treatment..."
                       value={jwForm.processType}
                       onChange={(e) => setJwForm({ ...jwForm, processType: e.target.value })}
                       className="w-full px-3.5 py-2.5 bg-white border border-gray-200 rounded-xl font-semibold text-gray-900 focus:outline-none focus:ring-2 focus:ring-teal-500"
-                    >
-                      <option value="CNC Machining">CNC Machining</option>
-                      <option value="Surface Coating / Painting">Surface Coating / Painting</option>
-                      <option value="Heat Treatment">Heat Treatment</option>
-                      <option value="Dynamic Balancing">Dynamic Balancing</option>
-                      <option value="Stator Winding">Stator Winding</option>
-                      <option value="Grinding & Finishing">Grinding &amp; Finishing</option>
-                      <option value="Casting Fettling">Casting Fettling</option>
-                    </select>
+                    />
                   </div>
 
                   <div>
@@ -3613,7 +3594,6 @@ export const ProductionPortal = ({
                     <thead className="bg-gray-50 border-b border-gray-200 text-gray-600 uppercase text-[10px]">
                       <tr>
                         <th className="py-3 px-4">JWO Request No</th>
-                        <th className="py-3 px-3">DC No</th>
                         <th className="py-3 px-3">Process Type</th>
                         <th className="py-3 px-3">Item(s)</th>
                         <th className="py-3 px-3 text-right">Qty</th>
@@ -3626,7 +3606,6 @@ export const ProductionPortal = ({
                       {jwManufacturingOrders.slice(0, 15).map((jw) => (
                         <tr key={jw.id || jw.moNumber} className="hover:bg-gray-50">
                           <td className="py-3 px-4 font-mono font-bold text-teal-800">{jw.jwoRequestNumber || jw.moNumber}</td>
-                          <td className="py-3 px-3 font-mono text-gray-700">{jw.dcNumber || jw.dc_no || '—'}</td>
                           <td className="py-3 px-3 font-semibold text-gray-900">{jw.processType || jw.processName}</td>
                           <td className="py-3 px-3">
                             <span className="font-mono font-bold text-gray-800">{jw.outputItemCode}</span>

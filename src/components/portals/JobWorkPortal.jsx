@@ -131,6 +131,7 @@ export const JobWorkPortal = ({
     allowedLossPct: 0,
     gstPct: 0,
     expectedReturnDate: new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10),
+    vehicleNumber: '',
     processDescription: ''
   });
   const navigate = useNavigate();
@@ -994,7 +995,7 @@ export const JobWorkPortal = ({
               vendorName: selVen.name || selVen.partner_name,
               processName: sendJwForm.processDescription || selectedJwo?.processType || 'Outside Processing',
               expectedReturnDate: sendJwForm.expectedReturnDate,
-              vehicleNumber: 'KA-01-JW-01',
+              vehicleNumber: sendJwForm.vehicleNumber?.trim() || 'KA-01-JW-01',
               remarks: sendJwForm.processDescription || `Outward DC (${sendJwForm.itemCode} x ${estQty}, Total ₹${estTotal.toFixed(2)}, Loss ${estLossPct}%)`,
               lines: [{
                 itemCode: sendJwForm.itemCode,
@@ -1018,6 +1019,7 @@ export const JobWorkPortal = ({
               unitRate: 0,
               allowedLossPct: 0,
               gstPct: 0,
+              vehicleNumber: '',
               processDescription: ''
             }));
           };
@@ -1141,27 +1143,7 @@ export const JobWorkPortal = ({
                 {/* Estimator Form (Exact Screenshot Fields) */}
                 <form onSubmit={handleDispatchOut} className="space-y-4 text-xs">
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end">
-                    <label className="space-y-1 lg:col-span-3">
-                      <span className="font-bold text-gray-700 block">Item (OKST Only) <span className="text-rose-500">*</span></span>
-                      <select
-                        required
-                        value={sendJwForm.itemCode}
-                        onChange={(e) => setSendJwForm({ ...sendJwForm, itemCode: e.target.value })}
-                        className="w-full h-[40px] px-3 rounded-full border border-gray-300 bg-white font-medium"
-                      >
-                        <option value="">Select OKST stock...</option>
-                        {items.map((it) => {
-                          const code = it.code || it.item_code;
-                          return (
-                            <option key={code} value={code}>
-                              {code} — {it.name || it.item_name} (OKST: {getOkstForItem(code)})
-                            </option>
-                          );
-                        })}
-                      </select>
-                    </label>
-
-                    <label className="space-y-1 lg:col-span-2">
+                    <label className="space-y-1 lg:col-span-4">
                       <span className="font-bold text-gray-700 block">Subcontractor <span className="text-rose-500">*</span></span>
                       <select
                         required
@@ -1178,7 +1160,7 @@ export const JobWorkPortal = ({
                       </select>
                     </label>
 
-                    <label className="space-y-1 lg:col-span-1">
+                    <label className="space-y-1 lg:col-span-2">
                       <span className="font-bold text-gray-700 block">Qty <span className="text-rose-500">*</span></span>
                       <input
                         type="number"
@@ -1240,7 +1222,39 @@ export const JobWorkPortal = ({
                     </label>
                   </div>
 
+                  {(() => {
+                    const selVendor = vendorList.find((v) => (v.id || v.code) === sendJwForm.vendorId);
+                    if (!selVendor) return null;
+                    return (
+                      <div className="p-3 rounded-2xl bg-teal-50/60 border border-teal-200 grid grid-cols-2 sm:grid-cols-4 gap-3 text-[11px]">
+                        <div>
+                          <span className="text-[10px] font-bold uppercase text-teal-700 block">Subcontractor</span>
+                          <span className="font-bold text-gray-900">{selVendor.name || selVendor.partner_name}</span>
+                        </div>
+                        <div>
+                          <span className="text-[10px] font-bold uppercase text-teal-700 block">Code / GSTIN</span>
+                          <span className="font-mono font-semibold text-gray-800">{selVendor.code || selVendor.id} · {selVendor.gstin || '—'}</span>
+                        </div>
+                        <div>
+                          <span className="text-[10px] font-bold uppercase text-teal-700 block">Contact</span>
+                          <span className="text-gray-800">{selVendor.phone || selVendor.contact || selVendor.email || '—'}</span>
+                        </div>
+                        <div>
+                          <span className="text-[10px] font-bold uppercase text-teal-700 block">Location / Terms</span>
+                          <span className="text-gray-800">{selVendor.city || selVendor.address || '—'} · {selVendor.paymentTerms || 'Net 30'}</span>
+                        </div>
+                      </div>
+                    );
+                  })()}
+
                   <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+                    <input
+                      type="text"
+                      placeholder="Vehicle No (e.g. KA-01-AB-1234)"
+                      value={sendJwForm.vehicleNumber}
+                      onChange={(e) => setSendJwForm({ ...sendJwForm, vehicleNumber: e.target.value })}
+                      className="sm:w-56 h-[42px] px-4 rounded-full border border-gray-300 bg-white font-mono text-xs"
+                    />
                     <input
                       type="text"
                       placeholder="Process description (e.g. CNC balancing, heat treatment)..."
