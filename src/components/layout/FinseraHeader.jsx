@@ -135,7 +135,6 @@ export const FinseraHeader = ({
 
   const isCreatorOrOperator = activeRole === 'ENGINEERING_STAFF' ||
                               activeRole === 'ENGINEERING_CREATOR' || 
-                              activeRole === 'ENGINEERING_MANAGER' || 
                               activeRole === 'PURCHASE_STAFF' ||
                               activeRole === 'PURCHASE_CREATOR' || 
                               activeRole === 'STORES_INWARD' || 
@@ -166,7 +165,7 @@ export const FinseraHeader = ({
     { id: 'production', name: 'Production', icon: Factory, path: '/production' },
     { id: 'job-work', name: 'Job Work', icon: Layers, path: '/job-work' },
     { id: 'traceability', name: 'Assembly & Testing', icon: Boxes, path: '/traceability' },
-    { id: 'sales', name: 'Sales & Dispatch', icon: Truck, path: '/sales' },
+    { id: 'sales', name: 'Sales & OA', icon: FileText, path: '/sales?tab=oa' },
     { id: 'quality', name: 'IQC', icon: ShieldCheck, path: '/quality' },
     { id: 'financial', name: 'Financial Exposure', icon: IndianRupee, path: '/financial' },
     { id: 'alerts', name: 'Open Alerts', icon: Bell, path: '/alerts' },
@@ -178,10 +177,22 @@ export const FinseraHeader = ({
     // Exclude Procurement from standard top navigation bar (accessible via procurement role)
     const baseItems = allNavItems.filter(item => item.id !== 'procurement');
 
-    if (activeRole === 'SUPER_ADMIN' || activeRole === 'ADMIN' || activeRole === 'CEO') {
-      // 10 sections matching the user's KPI dashboard (Settings removed)
+    const isAdminOnly = activeRole === 'SUPER_ADMIN' || activeRole === 'ADMIN';
+    const isManagement = activeRole === 'CEO' || activeRole === 'MANAGEMENT';
+
+    if (isAdminOnly) {
       return [
-        { id: 'overview', name: 'Overview', icon: LayoutGrid, path: '/overview' },
+        { id: 'admin-users', name: 'Users & Credentials', icon: Users, path: '/admin/users' },
+        { id: 'admin-audit', name: 'Audit Trail', icon: ShieldCheck, path: '/admin/audit' },
+        { id: 'admin-sessions', name: 'Login & Logout', icon: Bell, path: '/admin/sessions' }
+      ];
+    }
+
+    if (isManagement) {
+      // CEO / Management Portal: Pure KPI Dashboard + Separate CEO Approvals Portal + Dept KPIs
+      return [
+        { id: 'overview', name: 'Management KPI', icon: LayoutGrid, path: '/management' },
+        { id: 'ceo-approvals', name: 'CEO Approvals', icon: ShieldCheck, path: '/ceo-approvals' },
         { id: 'inventory', name: 'Inventory', icon: Package, path: '/inventory' },
         { id: 'production', name: 'Production', icon: Factory, path: '/production' },
         { id: 'job-work', name: 'Job Work', icon: Layers, path: '/job-work' },
@@ -197,25 +208,46 @@ export const FinseraHeader = ({
       return allNavItems.filter(item => item.id === 'engineering');
     }
     if (activeRole?.startsWith('PURCHASE_') || activeRole?.startsWith('PROCUREMENT_')) {
-      return allNavItems.filter(item => item.id === 'procurement');
+      return [
+        ...allNavItems.filter(item => item.id === 'procurement'),
+        { id: 'production', name: 'MRP Results', icon: Factory, path: '/production?tab=mrp_proposals' }
+      ];
+    }
+    if (activeRole === 'STORES_MANAGER') {
+      return [
+        { id: 'inventory', name: 'Stores', icon: PackageCheck, path: '/inventory' },
+        { id: 'production', name: 'MRP Stock', icon: Factory, path: '/production?tab=mrp_batches' }
+      ];
     }
     if (activeRole?.startsWith('STORES_') || activeRole?.startsWith('INVENTORY_')) {
       return [{ id: 'inventory', name: 'Stores', icon: PackageCheck, path: '/inventory' }];
     }
+    if (activeRole === 'QC_MANAGER' || activeRole === 'QUALITY_MANAGER') {
+      return [
+        ...allNavItems.filter(item => item.id === 'quality'),
+        { id: 'production', name: 'MRP Exceptions', icon: Factory, path: '/production?tab=mrp_exceptions' }
+      ];
+    }
     if (activeRole?.startsWith('QC_') || activeRole?.startsWith('QUALITY_') || activeRole?.startsWith('IQC_')) {
       return allNavItems.filter(item => item.id === 'quality');
     }
-    if (activeRole?.startsWith('PRODUCTION_')) {
+    if (activeRole?.startsWith('PRODUCTION_') || activeRole?.startsWith('MRP_')) {
       return allNavItems.filter(item => item.id === 'production');
     }
     if (activeRole?.startsWith('JOB_WORK_')) {
-      return allNavItems.filter(item => item.id === 'job-work');
+      return [
+        ...allNavItems.filter(item => item.id === 'job-work'),
+        { id: 'production', name: 'MRP Job Work', icon: Factory, path: '/production?tab=mrp_proposals' }
+      ];
     }
     if (activeRole?.startsWith('ASSEMBLY_') || activeRole?.startsWith('TRACEABILITY_')) {
       return allNavItems.filter(item => item.id === 'traceability');
     }
-    if (activeRole?.startsWith('SALES_') || activeRole?.startsWith('DISPATCH_') || activeRole === 'FINISHED_GOODS_DISPATCH') {
+    if (activeRole?.startsWith('SALES_')) {
       return allNavItems.filter(item => item.id === 'sales');
+    }
+    if (activeRole?.startsWith('DISPATCH_') || activeRole === 'FINISHED_GOODS_DISPATCH') {
+      return allNavItems.filter(item => item.id === 'traceability');
     }
     if (activeRole?.startsWith('ACCOUNTS_') || activeRole?.startsWith('FINANCE_')) {
       return allNavItems.filter(item => item.id === 'financial');
@@ -283,7 +315,10 @@ export const FinseraHeader = ({
         <nav className="flex items-center gap-1.5 overflow-x-auto max-w-[65vw] py-1 no-scrollbar">
           {navItems.map((item) => {
             const Icon = item.icon;
-            const isActive = location.pathname === item.path || (item.path !== '/overview' && location.pathname.startsWith(item.path));
+            const [itemPath, itemQuery] = String(item.path || '').split('?');
+            const isActive = itemQuery
+              ? (location.pathname === itemPath && location.search.includes(itemQuery))
+              : (location.pathname === itemPath || (itemPath !== '/overview' && location.pathname.startsWith(itemPath)));
             return (
               <Link
                 key={item.id}
@@ -549,8 +584,8 @@ export const FinseraHeader = ({
             <HelpCircle className="w-4 h-4 stroke-[1.8]" />
           </button>
 
-          {/* + New Button -> ONLY for Administrator to register employees */}
-          {(activeRole === 'SUPER_ADMIN' || activeRole === 'ADMIN' || activeRole === 'CEO') && (
+          {/* + New Button -> ONLY for Admin (SUPER_ADMIN / ADMIN) to register employees (NOT Management) */}
+          {(activeRole === 'SUPER_ADMIN' || activeRole === 'ADMIN') && (
             <button
               onClick={onOpenRegisterEmployee}
               title="Register New Employee"
@@ -565,15 +600,15 @@ export const FinseraHeader = ({
           <div ref={profileContainerRef} className="relative">
             <div
               onClick={() => {
-                const isAdmin = activeRole === 'SUPER_ADMIN' || activeRole === 'ADMIN' || activeRole === 'CEO';
-                if (isAdmin) {
+                const isAdminOnly = activeRole === 'SUPER_ADMIN' || activeRole === 'ADMIN';
+                if (isAdminOnly) {
                   onOpenRoleModal('simulate');
                 } else {
                   setShowProfileDropdown(!showProfileDropdown);
                 }
               }}
               title={
-                (activeRole === 'SUPER_ADMIN' || activeRole === 'ADMIN' || activeRole === 'CEO')
+                (activeRole === 'SUPER_ADMIN' || activeRole === 'ADMIN')
                   ? `Active: ${displayName} (${displayRole}) • Click to open User & Credential Governance`
                   : `Active: ${displayName} (${displayRole}) • Click to view profile details`
               }
@@ -595,8 +630,8 @@ export const FinseraHeader = ({
               </div>
             </div>
 
-            {/* Non-Admin Profile Details Popover (Restricted from Governance Modal) */}
-            {!(activeRole === 'SUPER_ADMIN' || activeRole === 'ADMIN' || activeRole === 'CEO') && showProfileDropdown && (
+            {/* Non-Admin Profile Details Popover (Management & Other Modules) */}
+            {!(activeRole === 'SUPER_ADMIN' || activeRole === 'ADMIN') && showProfileDropdown && (
               <div className="absolute right-0 mt-2 w-72 bg-white rounded-2xl shadow-xl border border-gray-100 p-4 z-50 animate-modal-pop text-left space-y-3">
                 <div className="flex items-center gap-3 pb-3 border-b border-gray-100">
                   <div className="w-10 h-10 rounded-full bg-[#E85A2D] text-white font-bold text-sm flex items-center justify-center flex-shrink-0 shadow-inner">
@@ -763,7 +798,7 @@ export const FinseraHeader = ({
                         type="button"
                         onClick={() => {
                           setSelectedProductDetail(null);
-                          navigate('/procurement?tab=create-pr');
+                          navigate('/procurement?tab=orders');
                         }}
                         className="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-[11px] whitespace-nowrap shadow-xs active:scale-95 transition-all flex-shrink-0"
                       >

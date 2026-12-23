@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { useErpStore } from '../../store/useErpStore';
 import { getRoleDefaultRoute } from './RoleRedirect';
+import { hasRouteAccess } from '../../types/permissions';
 import {
   Mail,
   Lock,
@@ -146,7 +147,9 @@ export const SiemeBeeMascot = ({ className = "w-10 h-10", alt = "Sieme Bee Masco
 
 export const LoginPage = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const login = useErpStore((s) => s.login);
+  const employees = useErpStore((s) => s.employees || []);
 
   // Form State
   const [codeOrEmail, setCodeOrEmail] = useState('');
@@ -210,7 +213,7 @@ export const LoginPage = () => {
       return;
     }
 
-    if (!password) {
+    if (!password || !password.trim()) {
       setFormError('Please enter your account password.');
       setShakeKey((prev) => prev + 1);
       return;
@@ -219,13 +222,20 @@ export const LoginPage = () => {
     setIsSubmitting(true);
     await new Promise((r) => setTimeout(r, 400));
 
-    const result = login(codeOrEmail.trim(), password);
+    const result = login(codeOrEmail.trim(), password.trim());
 
     if (result.success) {
       setIsSuccess(true);
       setTimeout(() => {
-        const dest = getRoleDefaultRoute(result.employee?.role);
-        navigate(dest);
+        const fromLoc = location.state?.from;
+        const fromPathname = fromLoc?.pathname || '';
+        const fromSearch = fromLoc?.search || '';
+        const fromPath = fromPathname ? `${fromPathname}${fromSearch}` : null;
+        const isObsoleteSalesTab = fromPathname === '/sales' && /tab=(dispatches|invoices|warranty|approvals|deleted|overview)/i.test(fromSearch);
+        const roleHome = getRoleDefaultRoute(result.employee?.role);
+        const canVisitFrom = fromPath && fromPath !== '/login' && !isObsoleteSalesTab && hasRouteAccess(result.employee?.role, fromPathname);
+        const dest = canVisitFrom ? fromPath : roleHome;
+        navigate(dest, { replace: true });
       }, 500);
     } else {
       setIsSubmitting(false);
@@ -486,6 +496,129 @@ export const LoginPage = () => {
           </div>
 
         </div>
+
+        {/* Demo Credentials Card — Strictly ONE credential per module/portal */}
+        {(() => {
+          const REMOVED_ROLES = new Set([
+            'ENGINEERING_MANAGER',
+            'SALES_MANAGER',
+            'MANAGEMENT_VIEWER',
+            'PRODUCTION_STAFF',
+            'PRODUCTION_OPERATOR',
+            'STORES_MANAGER',
+            'QC_MANAGER',
+            'DISPATCH_MANAGER'
+          ]);
+          const getPortalBucket = (role) => {
+            const r = String(role || '').toUpperCase();
+            if (r.startsWith('ENGINEERING')) return 'ENGINEERING';
+            if (r.startsWith('PURCHASE')) return 'PURCHASE';
+            if (r.startsWith('STORES')) return 'STORES';
+            if (r.startsWith('QC_') || r.startsWith('QUALITY')) return 'QUALITY';
+            if (r === 'PRODUCTION_MANAGER' || r === 'PLANT_MANAGER' || r === 'PRODUCTION_HEAD') return 'PRODUCTION_MANAGER';
+            if (r.startsWith('PRODUCTION')) return 'PRODUCTION_PLANNER';
+            if (r.startsWith('JOB_WORK') || r.includes('SUBCONTRACT')) return 'JOB_WORK';
+            if (r.startsWith('SALES')) return 'SALES';
+            if (r.startsWith('DISPATCH')) return 'DISPATCH';
+            if (r === 'CEO' || r === 'MANAGEMENT') return 'CEO';
+            if (r === 'ADMIN' || r === 'SUPER_ADMIN') return 'ADMIN';
+            return r;
+          };
+          const bucketPriority = (emp) => {
+            const em = String(emp.email || '').toLowerCase();
+            if (em === 'kavita.plan@sieme.com') return 0; // Canonical Production Planner
+            if (em === 'arun.prod@sieme.com') return 0; // Canonical Production Manager
+            if (em === 'subbu.jw@sieme.com') return 0; // Canonical Job Work Manager
+            if (em === 'ravi.kumar@sieme.com') return 0; // Canonical Stores Staff
+            if (em === 'meena.iyer@sieme.com') return 0; // Canonical IQC Inspector
+            if (em === 'management@sieme.com') return 0;
+            if (em === 'admin@sieme.com') return 0;
+            if (String(emp.role || '').endsWith('_STAFF')) return 1;
+            return 2;
+          };
+          const seenBuckets = new Map();
+          employees
+            .filter((e) => !REMOVED_ROLES.has(e.role))
+            .forEach((e) => {
+              const bucket = getPortalBucket(e.role);
+              const existing = seenBuckets.get(bucket);
+              if (!existing || bucketPriority(e) < bucketPriority(existing)) {
+                seenBuckets.set(bucket, e);
+              }
+            });
+          const bucketOrder = ['ENGINEERING', 'PURCHASE', 'STORES', 'QUALITY', 'PRODUCTION_PLANNER', 'PRODUCTION_MANAGER', 'JOB_WORK', 'SALES', 'DISPATCH', 'CEO', 'ADMIN'];
+          const visibleDemoEmployees = [...seenBuckets.entries()]
+            .sort((a, b) => {
+              const ai = bucketOrder.indexOf(a[0]);
+              const bi = bucketOrder.indexOf(b[0]);
+              return (ai === -1 ? 99 : ai) - (bi === -1 ? 99 : bi);
+            })
+            .map(([, emp]) => emp);
+
+          const formatRoleBadge = (role) => {
+            const b = getPortalBucket(role);
+            if (b === 'ENGINEERING') return 'ENGINEERING STAFF';
+            if (b === 'PURCHASE') return 'PURCHASE STAFF';
+            if (b === 'STORES') return 'STORES STAFF';
+            if (b === 'QUALITY') return 'IQC (QUALITY)';
+            if (b === 'PRODUCTION_PLANNER') return 'PRODUCTION PLANNER';
+            if (b === 'PRODUCTION_MANAGER') return 'PRODUCTION MANAGER';
+            if (b === 'JOB_WORK') return 'JOB WORK PORTAL';
+            if (b === 'SALES') return 'SALES STAFF';
+            if (b === 'DISPATCH') return 'DISPATCH STAFF';
+            if (b === 'CEO') return 'CEO / MANAGEMENT';
+            if (b === 'ADMIN') return 'ADMIN';
+            return (role || '').replace(/_/g, ' ');
+          };
+          return visibleDemoEmployees.length > 0 && (
+          <div className="max-w-[440px] w-full mt-5 bg-white/95 backdrop-blur-md rounded-[24px] border border-gray-200/80 p-5 shadow-[0_12px_36px_rgba(0,0,0,0.05)]">
+            <div className="flex items-center justify-between gap-2 mb-3">
+              <div>
+                <h3 className="text-xs font-extrabold text-[#1F1F1F] uppercase tracking-wider">
+                  Demo Credentials
+                </h3>
+                <p className="text-[11px] text-gray-500 font-medium">
+                  Click any account to auto-fill login
+                </p>
+              </div>
+              <span className="px-2.5 py-1 rounded-full bg-orange-50 text-[#EA580C] border border-orange-200 text-[10px] font-bold whitespace-nowrap">
+                {visibleDemoEmployees.length} Roles
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-[240px] overflow-y-auto pr-1">
+              {visibleDemoEmployees.map((emp) => (
+                <button
+                  key={emp.id || emp.email}
+                  type="button"
+                  onClick={() => {
+                    setCodeOrEmail(emp.email || emp.empCode || '');
+                    setPassword(emp.password || 'Sieme@123');
+                    setUserFieldError('');
+                    setFormError('');
+                  }}
+                  className="text-left p-2.5 rounded-xl border border-gray-200 bg-gray-50/70 hover:bg-orange-50/70 hover:border-orange-300 transition-all cursor-pointer group"
+                >
+                  <div className="flex items-center justify-between gap-1.5 mb-1">
+                    <span className="text-[10px] font-extrabold uppercase tracking-wide text-[#EA580C] truncate">
+                      {formatRoleBadge(emp.role)}
+                    </span>
+                  </div>
+                  <div className="text-xs font-bold text-gray-900 truncate group-hover:text-black">
+                    {emp.name}
+                  </div>
+                  <div className="text-[10px] font-mono text-gray-600 truncate mt-0.5">
+                    {emp.email}
+                  </div>
+                  <div className="text-[10px] font-mono text-gray-400 truncate">
+                    Pass: {emp.password || 'Sieme@123'}
+                  </div>
+                </button>
+              ))}
+            </div>
+          </div>
+          );
+        })()}
 
       </div>
 
@@ -756,6 +889,9 @@ export const LoginPage = () => {
                 <img
                   src="/sieme-bee-clean.png"
                   alt="SIEME bee logo"
+                  onError={(e) => {
+                    e.currentTarget.style.display = 'none';
+                  }}
                   className="w-28 h-28 sm:w-36 sm:h-36 object-contain pointer-events-none select-none animate-float transition-transform duration-300 drop-shadow-sm"
                 />
 

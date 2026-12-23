@@ -16,10 +16,13 @@ import { formatIndianCurrency, formatISTTimestamp } from '../../types/domain';
 
 export const AlertsPortal = ({ externalTab = 'dashboard' }) => {
   const [activeTab, setActiveTab] = useState(externalTab);
-  const items = useErpStore((s) => s.items);
-  const purchaseOrders = useErpStore((s) => s.purchaseOrders);
-  const componentIdentities = useErpStore((s) => s.componentIdentities);
-  const racks = useErpStore((s) => s.racks);
+  const [remindedPos, setRemindedPos] = useState({});
+  const [alertFeedback, setAlertFeedback] = useState('');
+  const items = useErpStore((s) => s.items || []);
+  const purchaseOrders = useErpStore((s) => s.purchaseOrders || []);
+  const componentIdentities = useErpStore((s) => s.componentIdentities || []);
+  const rjstRecords = useErpStore((s) => s.rjstRecords || []);
+  const grns = useErpStore((s) => s.grns || []);
 
   // Synchronize with external tab if changed
   React.useEffect(() => {
@@ -28,24 +31,81 @@ export const AlertsPortal = ({ externalTab = 'dashboard' }) => {
     }
   }, [externalTab]);
 
-  // 1. Critical Shortages: items with low or zero stock
-  const criticalShortages = [
-    { code: 'MS-250', name: 'Mechanical Seal 25mm SiC/Carbon', current: 2, min: 20, leadTime: '14 days', supplier: 'SealTech Systems', status: 'CRITICAL' },
-    { code: 'CS-101', name: 'Cast Iron Spiral Casing CI250', current: 0, min: 15, leadTime: '21 days', supplier: 'Apex Foundries', status: 'OUT_OF_STOCK' },
-    { code: 'BRG-6308', name: 'Deep Groove Ball Bearing 6308-2Z', current: 4, min: 25, leadTime: '7 days', supplier: 'Precision Bearings Co', status: 'CRITICAL' },
-    { code: 'OR-045', name: 'Viton O-Ring ID 45mm x 3mm', current: 8, min: 50, leadTime: '5 days', supplier: 'Polymax Polymers', status: 'REORDER_LEVEL' },
-    { code: 'IM-180', name: 'Bronze Impeller 180mm Cast', current: 1, min: 10, leadTime: '18 days', supplier: 'Apex Foundries', status: 'CRITICAL' }
-  ];
+  // 1. Live Critical Shortages: items with stock <= minimum safety stock / reorder level
+  const criticalShortages = items
+    .map((it) => {
+      const current = Number(it.currentStock ?? it.okstQty ?? 0);
+      const min = Number(it.minSafetyStock ?? it.safetyStock ?? it.reorderLevel ?? 10);
+      if (current > min) return null;
+      return {
+        code: it.code || it.item_code || it.id,
+        name: it.name || it.item_name || 'Item',
+        uom: it.uom || 'NOS',
+        current,
+        min,
+        leadTime: `${Number(it.procurementLeadTimeDays ?? it.leadTimeDays ?? 14)} days`,
+        supplier: it.preferredSupplier || 'Approved Vendor',
+        status: current === 0 ? 'OUT_OF_STOCK' : (current <= Math.ceil(min * 0.5) ? 'CRITICAL' : 'REORDER_LEVEL')
+      };
+    })
+    .filter(Boolean);
 
-  // 2. Overdue POs
-  const overduePOs = purchaseOrders.filter(p => p.status !== 'RECEIVED' && p.status !== 'CANCELLED');
+  const outOfStockCount = criticalShortages.filter((s) => s.current === 0).length;
 
-  // 3. Blocked Stock: Quarantine & RJST
-  const quarantineStock = componentIdentities.filter(c => c.qualityStatus === 'QC_PENDING');
-  const rejectedStock = componentIdentities.filter(c => c.qualityStatus === 'RJST');
+  // 2. Live Overdue / Open POs
+  const todayMs = Date.now();
+  const overduePOs = purchaseOrders
+    .filter((p) => !['RECEIVED', 'FULLY_RECEIVED', 'CLOSED', 'CANCELLED', 'DELETED'].includes(String(p.status || '').toUpperCase()))
+    .map((p) => {
+      const dueStr = p.expectedDeliveryDate || p.deliveryDate || '';
+      const dueMs = dueStr ? new Date(dueStr).getTime() : NaN;
+      const daysLate = Number.isFinite(dueMs) && dueMs < todayMs ? Math.max(1, Math.round((todayMs - dueMs) / 86400000)) : 0;
+      const qty = Number(p.outstandingQuantity ?? p.quantity ?? 0);
+      const valNum = Number(p.totalAmount || 0);
+      return {
+        id: p.id || p.poNumber,
+        po: p.poNumber || p.id,
+        vendor: p.vendorName || p.supplierName || 'Vendor',
+        item: p.itemName || p.itemCode || p.lines?.[0]?.itemName || 'Purchase Order Material',
+        qty,
+        daysLate,
+        value: valNum >= 100000 ? `Rs ${(valNum / 100000).toFixed(2)} L` : `Rs ${valNum.toLocaleString('en-IN')}`
+      };
+    });
+
+  const latePOs = overduePOs.filter((p) => p.daysLate > 0);
+  const oldestLate = latePOs.length > 0 ? latePOs.reduce((a, b) => (a.daysLate >= b.daysLate ? a : b)) : overduePOs[0];
+
+  // 3. Live Blocked Stock: Quarantine & RJST
+  const quarantineStock = componentIdentities.filter((c) => ['QC_PENDING', 'PENDING_STORE_APPROVAL'].includes(String(c.qualityStatus || '').toUpperCase()));
+  const rejectedStock = componentIdentities.filter((c) => String(c.qualityStatus || '').toUpperCase() === 'RJST');
+  const pendingGrnQty = grns
+    .filter((g) => ['QC_PENDING', 'PENDING_STORE_APPROVAL'].includes(String(g.status || '').toUpperCase()))
+    .reduce((sum, g) => sum + Number(g.receivedQuantity || 0), 0);
+  const totalQuarantineUnits = Math.max(quarantineStock.length, pendingGrnQty);
+  const totalRejectedUnits = Math.max(
+    rejectedStock.length,
+    rjstRecords.reduce((sum, r) => sum + Number(r.rejected_qty || r.rejectedQuantity || 1), 0)
+  );
+  const totalBlockedLots = new Set([
+    ...quarantineStock.map((c) => c.batchNumber || c.grnNumber).filter(Boolean),
+    ...rejectedStock.map((c) => c.batchNumber || c.grnNumber).filter(Boolean),
+    ...rjstRecords.map((r) => r.rjst_no || r.id).filter(Boolean)
+  ]).size;
+
+  const handleSendReminder = (poObj) => {
+    setRemindedPos((prev) => ({ ...prev, [poObj.po]: new Date().toLocaleTimeString('en-IN', { hour12: false }) }));
+    setAlertFeedback(`Follow-up reminder logged for ${poObj.po} (${poObj.vendor}).`);
+  };
 
   return (
     <div className="space-y-6">
+      {alertFeedback && (
+        <div className="p-3 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold flex items-center justify-between">
+          <span className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-emerald-600" /> {alertFeedback}</span>
+          <button type="button" onClick={() => setAlertFeedback('')} className="text-emerald-700 hover:text-emerald-950 font-bold">Dismiss</button>
+        </div>
+      )}
       
       {/* Overview Cards (rendered on dashboard tab or top of section) */}
       {activeTab === 'dashboard' && (
@@ -68,7 +128,7 @@ export const AlertsPortal = ({ externalTab = 'dashboard' }) => {
               <div className="mt-4">
                 <span className="text-xs font-semibold text-gray-500">Inventory Alert</span>
                 <div className="text-3xl font-extrabold text-[#1F1F1F] mt-1">{criticalShortages.length} Shortages</div>
-                <p className="text-xs text-rose-700 font-medium mt-1">2 Items completely out of stock</p>
+                <p className="text-xs text-rose-700 font-medium mt-1">{outOfStockCount} Items completely out of stock</p>
               </div>
               <div className="mt-4 pt-3 border-t border-gray-100 flex items-center justify-between text-xs text-rose-600 font-bold group-hover:translate-x-0.5 transition-transform">
                 <span>View shortage breakdown</span>
@@ -86,13 +146,17 @@ export const AlertsPortal = ({ externalTab = 'dashboard' }) => {
                   <Clock className="w-6 h-6 stroke-[2]" />
                 </div>
                 <span className="text-[10px] font-bold px-2.5 py-1 rounded-full bg-amber-100 text-amber-800">
-                  14 Overdue POs
+                  {latePOs.length} Overdue POs
                 </span>
               </div>
               <div className="mt-4">
                 <span className="text-xs font-semibold text-gray-500">Supplier Procurement</span>
-                <div className="text-3xl font-extrabold text-[#1F1F1F] mt-1">17 Open POs</div>
-                <p className="text-xs text-amber-700 font-medium mt-1">Oldest overdue: 12 days (Apex Foundries)</p>
+                <div className="text-3xl font-extrabold text-[#1F1F1F] mt-1">{overduePOs.length} Open POs</div>
+                <p className="text-xs text-amber-700 font-medium mt-1">
+                  {oldestLate
+                    ? `Oldest: ${oldestLate.daysLate > 0 ? `${oldestLate.daysLate} days late` : 'Open'} (${oldestLate.vendor})`
+                    : 'All open supplier orders on schedule'}
+                </p>
               </div>
               <div className="mt-4 pt-3 border-t border-gray-100 flex items-center justify-between text-xs text-amber-600 font-bold group-hover:translate-x-0.5 transition-transform">
                 <span>Track overdue supplier deliveries</span>
@@ -110,13 +174,13 @@ export const AlertsPortal = ({ externalTab = 'dashboard' }) => {
                   <ShieldAlert className="w-6 h-6 stroke-[2]" />
                 </div>
                 <span className="text-[10px] font-bold px-2.5 py-1 rounded-full bg-purple-100 text-purple-800">
-                  36 Lots Quarantined
+                  {totalBlockedLots} Lots Quarantined
                 </span>
               </div>
               <div className="mt-4">
                 <span className="text-xs font-semibold text-gray-500">Quality Disposition</span>
-                <div className="text-3xl font-extrabold text-[#1F1F1F] mt-1">215 Units</div>
-                <p className="text-xs text-purple-700 font-medium mt-1">140 QC Pending · 75 Rejected (RJST)</p>
+                <div className="text-3xl font-extrabold text-[#1F1F1F] mt-1">{totalQuarantineUnits + totalRejectedUnits} Units</div>
+                <p className="text-xs text-purple-700 font-medium mt-1">{totalQuarantineUnits} QC Pending · {totalRejectedUnits} Rejected (RJST)</p>
               </div>
               <div className="mt-4 pt-3 border-t border-gray-100 flex items-center justify-between text-xs text-purple-600 font-bold group-hover:translate-x-0.5 transition-transform">
                 <span>Inspect & manage dispositions</span>
@@ -220,30 +284,34 @@ export const AlertsPortal = ({ externalTab = 'dashboard' }) => {
           </div>
 
           <div className="space-y-3">
-            {[
-              { po: 'PO-2026-0004', vendor: 'Apex Foundries', item: 'Cast Iron Casing CI250', qty: 25, daysLate: 12, value: 'Rs 1.85 L' },
-              { po: 'PO-2026-0008', vendor: 'Precision Bearings Co', item: 'Ball Bearing 6308-2Z', qty: 100, daysLate: 8, value: 'Rs 0.95 L' },
-              { po: 'PO-2026-0012', vendor: 'SealTech Systems', item: 'Mechanical Seal 25mm', qty: 50, daysLate: 5, value: 'Rs 1.40 L' }
-            ].map((po) => (
-              <div key={po.po} className="p-4 rounded-2xl border border-amber-200 bg-amber-50/20 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono text-xs font-bold text-[#272727]">{po.po}</span>
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-800">
-                      +{po.daysLate} Days Lateness
-                    </span>
+            {overduePOs.length === 0 ? (
+              <div className="p-6 text-center text-xs text-gray-500 bg-gray-50 rounded-2xl">No overdue or open purchase orders pending follow-up.</div>
+            ) : (
+              overduePOs.map((po) => (
+                <div key={po.id} className="p-4 rounded-2xl border border-amber-200 bg-amber-50/20 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono text-xs font-bold text-[#272727]">{po.po}</span>
+                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${po.daysLate > 0 ? 'bg-rose-100 text-rose-800' : 'bg-amber-100 text-amber-800'}`}>
+                        {po.daysLate > 0 ? `+${po.daysLate} Days Lateness` : 'Open Delivery'}
+                      </span>
+                    </div>
+                    <p className="text-xs text-gray-700 mt-1 font-semibold">{po.item} ({po.qty} units)</p>
+                    <span className="text-[11px] text-gray-500">Supplier: {po.vendor}</span>
                   </div>
-                  <p className="text-xs text-gray-700 mt-1 font-semibold">{po.item} ({po.qty} units)</p>
-                  <span className="text-[11px] text-gray-500">Supplier: {po.vendor}</span>
+                  <div className="flex items-center gap-3">
+                    <span className="text-sm font-extrabold text-[#1F1F1F]">{po.value}</span>
+                    <button
+                      type="button"
+                      onClick={() => handleSendReminder(po)}
+                      className="px-3 py-1.5 rounded-full bg-[#272727] text-white text-xs font-bold hover:bg-black transition-all cursor-pointer"
+                    >
+                      {remindedPos[po.po] ? `Reminded (${remindedPos[po.po]})` : 'Send Reminder'}
+                    </button>
+                  </div>
                 </div>
-                <div className="flex items-center gap-3">
-                  <span className="text-sm font-extrabold text-[#1F1F1F]">{po.value}</span>
-                  <button className="px-3 py-1.5 rounded-full bg-[#272727] text-white text-xs font-bold hover:bg-black transition-all">
-                    Send Reminder
-                  </button>
-                </div>
-              </div>
-            ))}
+              ))
+            )}
           </div>
         </div>
       )}
@@ -262,20 +330,24 @@ export const AlertsPortal = ({ externalTab = 'dashboard' }) => {
             <div className="p-4 rounded-2xl border border-yellow-200 bg-yellow-50/30 space-y-2">
               <div className="flex items-center justify-between">
                 <h4 className="text-xs font-bold text-yellow-900">Quarantine Zone (Awaiting Inspection)</h4>
-                <span className="text-xs font-extrabold text-yellow-800">140 Units</span>
+                <span className="text-xs font-extrabold text-yellow-800">{totalQuarantineUnits} Units</span>
               </div>
               <p className="text-[11px] text-gray-600 leading-relaxed">
-                Lot BATCH-2026-054 (SS Shafts) stationed in Receiving Bay. Pending visual and runout inspection by Quality Department.
+                {quarantineStock.length > 0
+                  ? `${quarantineStock.slice(0, 3).map((c) => `${c.itemCode} (${c.batchNumber || c.componentId})`).join(', ')}${quarantineStock.length > 3 ? ` and ${quarantineStock.length - 3} more` : ''} pending visual & dimensional IQC inspection.`
+                  : (pendingGrnQty > 0 ? `${pendingGrnQty} received units across pending GRNs awaiting inspection release.` : 'No lots currently awaiting IQC quarantine inspection.')}
               </p>
             </div>
 
             <div className="p-4 rounded-2xl border border-rose-200 bg-rose-50/30 space-y-2">
               <div className="flex items-center justify-between">
                 <h4 className="text-xs font-bold text-rose-900">Red Bin Zone (RJST Rejected)</h4>
-                <span className="text-xs font-extrabold text-rose-800">75 Units</span>
+                <span className="text-xs font-extrabold text-rose-800">{totalRejectedUnits} Units</span>
               </div>
               <p className="text-[11px] text-gray-600 leading-relaxed">
-                Lot BATCH-2026-039 (Impeller Castings) rejected due to shrinkage porosity. Awaiting Vendor Return DC authorization by IQC Inspector.
+                {rjstRecords.length > 0
+                  ? `${rjstRecords.slice(0, 3).map((r) => `${r.item_code || r.itemCode} (${r.rjst_no || r.id})`).join(', ')}${rjstRecords.length > 3 ? ` and ${rjstRecords.length - 3} more` : ''} in Red Bin awaiting Vendor Return or Scrap disposition.`
+                  : (rejectedStock.length > 0 ? `${rejectedStock.length} rejected unit(s) awaiting IQC disposition.` : 'Zero rejected items currently locked in Red Bin.')}
               </p>
             </div>
           </div>

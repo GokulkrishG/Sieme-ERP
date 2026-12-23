@@ -18,6 +18,7 @@ import { ProtectedRoute } from './components/auth/ProtectedRoute';
 import { OverviewDashboard } from './components/dashboard/OverviewDashboard';
 import { SectionShell } from './components/layout/SectionShell';
 import { AdminPortal } from './components/portals/AdminPortal';
+import { CeoPortal } from './components/portals/CeoPortal';
 import { EngineeringPortal } from './components/portals/EngineeringPortal';
 import { PurchasePortal } from './components/portals/PurchasePortal';
 
@@ -44,7 +45,8 @@ function AppContent() {
   const [isTestGuideOpen, setIsTestGuideOpen] = useState(false);
 
   const activeRole = useErpStore((s) => s.activeRole);
-  const isAdmin = activeRole === 'SUPER_ADMIN' || activeRole === 'ADMIN' || activeRole === 'CEO';
+  const isAdminRole = activeRole === 'SUPER_ADMIN' || activeRole === 'ADMIN';
+  const isAdmin = activeRole === 'CEO' || activeRole === 'MANAGEMENT';
 
   // Real-time Cross-Tab Multi-Creator Concurrency Synchronization
   useEffect(() => {
@@ -84,12 +86,18 @@ function AppContent() {
             path="/"
             element={
               <ProtectedRoute>
-                <SectionShell 
-                  sectionKey="overview" 
-                  title="Overview" 
-                  subtitle="Sieme Bee Operations Command Center · Real-time telemetry" 
-                  {...sharedProps} 
-                />
+                {isAdminRole ? (
+                  <Navigate to="/admin/users" replace />
+                ) : isAdmin ? (
+                  <Navigate to="/management" replace />
+                ) : (
+                  <SectionShell 
+                    sectionKey="overview" 
+                    title="Overview" 
+                    subtitle="Sieme Bee Operations Command Center · Real-time telemetry" 
+                    {...sharedProps} 
+                  />
+                )}
               </ProtectedRoute>
             }
           />
@@ -97,12 +105,18 @@ function AppContent() {
             path="/overview"
             element={
               <ProtectedRoute>
-                <SectionShell 
-                  sectionKey="overview" 
-                  title="Overview" 
-                  subtitle="Sieme Bee Operations Command Center · Real-time telemetry" 
-                  {...sharedProps} 
-                />
+                {isAdminRole ? (
+                  <Navigate to="/admin/users" replace />
+                ) : isAdmin ? (
+                  <OverviewDashboard {...sharedProps} />
+                ) : (
+                  <SectionShell 
+                    sectionKey="overview" 
+                    title="Overview" 
+                    subtitle="Sieme Bee Operations Command Center · Real-time telemetry" 
+                    {...sharedProps} 
+                  />
+                )}
               </ProtectedRoute>
             }
           />
@@ -182,21 +196,31 @@ function AppContent() {
             }
           />
 
-          {/* 4. PRODUCTION */}
+          {/* 4. PRODUCTION (Includes MRP & Planning Section) */}
           <Route
             path="/production"
             element={
               <ProtectedRoute>
-                {isAdmin ? (
+                {isAdmin && !location.search.includes('tab=') ? (
                   <ProductionDashboard {...sharedProps} />
                 ) : (
                   <SectionShell 
                     sectionKey="production" 
                     title="Production" 
-                    subtitle="Manufacturing Orders, Material Requisitions & Shop Floor WIP" 
+                    subtitle="Manufacturing Orders, Material Requisitions, MRP & Planning" 
                     {...sharedProps} 
                   />
                 )}
+              </ProtectedRoute>
+            }
+          />
+
+          {/* Redirect legacy /mrp bookmark into Production's MRP & Planning section */}
+          <Route
+            path="/mrp"
+            element={
+              <ProtectedRoute>
+                <Navigate to="/production?tab=mrp_dashboard" replace />
               </ProtectedRoute>
             }
           />
@@ -315,22 +339,39 @@ function AppContent() {
             }
           />
 
-          {/* 11. SETTINGS / ADMIN */}
+          {/* MANAGEMENT KPI DASHBOARD (Pure Executive KPIs — Always Separate) */}
           <Route
-            path="/settings"
+            path="/management"
             element={
               <ProtectedRoute>
                 <OverviewDashboard {...sharedProps} />
               </ProtectedRoute>
             }
           />
+          {/* CEO APPROVALS PORTAL (Separate Sidebar Governance for Item, BOM & Dept Approvals) */}
+          <Route
+            path="/ceo-approvals"
+            element={
+              <ProtectedRoute>
+                <CeoPortal {...sharedProps} />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/settings"
+            element={
+              <ProtectedRoute>
+                {isAdminRole ? <AdminPortal {...sharedProps} initialTab="users" /> : <OverviewDashboard {...sharedProps} />}
+              </ProtectedRoute>
+            }
+          />
 
-          {/* ADMIN PORTAL & OVERVIEW ROUTES (Direct Dashboard, No Side Menu Bar) */}
+          {/* ADMIN MODULE (Users, Credentials, Audit & Sessions — No KPI Dashboard) */}
           <Route
             path="/admin"
             element={
               <ProtectedRoute>
-                <OverviewDashboard {...sharedProps} />
+                <AdminPortal {...sharedProps} initialTab="users" />
               </ProtectedRoute>
             }
           />
@@ -338,7 +379,7 @@ function AppContent() {
             path="/admin/overview"
             element={
               <ProtectedRoute>
-                <OverviewDashboard {...sharedProps} />
+                <AdminPortal {...sharedProps} initialTab="users" />
               </ProtectedRoute>
             }
           />
@@ -350,8 +391,24 @@ function AppContent() {
               </ProtectedRoute>
             }
           />
+          <Route
+            path="/admin/audit"
+            element={
+              <ProtectedRoute>
+                <AdminPortal {...sharedProps} initialTab="audit" />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/sessions"
+            element={
+              <ProtectedRoute>
+                <AdminPortal {...sharedProps} initialTab="sessions" />
+              </ProtectedRoute>
+            }
+          />
 
-          {/* Engineering Portal for Engineering Creator & Manager */}
+          {/* Engineering Portal for Engineering Staff */}
           <Route
             path="/engineering"
             element={
@@ -361,15 +418,15 @@ function AppContent() {
             }
           />
 
-          {/* Sales Portal */}
+          {/* Sales Portal (Order Acknowledgements OA & Sale Order Forecast Projection — Approved by CEO) */}
           <Route
             path="/sales"
             element={
               <ProtectedRoute>
                 <SectionShell 
                   sectionKey="sales" 
-                  title="Sales & Dispatch" 
-                  subtitle="Customers, Sales Orders & Customer Dispatches" 
+                  title="Order Acknowledgements (OA) & Sale Order Forecast Projection" 
+                  subtitle="Create Order Acknowledgements (OA) for CEO approval and plan Sale Order Forecast Projection with live balance tracking" 
                   {...sharedProps} 
                 />
               </ProtectedRoute>

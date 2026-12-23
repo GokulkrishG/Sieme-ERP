@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { 
   X, 
   Shield, 
@@ -32,18 +33,23 @@ import {
 } from 'lucide-react';
 import { useErpStore } from '../../store/useErpStore';
 import { ROLES } from '../../types/roles';
+import { getRoleDefaultRoute } from '../auth/RoleRedirect';
 import { exportTableToExcel } from '../../services/excelExportService';
 
 export const RoleSwitcherModal = ({ isOpen, onClose, initialTab = 'simulate' }) => {
+  const navigate = useNavigate();
   // Tabs: 'simulate' = Roles & Responsibilities, 'register' = Manage Credentials / Register Employee
   const [tab, setTab] = useState(initialTab);
   const [showRegForm, setShowRegForm] = useState(initialTab === 'register');
 
   useEffect(() => {
-    if (initialTab) {
-      setTab(initialTab);
-      if (initialTab === 'register') {
-        setShowRegForm(true);
+    if (isOpen) {
+      setMessage(null);
+      setEditingEmployee(null);
+      setDeleteConfirmId(null);
+      if (initialTab) {
+        setTab(initialTab);
+        setShowRegForm(initialTab === 'register');
       }
     }
   }, [initialTab, isOpen]);
@@ -118,16 +124,16 @@ export const RoleSwitcherModal = ({ isOpen, onClose, initialTab = 'simulate' }) 
       },
       {
         id: 'SES-26-0902',
-        userId: 'EMP-ENG-002',
-        userName: 'Vikram Patel',
-        userEmail: 'vikram.patel@sieme.com',
-        role: 'ENGINEERING_MANAGER',
-        roleName: 'Engineering Manager',
-        department: 'Engineering',
+        userId: 'EMP-MGT-001',
+        userName: 'Executive Management',
+        userEmail: 'management@sieme.com',
+        role: 'CEO',
+        roleName: 'CEO / Management Approver',
+        department: 'Management',
         loginTime: `${todayStr}, 09:00:10`,
         logoutTime: `${todayStr}, 14:15:20`,
         duration: '5h 15m 10s',
-        terminal: '192.168.1.105 · Engineering Office Terminal',
+        terminal: '192.168.1.105 · Executive Approval Terminal',
         status: 'LOGGED_OUT'
       },
       {
@@ -174,16 +180,16 @@ export const RoleSwitcherModal = ({ isOpen, onClose, initialTab = 'simulate' }) 
       },
       {
         id: 'SES-26-0800',
-        userId: 'EMP-PRD-001',
-        userName: 'Manoj Kumar',
-        userEmail: 'manoj.kumar@sieme.com',
-        role: 'PRODUCTION_OPERATOR',
-        roleName: 'Production Floor Operator',
+        userId: 'EMP-011',
+        userName: 'Kavita Krishnan',
+        userEmail: 'kavita.plan@sieme.com',
+        role: 'PRODUCTION_PLANNER',
+        roleName: 'Production Planner',
         department: 'Production',
         loginTime: `${todayStr}, 08:00:00`,
         logoutTime: `${todayStr}, 14:00:00`,
         duration: '6h 00m 00s',
-        terminal: '192.168.1.120 · Assembly Shop Floor 1',
+        terminal: '192.168.1.120 · Production Planning Console',
         status: 'LOGGED_OUT'
       },
       {
@@ -216,11 +222,11 @@ export const RoleSwitcherModal = ({ isOpen, onClose, initialTab = 'simulate' }) 
       },
       {
         id: 'SES-26-0910',
-        userId: 'EMP-SAL-002',
-        userName: 'Kavita Rao',
-        userEmail: 'kavita.rao@sieme.com',
-        role: 'SALES_MANAGER',
-        roleName: 'Sales & Dispatch Manager',
+        userId: 'EMP-022',
+        userName: 'Ananya Roy',
+        userEmail: 'ananya.sales@sieme.com',
+        role: 'SALES_STAFF',
+        roleName: 'Sales Staff (SO & OA)',
         department: 'Sales',
         loginTime: `${todayStr}, 09:10:00`,
         logoutTime: null,
@@ -328,7 +334,7 @@ export const RoleSwitcherModal = ({ isOpen, onClose, initialTab = 'simulate' }) 
   };
 
   const handleCopyAll = (cred) => {
-    const text = `SIEME BEE ERP CREDENTIALS\nName: ${cred.name}\nEmployee ID: ${cred.id}\nWork Email: ${cred.email}\nPassword: ${cred.password}\nRole: ${cred.roleName || cred.role}\nDepartment: ${cred.department}\nAccess Portal: http://localhost:3000/login`;
+    const text = `SIEME BEE ERP CREDENTIALS\nName: ${cred.name}\nEmployee ID: ${cred.id}\nWork Email: ${cred.email}\nPassword: ${cred.password}\nRole: ${cred.roleName || cred.role}\nDepartment: ${cred.department}\nAccess Portal: ${window.location.origin}/login`;
     navigator.clipboard.writeText(text);
     setCopiedKey(cred.id || 'all');
     setTimeout(() => setCopiedKey(null), 2000);
@@ -561,7 +567,7 @@ export const RoleSwitcherModal = ({ isOpen, onClose, initialTab = 'simulate' }) 
           <div className="flex items-center gap-2 flex-shrink-0">
             <button
               onClick={() => {
-                const text = `SIEME BEE ACTIVE CREDENTIALS\nName: ${currentEmployee?.name || 'Administrator'}\nID: ${currentEmployee?.id || 'EMP-001'}\nEmail: ${currentEmployee?.email || 'admin@sieme.com'}\nPassword: ${currentEmployee?.password || 'Sieme@123'}\nRole: ${activeRole === 'SUPER_ADMIN' ? 'Administrator' : (ROLES[activeRole]?.name || activeRole)}\nPortal: http://localhost:3000/login`;
+                const text = `SIEME BEE ACTIVE CREDENTIALS\nName: ${currentEmployee?.name || 'Administrator'}\nID: ${currentEmployee?.id || 'EMP-001'}\nEmail: ${currentEmployee?.email || 'admin@sieme.com'}\nPassword: ${currentEmployee?.password || 'Sieme@123'}\nRole: ${activeRole === 'SUPER_ADMIN' ? 'Administrator' : (ROLES[activeRole]?.name || activeRole)}\nPortal: ${window.location.origin}/login`;
                 handleCopy(text, 'active_user');
               }}
               className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-white border border-gray-200 hover:border-gray-300 text-gray-700 text-[11px] font-bold shadow-2xs hover:bg-gray-50 transition-all"
@@ -966,6 +972,8 @@ export const RoleSwitcherModal = ({ isOpen, onClose, initialTab = 'simulate' }) 
                                   onClick={() => {
                                     simulateRole(emp.role, emp);
                                     setMessage({ type: 'success', text: `Switched session to ${emp.name} (${roleObj?.name || emp.role})` });
+                                    navigate(getRoleDefaultRoute(emp.role));
+                                    if (onClose) onClose();
                                   }}
                                   className={`px-2.5 py-1 rounded-lg text-[10.5px] font-bold inline-flex items-center gap-1 transition-all cursor-pointer ${
                                     isSelf

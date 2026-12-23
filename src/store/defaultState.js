@@ -14,6 +14,13 @@ import {
   INITIAL_JWT_OUTPUT_LINES,
   INITIAL_GENEALOGY_LINKS
 } from './initialTransformationSeed.js';
+import {
+  INITIAL_MRP_CONFIG,
+  INITIAL_SALES_FORECASTS,
+  INITIAL_MRP_DEMAND_ORDERS,
+  INITIAL_MRP_MANUAL_PLANNED
+} from './mrpSeed.js';
+import { INITIAL_OA_FORECASTS } from './initialSalesSeed.js';
 
 // ZERO MOCK DATA - Strictly pristine empty state
 // All collections begin completely empty as requested in Part 1.
@@ -65,6 +72,30 @@ export const initialErpState = {
   materialRequisitions: INITIAL_MATERIAL_REQUISITIONS || [], // Material Requisition Slips (MRS)
   componentLoadings: [], // Scanned component loading sessions
 
+  // Department 5B: SIEME BEE MRP & Planning
+  mrpConfig: INITIAL_MRP_CONFIG,
+  salesForecasts: INITIAL_SALES_FORECASTS || [],
+  oaForecasts: INITIAL_OA_FORECASTS || [], // Calendar-date phased forecast projections (Confirmed OA + Standalone Forecast)
+  mrpDemandOrders: INITIAL_MRP_DEMAND_ORDERS || [],
+  mrpRuns: [], // MRP_RUN_HEADER
+  mrpRunDetails: [], // MRP_RUN_DETAILS
+  mrpDemands: [], // MRP_DEMAND
+  mrpSupplies: [], // MRP_SUPPLY
+  mrpNetRequirements: [], // MRP_NET_REQUIREMENTS
+  mrpDateSchedule: [], // Exact date-wise OKST, Pending PO, Shortage/Excess & Suggestions
+  mrpItemSummaries: [], // 3-Month Item Summary rows (Required, Pending PO, Shortage/Excess)
+  mrpProposals: [], // MRP_PLANNED_ORDERS
+  mrpManualPlanned: INITIAL_MRP_MANUAL_PLANNED || [],
+  mrpPegging: [], // MRP_PEGGING
+  mrpExceptions: [], // MRP_EXCEPTIONS (EX-001..EX-014)
+  mrpActionMessages: [], // Create, Split, Reschedule In/Out, Cancel, Excess, Expedite, Frozen
+  mrpBatchAllocations: [], // MRP_BATCH_ALLOCATION
+  mrpJobWorkSupplies: [], // MRP_JOBWORK_SUPPLY
+  mrpApprovals: [], // MRP_APPROVALS
+  mrpRunHistory: [], // MRP_RUN_HISTORY snapshots
+  mrpLastFingerprints: {}, // For Net-Change / Regenerative diffing
+  mrpRunLock: false, // Concurrency protection (TC-025)
+
   // Department 6: Job Work
   jwManufacturingOrders: INITIAL_JOB_WORK_MO || [], // Job-work manufacturing orders (JW MO)
   jwMaterialSlips: INITIAL_JW_MATERIAL_SLIPS || [], // Job-work material issue slips (JW Slips)
@@ -89,6 +120,10 @@ export const initialErpState = {
   salesDispatches: [], // Customer Delivery Challans
 
   // Central Immutable Ledger & Audit
+  batchBuckets: [], // Prompt 25: 9-bucket batch balances
+  bucketLedger: [], // Prompt 25: Double-entry bucket transfer ledger
+  serialGenealogies: [], // Prompt 25: Forward/backward serial genealogy
+  leakTestRecords: [], // Prompt 25: Stage 2 hydraulic leak test records
   transactions: [], // Every inventory & custody movement
   notifications: [], // Departmental alerts & approvals
   auditLogs: [], // System audit trail

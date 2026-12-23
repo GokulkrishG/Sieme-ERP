@@ -17,11 +17,17 @@ export const ROLES = {
   CEO: {
     id: 'CEO',
     name: 'Chief Executive Officer',
-    department: 'Leadership',
-    description: 'Executive oversight, approvals above limit, read-only view of all operational registers and rupee values.',
+    department: 'Management',
+    description: 'Executive governance, full approval authority for Item Masters, BOM revisions, Vendors, POs, MOs, and cross-departmental edits/archives.',
     isAdmin: true,
     isCEO: true,
     isManager: true,
+    canApproveItems: true,
+    canEditItems: true,
+    canDeleteItems: true,
+    canApproveVendors: true,
+    canApprovePO: true,
+    canApproveMO: true,
     canViewRupees: true
   },
   ADMIN: {
@@ -38,7 +44,7 @@ export const ROLES = {
     id: 'ENGINEERING_STAFF',
     name: 'Engineering Staff',
     department: 'Engineering',
-    description: 'Creates and drafts Item Master specifications and Bill of Materials (BOM). Submits for Manager approval.',
+    description: 'Creates and drafts Item Master specifications and Bill of Materials (BOM). Submits for CEO / Management approval.',
     canCreateItems: true,
     canApproveItems: false,
     isStaff: true,
@@ -48,24 +54,12 @@ export const ROLES = {
     id: 'ENGINEERING_STAFF',
     name: 'Engineering Staff',
     department: 'Engineering',
-    description: 'Creates and drafts Item Master specifications and Bill of Materials (BOM). Submits for Manager approval.',
+    description: 'Creates and drafts Item Master specifications and Bill of Materials (BOM). Submits for CEO / Management approval.',
     canCreateItems: true,
     canApproveItems: false,
     isStaff: true,
     isManager: false,
     deprecated: true
-  },
-  ENGINEERING_MANAGER: {
-    id: 'ENGINEERING_MANAGER',
-    name: 'Engineering Manager',
-    department: 'Engineering',
-    description: 'Full CRUD control over technical specifications. Approves Item Masters, BOM versions, and sets default BOM.',
-    canCreateItems: true,
-    canApproveItems: true,
-    canEditItems: true,
-    canDeleteItems: true,
-    isStaff: false,
-    isManager: true
   },
 
   // 2. Purchase
@@ -181,30 +175,31 @@ export const ROLES = {
   },
 
   // 5. Production
-  PRODUCTION_STAFF: {
-    id: 'PRODUCTION_STAFF',
-    name: 'Production Staff',
+  PRODUCTION_PLANNER: {
+    id: 'PRODUCTION_PLANNER',
+    name: 'Production Planner',
     department: 'Production',
-    description: 'Creates production schedules, manufacturing orders (MO), and material requisitions.',
+    description: 'Executes SIEME BEE MRP runs inside Production, maintains demand schedules, firms authorized proposals and reviews shortages/exceptions.',
     canPlanProduction: true,
+    canRunMRP: true,
     isStaff: true,
     isManager: false
   },
-  PRODUCTION_PLANNER: {
+  PRODUCTION_STAFF: {
     id: 'PRODUCTION_STAFF',
-    name: 'Production Staff',
+    name: 'Production Planner',
     department: 'Production',
-    description: 'Production Planner alias.',
+    description: 'Legacy alias for Production Planner.',
     canPlanProduction: true,
     isStaff: true,
     isManager: false,
     deprecated: true
   },
   PRODUCTION_OPERATOR: {
-    id: 'PRODUCTION_STAFF',
-    name: 'Production Staff',
+    id: 'PRODUCTION_OPERATOR',
+    name: 'Production Floor Operator',
     department: 'Production',
-    description: 'Production Operator alias.',
+    description: 'Legacy alias for shop floor operations.',
     canOperateProduction: true,
     isStaff: true,
     isManager: false,
@@ -278,20 +273,10 @@ export const ROLES = {
     id: 'SALES_STAFF',
     name: 'Sales Staff',
     department: 'Sales',
-    description: 'Creates customers as Draft and books sales orders. Cannot allocate stock or authorize dispatches.',
+    description: 'Creates Sales Orders & Order Acknowledgements (OA) as Pending Approval and submits for CEO authorization.',
     canCreateSO: true,
     isStaff: true,
     isManager: false
-  },
-  SALES_MANAGER: {
-    id: 'SALES_MANAGER',
-    name: 'Sales Manager',
-    department: 'Sales',
-    description: 'Approves customer registrations and sales orders. Sets credit limits, approves price/discount exceptions, short closes with reason.',
-    canCreateSO: true,
-    canApproveSO: true,
-    isStaff: false,
-    isManager: true
   },
 
   // 9. Dispatch
@@ -342,16 +327,6 @@ export const ROLES = {
     canApprovePayments: true,
     isStaff: false,
     isManager: true
-  },
-
-  // Executive Viewer
-  MANAGEMENT_VIEWER: {
-    id: 'MANAGEMENT_VIEWER',
-    name: 'Management Viewer',
-    department: 'Leadership',
-    description: 'Executive read-only visibility into operational dashboards, end-to-end pump traceability, and audit trail logs.',
-    isReadOnly: true,
-    isManager: false
   }
 };
 
@@ -365,7 +340,7 @@ export const WORKSPACES = [
   { id: 'production', name: 'Production', icon: 'Factory', path: '/production' },
   { id: 'job-work', name: 'Job Work', icon: 'Truck', path: '/job-work' },
   { id: 'traceability', name: 'Assembly', icon: 'Boxes', path: '/traceability' },
-  { id: 'sales', name: 'Sales & Dispatch', icon: 'Send', path: '/sales' },
+  { id: 'sales', name: 'Sales & OA', icon: 'Send', path: '/sales?tab=orders' },
   { id: 'financial', name: 'Financial Exposure', icon: 'IndianRupee', path: '/financial' },
   { id: 'alerts', name: 'Open Alerts', icon: 'Bell', path: '/alerts' },
   { id: 'accountability', name: 'Accountability', icon: 'Layers', path: '/accountability' }

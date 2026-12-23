@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { 
   TrendingDown, 
   TrendingUp, 
@@ -36,6 +37,7 @@ import { useErpStore } from '../../store/useErpStore';
 import { useDataPopup } from '../../store/useDataPopup';
 import { formatIndianCurrency, formatISTTimestamp } from '../../types/domain';
 import { exportTableToExcel } from '../../services/excelExportService';
+import { runSiemeMrpEngine } from '../../services/mrpEngineService';
 
 // Dynamic multi-range dataset for Purchase Price Variance (PPV)
 const PPV_TIME_RANGE_DATA = {
@@ -144,6 +146,16 @@ export const OverviewDashboard = ({
   onOpenBackupModal 
 }) => {
   const { openPopup } = useDataPopup();
+  const navigate = useNavigate();
+  const erpState = useErpStore();
+  const mrpSnapshot = useMemo(() => runSiemeMrpEngine(erpState, { runMode: 'SIMULATION' }), [
+    erpState.items,
+    erpState.boms,
+    erpState.salesOrders,
+    erpState.salesForecasts,
+    erpState.manufacturingOrders,
+    erpState.purchaseOrders
+  ]);
   const [selectedTimeRange, setSelectedTimeRange] = useState('This Month');
   const [showTimeRangeDropdown, setShowTimeRangeDropdown] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -324,7 +336,7 @@ export const OverviewDashboard = ({
         <div className="flex items-center gap-2 flex-shrink-0">
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/90 backdrop-blur-xs border border-gray-200 text-[11px] font-semibold text-gray-700 shadow-2xs">
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-            <span>Administrator</span>
+            <span>Management</span>
             <span className="text-gray-300">·</span>
             <span>Live Operations</span>
           </div>
@@ -1354,6 +1366,43 @@ export const OverviewDashboard = ({
           </div>
         </div>
 
+      </div>
+
+      {/* SIEME BEE MRP Planning Telemetry Banner */}
+      <div className="bg-white rounded-[24px] border border-[#EBEBEB] p-5 shadow-2xs flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="space-y-1">
+          <div className="flex items-center gap-2">
+            <span className="px-2.5 py-0.5 rounded-full bg-purple-100 text-purple-800 text-[10px] font-bold uppercase tracking-wider">
+              SIEME BEE MRP Engine
+            </span>
+            <span className="text-xs text-gray-500 font-semibold">
+              {erpState.mrpRuns?.[0]?.runId ? `Last Run: ${erpState.mrpRuns[0].runId}` : 'Live Simulation Telemetry'}
+            </span>
+          </div>
+          <h3 className="text-sm font-extrabold text-gray-900">
+            Material Readiness &amp; Planning Governance ({mrpSnapshot.runHeader.summaryMetrics.overallReadinessPct}% Pump Readiness)
+          </h3>
+          <p className="text-xs text-gray-500">
+            {mrpSnapshot.runHeader.summaryMetrics.itemsWithShortage} items short · {mrpSnapshot.runHeader.summaryMetrics.totalProposals} recommended proposals ({mrpSnapshot.runHeader.summaryMetrics.purchaseProposals} Buy, {mrpSnapshot.runHeader.summaryMetrics.productionProposals} Make, {mrpSnapshot.runHeader.summaryMetrics.jobWorkProposals} Subcontract) · {mrpSnapshot.runHeader.summaryMetrics.highSeverityExceptions} high-priority exceptions
+          </p>
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => navigate('/production?tab=mrp_dashboard')}
+            className="px-4 py-2 rounded-full bg-purple-700 hover:bg-purple-800 text-white text-xs font-bold cursor-pointer flex items-center gap-1.5"
+          >
+            <span>Open MRP &amp; Planning</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => navigate('/production?tab=mrp_exceptions')}
+            className="px-4 py-2 rounded-full bg-white hover:bg-gray-50 border border-gray-200 text-gray-800 text-xs font-bold cursor-pointer"
+          >
+            Exceptions ({mrpSnapshot.runHeader.summaryMetrics.totalExceptions})
+          </button>
+        </div>
       </div>
 
     </div>

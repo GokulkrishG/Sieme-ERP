@@ -1,14 +1,14 @@
-# Sieme Korva ERP — Manufacturing Traceability & Enterprise Architecture
+# Sieme BEE ERP — Manufacturing Traceability & Enterprise Architecture
 
 > **Senior Dev Engineer Quality, Security & Workflow Audit Report**  
-> **System:** Sieme Korva Industrial Manufacturing ERP (Flowtech Submersible & Process Pumps)  
+> **System:** Sieme BEE Industrial Manufacturing ERP (Flowtech Submersible & Process Pumps)  
 > **Branch:** `develop` | **Architecture:** React 18, Vite, Zustand Store, LocalStorage Persistence Layer  
 
 ---
 
 ## 1. Executive Summary & Core Workflow
 
-Sieme Korva ERP is an industrial manufacturing and piece-level traceability enterprise system tailored for high-precision centrifugal and transformer oil pump manufacturing. The system enforces strict **Maker-Checker governance (Four-Eyes Principle)**, immutable audit trails, and multi-tier component genealogy across seven operational departments:
+Sieme BEE ERP is an industrial manufacturing and piece-level traceability enterprise system tailored for high-precision centrifugal and transformer oil pump manufacturing. The system enforces strict **Maker-Checker governance (Four-Eyes Principle)**, immutable audit trails, and multi-tier component genealogy across seven operational departments:
 
 ```
 [ Engineering (Item Master & BOM) ]

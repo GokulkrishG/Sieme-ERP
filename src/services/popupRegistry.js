@@ -833,7 +833,7 @@ export const POPUP_REGISTRY = {
 
   'ecn.emergency24h': {
     title: 'Emergency ECNs Awaiting 24h Approval',
-    subtitle: 'Expedited design notices requiring immediate Engineering Manager ratification',
+    subtitle: 'Expedited design notices requiring immediate CEO ratification',
     section: 'engineering',
     chips: [
       { id: 'all', label: 'All Emergency', count: 3 },

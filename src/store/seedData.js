@@ -7,24 +7,24 @@
 export const INITIAL_ENTERPRISE_SEED = {
   "employees": [
     {
-      "id": "DEV-SUPER-ADMIN",
-      "code": "DEV-001",
-      "name": "Sieme Korva Master Admin",
-      "email": "siemeerp@gmail.com",
-      "password": "SiemeErp@korva",
-      "role": "SUPER_ADMIN",
-      "department": "Administration",
-      "status": "ACTIVE",
-      "createdAt": "2026-01-01T00:00:00.000Z"
-    },
-    {
       "id": "EMP-001",
-      "code": "CEO-01",
+      "code": "ADM-01",
       "name": "Flowtech Admin",
       "email": "admin@sieme.com",
       "password": "Sieme@123",
       "role": "ADMIN",
-      "department": "Executive Governance",
+      "department": "Administration",
+      "status": "ACTIVE",
+      "createdAt": "2026-01-15T09:00:00.000Z"
+    },
+    {
+      "id": "EMP-MGT-001",
+      "code": "MGT-01",
+      "name": "Executive Management",
+      "email": "management@sieme.com",
+      "password": "Sieme@123",
+      "role": "CEO",
+      "department": "Management",
       "status": "ACTIVE",
       "createdAt": "2026-01-15T09:00:00.000Z"
     },
@@ -35,17 +35,6 @@ export const INITIAL_ENTERPRISE_SEED = {
       "email": "rajesh.eng@sieme.com",
       "password": "Sieme@123",
       "role": "ENGINEERING_STAFF",
-      "department": "Engineering & Design",
-      "status": "ACTIVE",
-      "createdAt": "2026-02-01T10:30:00.000Z"
-    },
-    {
-      "id": "EMP-003",
-      "code": "ENG-MGR-01",
-      "name": "Vikram Patel",
-      "email": "vikram.m@sieme.com",
-      "password": "Sieme@123",
-      "role": "ENGINEERING_MANAGER",
       "department": "Engineering & Design",
       "status": "ACTIVE",
       "createdAt": "2026-02-01T10:30:00.000Z"
@@ -117,17 +106,6 @@ export const INITIAL_ENTERPRISE_SEED = {
       "createdAt": "2026-03-10T10:00:00.000Z"
     },
     {
-      "id": "EMP-010",
-      "code": "PRD-01",
-      "name": "Manoj Kumar",
-      "email": "manoj.prod@sieme.com",
-      "password": "Sieme@123",
-      "role": "PRODUCTION_OPERATOR",
-      "department": "Production Floor",
-      "status": "ACTIVE",
-      "createdAt": "2026-04-05T07:30:00.000Z"
-    },
-    {
       "id": "EMP-011",
       "code": "PLN-01",
       "name": "Kavita Krishnan",
@@ -183,17 +161,6 @@ export const INITIAL_ENTERPRISE_SEED = {
       "createdAt": "2026-04-15T08:30:00.000Z"
     },
     {
-      "id": "EMP-016",
-      "code": "EXEC-01",
-      "name": "Meenakshi Sundaram",
-      "email": "viewer.exec@sieme.com",
-      "password": "Sieme@123",
-      "role": "MANAGEMENT_VIEWER",
-      "department": "Executive Leadership",
-      "status": "ACTIVE",
-      "createdAt": "2026-04-20T10:00:00.000Z"
-    },
-    {
       "id": "EMP-017",
       "code": "ENG-02",
       "name": "Ramesh Kumar",
@@ -236,17 +203,6 @@ export const INITIAL_ENTERPRISE_SEED = {
       "department": "Purchase & Sourcing",
       "status": "ACTIVE",
       "createdAt": "2026-04-21T09:45:00.000Z"
-    },
-    {
-      "id": "EMP-021",
-      "code": "SALES-01",
-      "name": "Sanjay Kapoor",
-      "email": "sanjay.sales@sieme.com",
-      "password": "Sieme@123",
-      "role": "SALES_MANAGER",
-      "department": "Sales & Customer Accounts",
-      "status": "ACTIVE",
-      "createdAt": "2026-04-22T09:00:00.000Z"
     },
     {
       "id": "EMP-022",

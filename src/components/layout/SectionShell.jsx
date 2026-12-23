@@ -52,7 +52,8 @@ import {
   Wrench,
   Gauge,
   Scale,
-  FileCheck
+  FileCheck,
+  Calculator
 } from 'lucide-react';
 import { SECTION_TABS } from '../../config/sections';
 import { ROLES } from '../../types/roles';
@@ -67,6 +68,7 @@ import { OverviewDashboard } from '../dashboard/OverviewDashboard';
 import { PurchasePortal } from '../portals/PurchasePortal';
 import { StoresPortal } from '../portals/StoresPortal';
 import { ProductionPortal } from '../portals/ProductionPortal';
+import { MrpPortal } from '../portals/MrpPortal';
 import { JobWorkPortal } from '../portals/JobWorkPortal';
 import { AssemblyPortal } from '../portals/AssemblyPortal';
 import { QualityPortal } from '../portals/QualityPortal';
@@ -154,8 +156,20 @@ export const SECTION_METADATA = {
       subtitle: 'Stores (OKST), Quarantine, Red Bin (RJST) and barcode component identities'
     },
     inward: {
-      title: 'Approved POs Awaiting Inward Receipt',
-      subtitle: 'Verified vendor purchase orders staged for physical consignment receipt & barcode tagging'
+      title: 'Approved POs Awaiting Inward Receipt (PO → GRN)',
+      subtitle: 'Receive goods against CEO-approved POs; newly created GRNs land in Receipt staging before IQC verification'
+    },
+    issue: {
+      title: 'Issue MR',
+      subtitle: 'Fetch Production MR/MRS slips for FG goods, open Issue Material breakdown with live OKST stock & direct-to-stage routing'
+    },
+    jobwork: {
+      title: 'Job Work — Estimator & Send Outward DC',
+      subtitle: 'Estimate processing cost & expected loss, then dispatch IQC-verified OKST items out on a Delivery Challan (DC)'
+    },
+    jobwork_receive: {
+      title: 'Job Work — Receive Return into Receipt (Pre-IQC)',
+      subtitle: 'Receive processed items against an open Outward DC; tagged as JOB WORK RETURN inside Receipt before IQC verification'
     },
     reports: {
       title: 'Stores Analytics & Departmental Reports',
@@ -168,8 +182,8 @@ export const SECTION_METADATA = {
       subtitle: 'Real-time floor loading, manufacturing order pipeline & assembly metrics'
     },
     approvals: {
-      title: 'Manager Authorization & Production Approval Queue',
-      subtitle: 'Maker-checker sign-off for manufacturing orders (MO) and material requisition slips (MRS)'
+      title: 'Manager Authorization & MRS Approval Queue',
+      subtitle: 'Production Manager sign-off for material requisition slips (MRS) — unlocks Track OA Status'
     },
     orders: {
       title: 'Manufacturing Orders (MO) Register',
@@ -177,7 +191,15 @@ export const SECTION_METADATA = {
     },
     slips: {
       title: 'Material Requisition Slips (MRS)',
-      subtitle: 'Stores-to-WIP material requests, component picking scans & rack deductions'
+      subtitle: 'Direct MRS requests approved by Production Manager, then issued from Stores OKST into 8-Stage Production'
+    },
+    issue_jobwork: {
+      title: 'Create Job Work (Production → Job Work Portal)',
+      subtitle: 'Submit external Job Work requests with JWO Request Number, DC Number & component lines — synced live to the Job Work Portal'
+    },
+    stages: {
+      title: 'Track OA Status',
+      subtitle: 'Track every Sales OA & issued pump items from Stores across all 8 stages — click any OA row to view its full item-wise stage status'
     },
     wip: {
       title: 'Machining Moves & Shop Floor WIP',
@@ -194,6 +216,50 @@ export const SECTION_METADATA = {
     reports: {
       title: 'Production Reports & Registers',
       subtitle: 'Batch velocity, material consumption, assembly pass rate & CSV/Excel export'
+    },
+    mrp_dashboard: {
+      title: 'SIEME BEE MRP & Planning Section',
+      subtitle: 'Material requirements planning inside Production — demand pegging, shortages & approvals'
+    },
+    mrp_run: {
+      title: 'MRP Run & Execution Parameters',
+      subtitle: 'Full, Regenerative, Net Change, Selective, What-If Simulation & Emergency planning'
+    },
+    mrp_pump: {
+      title: 'Pump & Demand View',
+      subtitle: 'Finished pump readiness, monthly forecasts, confirmed sales orders & forecast consumption'
+    },
+    mrp_md04: {
+      title: 'Stock & Requirements List',
+      subtitle: 'Time-phased balances, scheduled receipts, manual planned orders & item MRP 1–4 settings'
+    },
+    mrp_proposals: {
+      title: 'Proposals & Demand Pegging',
+      subtitle: 'Role-gated Buy, Make & Subcontract proposals with full demand-to-supply pegging'
+    },
+    mrp_messages: {
+      title: 'Action Messages',
+      subtitle: 'Create, split, reschedule in/out, cancel, expedite and planning fence alerts'
+    },
+    mrp_exceptions: {
+      title: 'MRP Exception Register (EX-001 – EX-014)',
+      subtitle: 'Shortages, excess stock, overdue supplies, missing BOMs & QC hold alerts'
+    },
+    mrp_batches: {
+      title: 'Batch Availability & Job Work Custody',
+      subtitle: 'Supplier batch vs internal GRN batch segregation and subcontractor reconciliation'
+    },
+    mrp_comparison: {
+      title: 'MRP Run Comparison',
+      subtitle: 'Run-to-run change detection across new, increased, reduced and cancelled proposals'
+    },
+    mrp_reports: {
+      title: 'SIEME BEE MRP Reports (14)',
+      subtitle: 'All 14 functional specification reports with instant Excel export'
+    },
+    mrp_checks: {
+      title: 'Functional Acceptance Tests (TC-001 – TC-025)',
+      subtitle: 'Automated verification of all 25 SIEME BEE MRP business rules and scenarios'
     }
   },
   'job-work': {
@@ -216,6 +282,10 @@ export const SECTION_METADATA = {
     dcs: {
       title: 'Delivery Challans (DCs Out)',
       subtitle: 'Printed outward gate passes, vehicle tracking & partner custody transfer'
+    },
+    send_jw: {
+      title: 'Send to Job Work (DC Out)',
+      subtitle: 'Select a JWO Request from Production Planner, estimate cost & loss, assign subcontractor, and dispatch an Outward Delivery Challan (DC)'
     },
     returns: {
       title: 'Inward Returns & Reconciliation (JWR)',
@@ -440,10 +510,13 @@ export const SectionShell = ({
 
   // Store Manager access for stores module deletion / approval workflow
   const isStoreManager = activeRole === 'SUPER_ADMIN' || activeRole === 'ADMIN' || activeRole === 'CEO' || activeRole === 'STORES_MANAGER' || activeRole === 'STORES_HEAD';
-  // Production Manager authorization access (Maker-Checker governance)
+  // Production team vs cross-department MRP viewer
+  const isProductionTeam = activeRole === 'SUPER_ADMIN' || activeRole === 'ADMIN' || activeRole === 'CEO' || activeRole?.startsWith('PRODUCTION_');
   const isProductionManager = activeRole === 'SUPER_ADMIN' || activeRole === 'ADMIN' || activeRole === 'CEO' || activeRole === 'PRODUCTION_MANAGER' || activeRole === 'PLANT_MANAGER' || activeRole === 'PRODUCTION_HEAD';
-  // Sales & Dispatch Manager access
-  const isSalesManager = activeRole === 'SUPER_ADMIN' || activeRole === 'ADMIN' || activeRole === 'CEO' || activeRole === 'SALES_MANAGER' || activeRole === 'DISPATCH_MANAGER';
+  const isPureProductionManager = activeRole === 'PRODUCTION_MANAGER' || activeRole === 'PLANT_MANAGER' || activeRole === 'PRODUCTION_HEAD';
+  const isProductionPlannerOrManager = isProductionManager || activeRole === 'PRODUCTION_PLANNER' || activeRole === 'MRP_PLANNER' || activeRole === 'MRP_MANAGER' || activeRole?.includes('PLANNER');
+  // Sales Approvals are centralized in CEO Portal (/ceo-approvals)
+  const isSalesManager = activeRole === 'CEO';
 
   // Real-time clock for top greeting
   const [currentTime, setCurrentTime] = useState(new Date());
@@ -462,7 +535,9 @@ export const SectionShell = ({
   // Every module has an 'Overview' (dashboard) landing page, followed by operational tabs
   const rawTabs = SECTION_TABS[sectionKey] || [];
   const urlTab = searchParams.get('tab');
-  const activeTab = urlTab || (sectionKey === 'production' || sectionKey === 'sales' ? 'overview' : 'dashboard');
+  const defaultProdTab = isProductionTeam ? 'overview' : 'mrp_dashboard';
+  const activeTab = urlTab || (sectionKey === 'production' ? defaultProdTab : sectionKey === 'sales' ? 'oa' : 'dashboard');
+  const isMrpSubTab = sectionKey === 'production' && activeTab.startsWith('mrp_');
   const urlFilter = searchParams.get('filter');
   const activeFilter = urlFilter || 'ALL';
 
@@ -474,9 +549,15 @@ export const SectionShell = ({
       if (!isProductionManager) {
         tabs = tabs.filter(t => t.id !== 'approvals');
       }
+      if (!isProductionPlannerOrManager) {
+        tabs = tabs.filter(t => !t.id.startsWith('mrp_'));
+      }
+      if (isPureProductionManager) {
+        tabs = tabs.filter(t => t.id !== 'mrp_dashboard');
+      }
     }
     return tabs;
-  }, [rawTabs, sectionKey, isProductionManager]);
+  }, [rawTabs, sectionKey, isProductionManager, isPureProductionManager, isProductionPlannerOrManager]);
 
   const handleTabChange = (tabId, filterId) => {
     const nextParams = { tab: tabId };
@@ -536,6 +617,7 @@ export const SectionShell = ({
     orders: true,
     slips: true,
     wip: false,
+    mrp: true,
     reports: true
   });
 
@@ -561,15 +643,11 @@ export const SectionShell = ({
     }));
   };
 
-  // State for collapsible accordion dropdowns in Sales & Dispatch module
+  // State for collapsible accordion dropdowns in Sales module
   const [openSalesMenus, setOpenSalesMenus] = useState({
-    approvalQueue: true,
-    customers: true,
-    orders: true,
-    dispatches: true,
-    invoices: true,
-    warranty: true,
-    reports: true
+    oa: true,
+    forecast: true,
+    dispatch: true
   });
 
   const toggleSalesMenu = (menuKey) => {
@@ -632,11 +710,14 @@ export const SectionShell = ({
       claimsReview: claims.filter(c => (c.status || '').toUpperCase().includes('REVIEW')).length,
 
       totalPending: customersDraft + ordersDraft + dispatchesPrepared,
+      oaForecastsCount: (store.oaForecasts || []).length,
+      readyForDispatchCount: dsps.filter(d => String(d.status || d.dispatch_status || '').toUpperCase() === 'READY FOR DISPATCH').length,
+      dispatchTotalCount: dsps.length,
       deletedTotal: (store.deletedCustomers?.length || 0) + 
                     (store.deletedSalesOrders?.length || 0) + 
                     (store.deletedDispatches?.length || 0)
     };
-  }, [sectionKey, store.customers, store.salesOrders, store.salesDispatches, store.salesInvoices, store.warrantyClaims, store.deletedCustomers, store.deletedSalesOrders, store.deletedDispatches]);
+  }, [sectionKey, store.customers, store.salesOrders, store.salesDispatches, store.salesInvoices, store.warrantyClaims, store.deletedCustomers, store.deletedSalesOrders, store.deletedDispatches, store.oaForecasts]);
 
   // Assembly Telemetry Counts for Accordion Badges
   const assemblyCounts = useMemo(() => {
@@ -905,30 +986,33 @@ export const SectionShell = ({
         if (sectionKey === 'production') return store.manufacturingOrders?.length;
         if (sectionKey === 'sales') return store.salesOrders?.length;
         return store.purchaseOrders?.length;
-      case 'grn': return store.grnList?.length;
-      case 'putaway': return store.rackPutawayTasks?.length;
-      case 'ledger': return store.stockLedger?.length;
-      case 'adjustments': return store.stockAdjustments?.length;
-      case 'inspections': return store.qcInspections?.length;
-      case 'okst': return store.acceptedStockList?.length;
-      case 'rjst': return store.rejectedStockList?.length;
-      case 'fasteners': return store.fastenerCounts?.length;
-      case 'assembly': return store.pumpAssemblies?.length;
-      case 'tests': return store.pumpTests?.length;
-      case 'jw_mo': return store.jwManufacturingOrders?.length || store.jobWorkOrders?.length;
-      case 'jw_slips': return store.jwMaterialSlips?.length || store.jobWorkSlips?.length;
-      case 'pos': return store.jobWorkPOs?.length;
-      case 'dcs': return store.jobWorkDispatches?.length;
-      case 'returns': return store.jobWorkReturns?.length;
-      case 'genealogy': return store.genealogies?.length;
-      case 'customers': return store.customers?.length;
-      case 'dispatches': return store.salesDispatches?.length;
-      case 'invoices': return store.salesInvoices?.length;
-      case 'warranty': return store.warrantyClaims?.length;
-      case 'audit': return store.auditLogs?.length;
-      case 'shortages': return store.alerts?.filter(a => a.type === 'shortage')?.length || 4;
-      case 'overdue_pos': return store.alerts?.filter(a => a.type === 'overdue')?.length || 2;
-      case 'blocked_stock': return store.alerts?.filter(a => a.type === 'quarantine')?.length || 1;
+      case 'grn': return store.grns?.length || 0;
+      case 'putaway': return (store.okstReleases || []).filter(r => r.status !== 'PUTAWAY_COMPLETE').length;
+      case 'ledger': return store.stockLedger?.length || 0;
+      case 'adjustments': return store.stockAdjustments?.length || 0;
+      case 'inspections': return store.qcInspections?.length || 0;
+      case 'okst': return store.okstReleases?.length || 0;
+      case 'rjst': return store.rjstRecords?.length || 0;
+      case 'fasteners': return store.fastenerCounts?.length || 0;
+      case 'assembly': return store.pumpAssemblies?.length || 0;
+      case 'tests': return store.pumpTests?.length || 0;
+      case 'jw_mo': return store.jwManufacturingOrders?.length || 0;
+      case 'jw_slips': return store.jwMaterialSlips?.length || 0;
+      case 'pos': return store.jobWorkPOs?.length || 0;
+      case 'dcs': return store.jobWorkDispatches?.length || 0;
+      case 'returns': return store.jobWorkReturns?.length || 0;
+      case 'genealogy': return store.genealogies?.length || store.serialGenealogies?.length || 0;
+      case 'customers': return store.customers?.length || 0;
+      case 'dispatches': return store.salesDispatches?.length || 0;
+      case 'invoices': return store.salesInvoices?.length || 0;
+      case 'warranty': return store.warrantyClaims?.length || 0;
+      case 'audit': return store.auditLogs?.length || 0;
+      case 'shortages': return (store.items || []).filter(i => Number(i.currentStock ?? i.okstQty ?? 0) <= Number(i.reorderPoint ?? i.safetyStock ?? 5)).length;
+      case 'overdue_pos': return (store.purchaseOrders || []).filter(p => p.status !== 'FULLY_RECEIVED' && p.status !== 'CANCELLED' && p.status !== 'Closed').length;
+      case 'proposals': return (store.mrpProposals || []).filter(p => !p.converted).length;
+      case 'exceptions': return (store.mrpExceptions || []).filter(e => e.status !== 'Resolved').length;
+      case 'messages': return (store.mrpActionMessages || []).length;
+      case 'blocked_stock': return (store.rjstRecords || []).length;
       default: return null;
     }
   };
@@ -945,10 +1029,10 @@ export const SectionShell = ({
         ];
       case 'procurement':
         return [
-          { label: 'PURCHASE REQUISITIONS', value: store.purchaseRequisitions?.length || 8, badge: 'Active PRs', icon: ShoppingCart, color: 'purple' },
-          { label: 'PURCHASE ORDERS', value: store.purchaseOrders?.length || 14, badge: 'Committed POs', icon: Package, color: 'blue' },
-          { label: 'APPROVED PARTNERS', value: store.vendors?.length || 4, badge: 'Active Vendors', icon: Building, color: 'emerald' },
-          { label: 'GOODS RECEIPTS', value: store.grnList?.length || 12, badge: 'Inward GRN', icon: Truck, color: 'amber' }
+          { label: 'PENDING PO APPROVALS', value: (store.purchaseOrders || []).filter(p => p.status === 'PENDING_APPROVAL').length, badge: 'Awaiting Sign-off', icon: ShoppingCart, color: 'purple' },
+          { label: 'PURCHASE ORDERS', value: store.purchaseOrders?.length || 0, badge: 'Committed POs', icon: Package, color: 'blue' },
+          { label: 'APPROVED PARTNERS', value: store.vendors?.length || 0, badge: 'Active Vendors', icon: Building, color: 'emerald' },
+          { label: 'GOODS RECEIPTS', value: store.grns?.length || 0, badge: 'Inward GRN', icon: Truck, color: 'amber' }
         ];
       case 'inventory':
         return [
@@ -957,16 +1041,18 @@ export const SectionShell = ({
           { label: 'STOCK LEDGER', value: `${storesCounts?.ledgerTotal || 85} Events`, badge: `+${storesCounts?.surplusLedger || 14} In / -${storesCounts?.shortageLedger || 6} Out`, icon: Database, color: 'emerald', onClick: () => handleTabChange('ledger') },
           { label: 'STOCK ADJUSTMENTS', value: `${storesCounts?.saTotal || 3} Audits`, badge: `${storesCounts?.saApproved || 2} Approved`, icon: Edit3, color: 'amber', onClick: () => handleTabChange('adjustments') }
         ];
-      case 'production':
+      case 'production': {
+        const unlockedMrsCount = (store.materialRequisitions || []).filter(s => ['APPROVED', 'ISSUED'].includes(String(s.status || '').toUpperCase())).length;
         return [
-          { label: 'TOTAL ORDERS', value: `${productionCounts?.totalMos || 12} MOs`, badge: `${productionCounts?.approvedMos || 4} Approved`, icon: Factory, color: 'purple', onClick: () => handleTabChange('orders', 'all') },
-          { label: 'IN-FLIGHT DRAFTS', value: `${productionCounts?.draftMos || 2}`, badge: 'Editable Drafts', icon: Pencil, color: 'blue', onClick: () => handleTabChange('orders', 'draft') },
-          { label: 'UNDER REVIEW', value: `${productionCounts?.pendingMos || 3}`, badge: `${productionCounts?.pendingMos || 3} Pending sign-off`, icon: Clock, color: 'amber', onClick: () => handleTabChange(isProductionManager ? 'approvals' : 'orders', 'pending') },
-          { label: 'SHOP FLOOR WIP', value: `${productionCounts?.inProgressMos || 5} Batches`, badge: 'Active Floor', icon: Cog, color: 'emerald', onClick: () => handleTabChange('orders', 'in_progress') }
+          { label: 'TOTAL MRS SLIPS', value: `${store.materialRequisitions?.length || 0} MRS`, badge: `${unlockedMrsCount} Approved`, icon: FileSpreadsheet, color: 'purple', onClick: () => handleTabChange('slips', 'all') },
+          { label: 'PENDING SIGN-OFF', value: `${productionCounts?.pendingSlips || 0}`, badge: 'Awaiting Manager', icon: Clock, color: 'amber', onClick: () => handleTabChange('approvals', 'pending-mrs') },
+          { label: 'MRP PROPOSALS', value: `${(store.mrpProposals || []).filter(p => !p.converted).length}`, badge: `${(store.mrpExceptions || []).filter(e => e.status !== 'Resolved').length} Exceptions`, icon: Calculator, color: 'blue', onClick: () => handleTabChange(isPureProductionManager ? 'mrp_proposals' : 'mrp_dashboard') },
+          { label: 'TRACK OA STATUS', value: `${unlockedMrsCount} Active`, badge: 'Stages 1–8', icon: Layers, color: 'emerald', onClick: () => handleTabChange('stages') }
         ];
+      }
       case 'job-work':
         return [
-          { label: 'JW MANUFACTURING', value: store.jobWorkOrders?.length || 6, badge: 'Active Orders', icon: Factory, color: 'purple' },
+          { label: 'JW MANUFACTURING', value: store.jwManufacturingOrders?.length || 0, badge: 'Active Orders', icon: Factory, color: 'purple' },
           { label: 'DELIVERY CHALLANS', value: store.jobWorkDispatches?.length || 10, badge: 'DCs Issued', icon: Truck, color: 'blue' },
           { label: 'INWARD RETURNS', value: store.jobWorkReturns?.length || 8, badge: 'Reconciled', icon: RotateCcw, color: 'emerald' },
           { label: 'JOB WORK POS', value: store.jobWorkPOs?.length || 4, badge: 'Contract Rates', icon: FileSpreadsheet, color: 'purple' }
@@ -1032,7 +1118,7 @@ export const SectionShell = ({
       case 'procurement': return ShoppingCart;
       case 'inventory': return PackageCheck;
       case 'quality': return ShieldCheck;
-      case 'production': return Factory;
+      case 'production': return isMrpSubTab ? Calculator : Factory;
       case 'job-work': return Truck;
       case 'traceability': return Boxes;
       case 'sales': return Send;
@@ -1076,30 +1162,29 @@ export const SectionShell = ({
         };
       case 'sales':
         return {
-          title: `${greeting}, ${currentEmployee?.name || userDisplayName || (isSalesManager ? 'Sales Manager' : 'Sales Staff')}!`,
-          subtitle: 'Sales & Dispatch Fulfillment — Customer accounts, sales orders, delivery challans, tax invoices & RMA warranty records.',
+          title: `${greeting}, ${currentEmployee?.name || userDisplayName || (isSalesManager ? 'CEO' : 'Sales Staff')}!`,
+          subtitle: 'Order Acknowledgements (OA), Sale Order Forecast Projection & Dispatch — Create OAs for CEO approval, manage forecasts, and dispatch Stage-8 completed pumps.',
           buttons: [
-            { label: 'Book Sales Order', onClick: () => handleTabChange('orders', 'CREATE_SO') },
-            { label: 'New Dispatch', onClick: () => handleTabChange('dispatches', 'NEW_DISPATCH') }
+            { label: 'Create Order Acknowledgement (OA)', onClick: () => handleTabChange('oa', 'CREATE_OA') },
+            { label: 'Sale Order Forecast Projection', onClick: () => handleTabChange('forecast', 'ALL') },
+            { label: 'Dispatch', onClick: () => handleTabChange('dispatch', 'ALL') }
           ],
           quickActions: [
-            { label: 'Book Sales Order', desc: 'Draft customer SO', icon: Plus, onClick: () => handleTabChange('orders', 'CREATE_SO') },
-            { label: 'Add Customer', desc: 'Register buyer KYC', icon: Building, onClick: () => handleTabChange('customers', 'ADD_CUSTOMER') },
-            { label: 'Scan to Dispatch', desc: 'Pack pump & gate pass', icon: Truck, onClick: () => handleTabChange('dispatches', 'NEW_DISPATCH') },
-            { label: 'Generate Invoice', desc: 'Tax invoice & payment', icon: CreditCard, onClick: () => handleTabChange('invoices', 'GENERATE_INVOICE') }
+            { label: 'Create OA', desc: 'Draft Order Acknowledgement for CEO sign-off', icon: Plus, onClick: () => handleTabChange('oa', 'CREATE_OA') },
+            { label: 'Sale Order Forecast Projection', desc: 'Phased monthly projection linked to OA & balance', icon: Calendar, onClick: () => handleTabChange('forecast', 'ALL') },
+            { label: 'Dispatch', desc: 'Ready pumps from Production Stage 8', icon: Truck, onClick: () => handleTabChange('dispatch', 'ALL') }
           ]
         };
       case 'procurement':
         return {
           title: 'Purchase',
-          subtitle: 'Requisitions, orders, receipts and supplier performance',
+          subtitle: 'Direct purchase orders, receipts and supplier performance',
           buttons: [
-            { label: 'New PR', onClick: () => handleTabChange('requisitions') },
             { label: 'New PO', onClick: () => handleTabChange('orders') }
           ],
           quickActions: [
-            { label: 'New PR', desc: 'Material requisition', icon: Plus, onClick: () => handleTabChange('requisitions') },
-            { label: 'New PO', desc: 'Purchase contract', icon: ShoppingCart, onClick: () => handleTabChange('orders') },
+            { label: 'New PO', desc: 'Direct purchase order', icon: ShoppingCart, onClick: () => handleTabChange('orders') },
+            { label: 'Partners', desc: 'Approved suppliers', icon: Building, onClick: () => handleTabChange('partners') },
             { label: 'Record GRN', desc: 'Inward stores receipt', icon: Package, onClick: () => navigate('/inventory') },
             { label: 'View Reports', desc: 'Vendor performance', icon: FileSpreadsheet, onClick: () => setReportModalOpen(true) }
           ]
@@ -1143,16 +1228,19 @@ export const SectionShell = ({
         };
       case 'production':
         return {
-          title: `${greeting}, ${currentEmployee?.name || (isProductionManager ? 'Production Manager' : 'Production Staff')}!`,
-          subtitle: 'Production Dashboard summary — Manage shop floor batches, BOM material requisitions, assembly execution, and quality testing.',
+          title: `${greeting}, ${currentEmployee?.name || (isProductionManager ? 'Production Manager' : 'Production Planner')}!`,
+          subtitle: 'Production Dashboard summary — Manage Sales-scheduled demand dates, MRP runs, shop floor batches, and BOM requisitions.',
           buttons: [
-            { label: 'Create MO', onClick: () => handleTabChange('orders', `CREATE_MO_${Date.now()}`) },
+            ...(!isPureProductionManager ? [{ label: 'Run MRP', onClick: () => handleTabChange('mrp_run') }] : []),
+            { label: 'Track OA Status', onClick: () => handleTabChange('stages') },
             { label: 'Create MRS', onClick: () => handleTabChange('slips', `CREATE_MRS_${Date.now()}`) }
           ],
           quickActions: [
-            { label: 'New MO', desc: 'Create production order', icon: Plus, onClick: () => handleTabChange('orders', `CREATE_MO_${Date.now()}`) },
+            ...(!isPureProductionManager
+              ? [{ label: 'MRP & Planning', desc: 'Run MRP, pegging & proposals', icon: Calculator, onClick: () => handleTabChange('mrp_run') }]
+              : [{ label: 'Approval Queue', desc: 'Approve pending MRS slips', icon: ShieldCheck, onClick: () => handleTabChange('approvals', 'pending-mrs') }]),
             { label: 'New MRS', desc: 'Material requisition slip', icon: FileText, onClick: () => handleTabChange('slips', `CREATE_MRS_${Date.now()}`) },
-            { label: 'Floor WIP', desc: 'Track active machining moves', icon: Cog, onClick: () => handleTabChange('wip') },
+            { label: 'Track OA Status', desc: 'OA-wise item status (Stages 1–8)', icon: Layers, onClick: () => handleTabChange('stages') },
             { label: 'Production Reports', desc: 'Shop floor execution & velocity', icon: FileSpreadsheet, onClick: () => handleTabChange('reports') }
           ]
         };
@@ -1203,10 +1291,10 @@ export const SectionShell = ({
           title: 'Users and Access',
           subtitle: 'Staff accounts, roles and audit',
           buttons: [
-            { label: 'Add User', onClick: () => handleTabChange('approvals') }
+            { label: 'Add User', onClick: () => handleTabChange('users') }
           ],
           quickActions: [
-            { label: 'Add User', desc: 'Provision employee account', icon: Plus, onClick: () => handleTabChange('approvals') },
+            { label: 'Add User', desc: 'Provision employee account', icon: Plus, onClick: () => handleTabChange('users') },
             { label: 'Audit Log', desc: 'Immutable chronological journal', icon: FileText, onClick: () => handleTabChange('audit') },
             { label: 'Simulate Role', desc: 'RBAC verification walkthrough', icon: ShieldCheck, onClick: onOpenRoleModal },
             { label: 'Backup & Restore', desc: 'System snapshots & archives', icon: Database, onClick: onOpenBackupModal }
@@ -1218,10 +1306,10 @@ export const SectionShell = ({
           subtitle: subtitle || 'Departmental operations and registers',
           buttons: [{ label: 'New Record', onClick: () => handleTabChange(rawTabs[0]?.id || 'dashboard') }],
           quickActions: [
-            { label: 'Create Record', desc: 'Primary departmental workflow', icon: Plus, onClick: () => {} },
-            { label: 'View Register', desc: 'Browse operational records', icon: FileText, onClick: () => {} },
+            { label: 'Create Record', desc: 'Primary departmental workflow', icon: Plus, onClick: () => handleTabChange(rawTabs[0]?.id || 'dashboard') },
+            { label: 'View Register', desc: 'Browse operational records', icon: FileText, onClick: () => handleTabChange(rawTabs[0]?.id || 'dashboard') },
             { label: 'Export Data', desc: 'Generate Excel spreadsheet', icon: FileSpreadsheet, onClick: () => setReportModalOpen(true) },
-            { label: 'Audit Trail', desc: 'Governance & log verification', icon: ShieldCheck, onClick: () => {} }
+            { label: 'Audit Trail', desc: 'Governance & log verification', icon: ShieldCheck, onClick: () => navigate('/accountability?tab=audit') }
           ]
         };
     }
@@ -1300,8 +1388,8 @@ export const SectionShell = ({
             )}
             <button
               type="button"
-              onClick={() => handleTabChange(sectionKey === 'production' || sectionKey === 'sales' ? 'overview' : 'dashboard')}
-              title="Overview"
+              onClick={() => handleTabChange(sectionKey === 'production' ? 'overview' : sectionKey === 'sales' ? 'oa' : 'dashboard')}
+              title={sectionKey === 'sales' ? 'Order Acknowledgements (OA)' : 'Overview'}
               className={`w-full flex items-center ${isSidebarOpen ? 'gap-3 px-3.5' : 'justify-center px-2'} py-2.5 rounded-2xl text-xs font-bold transition-all cursor-pointer text-left ${
                 (activeTab === 'dashboard' || activeTab === 'overview')
                   ? 'bg-purple-100/70 text-purple-900 shadow-2xs font-extrabold'
@@ -1309,148 +1397,10 @@ export const SectionShell = ({
               }`}
             >
               <LayoutGrid className="w-4 h-4 text-purple-700 shrink-0" />
-              {isSidebarOpen && <span>Overview</span>}
+              {isSidebarOpen && <span>{sectionKey === 'sales' ? 'OA Home' : 'Overview'}</span>}
             </button>
 
-            {/* Sales Manager Approval Queue Dropdown (Manager only) */}
-            {sectionKey === 'sales' && isSalesManager && (
-              <div className="space-y-1">
-                {isSidebarOpen ? (
-                  <button
-                    type="button"
-                    onClick={() => toggleSalesMenu('approvalQueue')}
-                    className="w-full flex items-center justify-between px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-amber-700 hover:text-amber-900 transition-colors cursor-pointer text-left"
-                  >
-                    <div className="flex items-center gap-1.5">
-                      <ShieldCheck className="w-3.5 h-3.5 text-amber-600" />
-                      <span>Approval Queue</span>
-                    </div>
-                    <div className="flex items-center gap-1">
-                      <span className="text-[9px] font-black px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200">
-                        {salesCounts?.totalPending || 0}
-                      </span>
-                      <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${openSalesMenus.approvalQueue ? 'rotate-180 text-amber-700' : 'text-gray-400'}`} />
-                    </div>
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => handleTabChange('approvals', 'all')}
-                    title="Approval Queue"
-                    className={`w-full flex justify-center p-2 rounded-xl text-xs transition-all cursor-pointer relative ${
-                      activeTab === 'approvals'
-                        ? 'bg-amber-100 text-amber-950 font-bold'
-                        : 'text-gray-600 hover:bg-gray-50'
-                    }`}
-                  >
-                    <ShieldCheck className="w-4 h-4 text-amber-600" />
-                    {(salesCounts?.totalPending || 0) > 0 && (
-                      <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-amber-500" />
-                    )}
-                  </button>
-                )}
-
-                {isSidebarOpen && openSalesMenus.approvalQueue && (
-                  <div className="space-y-0.5 pl-2 border-l-2 border-amber-200/80 ml-3">
-                    <button
-                      type="button"
-                      onClick={() => handleTabChange('approvals', 'all')}
-                      className={`w-full flex items-center justify-between px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${
-                        activeTab === 'approvals' && (!activeFilter || activeFilter === 'all')
-                          ? 'bg-amber-100/80 text-amber-900 font-bold shadow-2xs'
-                          : 'text-gray-700 hover:bg-gray-50 hover:text-gray-900'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2 truncate">
-                        <FileCheck className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                        <span className="truncate">All Pending</span>
-                      </div>
-                      <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-amber-100 text-amber-800 shrink-0">
-                        {salesCounts?.totalPending || 0}
-                      </span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => handleTabChange('approvals', 'customers')}
-                      className={`w-full flex items-center justify-between px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${
-                        activeTab === 'approvals' && activeFilter === 'customers'
-                          ? 'bg-amber-100/80 text-amber-900 font-bold shadow-2xs'
-                          : 'text-gray-700 hover:bg-gray-50 hover:text-gray-900'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2 truncate">
-                        <Building className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                        <span className="truncate">Pending Customers</span>
-                      </div>
-                      <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-amber-100 text-amber-800 shrink-0">
-                        {salesCounts?.customersDraft || 0}
-                      </span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => handleTabChange('approvals', 'orders')}
-                      className={`w-full flex items-center justify-between px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${
-                        activeTab === 'approvals' && activeFilter === 'orders'
-                          ? 'bg-amber-100/80 text-amber-900 font-bold shadow-2xs'
-                          : 'text-gray-700 hover:bg-gray-50 hover:text-gray-900'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2 truncate">
-                        <ShoppingCart className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                        <span className="truncate">Pending Orders</span>
-                      </div>
-                      <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-amber-100 text-amber-800 shrink-0">
-                        {salesCounts?.ordersDraft || 0}
-                      </span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => handleTabChange('approvals', 'dispatches')}
-                      className={`w-full flex items-center justify-between px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${
-                        activeTab === 'approvals' && activeFilter === 'dispatches'
-                          ? 'bg-amber-100/80 text-amber-900 font-bold shadow-2xs'
-                          : 'text-gray-700 hover:bg-gray-50 hover:text-gray-900'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2 truncate">
-                        <Truck className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                        <span className="truncate">Prepared DCs</span>
-                      </div>
-                      <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-amber-100 text-amber-800 shrink-0">
-                        {salesCounts?.dispatchesPrepared || 0}
-                      </span>
-                    </button>
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* Sales Manager Deleted Archive (Manager only) */}
-            {sectionKey === 'sales' && isSalesManager && (
-              <button
-                type="button"
-                onClick={() => handleTabChange('deleted')}
-                title="Deleted Archive"
-                className={`w-full flex items-center ${isSidebarOpen ? 'gap-3 px-3.5' : 'justify-center px-2'} py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${
-                  activeTab === 'deleted'
-                    ? 'bg-rose-100/80 text-rose-950 font-bold shadow-2xs'
-                    : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
-                }`}
-              >
-                <Trash2 className="w-4 h-4 text-rose-600 shrink-0" />
-                {isSidebarOpen && (
-                  <div className="flex items-center justify-between w-full">
-                    <span>Deleted Archive</span>
-                    <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-rose-50 text-rose-700">
-                      {salesCounts?.deletedTotal || 0}
-                    </span>
-                  </div>
-                )}
-              </button>
-            )}
+            {/* Sales Approvals & Archive are centralized inside CEO Approvals (/ceo-approvals) */}
 
             {/* Store Manager Approval Queue Dropdown (Manager only) */}
             {sectionKey === 'inventory' && isStoreManager && (
@@ -1664,7 +1614,87 @@ export const SectionShell = ({
                 )}
               </div>
 
-              {/* 2. WAREHOUSE PUTAWAY & RACKS (Accordion) */}
+              {/* 2. ISSUE MR (SEPARATE SECTION — ISSUE MATERIAL TO PRODUCTION) */}
+              <div className="space-y-1 pt-1 border-t border-gray-100">
+                {isSidebarOpen && (
+                  <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-emerald-700 flex items-center gap-1.5">
+                    <ArrowRight className="w-3 h-3 text-emerald-700" />
+                    <span>Issue MR</span>
+                  </div>
+                )}
+                <button
+                  type="button"
+                  onClick={() => handleTabChange('issue')}
+                  title="Issue MR — Issue Material (OKST → Production)"
+                  className={`w-full flex items-center ${isSidebarOpen ? 'justify-between px-3' : 'justify-center px-2'} py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${
+                    activeTab === 'issue'
+                      ? 'bg-emerald-100/90 text-emerald-950 font-bold shadow-2xs border border-emerald-200'
+                      : 'text-gray-700 hover:bg-gray-50 hover:text-gray-900'
+                  }`}
+                >
+                  <div className="flex items-center gap-2 truncate">
+                    <ArrowRight className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+                    {isSidebarOpen && <span className="truncate">Issue Material</span>}
+                  </div>
+                  {isSidebarOpen && (
+                    <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 shrink-0">
+                      {(store.materialRequisitions || []).filter((s) => String(s.status || '').toUpperCase() !== 'ISSUED').length}
+                    </span>
+                  )}
+                </button>
+              </div>
+
+              {/* 3. JOB WORK (Separate Dedicated Section — Send DC Out & Receive Return) */}
+              <div className="space-y-1 pt-1 border-t border-gray-100">
+                {isSidebarOpen && (
+                  <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-teal-700 flex items-center gap-1.5">
+                    <Truck className="w-3 h-3 text-teal-700" />
+                    <span>Job Work (DC Out &amp; In)</span>
+                  </div>
+                )}
+                <button
+                  type="button"
+                  onClick={() => handleTabChange('jobwork')}
+                  title="Job Work — Estimator & Send DC Out"
+                  className={`w-full flex items-center ${isSidebarOpen ? 'justify-between px-3' : 'justify-center px-2'} py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${
+                    activeTab === 'jobwork'
+                      ? 'bg-teal-100/90 text-teal-950 font-bold shadow-2xs border border-teal-200'
+                      : 'text-gray-700 hover:bg-gray-50 hover:text-gray-900'
+                  }`}
+                >
+                  <div className="flex items-center gap-2 truncate">
+                    <Truck className="w-3.5 h-3.5 text-teal-700 shrink-0" />
+                    {isSidebarOpen && <span className="truncate">Send to Job Work (DC Out)</span>}
+                  </div>
+                  {isSidebarOpen && (
+                    <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-teal-50 text-teal-800 border border-teal-200 shrink-0">
+                      {(store.jobWorkDispatches || []).length}
+                    </span>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleTabChange('jobwork_receive')}
+                  title="Job Work — Receive Return into Receipt"
+                  className={`w-full flex items-center ${isSidebarOpen ? 'justify-between px-3' : 'justify-center px-2'} py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${
+                    activeTab === 'jobwork_receive'
+                      ? 'bg-purple-100/90 text-purple-950 font-bold shadow-2xs border border-purple-200'
+                      : 'text-gray-700 hover:bg-gray-50 hover:text-gray-900'
+                  }`}
+                >
+                  <div className="flex items-center gap-2 truncate">
+                    <PackageCheck className="w-3.5 h-3.5 text-purple-700 shrink-0" />
+                    {isSidebarOpen && <span className="truncate">Receive JW Return (In)</span>}
+                  </div>
+                  {isSidebarOpen && (
+                    <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-purple-50 text-purple-800 border border-purple-200 shrink-0">
+                      {(store.jobWorkDispatches || []).filter((d) => Math.max(0, Number(d.totalPieces || d.quantity || 0) - Number(d.returnedQuantity || 0)) > 0).length}
+                    </span>
+                  )}
+                </button>
+              </div>
+
+              {/* 3. WAREHOUSE PUTAWAY & RACKS (Accordion) */}
               <div className="space-y-1">
                 {isSidebarOpen ? (
                   <button
@@ -2584,8 +2614,108 @@ export const SectionShell = ({
             </div>
           ) : sectionKey === 'production' ? (
             <div className="space-y-3">
-              {/* 1. APPROVAL QUEUE (Production Manager Exclusive - Matching Picture 2) */}
-              {isProductionManager && (
+              {/* 0. MRP & PLANNING SECTION (SIEME BEE - Production Planner & Manager only) */}
+              {isProductionPlannerOrManager && (
+              <div className="space-y-1">
+                {isSidebarOpen ? (
+                  <button
+                    type="button"
+                    onClick={() => toggleProductionMenu('mrp')}
+                    className="w-full flex items-center justify-between px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-indigo-700 hover:text-indigo-900 transition-colors cursor-pointer text-left"
+                  >
+                    <div className="flex items-center gap-1.5">
+                      <Calculator className="w-3.5 h-3.5 text-indigo-600" />
+                      <span>MRP &amp; Planning</span>
+                    </div>
+                    <div className="flex items-center gap-1">
+                      <span className="text-[9px] font-black px-1.5 py-0.5 rounded-full bg-indigo-100 text-indigo-800 border border-indigo-200">
+                        {(store.mrpProposals || []).filter(p => !p.converted).length}
+                      </span>
+                      <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${openProductionMenus.mrp ? 'rotate-180 text-indigo-700' : 'text-gray-400'}`} />
+                    </div>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => handleTabChange(isPureProductionManager ? 'mrp_proposals' : 'mrp_dashboard')}
+                    title="MRP & Planning (SIEME BEE)"
+                    className={`w-full flex justify-center p-2 rounded-xl text-xs transition-all cursor-pointer ${
+                      isMrpSubTab ? 'bg-indigo-100/70 text-indigo-900 font-bold' : 'text-gray-600 hover:bg-gray-50'
+                    }`}
+                  >
+                    <Calculator className="w-4 h-4 text-indigo-700" />
+                  </button>
+                )}
+
+                {isSidebarOpen && openProductionMenus.mrp && (
+                  <div className="space-y-0.5 pl-2 border-l-2 border-indigo-200/70 ml-3">
+                    {[
+                      { id: 'mrp_dashboard', label: 'MRP Overview' },
+                      { id: 'mrp_run', label: 'MRP Run & Results' },
+                      { id: 'mrp_pump', label: 'Pump & Demand View' },
+                      { id: 'mrp_md04', label: 'Stock & Requirements' },
+                      { id: 'mrp_proposals', label: 'Proposals & Pegging' },
+                      { id: 'mrp_messages', label: 'Action Messages' },
+                      { id: 'mrp_exceptions', label: 'Exception Register' },
+                      { id: 'mrp_batches', label: 'Batch Availability (Read-Only)' },
+                      { id: 'mrp_comparison', label: 'Run Comparison' },
+                      { id: 'mrp_reports', label: 'MRP Reports' },
+                      { id: 'mrp_checks', label: 'QA Acceptance Suite' }
+                    ]
+                      .filter((m) => !(isPureProductionManager && m.id === 'mrp_dashboard'))
+                      .filter((m) => m.id !== 'mrp_checks' || activeRole === 'ADMIN' || activeRole === 'SUPER_ADMIN')
+                      .map((m) => (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => handleTabChange(m.id)}
+                        className={`w-full flex items-center justify-between px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${
+                          activeTab === m.id
+                            ? 'bg-indigo-100/90 text-indigo-950 font-bold shadow-2xs'
+                            : 'text-gray-700 hover:bg-gray-50 hover:text-gray-900'
+                        }`}
+                      >
+                        <span className="truncate">{m.label}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+              )}
+
+              {/* 0. DEDICATED TRACK OA STATUS (Visible to BOTH Production Planner & Manager) */}
+              {isProductionTeam && (
+                <div className="space-y-1 pb-1 border-b border-gray-100">
+                  {isSidebarOpen && (
+                    <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-indigo-700">
+                      Track OA Status
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => handleTabChange('stages')}
+                    title="Track OA Status (Stages 1–8)"
+                    className={`w-full flex items-center ${isSidebarOpen ? 'justify-between px-3' : 'justify-center px-2'} py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${
+                      activeTab === 'stages'
+                        ? 'bg-indigo-100 text-indigo-950 font-bold shadow-2xs border border-indigo-200'
+                        : 'text-gray-700 hover:bg-indigo-50/70 hover:text-indigo-900'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2 truncate">
+                      <Layers className="w-3.5 h-3.5 text-indigo-700 shrink-0" />
+                      {isSidebarOpen && <span className="truncate font-semibold">Track OA Status</span>}
+                    </div>
+                    {isSidebarOpen && (
+                      <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-indigo-50 text-indigo-800 border border-indigo-200 shrink-0">
+                        {(store.materialRequisitions || []).filter((s) => ['APPROVED', 'ISSUED'].includes(String(s.status || '').toUpperCase())).length}
+                      </span>
+                    )}
+                  </button>
+                </div>
+              )}
+
+              {/* 1. APPROVAL QUEUE (Production Manager Exclusive) */}
+              {isProductionTeam && isProductionManager && (
                 <div className="space-y-1">
                   {isSidebarOpen ? (
                     <button
@@ -2599,7 +2729,7 @@ export const SectionShell = ({
                       </div>
                       <div className="flex items-center gap-1">
                         <span className="text-[9px] font-black px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200">
-                          {productionCounts?.totalPending || 0}
+                          {productionCounts?.pendingSlips || 0}
                         </span>
                         <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${openProductionMenus.approvalQueue ? 'rotate-180 text-amber-700' : 'text-gray-400'}`} />
                       </div>
@@ -2607,7 +2737,7 @@ export const SectionShell = ({
                   ) : (
                     <button
                       type="button"
-                      onClick={() => handleTabChange('approvals', 'pending-mos')}
+                      onClick={() => handleTabChange('approvals', 'pending-mrs')}
                       title="Approval Queue"
                       className={`w-full flex justify-center p-2 rounded-xl text-xs transition-all cursor-pointer relative ${
                         activeTab === 'approvals'
@@ -2616,7 +2746,7 @@ export const SectionShell = ({
                       }`}
                     >
                       <ShieldCheck className="w-4 h-4 text-amber-600" />
-                      {(productionCounts?.totalPending || 0) > 0 && (
+                      {(productionCounts?.pendingSlips || 0) > 0 && (
                         <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-amber-500 animate-pulse" />
                       )}
                     </button>
@@ -2626,27 +2756,9 @@ export const SectionShell = ({
                     <div className="space-y-0.5 pl-2 border-l-2 border-amber-300 ml-3">
                       <button
                         type="button"
-                        onClick={() => handleTabChange('approvals', 'pending-mos')}
-                        className={`w-full flex items-center justify-between px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${
-                          activeTab === 'approvals' && (activeFilter === 'pending-mos' || activeFilter === 'ALL')
-                            ? 'bg-amber-100 text-amber-950 font-bold shadow-2xs border border-amber-300/60'
-                            : 'text-gray-700 hover:bg-amber-50 hover:text-amber-900'
-                        }`}
-                      >
-                        <div className="flex items-center gap-2 truncate">
-                          <Clock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                          <span className="truncate font-medium text-amber-900">Pending MOs</span>
-                        </div>
-                        <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-amber-100 text-amber-800 border border-amber-200 shrink-0">
-                          {productionCounts?.pendingMos || 0}
-                        </span>
-                      </button>
-
-                      <button
-                        type="button"
                         onClick={() => handleTabChange('approvals', 'pending-mrs')}
                         className={`w-full flex items-center justify-between px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${
-                          activeTab === 'approvals' && activeFilter === 'pending-mrs'
+                          activeTab === 'approvals'
                             ? 'bg-amber-100 text-amber-950 font-bold shadow-2xs border border-amber-300/60'
                             : 'text-gray-700 hover:bg-amber-50 hover:text-amber-900'
                         }`}
@@ -2664,168 +2776,9 @@ export const SectionShell = ({
                 </div>
               )}
 
-              {/* 2. MANUFACTURING ORDERS (Accordion - Matching Picture 1 & 2) */}
-              <div className="space-y-1">
-                {isSidebarOpen ? (
-                  <button
-                    type="button"
-                    onClick={() => toggleProductionMenu('orders')}
-                    className="w-full flex items-center justify-between px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-gray-500 hover:text-purple-700 transition-colors cursor-pointer text-left"
-                  >
-                    <div className="flex items-center gap-1.5">
-                      <Factory className="w-3.5 h-3.5 text-purple-700" />
-                      <span>Manufacturing Orders</span>
-                    </div>
-                    <div className="flex items-center gap-1">
-                      <span className="text-[9px] font-bold text-gray-400">
-                        {productionCounts?.totalMos || 0}
-                      </span>
-                      <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${openProductionMenus.orders ? 'rotate-180 text-purple-700' : 'text-gray-400'}`} />
-                    </div>
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => handleTabChange('orders', 'all')}
-                    title="Manufacturing Orders"
-                    className={`w-full flex justify-center p-2 rounded-xl text-xs transition-all cursor-pointer ${
-                      activeTab === 'orders'
-                        ? 'bg-purple-100/70 text-purple-900 font-bold'
-                        : 'text-gray-600 hover:bg-gray-50'
-                    }`}
-                  >
-                    <Factory className="w-4 h-4 text-purple-700" />
-                  </button>
-                )}
-
-                {isSidebarOpen && openProductionMenus.orders && (
-                  <div className="space-y-0.5 pl-2 border-l-2 border-purple-200/60 ml-3">
-                    {/* + Create MO Button (matching + Create PR in Picture 1 & 2) */}
-                    <button
-                      type="button"
-                      onClick={() => handleTabChange('orders', `CREATE_MO_${Date.now()}`)}
-                      className="w-full flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-bold text-purple-700 hover:bg-purple-50 transition-all cursor-pointer text-left group"
-                    >
-                      <Plus className="w-3.5 h-3.5 text-purple-600 group-hover:scale-110 transition-transform" />
-                      <span>+ Create MO</span>
-                    </button>
-
-                    {/* MO List */}
-                    <button
-                      type="button"
-                      onClick={() => handleTabChange('orders', 'all')}
-                      className={`w-full flex items-center justify-between px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${
-                        activeTab === 'orders' && (activeFilter === 'all' || activeFilter === 'ALL' || !activeFilter)
-                          ? 'bg-purple-100/80 text-purple-900 font-bold shadow-2xs'
-                          : 'text-gray-700 hover:bg-gray-50 hover:text-gray-900'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2 truncate">
-                        <ClipboardList className="w-3.5 h-3.5 text-gray-400 shrink-0" />
-                        <span className="truncate">MO List</span>
-                      </div>
-                      <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-gray-100 text-gray-600 shrink-0">
-                        {productionCounts?.totalMos || 0}
-                      </span>
-                    </button>
-
-                    {/* Drafts */}
-                    <button
-                      type="button"
-                      onClick={() => handleTabChange('orders', 'draft')}
-                      className={`w-full flex items-center justify-between px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${
-                        activeTab === 'orders' && activeFilter === 'draft'
-                          ? 'bg-purple-100/80 text-purple-900 font-bold shadow-2xs'
-                          : 'text-gray-700 hover:bg-gray-50 hover:text-gray-900'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2 truncate">
-                        <Pencil className="w-3.5 h-3.5 text-blue-500 shrink-0" />
-                        <span className="truncate">Drafts</span>
-                      </div>
-                      <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-blue-50 text-blue-700 shrink-0">
-                        {productionCounts?.draftMos || 0}
-                      </span>
-                    </button>
-
-                    {/* Pending Approval */}
-                    <button
-                      type="button"
-                      onClick={() => handleTabChange('orders', 'pending')}
-                      className={`w-full flex items-center justify-between px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${
-                        activeTab === 'orders' && activeFilter === 'pending'
-                          ? 'bg-amber-100/80 text-amber-900 font-bold shadow-2xs'
-                          : 'text-gray-700 hover:bg-gray-50 hover:text-gray-900'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2 truncate">
-                        <Clock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                        <span className="truncate">Pending Approval</span>
-                      </div>
-                      <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-amber-100 text-amber-800 shrink-0">
-                        {productionCounts?.pendingMos || 0}
-                      </span>
-                    </button>
-
-                    {/* Approved */}
-                    <button
-                      type="button"
-                      onClick={() => handleTabChange('orders', 'approved')}
-                      className={`w-full flex items-center justify-between px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${
-                        activeTab === 'orders' && activeFilter === 'approved'
-                          ? 'bg-emerald-100/80 text-emerald-900 font-bold shadow-2xs'
-                          : 'text-gray-700 hover:bg-gray-50 hover:text-gray-900'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2 truncate">
-                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                        <span className="truncate">Approved</span>
-                      </div>
-                      <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-emerald-100 text-emerald-800 shrink-0">
-                        {productionCounts?.approvedMos || 4}
-                      </span>
-                    </button>
-
-                    {/* In Progress */}
-                    <button
-                      type="button"
-                      onClick={() => handleTabChange('orders', 'in_progress')}
-                      className={`w-full flex items-center justify-between px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${
-                        activeTab === 'orders' && activeFilter === 'in_progress'
-                          ? 'bg-blue-100/80 text-blue-900 font-bold shadow-2xs'
-                          : 'text-gray-700 hover:bg-gray-50 hover:text-gray-900'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2 truncate">
-                        <Cog className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-                        <span className="truncate">In Progress</span>
-                      </div>
-                      <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-blue-100 text-blue-800 shrink-0">
-                        {productionCounts?.inProgressMos || 0}
-                      </span>
-                    </button>
-
-                    {/* Rejected */}
-                    <button
-                      type="button"
-                      onClick={() => handleTabChange('orders', 'rejected')}
-                      className={`w-full flex items-center justify-between px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${
-                        activeTab === 'orders' && activeFilter === 'rejected'
-                          ? 'bg-rose-100/80 text-rose-900 font-bold shadow-2xs'
-                          : 'text-gray-700 hover:bg-gray-50 hover:text-gray-900'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2 truncate">
-                        <XCircle className="w-3.5 h-3.5 text-rose-600 shrink-0" />
-                        <span className="truncate">Rejected</span>
-                      </div>
-                      <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-rose-100 text-rose-800 shrink-0">
-                        {productionCounts?.rejectedMos || 0}
-                      </span>
-                    </button>
-                  </div>
-                )}
-              </div>
+              {/* 2. MATERIAL REQUISITIONS (MRS ONLY — NO MO) */}
+              {isProductionTeam && (
+              <>
 
               {/* 3. MATERIAL REQUISITIONS (Accordion - Matching Picture 1 & 2) */}
               <div className="space-y-1">
@@ -2932,6 +2885,37 @@ export const SectionShell = ({
                   </div>
                 )}
               </div>
+
+              {/* 3B. CREATE JOB WORK (Production Planner -> Job Work Portal) */}
+              {isProductionTeam && (
+                <div className="space-y-1">
+                  {isSidebarOpen && (
+                    <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-teal-700">
+                      Create Job Work
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => handleTabChange('issue_jobwork', 'all')}
+                    title="Create Job Work"
+                    className={`w-full flex items-center ${isSidebarOpen ? 'justify-between px-3' : 'justify-center px-2'} py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${
+                      activeTab === 'issue_jobwork'
+                        ? 'bg-teal-100 text-teal-950 font-bold shadow-2xs border border-teal-200'
+                        : 'text-gray-700 hover:bg-teal-50/70 hover:text-teal-900'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2 truncate">
+                      <Truck className="w-3.5 h-3.5 text-teal-700 shrink-0" />
+                      {isSidebarOpen && <span className="truncate font-semibold">Create Job Work</span>}
+                    </div>
+                    {isSidebarOpen && (
+                      <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-teal-50 text-teal-800 border border-teal-200 shrink-0">
+                        {(store.jwManufacturingOrders || []).length}
+                      </span>
+                    )}
+                  </button>
+                </div>
+              )}
 
               {/* 4. DELETED ITEMS (Production Manager Exclusive - Matching Purchase Manager) */}
               {isProductionManager && (
@@ -3069,6 +3053,8 @@ export const SectionShell = ({
                   </div>
                 )}
               </div>
+              </>
+              )}
             </div>
           ) : sectionKey === 'traceability' ? (
             <div className="space-y-4">
@@ -3509,183 +3495,63 @@ export const SectionShell = ({
             </div>
           ) : sectionKey === 'sales' ? (
             <div className="space-y-4">
-              {/* 1. CUSTOMERS & ACCOUNTS */}
+              {/* 1. ORDER ACKNOWLEDGEMENTS (OA) */}
               <div className="space-y-1">
                 {isSidebarOpen ? (
                   <button
                     type="button"
-                    onClick={() => toggleSalesMenu('customers')}
-                    className="w-full flex items-center justify-between px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-gray-500 hover:text-purple-700 transition-colors cursor-pointer text-left"
+                    onClick={() => toggleSalesMenu('oa')}
+                    className="w-full flex items-center justify-between px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-gray-500 hover:text-indigo-700 transition-colors cursor-pointer text-left"
                   >
                     <div className="flex items-center gap-1.5">
-                      <Users className="w-3.5 h-3.5 text-purple-700" />
-                      <span>Customers & Accounts</span>
-                    </div>
-                    <div className="flex items-center gap-1">
-                      <span className="text-[9px] font-bold text-gray-400">
-                        {salesCounts?.customersTotal || 0}
-                      </span>
-                      <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${openSalesMenus.customers ? 'rotate-180 text-purple-700' : 'text-gray-400'}`} />
-                    </div>
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => handleTabChange('customers', 'ALL')}
-                    title="Customers & Accounts"
-                    className={`w-full flex justify-center p-2 rounded-xl text-xs transition-all cursor-pointer ${
-                      activeTab === 'customers'
-                        ? 'bg-purple-100/70 text-purple-900 font-bold'
-                        : 'text-gray-600 hover:bg-gray-50'
-                    }`}
-                  >
-                    <Users className="w-4 h-4 text-purple-700" />
-                  </button>
-                )}
-
-                {isSidebarOpen && openSalesMenus.customers && (
-                  <div className="space-y-0.5 pl-2 border-l-2 border-purple-200/60 ml-3">
-                    <button
-                      type="button"
-                      onClick={() => handleTabChange('customers', 'ADD_CUSTOMER')}
-                      className="w-full flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-bold text-purple-700 hover:bg-purple-50 transition-all cursor-pointer text-left"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                      <span>Add Customer</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => handleTabChange('customers', 'ALL')}
-                      className={`w-full flex items-center justify-between px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${
-                        activeTab === 'customers' && (!activeFilter || activeFilter === 'ALL' || activeFilter === 'all')
-                          ? 'bg-purple-100/80 text-purple-900 font-bold shadow-2xs'
-                          : 'text-gray-700 hover:bg-gray-50 hover:text-gray-900'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2 truncate">
-                        <Users className="w-3.5 h-3.5 text-gray-400 shrink-0" />
-                        <span className="truncate">All Customers</span>
-                      </div>
-                      <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-gray-100 text-gray-600 shrink-0">
-                        {salesCounts?.customersTotal || 0}
-                      </span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => handleTabChange('customers', 'ACTIVE')}
-                      className={`w-full flex items-center justify-between px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${
-                        activeTab === 'customers' && activeFilter === 'ACTIVE'
-                          ? 'bg-emerald-100/80 text-emerald-900 font-bold shadow-2xs'
-                          : 'text-gray-700 hover:bg-gray-50 hover:text-gray-900'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2 truncate">
-                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                        <span className="truncate">Active</span>
-                      </div>
-                      <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-emerald-100 text-emerald-800 shrink-0">
-                        {salesCounts?.customersActive || 0}
-                      </span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => handleTabChange('customers', 'DRAFT')}
-                      className={`w-full flex items-center justify-between px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${
-                        activeTab === 'customers' && activeFilter === 'DRAFT'
-                          ? 'bg-amber-100/80 text-amber-900 font-bold shadow-2xs'
-                          : 'text-gray-700 hover:bg-gray-50 hover:text-gray-900'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2 truncate">
-                        <Clock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                        <span className="truncate">Pending Approval</span>
-                      </div>
-                      <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-amber-100 text-amber-800 shrink-0">
-                        {salesCounts?.customersDraft || 0}
-                      </span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => handleTabChange('customers', 'BLOCKED')}
-                      className={`w-full flex items-center justify-between px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${
-                        activeTab === 'customers' && activeFilter === 'BLOCKED'
-                          ? 'bg-rose-100/80 text-rose-900 font-bold shadow-2xs'
-                          : 'text-gray-700 hover:bg-gray-50 hover:text-gray-900'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2 truncate">
-                        <XCircle className="w-3.5 h-3.5 text-rose-600 shrink-0" />
-                        <span className="truncate">Blocked</span>
-                      </div>
-                      <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-rose-100 text-rose-800 shrink-0">
-                        {salesCounts?.customersBlocked || 0}
-                      </span>
-                    </button>
-                  </div>
-                )}
-              </div>
-
-              {/* 2. SALES ORDERS (SO) */}
-              <div className="space-y-1">
-                {isSidebarOpen ? (
-                  <button
-                    type="button"
-                    onClick={() => toggleSalesMenu('orders')}
-                    className="w-full flex items-center justify-between px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-gray-500 hover:text-purple-700 transition-colors cursor-pointer text-left"
-                  >
-                    <div className="flex items-center gap-1.5">
-                      <ShoppingCart className="w-3.5 h-3.5 text-purple-700" />
-                      <span>Sales Orders (SO)</span>
+                      <FileCheck className="w-3.5 h-3.5 text-indigo-700" />
+                      <span>Order Acknowledgements</span>
                     </div>
                     <div className="flex items-center gap-1">
                       <span className="text-[9px] font-bold text-gray-400">
                         {salesCounts?.ordersTotal || 0}
                       </span>
-                      <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${openSalesMenus.orders ? 'rotate-180 text-purple-700' : 'text-gray-400'}`} />
+                      <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${openSalesMenus.oa ? 'rotate-180 text-indigo-700' : 'text-gray-400'}`} />
                     </div>
                   </button>
                 ) : (
                   <button
                     type="button"
-                    onClick={() => handleTabChange('orders', 'ALL')}
-                    title="Sales Orders (SO)"
+                    onClick={() => handleTabChange('oa', 'ALL')}
+                    title="Order Acknowledgements (OA)"
                     className={`w-full flex justify-center p-2 rounded-xl text-xs transition-all cursor-pointer ${
-                      activeTab === 'orders'
-                        ? 'bg-purple-100/70 text-purple-900 font-bold'
+                      activeTab === 'oa'
+                        ? 'bg-indigo-100/70 text-indigo-900 font-bold'
                         : 'text-gray-600 hover:bg-gray-50'
                     }`}
                   >
-                    <ShoppingCart className="w-4 h-4 text-purple-700" />
+                    <FileCheck className="w-4 h-4 text-indigo-700" />
                   </button>
                 )}
 
-                {isSidebarOpen && openSalesMenus.orders && (
-                  <div className="space-y-0.5 pl-2 border-l-2 border-purple-200/60 ml-3">
+                {isSidebarOpen && openSalesMenus.oa && (
+                  <div className="space-y-0.5 pl-2 border-l-2 border-indigo-200/60 ml-3">
                     <button
                       type="button"
-                      onClick={() => handleTabChange('orders', 'CREATE_SO')}
-                      className="w-full flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-bold text-purple-700 hover:bg-purple-50 transition-all cursor-pointer text-left"
+                      onClick={() => handleTabChange('oa', 'CREATE_OA')}
+                      className="w-full flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-bold text-indigo-700 hover:bg-indigo-50 transition-all cursor-pointer text-left"
                     >
                       <Plus className="w-3.5 h-3.5" />
-                      <span>Create SO</span>
+                      <span>Create OA</span>
                     </button>
 
                     <button
                       type="button"
-                      onClick={() => handleTabChange('orders', 'ALL')}
+                      onClick={() => handleTabChange('oa', 'ALL')}
                       className={`w-full flex items-center justify-between px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${
-                        activeTab === 'orders' && (!activeFilter || activeFilter === 'ALL' || activeFilter === 'all')
-                          ? 'bg-purple-100/80 text-purple-900 font-bold shadow-2xs'
+                        activeTab === 'oa' && (!activeFilter || activeFilter === 'ALL' || activeFilter === 'all')
+                          ? 'bg-indigo-100/80 text-indigo-900 font-bold shadow-2xs'
                           : 'text-gray-700 hover:bg-gray-50 hover:text-gray-900'
                       }`}
                     >
                       <div className="flex items-center gap-2 truncate">
-                        <FileText className="w-3.5 h-3.5 text-gray-400 shrink-0" />
-                        <span className="truncate">All Orders</span>
+                        <FileCheck className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+                        <span className="truncate">All OAs</span>
                       </div>
                       <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-gray-100 text-gray-600 shrink-0">
                         {salesCounts?.ordersTotal || 0}
@@ -3694,16 +3560,16 @@ export const SectionShell = ({
 
                     <button
                       type="button"
-                      onClick={() => handleTabChange('orders', 'DRAFT')}
+                      onClick={() => handleTabChange('oa', 'PENDING_APPROVAL')}
                       className={`w-full flex items-center justify-between px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${
-                        activeTab === 'orders' && activeFilter === 'DRAFT'
+                        activeTab === 'oa' && (activeFilter === 'PENDING_APPROVAL' || activeFilter === 'DRAFT')
                           ? 'bg-amber-100/80 text-amber-900 font-bold shadow-2xs'
                           : 'text-gray-700 hover:bg-gray-50 hover:text-gray-900'
                       }`}
                     >
                       <div className="flex items-center gap-2 truncate">
                         <Clock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                        <span className="truncate">Pending Approval</span>
+                        <span className="truncate">Pending CEO Approval</span>
                       </div>
                       <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-amber-100 text-amber-800 shrink-0">
                         {salesCounts?.ordersDraft || 0}
@@ -3712,16 +3578,16 @@ export const SectionShell = ({
 
                     <button
                       type="button"
-                      onClick={() => handleTabChange('orders', 'CONFIRMED')}
+                      onClick={() => handleTabChange('oa', 'CONFIRMED')}
                       className={`w-full flex items-center justify-between px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${
-                        activeTab === 'orders' && activeFilter === 'CONFIRMED'
+                        activeTab === 'oa' && activeFilter === 'CONFIRMED'
                           ? 'bg-emerald-100/80 text-emerald-900 font-bold shadow-2xs'
                           : 'text-gray-700 hover:bg-gray-50 hover:text-gray-900'
                       }`}
                     >
                       <div className="flex items-center gap-2 truncate">
                         <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                        <span className="truncate">Confirmed</span>
+                        <span className="truncate">Approved / Issued OAs</span>
                       </div>
                       <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-emerald-100 text-emerald-800 shrink-0">
                         {salesCounts?.ordersConfirmed || 0}
@@ -3730,379 +3596,138 @@ export const SectionShell = ({
 
                     <button
                       type="button"
-                      onClick={() => handleTabChange('orders', 'PARTIAL')}
+                      onClick={() => handleTabChange('oa', 'REJECTED')}
                       className={`w-full flex items-center justify-between px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${
-                        activeTab === 'orders' && activeFilter === 'PARTIAL'
-                          ? 'bg-amber-100/80 text-amber-900 font-bold shadow-2xs'
+                        activeTab === 'oa' && activeFilter === 'REJECTED'
+                          ? 'bg-rose-100/80 text-rose-900 font-bold shadow-2xs'
                           : 'text-gray-700 hover:bg-gray-50 hover:text-gray-900'
                       }`}
                     >
                       <div className="flex items-center gap-2 truncate">
-                        <Truck className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                        <span className="truncate">Partially Dispatched</span>
+                        <XCircle className="w-3.5 h-3.5 text-rose-600 shrink-0" />
+                        <span className="truncate">Rejected</span>
                       </div>
-                      <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-amber-100 text-amber-800 shrink-0">
-                        {salesCounts?.ordersPartial || 0}
-                      </span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => handleTabChange('orders', 'COMPLETED')}
-                      className={`w-full flex items-center justify-between px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${
-                        activeTab === 'orders' && activeFilter === 'COMPLETED'
-                          ? 'bg-purple-100/80 text-purple-900 font-bold shadow-2xs'
-                          : 'text-gray-700 hover:bg-gray-50 hover:text-gray-900'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2 truncate">
-                        <Check className="w-3.5 h-3.5 text-purple-600 shrink-0" />
-                        <span className="truncate">Completed</span>
-                      </div>
-                      <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-purple-100 text-purple-800 shrink-0">
-                        {salesCounts?.ordersCompleted || 0}
+                      <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-rose-100 text-rose-800 shrink-0">
+                        {salesCounts?.ordersRejected || 0}
                       </span>
                     </button>
                   </div>
                 )}
               </div>
 
-              {/* 3. CUSTOMER DISPATCHES (DC) */}
+              {/* 2. SALE ORDER FORECAST PROJECTION */}
               <div className="space-y-1">
                 {isSidebarOpen ? (
                   <button
                     type="button"
-                    onClick={() => toggleSalesMenu('dispatches')}
+                    onClick={() => toggleSalesMenu('forecast')}
                     className="w-full flex items-center justify-between px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-gray-500 hover:text-purple-700 transition-colors cursor-pointer text-left"
                   >
                     <div className="flex items-center gap-1.5">
-                      <Truck className="w-3.5 h-3.5 text-purple-700" />
-                      <span>Customer Dispatches (DC)</span>
+                      <Calendar className="w-3.5 h-3.5 text-purple-700" />
+                      <span>Forecast Projection</span>
                     </div>
                     <div className="flex items-center gap-1">
                       <span className="text-[9px] font-bold text-gray-400">
-                        {salesCounts?.dispatchesTotal || 0}
+                        {salesCounts?.oaForecastsCount || 0}
                       </span>
-                      <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${openSalesMenus.dispatches ? 'rotate-180 text-purple-700' : 'text-gray-400'}`} />
+                      <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${openSalesMenus.forecast ? 'rotate-180 text-purple-700' : 'text-gray-400'}`} />
                     </div>
                   </button>
                 ) : (
                   <button
                     type="button"
-                    onClick={() => handleTabChange('dispatches', 'ALL')}
-                    title="Customer Dispatches (DC)"
+                    onClick={() => handleTabChange('forecast', 'ALL')}
+                    title="Sale Order Forecast Projection"
                     className={`w-full flex justify-center p-2 rounded-xl text-xs transition-all cursor-pointer ${
-                      activeTab === 'dispatches'
+                      activeTab === 'forecast'
                         ? 'bg-purple-100/70 text-purple-900 font-bold'
                         : 'text-gray-600 hover:bg-gray-50'
                     }`}
                   >
-                    <Truck className="w-4 h-4 text-purple-700" />
+                    <Calendar className="w-4 h-4 text-purple-700" />
                   </button>
                 )}
 
-                {isSidebarOpen && openSalesMenus.dispatches && (
+                {isSidebarOpen && openSalesMenus.forecast && (
                   <div className="space-y-0.5 pl-2 border-l-2 border-purple-200/60 ml-3">
                     <button
                       type="button"
-                      onClick={() => handleTabChange('dispatches', 'NEW_DISPATCH')}
-                      className="w-full flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-bold text-purple-700 hover:bg-purple-50 transition-all cursor-pointer text-left"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                      <span>New Dispatch DC</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => handleTabChange('dispatches', 'ALL')}
+                      onClick={() => handleTabChange('forecast', 'ALL')}
                       className={`w-full flex items-center justify-between px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${
-                        activeTab === 'dispatches' && (!activeFilter || activeFilter === 'ALL' || activeFilter === 'all')
+                        activeTab === 'forecast'
                           ? 'bg-purple-100/80 text-purple-900 font-bold shadow-2xs'
                           : 'text-gray-700 hover:bg-gray-50 hover:text-gray-900'
                       }`}
                     >
                       <div className="flex items-center gap-2 truncate">
-                        <Truck className="w-3.5 h-3.5 text-gray-400 shrink-0" />
-                        <span className="truncate">All Dispatches</span>
-                      </div>
-                      <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-gray-100 text-gray-600 shrink-0">
-                        {salesCounts?.dispatchesTotal || 0}
-                      </span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => handleTabChange('dispatches', 'PREPARED')}
-                      className={`w-full flex items-center justify-between px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${
-                        activeTab === 'dispatches' && activeFilter === 'PREPARED'
-                          ? 'bg-blue-100/80 text-blue-900 font-bold shadow-2xs'
-                          : 'text-gray-700 hover:bg-gray-50 hover:text-gray-900'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2 truncate">
-                        <Package className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-                        <span className="truncate">Prepared</span>
-                      </div>
-                      <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-blue-100 text-blue-800 shrink-0">
-                        {salesCounts?.dispatchesPrepared || 0}
-                      </span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => handleTabChange('dispatches', 'SHIPPED')}
-                      className={`w-full flex items-center justify-between px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${
-                        activeTab === 'dispatches' && activeFilter === 'SHIPPED'
-                          ? 'bg-purple-100/80 text-purple-900 font-bold shadow-2xs'
-                          : 'text-gray-700 hover:bg-gray-50 hover:text-gray-900'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2 truncate">
-                        <Send className="w-3.5 h-3.5 text-purple-600 shrink-0" />
-                        <span className="truncate">Shipped</span>
+                        <Calendar className="w-3.5 h-3.5 text-purple-600 shrink-0" />
+                        <span className="truncate">Sale Order Forecast Projection</span>
                       </div>
                       <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-purple-100 text-purple-800 shrink-0">
-                        {salesCounts?.dispatchesShipped || 0}
-                      </span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => handleTabChange('dispatches', 'IN_TRANSIT')}
-                      className={`w-full flex items-center justify-between px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${
-                        activeTab === 'dispatches' && activeFilter === 'IN_TRANSIT'
-                          ? 'bg-amber-100/80 text-amber-900 font-bold shadow-2xs'
-                          : 'text-gray-700 hover:bg-gray-50 hover:text-gray-900'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2 truncate">
-                        <Clock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                        <span className="truncate">In Transit</span>
-                      </div>
-                      <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-amber-100 text-amber-800 shrink-0">
-                        {salesCounts?.dispatchesInTransit || 0}
-                      </span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => handleTabChange('dispatches', 'DELIVERED')}
-                      className={`w-full flex items-center justify-between px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${
-                        activeTab === 'dispatches' && activeFilter === 'DELIVERED'
-                          ? 'bg-emerald-100/80 text-emerald-900 font-bold shadow-2xs'
-                          : 'text-gray-700 hover:bg-gray-50 hover:text-gray-900'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2 truncate">
-                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                        <span className="truncate">Delivered</span>
-                      </div>
-                      <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-emerald-100 text-emerald-800 shrink-0">
-                        {salesCounts?.dispatchesDelivered || 0}
+                        {salesCounts?.oaForecastsCount || 0}
                       </span>
                     </button>
                   </div>
                 )}
               </div>
 
-              {/* 4. TAX INVOICES */}
+              {/* 3. DISPATCH (Auto-populated from Production Stage 8 completion) */}
               <div className="space-y-1">
                 {isSidebarOpen ? (
                   <button
                     type="button"
-                    onClick={() => toggleSalesMenu('invoices')}
-                    className="w-full flex items-center justify-between px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-gray-500 hover:text-purple-700 transition-colors cursor-pointer text-left"
+                    onClick={() => toggleSalesMenu('dispatch')}
+                    className="w-full flex items-center justify-between px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-emerald-700 hover:text-emerald-900 transition-colors cursor-pointer text-left"
                   >
                     <div className="flex items-center gap-1.5">
-                      <CreditCard className="w-3.5 h-3.5 text-purple-700" />
-                      <span>Tax Invoices</span>
+                      <Truck className="w-3.5 h-3.5 text-emerald-600" />
+                      <span>Dispatch</span>
                     </div>
                     <div className="flex items-center gap-1">
-                      <span className="text-[9px] font-bold text-gray-400">
-                        {salesCounts?.invoicesTotal || 0}
-                      </span>
-                      <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${openSalesMenus.invoices ? 'rotate-180 text-purple-700' : 'text-gray-400'}`} />
+                      {(salesCounts?.readyForDispatchCount || 0) > 0 && (
+                        <span className="text-[9px] font-black px-1.5 py-0.2 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">
+                          {salesCounts.readyForDispatchCount} Ready
+                        </span>
+                      )}
+                      <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${openSalesMenus.dispatch ? 'rotate-180 text-emerald-700' : 'text-gray-400'}`} />
                     </div>
                   </button>
                 ) : (
                   <button
                     type="button"
-                    onClick={() => handleTabChange('invoices', 'ALL')}
-                    title="Tax Invoices"
-                    className={`w-full flex justify-center p-2 rounded-xl text-xs transition-all cursor-pointer ${
-                      activeTab === 'invoices'
-                        ? 'bg-purple-100/70 text-purple-900 font-bold'
+                    onClick={() => handleTabChange('dispatch', 'ALL')}
+                    title="Dispatch (Ready from Production Stage 8)"
+                    className={`w-full flex justify-center p-2 rounded-xl text-xs transition-all cursor-pointer relative ${
+                      activeTab === 'dispatch'
+                        ? 'bg-emerald-100 text-emerald-900 font-bold'
                         : 'text-gray-600 hover:bg-gray-50'
                     }`}
                   >
-                    <CreditCard className="w-4 h-4 text-purple-700" />
+                    <Truck className="w-4 h-4 text-emerald-600" />
+                    {(salesCounts?.readyForDispatchCount || 0) > 0 && (
+                      <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                    )}
                   </button>
                 )}
 
-                {isSidebarOpen && openSalesMenus.invoices && (
-                  <div className="space-y-0.5 pl-2 border-l-2 border-purple-200/60 ml-3">
+                {isSidebarOpen && openSalesMenus.dispatch && (
+                  <div className="space-y-0.5 pl-2 border-l-2 border-emerald-200 ml-3">
                     <button
                       type="button"
-                      onClick={() => handleTabChange('invoices', 'GENERATE_INVOICE')}
-                      className="w-full flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-bold text-purple-700 hover:bg-purple-50 transition-all cursor-pointer text-left"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                      <span>Generate Invoice</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => handleTabChange('invoices', 'ALL')}
+                      onClick={() => handleTabChange('dispatch', 'ALL')}
                       className={`w-full flex items-center justify-between px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${
-                        activeTab === 'invoices' && (!activeFilter || activeFilter === 'ALL' || activeFilter === 'all')
-                          ? 'bg-purple-100/80 text-purple-900 font-bold shadow-2xs'
-                          : 'text-gray-700 hover:bg-gray-50 hover:text-gray-900'
+                        activeTab === 'dispatch'
+                          ? 'bg-emerald-100 text-emerald-950 font-bold shadow-2xs border border-emerald-200'
+                          : 'text-gray-700 hover:bg-emerald-50 hover:text-emerald-900'
                       }`}
                     >
                       <div className="flex items-center gap-2 truncate">
-                        <FileSpreadsheet className="w-3.5 h-3.5 text-gray-400 shrink-0" />
-                        <span className="truncate">All Invoices</span>
+                        <Truck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                        <span className="truncate">Dispatch Register</span>
                       </div>
-                      <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-gray-100 text-gray-600 shrink-0">
-                        {salesCounts?.invoicesTotal || 0}
-                      </span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => handleTabChange('invoices', 'PAID')}
-                      className={`w-full flex items-center justify-between px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${
-                        activeTab === 'invoices' && activeFilter === 'PAID'
-                          ? 'bg-emerald-100/80 text-emerald-900 font-bold shadow-2xs'
-                          : 'text-gray-700 hover:bg-gray-50 hover:text-gray-900'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2 truncate">
-                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                        <span className="truncate">Paid</span>
-                      </div>
-                      <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-emerald-100 text-emerald-800 shrink-0">
-                        {salesCounts?.invoicesPaid || 0}
-                      </span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => handleTabChange('invoices', 'OPEN')}
-                      className={`w-full flex items-center justify-between px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${
-                        activeTab === 'invoices' && activeFilter === 'OPEN'
-                          ? 'bg-amber-100/80 text-amber-900 font-bold shadow-2xs'
-                          : 'text-gray-700 hover:bg-gray-50 hover:text-gray-900'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2 truncate">
-                        <Clock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                        <span className="truncate">Open / Due</span>
-                      </div>
-                      <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-amber-100 text-amber-800 shrink-0">
-                        {salesCounts?.invoicesOpen || 0}
-                      </span>
-                    </button>
-                  </div>
-                )}
-              </div>
-
-              {/* 5. WARRANTY & CLAIMS */}
-              <div className="space-y-1">
-                {isSidebarOpen ? (
-                  <button
-                    type="button"
-                    onClick={() => toggleSalesMenu('warranty')}
-                    className="w-full flex items-center justify-between px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-gray-500 hover:text-purple-700 transition-colors cursor-pointer text-left"
-                  >
-                    <div className="flex items-center gap-1.5">
-                      <ShieldCheck className="w-3.5 h-3.5 text-purple-700" />
-                      <span>Warranty & Claims</span>
-                    </div>
-                    <div className="flex items-center gap-1">
-                      <span className="text-[9px] font-bold text-gray-400">
-                        {salesCounts?.claimsTotal || 0}
-                      </span>
-                      <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${openSalesMenus.warranty ? 'rotate-180 text-purple-700' : 'text-gray-400'}`} />
-                    </div>
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => handleTabChange('warranty', 'ALL')}
-                    title="Warranty & Claims"
-                    className={`w-full flex justify-center p-2 rounded-xl text-xs transition-all cursor-pointer ${
-                      activeTab === 'warranty'
-                        ? 'bg-purple-100/70 text-purple-900 font-bold'
-                        : 'text-gray-600 hover:bg-gray-50'
-                    }`}
-                  >
-                    <ShieldCheck className="w-4 h-4 text-purple-700" />
-                  </button>
-                )}
-
-                {isSidebarOpen && openSalesMenus.warranty && (
-                  <div className="space-y-0.5 pl-2 border-l-2 border-purple-200/60 ml-3">
-                    <button
-                      type="button"
-                      onClick={() => handleTabChange('warranty', 'NEW_CLAIM')}
-                      className="w-full flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-bold text-purple-700 hover:bg-purple-50 transition-all cursor-pointer text-left"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                      <span>Register Claim</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => handleTabChange('warranty', 'ALL')}
-                      className={`w-full flex items-center justify-between px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${
-                        activeTab === 'warranty' && (!activeFilter || activeFilter === 'ALL' || activeFilter === 'all')
-                          ? 'bg-purple-100/80 text-purple-900 font-bold shadow-2xs'
-                          : 'text-gray-700 hover:bg-gray-50 hover:text-gray-900'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2 truncate">
-                        <ShieldCheck className="w-3.5 h-3.5 text-gray-400 shrink-0" />
-                        <span className="truncate">All Claims</span>
-                      </div>
-                      <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-gray-100 text-gray-600 shrink-0">
-                        {salesCounts?.claimsTotal || 0}
-                      </span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => handleTabChange('warranty', 'OPEN')}
-                      className={`w-full flex items-center justify-between px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${
-                        activeTab === 'warranty' && activeFilter === 'OPEN'
-                          ? 'bg-amber-100/80 text-amber-900 font-bold shadow-2xs'
-                          : 'text-gray-700 hover:bg-gray-50 hover:text-gray-900'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2 truncate">
-                        <Clock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                        <span className="truncate">Open Claims</span>
-                      </div>
-                      <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-amber-100 text-amber-800 shrink-0">
-                        {salesCounts?.claimsOpen || 0}
-                      </span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => handleTabChange('warranty', 'UNDER_REVIEW')}
-                      className={`w-full flex items-center justify-between px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${
-                        activeTab === 'warranty' && activeFilter === 'UNDER_REVIEW'
-                          ? 'bg-purple-100/80 text-purple-900 font-bold shadow-2xs'
-                          : 'text-gray-700 hover:bg-gray-50 hover:text-gray-900'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2 truncate">
-                        <Activity className="w-3.5 h-3.5 text-purple-600 shrink-0" />
-                        <span className="truncate">Under Review</span>
-                      </div>
-                      <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-purple-100 text-purple-800 shrink-0">
-                        {salesCounts?.claimsReview || 0}
+                      <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 shrink-0">
+                        {salesCounts?.dispatchTotalCount || 0}
                       </span>
                     </button>
                   </div>
@@ -4155,8 +3780,8 @@ export const SectionShell = ({
             </div>
           )}
 
-          {/* Section: REPORTS & EXPORTS (Excluded for inventory, quality, job-work, production, traceability & sales to avoid duplicate entry with dedicated Reports & Registers) */}
-          {sectionKey !== 'inventory' && sectionKey !== 'quality' && sectionKey !== 'job-work' && sectionKey !== 'production' && sectionKey !== 'traceability' && sectionKey !== 'sales' && (
+          {/* Section: REPORTS & EXPORTS (Excluded for inventory, quality, job-work, production, mrp, traceability & sales to avoid duplicate entry with dedicated Reports & Registers) */}
+          {sectionKey !== 'inventory' && sectionKey !== 'quality' && sectionKey !== 'job-work' && sectionKey !== 'production' && sectionKey !== 'mrp' && sectionKey !== 'traceability' && sectionKey !== 'sales' && (
             <div className="space-y-1 pt-2 border-t border-gray-100">
               {isSidebarOpen && (
                 <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400 px-3 block mb-1">
@@ -4327,7 +3952,7 @@ export const SectionShell = ({
         )}
 
         {/* Full-Width Greeting / Page Header Card (Radius 20px, 24px Title) */}
-        {sectionKey !== 'overview' && (sectionKey !== 'inventory' || activeTab === 'dashboard') && (sectionKey !== 'production' || activeTab === 'overview' || activeTab === 'dashboard') && sectionKey !== 'traceability' && (
+        {sectionKey !== 'overview' && (sectionKey !== 'inventory' || activeTab === 'dashboard') && (sectionKey !== 'production' || activeTab === 'overview' || activeTab === 'dashboard' || isMrpSubTab) && sectionKey !== 'traceability' && (
           <div className="bg-white rounded-3xl border border-gray-200/80 p-5 sm:p-6 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4 shrink-0">
             <div className="flex items-start gap-4">
               <div className="w-12 h-12 rounded-2xl bg-white text-purple-700 border border-purple-200/80 shadow-xs flex items-center justify-center shrink-0">
@@ -4392,7 +4017,7 @@ export const SectionShell = ({
         )}
 
         {/* When activeTab === 'dashboard' or 'overview': render 4 KPI cards + 4 Quick Actions (for operational modules) */}
-        {(activeTab === 'dashboard' || activeTab === 'overview') && sectionKey !== 'overview' && sectionKey !== 'traceability' && (
+        {(activeTab === 'dashboard' || activeTab === 'overview') && sectionKey !== 'overview' && sectionKey !== 'traceability' && !isMrpSubTab && (
           <div className="space-y-6 animate-in fade-in duration-200">
             {/* Row of 4 KPI Metric Cards (Equal Height) */}
             {sectionKey === 'job-work' && jwStats ? (
@@ -4990,10 +4615,18 @@ export const SectionShell = ({
               activeTab !== 'dashboard' && <StoresPortal {...sharedProps} externalTab={activeTab} externalFilter={activeFilter} />
             )}
 
-            {/* PRODUCTION SECTION */}
+            {/* PRODUCTION SECTION (Includes dedicated SIEME BEE MRP & Planning sub-tabs) */}
             {sectionKey === 'production' && (
-              activeTab !== 'dashboard' && activeTab !== 'overview' && (
-                <ProductionPortal {...sharedProps} externalTab={activeTab} externalFilter={activeFilter} />
+              isMrpSubTab && isProductionPlannerOrManager ? (
+                <MrpPortal
+                  {...sharedProps}
+                  externalTab={activeTab.replace('mrp_', '')}
+                  onNavigateTab={(sub) => handleTabChange(`mrp_${sub}`)}
+                />
+              ) : (
+                activeTab !== 'dashboard' && activeTab !== 'overview' && (
+                  <ProductionPortal {...sharedProps} externalTab={isMrpSubTab ? 'orders' : activeTab} externalFilter={activeFilter} />
+                )
               )
             )}
 

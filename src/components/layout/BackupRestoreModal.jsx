@@ -24,16 +24,30 @@ export const BackupRestoreModal = ({ isOpen, onClose }) => {
 
   if (!isOpen) return null;
 
+  const isAdminUser = store.activeRole === 'SUPER_ADMIN' || store.activeRole === 'ADMIN';
+
   const handleExportJson = () => {
+    if (!isAdminUser) {
+      setFeedback({ type: 'error', text: 'Access denied: Only administrators can export full JSON backups.' });
+      return;
+    }
     exportDataAsJson(store);
     setFeedback({ type: 'success', text: 'Full ERP JSON backup downloaded successfully.' });
   };
 
   const handleFileUpload = (e) => {
+    if (!isAdminUser) {
+      setFeedback({ type: 'error', text: 'Access denied: Only administrators can restore backups.' });
+      e.target.value = '';
+      return;
+    }
     const file = e.target.files?.[0];
     if (!file) return;
 
     const reader = new FileReader();
+    reader.onerror = () => {
+      setFeedback({ type: 'error', text: 'Failed to read the selected backup file.' });
+    };
     reader.onload = (event) => {
       const content = event.target.result;
       const result = parseAndValidateJsonBackup(content);
@@ -45,29 +59,43 @@ export const BackupRestoreModal = ({ isOpen, onClose }) => {
       }
     };
     reader.readAsText(file);
+    e.target.value = '';
   };
 
   const handleExportCsv = (type) => {
+    let rows = [];
     if (type === 'traceability') {
       const headers = ['componentId', 'itemCode', 'itemName', 'vendorName', 'batchNumber', 'qualityStatus', 'custodyLocation', 'lifecycleStatus', 'currentRack', 'receivedDate'];
-      exportCollectionAsCsv('flowtech_traceability_ledger', headers, store.componentIdentities);
+      rows = store.componentIdentities || [];
+      if (rows.length > 0) exportCollectionAsCsv('flowtech_traceability_ledger', headers, rows);
     } else if (type === 'qc') {
       const headers = ['inspectionNumber', 'componentId', 'itemCode', 'batchNumber', 'result', 'defectReason', 'inspector', 'inspectedAt'];
-      exportCollectionAsCsv('flowtech_qc_inspections', headers, store.qcInspections);
+      rows = store.qcInspections || [];
+      if (rows.length > 0) exportCollectionAsCsv('flowtech_qc_inspections', headers, rows);
     } else if (type === 'po') {
       const headers = ['poNumber', 'poType', 'vendorName', 'itemCode', 'quantity', 'receivedQuantity', 'outstandingQuantity', 'rate', 'totalAmount', 'status'];
-      exportCollectionAsCsv('flowtech_purchase_orders', headers, store.purchaseOrders);
+      rows = store.purchaseOrders || [];
+      if (rows.length > 0) exportCollectionAsCsv('flowtech_purchase_orders', headers, rows);
     } else if (type === 'ledger') {
       const headers = ['transactionId', 'materialId', 'batchId', 'quantity', 'type', 'qualityState', 'sourceLocation', 'destinationLocation', 'employee', 'timestamp'];
-      exportCollectionAsCsv('flowtech_movement_ledger', headers, store.transactions);
+      rows = store.transactions || [];
+      if (rows.length > 0) exportCollectionAsCsv('flowtech_movement_ledger', headers, rows);
     }
-    setFeedback({ type: 'success', text: `Exported ${type.toUpperCase()} CSV report.` });
+    if (rows.length === 0) {
+      setFeedback({ type: 'error', text: `No ${type.toUpperCase()} records available to export.` });
+      return;
+    }
+    setFeedback({ type: 'success', text: `Exported ${rows.length} ${type.toUpperCase()} CSV records.` });
   };
 
   const handleReset = () => {
-    if (window.confirm('WARNING: Are you sure you want to erase all data and reset to zero mock data state?')) {
+    if (!isAdminUser) {
+      setFeedback({ type: 'error', text: 'Access denied: Only administrators can reset application state.' });
+      return;
+    }
+    if (window.confirm('WARNING: Are you sure you want to erase all data and reset to initial state?')) {
       store.resetAllData();
-      setFeedback({ type: 'success', text: 'Reset completed. System is now at zero records.' });
+      onClose();
     }
   };
 

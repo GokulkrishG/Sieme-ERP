@@ -30,7 +30,36 @@ import {
 import { INITIAL_SEEDED_GRNS } from './initialGrns.js';
 import { INITIAL_COMPONENT_IDENTITIES } from './initialComponentIdentities.js';
 import { INITIAL_PUMP_ASSEMBLIES, INITIAL_PUMP_TESTS, INITIAL_FASTENER_COUNTS } from './initialAssemblySeed.js';
-import { INITIAL_CUSTOMERS, INITIAL_SALES_ORDERS, INITIAL_DISPATCHES, INITIAL_INVOICES, INITIAL_WARRANTY_CLAIMS } from './initialSalesSeed.js';
+import { INITIAL_CUSTOMERS, INITIAL_SALES_ORDERS, INITIAL_DISPATCHES, INITIAL_INVOICES, INITIAL_WARRANTY_CLAIMS, INITIAL_OA_FORECASTS } from './initialSalesSeed.js';
+import {
+  INITIAL_MRP_CONFIG,
+  INITIAL_SALES_FORECASTS,
+  INITIAL_MRP_DEMAND_ORDERS,
+  INITIAL_MRP_MANUAL_PLANNED,
+  PUMP_PRODUCTION_STAGES,
+  hydrateItemMrpFields
+} from './mrpSeed.js';
+import { runSiemeMrpEngine } from '../services/mrpEngineService.js';
+import {
+  transferBatchBucket,
+  receiveGrnIntoFlow,
+  inspectIqcBatch,
+  receiveJobWorkReturnInFlow,
+  validateMoClosure
+} from '../services/itemFlowService.js';
+import { evaluateMrpPermission } from '../types/permissions.js';
+
+const assertMrpPermission = (state, actionKey, context = {}) => {
+  const role = state?.activeRole;
+  if (!role) return;
+  const res = evaluateMrpPermission(role, actionKey, state.mrpConfig || INITIAL_MRP_CONFIG, {
+    employee: state.currentEmployee,
+    ...context
+  });
+  if (!res.allowed) {
+    throw new Error(res.reason || `MRP action "${actionKey}" not permitted for role ${role}.`);
+  }
+};
 
 export const DEFAULT_DELETED_ITEMS = [
   {
@@ -318,14 +347,14 @@ const hydrateItemStatus = (item) => {
     };
   }
   if (code === 'FT-CA105-CAS' || code === 'FT-1143L-MOT') {
-    return {
+    return hydrateItemMrpFields({
       ...item,
       status: 'DRAFT',
       createdBy: 'Rajesh Sharma (ENG-STAFF)',
       createdAt: '2026-03-04T11:00:00.000Z'
-    };
+    });
   }
-  return item;
+  return hydrateItemMrpFields(item);
 };
 
 const hydrateBomStatus = (bom) => {
@@ -364,9 +393,33 @@ const hydrateBomStatus = (bom) => {
   return bom;
 };
 
+const seedInitialMrpSnapshotIfEmpty = (baseState) => {
+  if (!baseState || (baseState.mrpRuns || []).length > 0) return baseState;
+  try {
+    const out = runSiemeMrpEngine(baseState, { runMode: 'FULL' });
+    return {
+      ...baseState,
+      mrpRuns: [out.runHeader],
+      mrpRunHistory: [out.runHeader],
+      mrpRunDetails: out.runDetails,
+      mrpDemands: out.demands,
+      mrpNetRequirements: out.netRequirements,
+      mrpProposals: out.proposals,
+      mrpPegging: out.pegging,
+      mrpExceptions: out.exceptions,
+      mrpActionMessages: out.actionMessages,
+      mrpBatchAllocations: out.inventory.batchAllocations,
+      mrpJobWorkSupplies: out.inventory.jobWorkSupplies,
+      mrpLastFingerprints: out.fingerprints
+    };
+  } catch {
+    return baseState;
+  }
+};
+
 const loadInitialState = () => {
   if (typeof window === 'undefined') {
-    return {
+    return seedInitialMrpSnapshotIfEmpty({
       ...initialErpState,
       ...INITIAL_ENTERPRISE_SEED,
       items: INITIAL_ENTERPRISE_SEED.items.map(hydrateItemStatus),
@@ -383,16 +436,19 @@ const loadInitialState = () => {
       deletedGrns: DEFAULT_DELETED_GRNS,
       deletedItems: DEFAULT_DELETED_ITEMS,
       deletedBoms: DEFAULT_DELETED_BOMS
-    };
+    });
   }
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) {
       // Seed initial enterprise dataset so the ERP has full connected life immediately
-      const seeded = {
+      const seededBase = {
         ...initialErpState,
         ...INITIAL_ENTERPRISE_SEED,
-        items: INITIAL_ENTERPRISE_SEED.items.map(hydrateItemStatus),
+        employees: (INITIAL_ENTERPRISE_SEED.employees || []).filter(
+          (e) => e.role !== 'ENGINEERING_MANAGER' && e.role !== 'SALES_MANAGER' && e.role !== 'MANAGEMENT_VIEWER'
+        ),
+        items: INITIAL_ENTERPRISE_SEED.items.map((it) => hydrateItemMrpFields(hydrateItemStatus(it))),
         boms: INITIAL_ENTERPRISE_SEED.boms.map(hydrateBomStatus),
         vendors: INITIAL_PARTNERS,
         purchaseOrders: INITIAL_PURCHASE_ORDERS.map(hydratePO),
@@ -412,25 +468,47 @@ const loadInitialState = () => {
         deletedBoms: DEFAULT_DELETED_BOMS,
         activeRole: 'ADMIN' // Default to CEO/Admin overview
       };
+      const seeded = seedInitialMrpSnapshotIfEmpty(seededBase);
       saveStateToStorage(seeded);
       return seeded;
     }
     const parsed = JSON.parse(raw);
     
-    // Merge seed employees with any user-added employees
-    const parsedEmployees = parsed.employees || [];
+    // Track explicitly deleted employees, items & BOMs so deletions survive page reload
+    const deletedEmpIds = new Set((parsed.deletedEmployees || []).map(e => String(e.id || e.email || '').toLowerCase()));
+    const deletedItemCodes = new Set((parsed.deletedItems || []).map(i => String(i.code || i.item_code || '').toUpperCase()));
+    const deletedBomCodes = new Set((parsed.deletedBoms || []).map(b => String(b.bomNumber || b.bomCode || b.bom_no || b.id || '').toUpperCase()));
+
+    // Merge seed employees with any user-added employees (prune obsolete standalone MRP module seed ids & deleted users)
+    const parsedEmployees = (parsed.employees || []).filter(
+      (e) =>
+        e.id !== 'EMP-024' &&
+        e.id !== 'EMP-025' &&
+        e.id !== 'DEV-SUPER-ADMIN' &&
+        e.email?.toLowerCase() !== 'siemeerp@gmail.com' &&
+        e.role !== 'MRP_PLANNER' &&
+        e.role !== 'MRP_MANAGER'
+    );
     const existingEmails = new Set(parsedEmployees.map(e => e.email?.toLowerCase()));
-    const missingSeedEmployees = INITIAL_ENTERPRISE_SEED.employees.filter(e => !existingEmails.has(e.email?.toLowerCase()));
+    const missingSeedEmployees = INITIAL_ENTERPRISE_SEED.employees.filter(e =>
+      !existingEmails.has(e.email?.toLowerCase()) &&
+      !deletedEmpIds.has(String(e.id || '').toLowerCase()) &&
+      !deletedEmpIds.has(String(e.email || '').toLowerCase())
+    );
     const reconciledEmployees = [...parsedEmployees, ...missingSeedEmployees].map(e => ({
       ...e,
+      role: e.role === 'SUPER_ADMIN' ? 'ADMIN' : e.role,
       password: e.password || 'Sieme@123'
     }));
 
-    // Reconcile items: keep all user-added items plus all seed items
+    // Reconcile items: keep all user-added items plus non-deleted seed items
     const parsedItems = parsed.items || [];
     const existingItemCodes = new Set(parsedItems.map(i => (i.code || i.item_code)?.toUpperCase()));
-    const missingSeedItems = INITIAL_ENTERPRISE_SEED.items.filter(i => !existingItemCodes.has((i.code || i.item_code)?.toUpperCase()));
-    let reconciledItems = [...parsedItems, ...missingSeedItems];
+    const missingSeedItems = INITIAL_ENTERPRISE_SEED.items.filter(i => {
+      const code = (i.code || i.item_code)?.toUpperCase();
+      return !existingItemCodes.has(code) && !deletedItemCodes.has(code);
+    });
+    let reconciledItems = [...parsedItems, ...missingSeedItems].map(hydrateItemMrpFields);
 
     // Ensure demonstrative Items have PENDING_APPROVAL, REJECTED, and DRAFT statuses for testing engineering workflows
     const hasPendingItem = reconciledItems.some(i => (i.status || '').toUpperCase() === 'PENDING_APPROVAL');
@@ -476,10 +554,13 @@ const loadInitialState = () => {
       });
     }
 
-    // Reconcile boms: keep all user-added boms plus all 70 seed boms
+    // Reconcile boms: keep all user-added boms plus non-deleted seed boms
     const parsedBoms = parsed.boms || [];
     const existingBomCodes = new Set(parsedBoms.map(b => (b.bomNumber || b.bomCode || b.bom_no || b.id)?.toUpperCase()));
-    const missingSeedBoms = INITIAL_ENTERPRISE_SEED.boms.filter(b => !existingBomCodes.has((b.bomNumber || b.bomCode || b.bom_no || b.id)?.toUpperCase()));
+    const missingSeedBoms = INITIAL_ENTERPRISE_SEED.boms.filter(b => {
+      const code = (b.bomNumber || b.bomCode || b.bom_no || b.id)?.toUpperCase();
+      return !existingBomCodes.has(code) && !deletedBomCodes.has(code);
+    });
     let reconciledBoms = [...parsedBoms, ...missingSeedBoms];
 
     // Ensure demonstrative BOMs have PENDING_APPROVAL, REJECTED, and DRAFT statuses for testing engineering workflows
@@ -697,7 +778,24 @@ const loadInitialState = () => {
     const parsedSalesOrders = (parsed.salesOrders && parsed.salesOrders.length > 0) ? parsed.salesOrders : INITIAL_SALES_ORDERS;
     const existingSoNos = new Set(parsedSalesOrders.map(s => (s.so_no || s.soNumber || s.id)?.toUpperCase()));
     const missingSeedSos = INITIAL_SALES_ORDERS.filter(s => !existingSoNos.has((s.so_no || s.soNumber || s.id)?.toUpperCase()));
-    const reconciledSalesOrders = [...parsedSalesOrders, ...missingSeedSos];
+    const seedSoMetaMap = new Map(INITIAL_SALES_ORDERS.map(s => [(s.so_no || s.soNumber || s.id)?.toUpperCase(), s]));
+    const reconciledSalesOrders = [...parsedSalesOrders, ...missingSeedSos].map((so) => {
+      const seedMatch = seedSoMetaMap.get((so.so_no || so.soNumber || so.id)?.toUpperCase());
+      if (!seedMatch || so.forecastStatus) return so;
+      return {
+        ...so,
+        oa_no: so.oa_no || seedMatch.oa_no,
+        oaNumber: so.oaNumber || seedMatch.oaNumber,
+        oa_status: so.oa_status || seedMatch.oa_status,
+        forecastHorizonMonths: so.forecastHorizonMonths || seedMatch.forecastHorizonMonths,
+        forecastStatus: seedMatch.forecastStatus,
+        forecastStatusLabel: seedMatch.forecastStatusLabel,
+        forecastSubmittedBy: so.forecastSubmittedBy || seedMatch.forecastSubmittedBy,
+        forecastSubmittedAt: so.forecastSubmittedAt || seedMatch.forecastSubmittedAt,
+        forecastApprovedBy: so.forecastApprovedBy || seedMatch.forecastApprovedBy,
+        forecastApprovedAt: so.forecastApprovedAt || seedMatch.forecastApprovedAt
+      };
+    });
 
     // Reconcile Customer Dispatches (Prompt Sheet: dispatch)
     const parsedDispatches = (parsed.salesDispatches && parsed.salesDispatches.length > 0) ? parsed.salesDispatches : INITIAL_DISPATCHES;
@@ -717,15 +815,23 @@ const loadInitialState = () => {
     const missingSeedClaims = INITIAL_WARRANTY_CLAIMS.filter(w => !existingClaimNos.has((w.claim_no || w.id)?.toUpperCase()));
     const reconciledWarranty = [...parsedWarranty, ...missingSeedClaims];
 
-    return {
+    return seedInitialMrpSnapshotIfEmpty({
       ...initialErpState,
       ...INITIAL_ENTERPRISE_SEED,
       ...parsed,
-      employees: reconciledEmployees,
+      employees: reconciledEmployees.filter((e) => e.role !== 'ENGINEERING_MANAGER' && e.role !== 'MANAGEMENT_VIEWER' && e.role !== 'SALES_MANAGER'),
+      activeRole: (parsed.activeRole === 'ENGINEERING_MANAGER' || parsed.activeRole === 'MANAGEMENT_VIEWER' || parsed.activeRole === 'SALES_MANAGER') ? 'CEO' : parsed.activeRole,
+      currentEmployee: (parsed.currentEmployee?.role === 'ENGINEERING_MANAGER' || parsed.currentEmployee?.role === 'MANAGEMENT_VIEWER' || parsed.currentEmployee?.role === 'SALES_MANAGER')
+        ? { ...parsed.currentEmployee, role: 'CEO' }
+        : parsed.currentEmployee,
+      deletedEmployees: Array.isArray(parsed.deletedEmployees) ? parsed.deletedEmployees : [],
       items: reconciledItems,
       boms: reconciledBoms,
-      deletedItems: (parsed.deletedItems && parsed.deletedItems.length > 0) ? parsed.deletedItems : DEFAULT_DELETED_ITEMS,
-      deletedBoms: (parsed.deletedBoms && parsed.deletedBoms.length > 0) ? parsed.deletedBoms : DEFAULT_DELETED_BOMS,
+      deletedItems: Array.isArray(parsed.deletedItems) ? parsed.deletedItems : DEFAULT_DELETED_ITEMS,
+      deletedBoms: Array.isArray(parsed.deletedBoms) ? parsed.deletedBoms : DEFAULT_DELETED_BOMS,
+      deletedManufacturingOrders: Array.isArray(parsed.deletedManufacturingOrders) ? parsed.deletedManufacturingOrders : [],
+      wipOperations: Array.isArray(parsed.wipOperations) ? parsed.wipOperations : (initialErpState.wipOperations || []),
+      testRecords: Array.isArray(parsed.testRecords) ? parsed.testRecords : (initialErpState.testRecords || []),
       vendors: reconciledVendors,
       purchaseRequisitions: reconciledPRs,
       deletedPurchaseRequisitions: (parsed.deletedPurchaseRequisitions && parsed.deletedPurchaseRequisitions.length > 0) ? parsed.deletedPurchaseRequisitions : DEFAULT_DELETED_PRS,
@@ -764,8 +870,48 @@ const loadInitialState = () => {
       deletedDispatches: parsed.deletedDispatches || [],
       salesInvoices: reconciledInvoices,
       warrantyClaims: reconciledWarranty,
+      mrpConfig: {
+        ...INITIAL_MRP_CONFIG,
+        ...(parsed.mrpConfig || {}),
+        rolePermissions: {
+          ...INITIAL_MRP_CONFIG.rolePermissions,
+          ...(parsed.mrpConfig?.rolePermissions || {})
+        }
+      },
+      salesForecasts: (parsed.salesForecasts && parsed.salesForecasts.length > 0) ? parsed.salesForecasts : INITIAL_SALES_FORECASTS,
+      oaForecasts: (() => {
+        const existing = parsed.oaForecasts || [];
+        if (existing.length === 0) return INITIAL_OA_FORECASTS;
+        const hasExpandedSeed = existing.some((x) => x.id === 'OAFC-SEED-011');
+        if (hasExpandedSeed) return existing;
+        const existingIds = new Set(existing.map((x) => x.id));
+        return [...existing, ...INITIAL_OA_FORECASTS.filter((x) => !existingIds.has(x.id))];
+      })(),
+      mrpDemandOrders: (parsed.mrpDemandOrders && parsed.mrpDemandOrders.length > 0) ? parsed.mrpDemandOrders : INITIAL_MRP_DEMAND_ORDERS,
+      mrpManualPlanned: (parsed.mrpManualPlanned && parsed.mrpManualPlanned.length > 0) ? parsed.mrpManualPlanned : INITIAL_MRP_MANUAL_PLANNED,
+      mrpRuns: parsed.mrpRuns || [],
+      mrpRunDetails: parsed.mrpRunDetails || [],
+      mrpDemands: parsed.mrpDemands || [],
+      mrpSupplies: parsed.mrpSupplies || [],
+      mrpNetRequirements: parsed.mrpNetRequirements || [],
+      mrpDateSchedule: parsed.mrpDateSchedule || [],
+  mrpItemSummaries: parsed.mrpItemSummaries || [],
+      mrpProposals: parsed.mrpProposals || [],
+      mrpPegging: parsed.mrpPegging || [],
+      mrpExceptions: parsed.mrpExceptions || [],
+      mrpActionMessages: parsed.mrpActionMessages || [],
+      mrpBatchAllocations: parsed.mrpBatchAllocations || [],
+      mrpJobWorkSupplies: parsed.mrpJobWorkSupplies || [],
+      mrpApprovals: parsed.mrpApprovals || [],
+      mrpRunHistory: parsed.mrpRunHistory || [],
+      mrpLastFingerprints: parsed.mrpLastFingerprints || {},
+      batchBuckets: parsed.batchBuckets || [],
+      bucketLedger: parsed.bucketLedger || [],
+      serialGenealogies: parsed.serialGenealogies || [],
+      leakTestRecords: parsed.leakTestRecords || [],
+      mrpRunLock: false,
       settings: { ...initialErpState.settings, ...(parsed.settings || {}) }
-    };
+    });
   } catch (err) {
     console.error('Error loading LocalStorage data for Flowtech ERP:', err);
     return { ...initialErpState, ...INITIAL_ENTERPRISE_SEED, racks: DEFAULT_RACKS };
@@ -777,8 +923,11 @@ const saveStateToStorage = (state) => {
   try {
     const dataToSave = {
       employees: state.employees,
+      deletedEmployees: state.deletedEmployees || [],
       items: state.items,
+      deletedItems: state.deletedItems || [],
       boms: state.boms,
+      deletedBoms: state.deletedBoms || [],
       vendors: state.vendors,
       vendorItemMappings: state.vendorItemMappings,
       supplierQuotations: state.supplierQuotations,
@@ -800,6 +949,9 @@ const saveStateToStorage = (state) => {
       scrapRecords: state.scrapRecords,
       productionPlans: state.productionPlans,
       manufacturingOrders: state.manufacturingOrders,
+      deletedManufacturingOrders: state.deletedManufacturingOrders || [],
+      wipOperations: state.wipOperations || [],
+      testRecords: state.testRecords || [],
       materialIssueOrders: state.materialIssueOrders,
       materialRequisitions: state.materialRequisitions,
       componentLoadings: state.componentLoadings,
@@ -829,6 +981,31 @@ const saveStateToStorage = (state) => {
       transactions: state.transactions,
       notifications: state.notifications,
       auditLogs: state.auditLogs,
+      mrpConfig: state.mrpConfig,
+      salesForecasts: state.salesForecasts,
+      oaForecasts: state.oaForecasts || [],
+      mrpDemandOrders: state.mrpDemandOrders,
+      mrpRuns: state.mrpRuns,
+      mrpRunDetails: state.mrpRunDetails,
+      mrpDemands: state.mrpDemands,
+      mrpSupplies: state.mrpSupplies,
+      mrpNetRequirements: state.mrpNetRequirements,
+      mrpDateSchedule: state.mrpDateSchedule || [],
+  mrpItemSummaries: state.mrpItemSummaries || [],
+      mrpProposals: state.mrpProposals,
+      mrpManualPlanned: state.mrpManualPlanned,
+      mrpPegging: state.mrpPegging,
+      mrpExceptions: state.mrpExceptions,
+      mrpActionMessages: state.mrpActionMessages,
+      mrpBatchAllocations: state.mrpBatchAllocations,
+      mrpJobWorkSupplies: state.mrpJobWorkSupplies,
+      mrpApprovals: state.mrpApprovals,
+      mrpRunHistory: state.mrpRunHistory,
+      mrpLastFingerprints: state.mrpLastFingerprints,
+      batchBuckets: state.batchBuckets || [],
+      bucketLedger: state.bucketLedger || [],
+      serialGenealogies: state.serialGenealogies || [],
+      leakTestRecords: state.leakTestRecords || [],
       currentEmployee: state.currentEmployee,
       activeRole: state.activeRole,
       settings: state.settings
@@ -837,6 +1014,441 @@ const saveStateToStorage = (state) => {
   } catch (err) {
     console.error('Failed to persist state to LocalStorage:', err);
   }
+};
+
+// =========================================================================
+// CROSS-MODULE UPDATE PROPAGATION HELPERS (Master -> Operational Slices)
+// =========================================================================
+const OPEN_DOC_STATUSES = new Set(['DRAFT', 'PENDING', 'PENDING_APPROVAL', 'APPROVED', 'REJECTED', 'OPEN', 'PREPARED', 'CONFIRMED', 'AWAITING_STORE_APPROVAL', 'PENDING_STORE_APPROVAL', 'QC_PENDING', 'SENT_TO_SUPPLIER']);
+
+const propagateItemToDownstream = (state, updatedItem, prevItem = null) => {
+  const codeUpper = String(updatedItem?.code || updatedItem?.item_code || '').trim().toUpperCase();
+  const idUpper = String(updatedItem?.id || '').trim().toUpperCase();
+  const prevCodeUpper = String(prevItem?.code || prevItem?.item_code || '').trim().toUpperCase();
+  const matchesItem = (c, i) => {
+    const cu = String(c || '').trim().toUpperCase();
+    const iu = String(i || '').trim().toUpperCase();
+    return (codeUpper && cu === codeUpper) || (prevCodeUpper && cu === prevCodeUpper) || (idUpper && iu === idUpper);
+  };
+  const nextCode = updatedItem.code || updatedItem.item_code || prevItem?.code;
+  const nextName = updatedItem.name || updatedItem.item_name || prevItem?.name;
+  const nextUom = updatedItem.uom || updatedItem.stock_uom || prevItem?.uom || 'Nos';
+  const nextCost = updatedItem.standardCost !== undefined ? Number(updatedItem.standardCost) : (updatedItem.purchase_price !== undefined ? Number(updatedItem.purchase_price) : null);
+  const nextLoc = updatedItem.issueStorageLocation || updatedItem.rackLocation || updatedItem.assignedRack;
+  const nextModel = updatedItem.productModel || updatedItem.product_model;
+
+  const boms = (state.boms || []).map((b) => {
+    const isParent = matchesItem(b.parentItemCode || b.itemCode, b.itemId);
+    let compChanged = false;
+    const nextComponents = (b.components || []).map((c) => {
+      if (!matchesItem(c.itemCode || c.code || c.component_item_code, c.itemId || c.component_item_id)) return c;
+      compChanged = true;
+      return {
+        ...c,
+        itemCode: nextCode || c.itemCode,
+        itemName: nextName || c.itemName,
+        uom: nextUom || c.uom,
+        issueLocation: nextLoc || c.issueLocation
+      };
+    });
+    if (!isParent && !compChanged) return b;
+    return {
+      ...b,
+      ...(isParent ? {
+        parentItemCode: nextCode || b.parentItemCode,
+        itemCode: nextCode || b.itemCode,
+        itemName: nextName || b.itemName,
+        uom: nextUom || b.uom,
+        ...(nextModel ? { productModel: nextModel } : {})
+      } : {}),
+      components: nextComponents
+    };
+  });
+
+  const vendorItemMappings = (state.vendorItemMappings || []).map((m) =>
+    matchesItem(m.itemCode, m.itemId) ? { ...m, itemCode: nextCode, itemName: nextName, uom: nextUom } : m
+  );
+
+  const purchaseRequisitions = (state.purchaseRequisitions || []).map((pr) => {
+    const isHeaderParent = matchesItem(pr.parentItemCode, pr.parentItemId);
+    const isEditablePr = OPEN_DOC_STATUSES.has(String(pr.status || '').toUpperCase()) && String(pr.status || '').toUpperCase() !== 'APPROVED';
+    let linesTouched = false;
+    const nextLines = (pr.lines || []).map((l) => {
+      if (!matchesItem(l.itemCode || l.code, l.itemId)) return l;
+      linesTouched = true;
+      const unitEst = (isEditablePr && nextCost !== null && Number.isFinite(nextCost) && nextCost > 0) ? nextCost : Number(l.unitCostEstimate || 0);
+      const qty = Number(l.requestedQty || l.qty || 1);
+      return {
+        ...l,
+        itemCode: nextCode,
+        itemName: nextName,
+        uom: nextUom,
+        unitCostEstimate: unitEst,
+        estimatedLineValue: qty * unitEst
+      };
+    });
+    if (!isHeaderParent && !linesTouched) return pr;
+    return {
+      ...pr,
+      ...(isHeaderParent ? { parentItemCode: nextCode, parentItemName: nextName } : {}),
+      lines: nextLines,
+      ...(linesTouched && isEditablePr ? {
+        totalEstimatedValue: nextLines.reduce((sum, l) => sum + Number(l.estimatedLineValue || 0), 0)
+      } : {})
+    };
+  });
+
+  const purchaseOrders = (state.purchaseOrders || []).map((po) => {
+    const isHeaderMatch = matchesItem(po.itemCode || po.primaryCode, po.itemId);
+    let linesTouched = false;
+    const syncLines = (arr) => (arr || []).map((l) => {
+      if (!matchesItem(l.itemCode || l.code, l.itemId)) return l;
+      linesTouched = true;
+      return { ...l, itemCode: nextCode, itemName: nextName, uom: nextUom };
+    });
+    const nextLines = syncLines(po.lines);
+    const nextItems = syncLines(po.items);
+    if (!isHeaderMatch && !linesTouched) return po;
+    return {
+      ...po,
+      ...(isHeaderMatch ? { itemCode: nextCode, itemName: nextName, primaryCode: nextCode, primaryItem: nextName, uom: nextUom } : {}),
+      ...(po.lines ? { lines: nextLines } : {}),
+      ...(po.items ? { items: nextItems } : {})
+    };
+  });
+
+  const grns = (state.grns || []).map((g) => {
+    if (!matchesItem(g.itemCode, g.itemId)) return g;
+    return {
+      ...g,
+      itemCode: nextCode,
+      itemName: nextName,
+      uom: nextUom,
+      ...(updatedItem.qcRequired !== undefined ? { qcRequired: updatedItem.qcRequired } : {}),
+      ...(updatedItem.isTraceable !== undefined ? { isTraceable: Boolean(updatedItem.isTraceable) } : {})
+    };
+  });
+
+  const componentIdentities = (state.componentIdentities || []).map((c) =>
+    matchesItem(c.itemCode, c.itemId) ? { ...c, itemCode: nextCode, itemName: nextName, uom: nextUom } : c
+  );
+
+  const okstReleases = (state.okstReleases || []).map((o) =>
+    matchesItem(o.itemCode || o.item_code, o.itemId || o.item_id)
+      ? { ...o, itemCode: nextCode, item_code: nextCode, itemName: nextName, item_name: nextName, uom: nextUom }
+      : o
+  );
+
+  const rjstRecords = (state.rjstRecords || []).map((r) =>
+    matchesItem(r.itemCode || r.item_code, r.itemId || r.item_id)
+      ? { ...r, itemCode: nextCode, item_code: nextCode, itemName: nextName, item_name: nextName, uom: nextUom }
+      : r
+  );
+
+  const stockAdjustments = (state.stockAdjustments || []).map((sa) =>
+    matchesItem(sa.itemCode || sa.item_code, sa.itemId)
+      ? { ...sa, itemCode: nextCode, item_code: nextCode, itemName: nextName, item_name: nextName }
+      : sa
+  );
+
+  const batchBuckets = (state.batchBuckets || []).map((bb) =>
+    matchesItem(bb.itemCode, bb.itemId) ? { ...bb, itemCode: nextCode, itemName: nextName, uom: nextUom } : bb
+  );
+
+  // Respect BR-007: only update descriptive names/drafts; never mutate frozen released MO bomSnapshots
+  const manufacturingOrders = (state.manufacturingOrders || []).map((mo) => {
+    const isParent = matchesItem(mo.productCode, null);
+    const nextMoItems = (mo.items || []).map((it) =>
+      matchesItem(it.itemCode, it.itemId) ? { ...it, itemCode: nextCode, itemName: nextName, uom: nextUom } : it
+    );
+    const itemsChanged = (mo.items || []).some((it) => matchesItem(it.itemCode, it.itemId));
+    if (!isParent && !itemsChanged) return mo;
+    const isUnreleased = ['DRAFT', 'PENDING_APPROVAL'].includes(String(mo.status || '').toUpperCase());
+    return {
+      ...mo,
+      ...(isParent && isUnreleased && nextName ? { productModel: nextName } : {}),
+      ...(mo.items ? { items: nextMoItems } : {})
+    };
+  });
+
+  const materialRequisitions = (state.materialRequisitions || []).map((s) =>
+    matchesItem(s.itemCode, s.itemId)
+      ? { ...s, itemCode: nextCode, itemName: nextName, uom: nextUom }
+      : (matchesItem(s.productCode, null) ? { ...s, productModel: nextName || s.productModel } : s)
+  );
+
+  const jwManufacturingOrders = (state.jwManufacturingOrders || []).map((m) => {
+    const isOut = matchesItem(m.outputItemCode, null);
+    const nextInputs = (m.inputComponents || []).map((ic) =>
+      matchesItem(ic.itemCode, null) ? { ...ic, itemCode: nextCode, itemName: nextName } : ic
+    );
+    return {
+      ...m,
+      ...(isOut ? { outputItemCode: nextCode, outputItemName: nextName } : {}),
+      ...(m.inputComponents ? { inputComponents: nextInputs } : {})
+    };
+  });
+
+  const jwMaterialSlips = (state.jwMaterialSlips || []).map((s) => ({
+    ...s,
+    pickedItems: (s.pickedItems || []).map((p) =>
+      matchesItem(p.itemCode, p.itemId) ? { ...p, itemCode: nextCode, itemName: nextName, uom: nextUom } : p
+    )
+  }));
+
+  const jobWorkPOs = (state.jobWorkPOs || []).map((p) =>
+    matchesItem(p.itemCode, p.itemId) ? { ...p, itemCode: nextCode, itemName: nextName, uom: nextUom } : p
+  );
+
+  const jobWorkReturns = (state.jobWorkReturns || []).map((r) =>
+    matchesItem(r.outputItemCode, null) ? { ...r, outputItemCode: nextCode, outputItemName: nextName, uom: nextUom } : r
+  );
+
+  const syncAssemblies = (arr) => (arr || []).map((a) => {
+    const isFinished = matchesItem(a.finished_item_code, a.finished_item_id);
+    const isComp = matchesItem(a.component_item_code, null);
+    if (!isFinished && !isComp) return a;
+    return {
+      ...a,
+      ...(isFinished ? { finished_item_code: nextCode, uom: nextUom } : {}),
+      ...(isComp ? { component_item_code: nextCode, component_item_name: nextName } : {})
+    };
+  });
+
+  const salesOrders = (state.salesOrders || []).map((so) => {
+    const isHdr = matchesItem(so.item_code || so.productCode, null);
+    const hasLine = (so.items || []).some((it) => matchesItem(it.item_code, it.item_id));
+    if ((!isHdr && !hasLine) || ['Completed', 'Cancelled'].includes(so.status)) return so;
+    return {
+      ...so,
+      ...(isHdr ? { item_code: nextCode, productCode: nextCode, productModel: nextName || nextModel || so.productModel } : {}),
+      ...(so.items ? {
+        items: so.items.map((it) =>
+          matchesItem(it.item_code, it.item_id)
+            ? { ...it, item_code: nextCode, item_description: nextName || it.item_description }
+            : it
+        )
+      } : {})
+    };
+  });
+
+  const oaForecasts = (state.oaForecasts || []).map((fc) =>
+    matchesItem(fc.itemCode, null)
+      ? { ...fc, itemCode: nextCode, itemName: nextName || fc.itemName }
+      : fc
+  );
+
+  const salesForecasts = (state.salesForecasts || []).map((fc) =>
+    matchesItem(fc.itemCode, null)
+      ? { ...fc, itemCode: nextCode, itemName: nextName || fc.itemName }
+      : fc
+  );
+
+  return {
+    boms,
+    vendorItemMappings,
+    purchaseRequisitions,
+    purchaseOrders,
+    grns,
+    componentIdentities,
+    okstReleases,
+    rjstRecords,
+    stockAdjustments,
+    batchBuckets,
+    manufacturingOrders,
+    materialRequisitions,
+    jwManufacturingOrders,
+    jwMaterialSlips,
+    jobWorkPOs,
+    jobWorkReturns,
+    pumpAssemblies: syncAssemblies(state.pumpAssemblies),
+    assemblies: syncAssemblies(state.assemblies),
+    salesOrders,
+    oaForecasts,
+    salesForecasts
+  };
+};
+
+const propagateBomToDownstream = (state, updatedBom) => {
+  const bomNum = String(updatedBom?.bomNumber || '').toUpperCase();
+  const bomId = String(updatedBom?.id || '').toUpperCase();
+  const matchesBom = (refId, refNo) => {
+    const rId = String(refId || '').toUpperCase();
+    const rNo = String(refNo || '').toUpperCase();
+    return (bomNum && (rId === bomNum || rNo === bomNum)) || (bomId && (rId === bomId || rNo === bomId));
+  };
+
+  // Sync draft / pending-approval PRs tied to this BOM
+  const purchaseRequisitions = (state.purchaseRequisitions || []).map((pr) => {
+    const prStatus = String(pr.status || '').toUpperCase();
+    if (!matchesBom(pr.bomId, pr.bomNumber) || !['DRAFT', 'PENDING_APPROVAL'].includes(prStatus)) {
+      return pr;
+    }
+    const batchQty = Number(pr.lines?.[0]?.productionQty || updatedBom.baseQuantity || 1);
+    const itemsList = state.items || [];
+    const nextLines = (updatedBom.components || []).map((c, idx) => {
+      const liveItem = itemsList.find((it) => String(it.code || it.item_code || '').toUpperCase() === String(c.itemCode || '').toUpperCase());
+      const unitEst = Number(liveItem?.standardCost || c.unitCost || 500);
+      const qtyPer = Number(c.quantity || 1);
+      const reqQty = qtyPer * batchQty;
+      return {
+        lineId: `${pr.id || pr.requisitionNo}-L${String(idx + 1).padStart(2, '0')}`,
+        requisitionId: pr.id,
+        bomId: updatedBom.bomNumber,
+        bomLineId: c.itemId || `BOM-LINE-${idx + 1}`,
+        parentItemId: updatedBom.parentItemCode || updatedBom.itemCode || '',
+        itemId: liveItem?.id || c.itemId || c.itemCode,
+        itemCode: c.itemCode,
+        itemName: liveItem?.name || c.itemName || c.itemCode,
+        productionQty: batchQty,
+        qtyPerBom: qtyPer,
+        requestedQty: reqQty,
+        uom: c.uom || liveItem?.uom || 'Nos',
+        requiredDate: pr.requiredDate,
+        unitCostEstimate: unitEst,
+        estimatedLineValue: reqQty * unitEst,
+        lineStatus: prStatus === 'DRAFT' ? 'DRAFT' : 'PENDING_APPROVAL'
+      };
+    });
+    return {
+      ...pr,
+      parentItemCode: updatedBom.parentItemCode || pr.parentItemCode,
+      bomId: updatedBom.bomNumber,
+      lines: nextLines,
+      itemCount: nextLines.length,
+      totalQuantity: nextLines.reduce((s, l) => s + Number(l.requestedQty || 0), 0),
+      totalEstimatedValue: nextLines.reduce((s, l) => s + Number(l.estimatedLineValue || 0), 0)
+    };
+  });
+
+  // BR-007: Sync only unreleased (DRAFT/PENDING_APPROVAL) MOs; never alter frozen released MO snapshots
+  const manufacturingOrders = (state.manufacturingOrders || []).map((mo) => {
+    const moStatus = String(mo.status || '').toUpperCase();
+    if (!matchesBom(mo.bomId, mo.bomNumber) || !['DRAFT', 'PENDING_APPROVAL'].includes(moStatus)) {
+      return mo;
+    }
+    return {
+      ...mo,
+      bomNumber: updatedBom.bomNumber,
+      bomRevision: updatedBom.revision || mo.bomRevision,
+      bomEffectiveFrom: updatedBom.effectiveFrom || mo.bomEffectiveFrom,
+      bomEffectiveTo: updatedBom.effectiveTo || mo.bomEffectiveTo,
+      bomSnapshot: JSON.parse(JSON.stringify(updatedBom.components || [])),
+      items: (updatedBom.components || []).map((c) => {
+        const qtyPer = Number(c.qtyPerUnit ?? c.quantity ?? 1);
+        return {
+          itemCode: c.itemCode,
+          itemName: c.itemName || c.itemCode,
+          qtyPerBom: qtyPer,
+          requestedQty: qtyPer * (Number(mo.targetQuantity) || 1),
+          uom: c.uom || 'NOS'
+        };
+      })
+    };
+  });
+
+  return { purchaseRequisitions, manufacturingOrders };
+};
+
+const propagateVendorToDownstream = (state, updatedVendor, prevVendor = null) => {
+  const vIdU = String(updatedVendor?.id || '').toUpperCase();
+  const vCodeU = String(updatedVendor?.code || updatedVendor?.partner_code || '').toUpperCase();
+  const oldNameU = String(prevVendor?.name || prevVendor?.partner_name || '').toUpperCase();
+  const nextName = updatedVendor?.name || updatedVendor?.partner_name || prevVendor?.name || '';
+  const nextCode = updatedVendor?.code || updatedVendor?.partner_code || prevVendor?.code || '';
+  const matchesVendor = (id, code, name) => {
+    const idU = String(id || '').toUpperCase();
+    const cU = String(code || '').toUpperCase();
+    const nU = String(name || '').toUpperCase();
+    return (vIdU && idU === vIdU) || (vCodeU && (cU === vCodeU || idU === vCodeU)) || (oldNameU && nU === oldNameU);
+  };
+
+  const items = (state.items || []).map((it) => {
+    const prefU = String(it.preferredSupplier || '').toUpperCase();
+    if (!prefU || (prefU !== oldNameU && prefU !== vCodeU && prefU !== vIdU)) return it;
+    return { ...it, preferredSupplier: nextName || it.preferredSupplier };
+  });
+
+  const vendorItemMappings = (state.vendorItemMappings || []).map((m) =>
+    matchesVendor(m.vendorId, m.vendorCode, m.vendorName) ? { ...m, vendorCode: nextCode || m.vendorCode, vendorName: nextName } : m
+  );
+
+  const purchaseOrders = (state.purchaseOrders || []).map((po) =>
+    matchesVendor(po.vendorId, po.vendorCode || po.supplierId, po.vendorName || po.supplierName)
+      ? {
+          ...po,
+          vendorName: nextName,
+          supplierName: nextName,
+          ...(nextCode ? { vendorCode: nextCode } : {}),
+          ...(updatedVendor?.paymentTerms ? { paymentTerms: updatedVendor.paymentTerms } : {})
+        }
+      : po
+  );
+
+  const grns = (state.grns || []).map((g) =>
+    ['PENDING_STORE_APPROVAL', 'QC_PENDING'].includes(String(g.status || '').toUpperCase()) &&
+    matchesVendor(g.vendorId, g.vendorCode, g.vendorName)
+      ? { ...g, vendorName: nextName, ...(nextCode ? { vendorCode: nextCode } : {}) }
+      : g
+  );
+
+  const jwManufacturingOrders = (state.jwManufacturingOrders || []).map((m) =>
+    matchesVendor(m.vendorId, null, m.vendorName) ? { ...m, vendorName: nextName } : m
+  );
+  const jobWorkPOs = (state.jobWorkPOs || []).map((p) =>
+    matchesVendor(p.vendorId, null, p.vendorName) ? { ...p, vendorName: nextName } : p
+  );
+  const jobWorkDispatches = (state.jobWorkDispatches || []).map((d) =>
+    matchesVendor(d.vendorId, null, d.vendorName) ? { ...d, vendorName: nextName } : d
+  );
+  const jobWorkReturns = (state.jobWorkReturns || []).map((r) =>
+    matchesVendor(r.vendorId, null, r.vendorName) ? { ...r, vendorName: nextName } : r
+  );
+
+  return { items, vendorItemMappings, purchaseOrders, grns, jwManufacturingOrders, jobWorkPOs, jobWorkDispatches, jobWorkReturns };
+};
+
+const propagateCustomerToDownstream = (state, updatedCustomer, prevCustomer = null) => {
+  const cCodeU = String(updatedCustomer?.customer_code || prevCustomer?.customer_code || '').toUpperCase();
+  const cIdU = String(updatedCustomer?.id || prevCustomer?.id || '').toUpperCase();
+  const nextName = updatedCustomer?.customer_name || updatedCustomer?.name || prevCustomer?.customer_name || '';
+  const matchesCust = (code, id) => {
+    const cu = String(code || '').toUpperCase();
+    const iu = String(id || '').toUpperCase();
+    return (cCodeU && (cu === cCodeU || iu === cCodeU)) || (cIdU && (iu === cIdU || cu === cIdU));
+  };
+
+  const salesOrders = (state.salesOrders || []).map((so) =>
+    matchesCust(so.customer_code, so.customer_id) && !['Completed', 'Cancelled'].includes(so.status)
+      ? {
+          ...so,
+          customerName: nextName || so.customerName,
+          customer_name: nextName || so.customer_name,
+          ...(updatedCustomer?.billing_address ? { billing_address: updatedCustomer.billing_address } : {}),
+          ...(updatedCustomer?.shipping_address ? { shipping_address: updatedCustomer.shipping_address } : {}),
+          ...(updatedCustomer?.payment_terms ? { payment_terms: updatedCustomer.payment_terms } : {})
+        }
+      : so
+  );
+
+  const salesDispatches = (state.salesDispatches || []).map((dc) =>
+    matchesCust(dc.customer_code, dc.customer_id) && dc.status === 'Prepared'
+      ? {
+          ...dc,
+          customerName: nextName || dc.customerName,
+          customer_name: nextName || dc.customer_name,
+          ...(updatedCustomer?.shipping_address ? { ship_to_address: updatedCustomer.shipping_address } : {})
+        }
+      : dc
+  );
+
+  const salesInvoices = (state.salesInvoices || []).map((inv) =>
+    matchesCust(inv.customer_code, inv.customer_id) && inv.payment_status === 'Open'
+      ? { ...inv, customer_name: nextName || inv.customer_name }
+      : inv
+  );
+
+  return { salesOrders, salesDispatches, salesInvoices };
 };
 
 export const useErpStore = create((set, get) => ({
@@ -856,16 +1468,28 @@ export const useErpStore = create((set, get) => ({
     const refreshed = loadInitialState();
     set((state) => ({
       employees: refreshed.employees || state.employees,
+      deletedEmployees: refreshed.deletedEmployees || state.deletedEmployees || [],
       items: refreshed.items || state.items,
       boms: refreshed.boms || state.boms,
       deletedItems: refreshed.deletedItems || state.deletedItems || [],
       deletedBoms: refreshed.deletedBoms || state.deletedBoms || [],
+      vendors: refreshed.vendors || state.vendors || [],
+      vendorItemMappings: refreshed.vendorItemMappings || state.vendorItemMappings || [],
+      customers: refreshed.customers || state.customers || [],
+      deletedCustomers: refreshed.deletedCustomers || state.deletedCustomers || [],
       purchaseRequisitions: refreshed.purchaseRequisitions || state.purchaseRequisitions || [],
       deletedPurchaseRequisitions: refreshed.deletedPurchaseRequisitions || state.deletedPurchaseRequisitions || [],
       purchaseOrders: refreshed.purchaseOrders || state.purchaseOrders,
       deletedPurchaseOrders: refreshed.deletedPurchaseOrders || state.deletedPurchaseOrders || [],
       grns: refreshed.grns || state.grns,
       deletedGrns: refreshed.deletedGrns || state.deletedGrns || [],
+      componentIdentities: refreshed.componentIdentities || state.componentIdentities || [],
+      racks: refreshed.racks || state.racks || [],
+      okstReleases: refreshed.okstReleases || state.okstReleases || [],
+      rjstRecords: refreshed.rjstRecords || state.rjstRecords || [],
+      qcInspections: refreshed.qcInspections || state.qcInspections || [],
+      stockAdjustments: refreshed.stockAdjustments || state.stockAdjustments || [],
+      stockLedger: refreshed.stockLedger || state.stockLedger || [],
       jwManufacturingOrders: refreshed.jwManufacturingOrders || state.jwManufacturingOrders,
       jwMaterialSlips: refreshed.jwMaterialSlips || state.jwMaterialSlips,
       jobWorkPOs: refreshed.jobWorkPOs || state.jobWorkPOs,
@@ -877,7 +1501,30 @@ export const useErpStore = create((set, get) => ({
       jwt_output_lines: refreshed.jwt_output_lines || state.jwt_output_lines,
       genealogy_links: refreshed.genealogy_links || state.genealogy_links,
       manufacturingOrders: refreshed.manufacturingOrders || state.manufacturingOrders,
+      deletedManufacturingOrders: refreshed.deletedManufacturingOrders || state.deletedManufacturingOrders || [],
       materialRequisitions: refreshed.materialRequisitions || state.materialRequisitions,
+      wipOperations: refreshed.wipOperations || state.wipOperations || [],
+      assemblies: refreshed.assemblies || state.assemblies || [],
+      pumpAssemblies: refreshed.pumpAssemblies || state.pumpAssemblies || [],
+      pumpTests: refreshed.pumpTests || state.pumpTests || [],
+      fastenerCounts: refreshed.fastenerCounts || state.fastenerCounts || [],
+      salesOrders: refreshed.salesOrders || state.salesOrders || [],
+      deletedSalesOrders: refreshed.deletedSalesOrders || state.deletedSalesOrders || [],
+      salesDispatches: refreshed.salesDispatches || state.salesDispatches || [],
+      deletedDispatches: refreshed.deletedDispatches || state.deletedDispatches || [],
+      salesInvoices: refreshed.salesInvoices || state.salesInvoices || [],
+      warrantyClaims: refreshed.warrantyClaims || state.warrantyClaims || [],
+      batchBuckets: refreshed.batchBuckets || state.batchBuckets || [],
+      bucketLedger: refreshed.bucketLedger || state.bucketLedger || [],
+      serialGenealogies: refreshed.serialGenealogies || state.serialGenealogies || [],
+      mrpConfig: refreshed.mrpConfig || state.mrpConfig,
+      salesForecasts: refreshed.salesForecasts || state.salesForecasts,
+      oaForecasts: refreshed.oaForecasts || state.oaForecasts || [],
+      mrpDemandOrders: refreshed.mrpDemandOrders || state.mrpDemandOrders,
+      mrpRuns: refreshed.mrpRuns || state.mrpRuns,
+      mrpProposals: refreshed.mrpProposals || state.mrpProposals,
+      mrpManualPlanned: refreshed.mrpManualPlanned || state.mrpManualPlanned,
+      mrpExceptions: refreshed.mrpExceptions || state.mrpExceptions,
       notifications: refreshed.notifications || state.notifications,
       auditLogs: refreshed.auditLogs || state.auditLogs
     }));
@@ -954,6 +1601,7 @@ export const useErpStore = create((set, get) => ({
 
     get()._updateAndSave((state) => ({
       employees: state.employees.filter((e) => e.id !== employeeId && e.code !== employeeId),
+      deletedEmployees: [emp, ...(state.deletedEmployees || []).filter((e) => e.id !== emp.id && e.email !== emp.email)],
       auditLogs: [
         {
           id: `AUD-${Date.now()}`,
@@ -1027,18 +1675,31 @@ export const useErpStore = create((set, get) => ({
       password === 'SiemeErp@korva'
     ) {
       const superDev = {
-        id: 'DEV-SUPER-ADMIN',
+        id: 'DEV-ADMIN',
         code: 'DEV-001',
-        name: 'Sieme Korva Master Admin',
+        name: 'Sieme Korva Admin',
         email: 'siemeerp@gmail.com',
-        role: 'SUPER_ADMIN',
+        role: 'ADMIN',
         department: 'Administration'
       };
-      get()._updateAndSave({
+      get()._updateAndSave((state) => ({
         currentEmployee: superDev,
-        activeRole: 'SUPER_ADMIN',
-        simulationMode: false
-      });
+        activeRole: 'ADMIN',
+        simulationMode: false,
+        auditLogs: [
+          {
+            id: `AUD-LOGIN-${Date.now()}`,
+            module: 'Auth',
+            documentId: superDev.id,
+            action: 'USER_LOGIN',
+            details: `${superDev.name} (ADMIN) signed in.`,
+            actor: superDev.name,
+            actorRole: 'ADMIN',
+            timestamp: new Date().toISOString()
+          },
+          ...(state.auditLogs || [])
+        ]
+      }));
       return { success: true, employee: superDev };
     }
 
@@ -1055,11 +1716,24 @@ export const useErpStore = create((set, get) => ({
         role: 'ADMIN',
         department: 'Administration'
       };
-      get()._updateAndSave({
+      get()._updateAndSave((state) => ({
         currentEmployee: adminEmp,
         activeRole: 'ADMIN',
-        simulationMode: false
-      });
+        simulationMode: false,
+        auditLogs: [
+          {
+            id: `AUD-LOGIN-${Date.now()}`,
+            module: 'Auth',
+            documentId: adminEmp.id,
+            action: 'USER_LOGIN',
+            details: `${adminEmp.name} (ADMIN) signed in.`,
+            actor: adminEmp.name,
+            actorRole: 'ADMIN',
+            timestamp: new Date().toISOString()
+          },
+          ...(state.auditLogs || [])
+        ]
+      }));
       return { success: true, employee: adminEmp };
     }
 
@@ -1067,10 +1741,15 @@ export const useErpStore = create((set, get) => ({
     const cleanPass = (password || '').trim();
     const strippedUser = cleanUser.replace(/[-\s_]/g, '');
 
+    const REMOVED_ROLES = new Set(['ENGINEERING_MANAGER', 'SALES_MANAGER', 'MANAGEMENT_VIEWER']);
+    const effectiveUser = cleanUser === 'ceo@sieme.com' ? 'management@sieme.com' : cleanUser;
+    const strippedEffective = effectiveUser.replace(/[-\s_]/g, '');
+
     // Source of truth: sync with latest persisted employees from LocalStorage without dropping in-memory state
-    let allEmployees = [...(get().employees || (INITIAL_ENTERPRISE_SEED && INITIAL_ENTERPRISE_SEED.employees) || [])];
+    let allEmployees = [...(get().employees || (INITIAL_ENTERPRISE_SEED && INITIAL_ENTERPRISE_SEED.employees) || [])]
+      .filter((e) => !REMOVED_ROLES.has(e.role));
     if (allEmployees.length === 0 && INITIAL_ENTERPRISE_SEED && Array.isArray(INITIAL_ENTERPRISE_SEED.employees)) {
-      allEmployees = [...INITIAL_ENTERPRISE_SEED.employees];
+      allEmployees = INITIAL_ENTERPRISE_SEED.employees.filter((e) => !REMOVED_ROLES.has(e.role));
     }
     if (typeof window !== 'undefined') {
       try {
@@ -1080,7 +1759,7 @@ export const useErpStore = create((set, get) => ({
           if (parsed && Array.isArray(parsed.employees) && parsed.employees.length > 0) {
             const memoryEmails = new Set(allEmployees.map(e => e.email?.toLowerCase()));
             for (const pe of parsed.employees) {
-              if (!memoryEmails.has(pe.email?.toLowerCase())) {
+              if (!REMOVED_ROLES.has(pe.role) && !memoryEmails.has(pe.email?.toLowerCase())) {
                 allEmployees.push(pe);
               }
             }
@@ -1099,12 +1778,12 @@ export const useErpStore = create((set, get) => ({
       const ePass = (e.password || 'Sieme@123').trim();
 
       const matchesUser = 
-        eEmail === cleanUser ||
-        eCode === cleanUser ||
-        eId === cleanUser ||
-        eName === cleanUser ||
-        eId.replace(/[-\s_]/g, '') === strippedUser ||
-        eCode.replace(/[-\s_]/g, '') === strippedUser;
+        eEmail === effectiveUser ||
+        eCode === effectiveUser ||
+        eId === effectiveUser ||
+        eName === effectiveUser ||
+        eId.replace(/[-\s_]/g, '') === strippedEffective ||
+        eCode.replace(/[-\s_]/g, '') === strippedEffective;
 
       const matchesPass = ePass === cleanPass;
 
@@ -1113,23 +1792,25 @@ export const useErpStore = create((set, get) => ({
 
     // Fallback: check seed employees if not in current store array
     if (!employee) {
-      const seedEmp = INITIAL_ENTERPRISE_SEED.employees.find((e) => {
-        const sEmail = (e.email || '').trim().toLowerCase();
-        const sCode = (e.code || '').trim().toLowerCase();
-        const sId = (e.id || '').trim().toLowerCase();
-        const sName = (e.name || '').trim().toLowerCase();
-        const sPass = (e.password || 'Sieme@123').trim();
+      const seedEmp = INITIAL_ENTERPRISE_SEED.employees
+        .filter((e) => !REMOVED_ROLES.has(e.role))
+        .find((e) => {
+          const sEmail = (e.email || '').trim().toLowerCase();
+          const sCode = (e.code || '').trim().toLowerCase();
+          const sId = (e.id || '').trim().toLowerCase();
+          const sName = (e.name || '').trim().toLowerCase();
+          const sPass = (e.password || 'Sieme@123').trim();
 
-        const matchesUser = 
-          sEmail === cleanUser ||
-          sCode === cleanUser ||
-          sId === cleanUser ||
-          sName === cleanUser ||
-          sId.replace(/[-\s_]/g, '') === strippedUser ||
-          sCode.replace(/[-\s_]/g, '') === strippedUser;
+          const matchesUser = 
+            sEmail === effectiveUser ||
+            sCode === effectiveUser ||
+            sId === effectiveUser ||
+            sName === effectiveUser ||
+            sId.replace(/[-\s_]/g, '') === strippedEffective ||
+            sCode.replace(/[-\s_]/g, '') === strippedEffective;
 
-        return matchesUser && sPass === cleanPass;
-      });
+          return matchesUser && sPass === cleanPass;
+        });
 
       if (seedEmp) {
         employee = { ...seedEmp, password: seedEmp.password || 'Sieme@123' };
@@ -1141,27 +1822,55 @@ export const useErpStore = create((set, get) => ({
     }
 
     if (employee) {
-      // Ensure session object has password intact
+      // Ensure session object has password intact & log live USER_LOGIN session event
       const activeEmployee = {
         ...employee,
         password: employee.password || 'Sieme@123'
       };
-      get()._updateAndSave({
+      get()._updateAndSave((state) => ({
         currentEmployee: activeEmployee,
         activeRole: employee.role,
-        simulationMode: false
-      });
+        simulationMode: false,
+        auditLogs: [
+          {
+            id: `AUD-LOGIN-${Date.now()}`,
+            module: 'Auth',
+            documentId: activeEmployee.id || activeEmployee.code,
+            action: 'USER_LOGIN',
+            details: `${activeEmployee.name} (${activeEmployee.role}) signed in.`,
+            actor: activeEmployee.name,
+            actorRole: activeEmployee.role,
+            timestamp: new Date().toISOString()
+          },
+          ...(state.auditLogs || [])
+        ]
+      }));
       return { success: true, employee: activeEmployee };
     }
     return { success: false, error: 'Invalid Employee ID/Email or Password.' };
   },
 
   logout: () => {
-    get()._updateAndSave({
+    const prevEmp = get().currentEmployee;
+    const prevRole = get().activeRole;
+    get()._updateAndSave((state) => ({
       currentEmployee: null,
       activeRole: null,
-      simulationMode: false
-    });
+      simulationMode: false,
+      auditLogs: prevEmp ? [
+        {
+          id: `AUD-LOGOUT-${Date.now()}`,
+          module: 'Auth',
+          documentId: prevEmp.id || prevEmp.code || 'SESSION',
+          action: 'USER_LOGOUT',
+          details: `${prevEmp.name} (${prevRole || prevEmp.role || 'USER'}) signed out.`,
+          actor: prevEmp.name,
+          actorRole: prevRole || prevEmp.role || 'USER',
+          timestamp: new Date().toISOString()
+        },
+        ...(state.auditLogs || [])
+      ] : state.auditLogs
+    }));
   },
 
   simulateRole: (roleId, simulatedUser = null) => {
@@ -1190,7 +1899,8 @@ export const useErpStore = create((set, get) => ({
     const currentEmp = get().currentEmployee;
     const initialStatus = itemData.status || (itemData.isDraft ? 'DRAFT' : 'PENDING_APPROVAL');
 
-    const newItem = {
+    const newItem = hydrateItemMrpFields({
+      ...itemData,
       id: itemData.id || `ITM-${Date.now()}`,
       code: itemCode,
       item_code: itemCode,
@@ -1203,14 +1913,26 @@ export const useErpStore = create((set, get) => ({
       productModel: itemData.productModel || itemData.product_model || '',
       uom: itemData.uom || itemData.stock_uom || 'Nos',
       stock_uom: itemData.uom || itemData.stock_uom || 'Nos',
-      trackingType: itemData.trackingType || itemData.tracking_level || 'INDIVIDUAL',
-      tracking_level: itemData.trackingType || itemData.tracking_level || 'INDIVIDUAL',
-      isTraceable: Boolean(itemData.isTraceable),
-      itemTraceability: Boolean(itemData.isTraceable),
-      traceabilityMode: itemData.traceabilityMode || (itemData.isTraceable ? 'INDIVIDUAL' : 'NONE'),
+      trackingType: (itemData.isTraceable !== undefined ? Boolean(itemData.isTraceable) : true)
+        ? (itemData.trackingType || itemData.traceabilityMode || 'INDIVIDUAL')
+        : 'QUANTITY',
+      trackingLevel: (itemData.isTraceable !== undefined ? Boolean(itemData.isTraceable) : true)
+        ? ((itemData.traceabilityMode || itemData.trackingType) === 'LOT' ? 'Batch' : 'Serial')
+        : 'Quantity',
+      tracking_level: (itemData.isTraceable !== undefined ? Boolean(itemData.isTraceable) : true)
+        ? ((itemData.traceabilityMode || itemData.trackingType) === 'LOT' ? 'Lot' : 'Serial')
+        : 'Quantity',
+      isTraceable: itemData.isTraceable !== undefined ? Boolean(itemData.isTraceable) : true,
+      itemTraceability: itemData.isTraceable !== undefined ? Boolean(itemData.isTraceable) : true,
+      traceabilityMode: (itemData.isTraceable !== undefined ? Boolean(itemData.isTraceable) : true)
+        ? (itemData.traceabilityMode || 'INDIVIDUAL')
+        : 'NONE',
+      batchControl: (itemData.isTraceable !== undefined ? Boolean(itemData.isTraceable) : true),
+      serialControl: (itemData.isTraceable !== undefined ? Boolean(itemData.isTraceable) : true) && (itemData.traceabilityMode !== 'LOT'),
       markingMethod: itemData.markingMethod || 'None',
       traceabilityCheckpoint: itemData.traceabilityCheckpoint || 'NONE',
-      makeOrBuy: itemData.makeOrBuy || 'Buy',
+      makeOrBuy: itemData.procurementType || itemData.makeOrBuy || 'Buy',
+      procurementType: itemData.procurementType || itemData.makeOrBuy || 'Buy',
       qcRequired: itemData.qcRequired !== false && itemData.qc_required !== 'No',
 
       // Engineering Details (Optional)
@@ -1222,16 +1944,17 @@ export const useErpStore = create((set, get) => ({
 
       // Purchase Details (Optional)
       hsnCode: itemData.hsnCode || itemData.hsn_code || '',
-      gstRate: itemData.gstRate || itemData.gst_rate || 18,
+      gstRate: itemData.gstRate ?? itemData.gst_rate ?? 18,
       purchaseUom: itemData.purchaseUom || itemData.purchase_uom || itemData.uom || 'Nos',
       preferredSupplier: itemData.preferredSupplier || itemData.preferred_supplier || '',
-      leadTimeDays: Number(itemData.leadTimeDays || itemData.lead_time_days || 15),
+      leadTimeDays: Number(itemData.leadTimeDays ?? itemData.lead_time_days ?? itemData.procurementLeadTimeDays ?? 15),
+      procurementLeadTimeDays: Number(itemData.procurementLeadTimeDays ?? itemData.leadTimeDays ?? itemData.lead_time_days ?? 15),
       supplierPartNo: itemData.supplierPartNo || itemData.supplier_part_no || '',
 
       // Inventory Details (Optional)
-      minimumStock: Number(itemData.minimumStock || itemData.minimum_stock || 10),
-      maximumStock: Number(itemData.maximumStock || itemData.maximum_stock || 100),
-      reorderLevel: Number(itemData.reorderLevel || itemData.reorder_level || 25),
+      minimumStock: Number(itemData.minimumStock ?? itemData.minimum_stock ?? 10),
+      maximumStock: Number(itemData.maximumStock ?? itemData.maximum_stock ?? 100),
+      reorderLevel: Number(itemData.reorderLevel ?? itemData.reorder_level ?? 25),
       defaultRack: itemData.defaultRack || itemData.default_rack || 'RCK-01',
       defaultBin: itemData.defaultBin || itemData.default_bin || 'BIN-A',
       inventoryAgeingDays: Number(itemData.inventoryAgeingDays || 90),
@@ -1269,7 +1992,7 @@ export const useErpStore = create((set, get) => ({
       approvedById: null,
       approvedAt: null,
       rejectionReason: null
-    };
+    });
 
     get()._updateAndSave((state) => ({
       items: [newItem, ...state.items],
@@ -1277,8 +2000,8 @@ export const useErpStore = create((set, get) => ({
         {
           id: `NOTIF-${Date.now()}`,
           department: 'Engineering',
-          targetRole: 'ENGINEERING_MANAGER',
-          title: initialStatus === 'DRAFT' ? 'Item Master Draft Created' : 'Item Master Pending Approval',
+          targetRole: 'CEO',
+          title: initialStatus === 'DRAFT' ? 'Item Master Draft Created' : 'Item Master Pending CEO Approval',
           message: `${newItem.code} - ${newItem.name} (${initialStatus}) by ${newItem.createdBy}`,
           timestamp: new Date().toISOString(),
           read: false
@@ -1305,29 +2028,64 @@ export const useErpStore = create((set, get) => ({
     const existing = get().items.find(i => i.id === itemId || i.code === itemId);
     if (!existing) throw new Error('Item not found.');
 
-    get()._updateAndSave((state) => ({
-      items: state.items.map(i => {
+    get()._updateAndSave((state) => {
+      let savedItem = null;
+      const nextItems = state.items.map(i => {
         if (i.id === itemId || i.code === itemId) {
-          return {
+          const nextTraceable = updatedData.isTraceable !== undefined ? Boolean(updatedData.isTraceable) : i.isTraceable;
+          const nextTrackingType = nextTraceable ? (updatedData.traceabilityMode || updatedData.trackingType || i.trackingType || 'INDIVIDUAL') : 'QUANTITY';
+          const tracePatch = updatedData.isTraceable !== undefined ? {
+            isTraceable: nextTraceable,
+            itemTraceability: nextTraceable,
+            trackingType: nextTrackingType,
+            trackingLevel: nextTraceable ? (nextTrackingType === 'LOT' ? 'Batch' : 'Serial') : 'Quantity',
+            tracking_level: nextTraceable ? (nextTrackingType === 'LOT' ? 'Lot' : 'Serial') : 'Quantity',
+            batchControl: nextTraceable,
+            serialControl: nextTraceable && nextTrackingType !== 'LOT'
+          } : {};
+          savedItem = hydrateItemMrpFields({
             ...i,
+            ...(updatedData.optionalValues || {}),
             ...updatedData,
+            ...tracePatch,
             updatedAt: new Date().toISOString(),
             updatedBy: currentEmp ? currentEmp.name : 'System'
-          };
+          });
+          return savedItem;
         }
         return i;
-      }),
-      auditLogs: [
-        {
-          id: `AUD-${Date.now()}`,
-          action: 'UPDATE_ITEM',
-          details: `Updated item ${existing.code}`,
-          actor: currentEmp?.name || 'System',
-          timestamp: new Date().toISOString()
-        },
-        ...state.auditLogs
-      ]
-    }));
+      });
+      const synced = savedItem ? propagateItemToDownstream(state, savedItem, existing) : {};
+      const isCeoEdit = ['CEO', 'MANAGEMENT'].includes(String(get().activeRole || currentEmp?.role || '').toUpperCase());
+      return {
+        items: nextItems,
+        ...synced,
+        notifications: [
+          {
+            id: `NOTIF-ITM-UPD-${Date.now()}`,
+            department: 'Engineering',
+            targetRole: isCeoEdit ? 'ENGINEERING_STAFF' : 'CEO',
+            title: isCeoEdit ? 'Item Updated by CEO' : 'Item Updated by Engineering Staff',
+            message: `Item ${savedItem?.code || existing.code} (${savedItem?.name || existing.name}) updated by ${currentEmp?.name || (isCeoEdit ? 'CEO' : 'Engineering Staff')}.`,
+            timestamp: new Date().toISOString(),
+            read: false
+          },
+          ...(state.notifications || [])
+        ],
+        auditLogs: [
+          {
+            id: `AUD-${Date.now()}`,
+            module: 'Engineering > Item Master',
+            documentId: savedItem?.code || existing.code,
+            action: 'UPDATE_ITEM',
+            details: `Updated item ${existing.code} (${savedItem?.name || existing.name}) & propagated across dependent modules`,
+            actor: currentEmp?.name || 'System',
+            timestamp: new Date().toISOString()
+          },
+          ...state.auditLogs
+        ]
+      };
+    });
   },
 
   submitItemForApproval: (itemId) => {
@@ -1345,9 +2103,9 @@ export const useErpStore = create((set, get) => ({
         {
           id: `NOTIF-${Date.now()}`,
           department: 'Engineering',
-          targetRole: 'ENGINEERING_MANAGER',
-          title: 'Item Submitted For Approval',
-          message: `Item ${item.code} - ${item.name} submitted for review by ${currentEmp?.name || 'Engineering Creator'}`,
+          targetRole: 'CEO',
+          title: 'Item Submitted For CEO Approval',
+          message: `Item ${item.code} - ${item.name} submitted for Management / CEO approval by ${currentEmp?.name || 'Engineering Staff'}`,
           timestamp: new Date().toISOString(),
           read: false
         },
@@ -1370,7 +2128,7 @@ export const useErpStore = create((set, get) => ({
     const item = get().items.find(i => i.id === itemId || i.code === itemId);
     if (!item) throw new Error('Item not found.');
 
-    const approverName = approverEmployee?.name || (typeof approverEmployee === 'string' ? approverEmployee : 'Vikram Patel (Engineering Manager)');
+    const approverName = approverEmployee?.name || (typeof approverEmployee === 'string' ? approverEmployee : 'Executive Management (CEO)');
     const approverId = approverEmployee?.id || null;
 
     get()._updateAndSave((state) => ({
@@ -1383,6 +2141,18 @@ export const useErpStore = create((set, get) => ({
         approvalRemarks: remarks,
         rejectionReason: null
       } : i),
+      notifications: [
+        {
+          id: `NOTIF-ITM-APR-${Date.now()}`,
+          department: 'Engineering',
+          targetRole: 'ENGINEERING_STAFF',
+          title: 'Item Approved by CEO',
+          message: `Item ${item.code} (${item.name}) was approved by ${approverName} and released to MRP & Procurement.`,
+          timestamp: new Date().toISOString(),
+          read: false
+        },
+        ...(state.notifications || [])
+      ],
       auditLogs: [
         {
           id: `AUD-${Date.now()}`,
@@ -1400,7 +2170,7 @@ export const useErpStore = create((set, get) => ({
     const item = get().items.find(i => i.id === itemId || i.code === itemId);
     if (!item) throw new Error('Item not found.');
 
-    const rejecterName = approverEmployee?.name || (typeof approverEmployee === 'string' ? approverEmployee : 'Vikram Patel (Engineering Manager)');
+    const rejecterName = approverEmployee?.name || (typeof approverEmployee === 'string' ? approverEmployee : 'Executive Management (CEO)');
 
     get()._updateAndSave((state) => ({
       items: state.items.map(i => (i.id === itemId || i.code === itemId) ? {
@@ -1414,8 +2184,8 @@ export const useErpStore = create((set, get) => ({
         {
           id: `NOTIF-${Date.now()}`,
           department: 'Engineering',
-          targetRole: 'ENGINEERING_CREATOR',
-          title: 'Item Master Rejected',
+          targetRole: 'ENGINEERING_STAFF',
+          title: 'Item Master Rejected by CEO',
           message: `Item ${item.code} returned with reason: ${reason}`,
           timestamp: new Date().toISOString(),
           read: false
@@ -1453,7 +2223,7 @@ export const useErpStore = create((set, get) => ({
       status: 'DELETED',
       isDeleted: true,
       deletedAt: new Date().toISOString(),
-      deletedBy: get().currentEmployee ? get().currentEmployee.name : 'Engineering Manager',
+      deletedBy: get().currentEmployee ? get().currentEmployee.name : 'Executive Management (CEO)',
       deletionReason: reason || 'Deleted from Item Master',
       usageCount,
       usageSummary
@@ -1484,7 +2254,7 @@ export const useErpStore = create((set, get) => ({
       status: 'DRAFT', // Restores into Draft so Creator/Manager can review before re-activation
       isDeleted: false,
       restoredAt: new Date().toISOString(),
-      restoredBy: get().currentEmployee ? get().currentEmployee.name : 'Engineering Manager'
+      restoredBy: get().currentEmployee ? get().currentEmployee.name : 'Executive Management (CEO)'
     };
 
     get()._updateAndSave((state) => ({
@@ -1495,7 +2265,7 @@ export const useErpStore = create((set, get) => ({
           id: `AUD-${Date.now()}`,
           action: 'RESTORE_ITEM',
           details: `Restored deleted item ${restoredItem.code} back into Drafts`,
-          actor: state.currentEmployee ? state.currentEmployee.name : 'Engineering Manager',
+          actor: state.currentEmployee ? state.currentEmployee.name : 'Executive Management (CEO)',
           timestamp: new Date().toISOString()
         },
         ...state.auditLogs
@@ -1510,21 +2280,28 @@ export const useErpStore = create((set, get) => ({
     const currentEmp = get().currentEmployee;
     const initialStatus = bomData.status || (bomData.isDraft ? 'DRAFT' : 'PENDING_APPROVAL');
 
-    const parentCode = bomData.itemCode || bomData.productModel || bomData.bomNumber || `BOM-${String(get().boms.length + 1).padStart(4, '0')}`;
+    const parentCode = bomData.parentItemCode || bomData.itemCode || bomData.productModel || bomData.bomNumber || `BOM-${String(get().boms.length + 1).padStart(4, '0')}`;
     const parentName = bomData.itemName || bomData.productModel || `BOM ${parentCode}`;
+    const compList = bomData.components || [];
+    if (compList.some((c) => (c.itemCode || c.code || '').toUpperCase() === String(parentCode).toUpperCase())) {
+      throw new Error(`Circular BOM reference blocked: ${parentCode} cannot contain itself as a component.`);
+    }
 
     const newBOM = {
       ...bomData,
       id: bomData.id || `BOM-${Date.now()}`,
       bomNumber: bomData.bomNumber || `BOM-${String(get().boms.length + 1).padStart(4, '0')}`,
       productModel: bomData.productModel || bomData.model || parentCode,
+      parentItemCode: parentCode,
       itemCode: parentCode,
       itemName: parentName,
       description: bomData.description || `Bill of Materials for ${parentName}`,
       revision: bomData.revision || 'Rev 1.0',
+      effectiveFrom: bomData.effectiveFrom || bomData.optionalValues?.effectiveFrom || new Date().toISOString().slice(0, 10),
+      effectiveTo: bomData.effectiveTo || bomData.optionalValues?.effectiveTo || '2027-03-31',
       baseQuantity: Number(bomData.baseQuantity || 1),
       uom: bomData.uom || 'Nos',
-      components: bomData.components || [], // [{ itemId, itemCode, itemName, quantity, uom, scrapPercentage, remarks }]
+      components: compList,
       operations: bomData.operations || [], // [{ seq, operationName, workCenter, cycleTimeMin }]
       optionalValues: bomData.optionalValues || {},
       status: initialStatus, // 'DRAFT' | 'PENDING_APPROVAL' | 'APPROVED' | 'REJECTED'
@@ -1536,9 +2313,9 @@ export const useErpStore = create((set, get) => ({
       rejectionReason: null
     };
 
-    // Only generate linked Purchase Requisition (PR) if BOM is NOT rejected
+    // Only generate linked Purchase Requisition (PR) when explicitly requested (MRP drives demand-based PRs)
     let linkedPR = null;
-    if (initialStatus !== 'REJECTED') {
+    if (initialStatus !== 'REJECTED' && bomData.autoGeneratePr === true) {
       const prSeq = (get().purchaseRequisitions || []).length + 1;
       const reqId = `PR${String(prSeq).padStart(4, '0')}`;
       const requisitionNo = `PR-${new Date().getFullYear()}-${String(prSeq).padStart(4, '0')}`;
@@ -1597,21 +2374,21 @@ export const useErpStore = create((set, get) => ({
         {
           id: `NOTIF-${Date.now()}`,
           department: 'Engineering',
-          targetRole: 'ENGINEERING_MANAGER',
-          title: initialStatus === 'DRAFT' ? 'BOM Draft Created' : 'BOM Pending Approval',
+          targetRole: 'CEO',
+          title: initialStatus === 'DRAFT' ? 'BOM Draft Created' : 'BOM Pending CEO Approval',
           message: `BOM ${newBOM.bomNumber} for ${newBOM.productModel} (${initialStatus}) by ${newBOM.createdBy}`,
           timestamp: new Date().toISOString(),
           read: false
         },
-        {
+        ...(linkedPR ? [{
           id: `NOTIF-${Date.now()}-PR`,
           department: 'Purchase',
           targetRole: 'PURCHASE_MANAGER',
           title: 'PR Generated from BOM',
-          message: `Requisition ${requisitionNo} automatically generated from BOM ${newBOM.bomNumber} awaiting Purchase Manager approval.`,
+          message: `Requisition ${linkedPR.requisitionNo} automatically generated from BOM ${newBOM.bomNumber} awaiting Purchase Manager approval.`,
           timestamp: new Date().toISOString(),
           read: false
-        },
+        }] : []),
         ...state.notifications
       ],
       auditLogs: [
@@ -1632,25 +2409,56 @@ export const useErpStore = create((set, get) => ({
     const currentEmp = get().currentEmployee;
     const existing = get().boms.find(b => b.id === bomId || b.bomNumber === bomId);
     if (!existing) throw new Error('BOM not found.');
+    const targetParent = String(updatedData.parentItemCode || existing.parentItemCode || existing.itemCode || '').toUpperCase();
+    if ((updatedData.components || []).some((c) => (c.itemCode || c.code || '').toUpperCase() === targetParent)) {
+      throw new Error(`Circular BOM reference blocked: ${targetParent} cannot contain itself as a component.`);
+    }
 
-    get()._updateAndSave((state) => ({
-      boms: state.boms.map(b => (b.id === bomId || b.bomNumber === bomId) ? {
-        ...b,
-        ...updatedData,
-        updatedAt: new Date().toISOString(),
-        updatedBy: currentEmp ? currentEmp.name : 'System'
-      } : b),
-      auditLogs: [
-        {
-          id: `AUD-${Date.now()}`,
-          action: 'UPDATE_BOM',
-          details: `Updated BOM ${existing.bomNumber}`,
-          actor: currentEmp?.name || 'System',
-          timestamp: new Date().toISOString()
-        },
-        ...state.auditLogs
-      ]
-    }));
+    get()._updateAndSave((state) => {
+      let savedBom = existing;
+      const nextBoms = state.boms.map(b => {
+        if (b.id === bomId || b.bomNumber === bomId) {
+          savedBom = {
+            ...b,
+            ...updatedData,
+            updatedAt: new Date().toISOString(),
+            updatedBy: currentEmp ? currentEmp.name : 'System'
+          };
+          return savedBom;
+        }
+        return b;
+      });
+      const synced = propagateBomToDownstream(state, savedBom);
+      const isCeoEdit = ['CEO', 'MANAGEMENT'].includes(String(get().activeRole || currentEmp?.role || '').toUpperCase());
+      return {
+        boms: nextBoms,
+        ...synced,
+        notifications: [
+          {
+            id: `NOTIF-BOM-UPD-${Date.now()}`,
+            department: 'Engineering',
+            targetRole: isCeoEdit ? 'ENGINEERING_STAFF' : 'CEO',
+            title: isCeoEdit ? 'BOM Updated by CEO' : 'BOM Updated by Engineering Staff',
+            message: `BOM ${savedBom.bomNumber || existing.bomNumber} updated by ${currentEmp?.name || (isCeoEdit ? 'CEO' : 'Engineering Staff')}.`,
+            timestamp: new Date().toISOString(),
+            read: false
+          },
+          ...(state.notifications || [])
+        ],
+        auditLogs: [
+          {
+            id: `AUD-${Date.now()}`,
+            module: 'Engineering > BOM',
+            documentId: savedBom.bomNumber || existing.bomNumber,
+            action: 'UPDATE_BOM',
+            details: `Updated BOM ${existing.bomNumber} and synced draft PRs/unreleased MOs`,
+            actor: currentEmp?.name || 'System',
+            timestamp: new Date().toISOString()
+          },
+          ...state.auditLogs
+        ]
+      };
+    });
   },
 
   submitBOMForApproval: (bomId) => {
@@ -1668,9 +2476,9 @@ export const useErpStore = create((set, get) => ({
         {
           id: `NOTIF-${Date.now()}`,
           department: 'Engineering',
-          targetRole: 'ENGINEERING_MANAGER',
-          title: 'BOM Submitted For Approval',
-          message: `BOM ${bom.bomNumber} for ${bom.productModel} submitted by ${currentEmp?.name || 'Engineering Creator'}`,
+          targetRole: 'CEO',
+          title: 'BOM Submitted For CEO Approval',
+          message: `BOM ${bom.bomNumber} for ${bom.productModel} submitted for Management / CEO approval by ${currentEmp?.name || 'Engineering Staff'}`,
           timestamp: new Date().toISOString(),
           read: false
         },
@@ -1693,7 +2501,7 @@ export const useErpStore = create((set, get) => ({
     const bom = get().boms.find(b => b.id === bomId || b.bomNumber === bomId);
     if (!bom) throw new Error('BOM not found.');
 
-    const approverName = approverEmployee?.name || (typeof approverEmployee === 'string' ? approverEmployee : 'Vikram Patel (Engineering Manager)');
+    const approverName = approverEmployee?.name || (typeof approverEmployee === 'string' ? approverEmployee : 'Executive Management (CEO)');
 
     get()._updateAndSave((state) => ({
       boms: state.boms.map(b => (b.id === bomId || b.bomNumber === bomId) ? {
@@ -1715,6 +2523,18 @@ export const useErpStore = create((set, get) => ({
         }
         return pr;
       }),
+      notifications: [
+        {
+          id: `NOTIF-BOM-APR-${Date.now()}`,
+          department: 'Engineering',
+          targetRole: 'ENGINEERING_STAFF',
+          title: 'BOM Approved by CEO',
+          message: `BOM ${bom.bomNumber} was approved by ${approverName} and released to Production & MRP.`,
+          timestamp: new Date().toISOString(),
+          read: false
+        },
+        ...(state.notifications || [])
+      ],
       auditLogs: [
         {
           id: `AUD-${Date.now()}`,
@@ -1732,7 +2552,7 @@ export const useErpStore = create((set, get) => ({
     const bom = get().boms.find(b => b.id === bomId || b.bomNumber === bomId);
     if (!bom) throw new Error('BOM not found.');
 
-    const rejecterName = approverEmployee?.name || (typeof approverEmployee === 'string' ? approverEmployee : 'Vikram Patel (Engineering Manager)');
+    const rejecterName = approverEmployee?.name || (typeof approverEmployee === 'string' ? approverEmployee : 'Executive Management (CEO)');
 
     get()._updateAndSave((state) => ({
       boms: state.boms.map(b => (b.id === bomId || b.bomNumber === bomId) ? {
@@ -1759,8 +2579,8 @@ export const useErpStore = create((set, get) => ({
         {
           id: `NOTIF-${Date.now()}`,
           department: 'Engineering',
-          targetRole: 'ENGINEERING_CREATOR',
-          title: 'BOM Rejected',
+          targetRole: 'ENGINEERING_STAFF',
+          title: 'BOM Rejected by CEO',
           message: `BOM ${bom.bomNumber} returned with reason: ${reason}`,
           timestamp: new Date().toISOString(),
           read: false
@@ -1789,7 +2609,7 @@ export const useErpStore = create((set, get) => ({
       status: 'DELETED',
       isDeleted: true,
       deletedAt: new Date().toISOString(),
-      deletedBy: get().currentEmployee ? get().currentEmployee.name : 'Engineering Manager',
+      deletedBy: get().currentEmployee ? get().currentEmployee.name : 'Executive Management (CEO)',
       deletionReason: reason || 'Deleted from BOM Master',
       componentsCount: bom.components?.length || 0
     };
@@ -1819,7 +2639,7 @@ export const useErpStore = create((set, get) => ({
       status: 'DRAFT',
       isDeleted: false,
       restoredAt: new Date().toISOString(),
-      restoredBy: get().currentEmployee ? get().currentEmployee.name : 'Engineering Manager'
+      restoredBy: get().currentEmployee ? get().currentEmployee.name : 'Executive Management (CEO)'
     };
 
     get()._updateAndSave((state) => ({
@@ -1830,7 +2650,7 @@ export const useErpStore = create((set, get) => ({
           id: `AUD-${Date.now()}`,
           action: 'RESTORE_BOM',
           details: `Restored deleted BOM ${restoredBom.bomNumber} back into Drafts`,
-          actor: state.currentEmployee ? state.currentEmployee.name : 'Engineering Manager',
+          actor: state.currentEmployee ? state.currentEmployee.name : 'Executive Management (CEO)',
           timestamp: new Date().toISOString()
         },
         ...state.auditLogs
@@ -1866,53 +2686,137 @@ export const useErpStore = create((set, get) => ({
       createdAt: new Date().toISOString()
     };
 
+    const nowStr = new Date().toISOString();
     get()._updateAndSave((state) => ({
       vendors: [newVendor, ...state.vendors],
       notifications: [
         {
-          id: `NOTIF-${Date.now()}`,
-          department: 'Purchase',
-          targetRole: 'PURCHASE_HEAD',
-          title: 'Vendor Master Pending Approval',
-          message: `New Vendor ${newVendor.code} - ${newVendor.name} submitted by ${newVendor.createdBy}`,
-          timestamp: new Date().toISOString(),
+          id: `NOTIF-VEN-${Date.now()}`,
+          department: 'CEO / Management',
+          targetRole: 'CEO',
+          title: 'Vendor Master Pending CEO Approval',
+          message: `New Vendor ${newVendor.code} - ${newVendor.name} submitted by ${newVendor.createdBy} for CEO approval.`,
+          timestamp: nowStr,
           read: false
         },
-        ...state.notifications
+        ...(state.notifications || [])
+      ],
+      auditLogs: [
+        {
+          id: `AUD-VEN-NEW-${Date.now()}`,
+          module: 'Vendor Master',
+          documentId: newVendor.code,
+          action: 'CREATE_VENDOR',
+          details: `Created Vendor ${newVendor.code} (${newVendor.name}) — Pending CEO Approval`,
+          actor: newVendor.createdBy,
+          timestamp: nowStr
+        },
+        ...(state.auditLogs || [])
       ]
     }));
     return newVendor;
   },
 
   approveVendor: (vendorId, approverEmployee) => {
-    const vendor = get().vendors.find(v => v.id === vendorId);
+    const vendor = get().vendors.find(v => v.id === vendorId || v.code === vendorId);
     if (!vendor) throw new Error('Vendor not found.');
     if (vendor.createdById && approverEmployee && vendor.createdById === approverEmployee.id) {
       throw new Error('Creator and Approver must be different employees.');
     }
+    const approverName = approverEmployee?.name || 'Executive Management (CEO)';
+    const nowStr = new Date().toISOString();
 
     get()._updateAndSave((state) => ({
-      vendors: state.vendors.map(v => v.id === vendorId ? {
+      vendors: state.vendors.map(v => (v.id === vendor.id || v.code === vendor.code) ? {
         ...v,
         status: 'APPROVED',
         partner_status: 'Active',
-        approvedBy: approverEmployee?.name || 'Purchase Head',
-        approvedAt: new Date().toISOString()
-      } : v)
+        rejectionReason: null,
+        approvedBy: approverName,
+        approvedAt: nowStr
+      } : v),
+      notifications: [
+        {
+          id: `NOTIF-VEN-APR-${Date.now()}`,
+          department: 'Purchase',
+          targetRole: 'PURCHASE_STAFF',
+          title: `Vendor Approved by CEO: ${vendor.code}`,
+          message: `${vendor.code} (${vendor.name}) approved by ${approverName} and is now Active.`,
+          timestamp: nowStr,
+          read: false
+        },
+        ...(state.notifications || [])
+      ],
+      auditLogs: [
+        {
+          id: `AUD-VEN-APR-${Date.now()}`,
+          module: 'Vendor Master',
+          documentId: vendor.code,
+          action: 'APPROVE_VENDOR',
+          details: `CEO ${approverName} approved Vendor ${vendor.code} (${vendor.name})`,
+          actor: approverName,
+          timestamp: nowStr
+        },
+        ...(state.auditLogs || [])
+      ]
+    }));
+  },
+
+  rejectVendor: (vendorId, rejectorEmp, reason) => {
+    const rejectorName = rejectorEmp ? (rejectorEmp.name || rejectorEmp) : 'Executive Management (CEO)';
+    const nowStr = new Date().toISOString();
+    const finalReason = reason || 'Vendor compliance or commercial terms require revision.';
+    get()._updateAndSave((state) => ({
+      vendors: (state.vendors || []).map(v => (v.id === vendorId || v.code === vendorId) ? {
+        ...v,
+        status: 'REJECTED',
+        partner_status: 'Rejected',
+        rejectionReason: finalReason,
+        rejectedBy: rejectorName,
+        rejectedAt: nowStr
+      } : v),
+      notifications: [
+        {
+          id: `NOTIF-VEN-REJ-${Date.now()}`,
+          department: 'Purchase',
+          targetRole: 'PURCHASE_STAFF',
+          title: `Vendor Rejected by CEO: ${vendorId}`,
+          message: `Vendor ${vendorId} was rejected by ${rejectorName}: "${finalReason}"`,
+          timestamp: nowStr,
+          read: false
+        },
+        ...(state.notifications || [])
+      ],
+      auditLogs: [
+        {
+          id: `AUD-VEN-REJ-${Date.now()}`,
+          module: 'Vendor Master',
+          documentId: String(vendorId),
+          action: 'REJECT_VENDOR',
+          details: `CEO ${rejectorName} rejected Vendor ${vendorId}: ${finalReason}`,
+          actor: rejectorName,
+          timestamp: nowStr
+        },
+        ...(state.auditLogs || [])
+      ]
     }));
   },
 
   updateVendor: (vendorIdOrCode, vendorData) => {
     const currentEmp = get().currentEmployee;
     const cleanId = String(vendorIdOrCode || '').toUpperCase();
-    get()._updateAndSave((state) => ({
-      vendors: (state.vendors || []).map(v => {
+    const prevVendor = (get().vendors || []).find(v =>
+      String(v.id || '').toUpperCase() === cleanId || String(v.code || v.partner_code || '').toUpperCase() === cleanId
+    );
+    get()._updateAndSave((state) => {
+      let savedVendor = null;
+      const nextVendors = (state.vendors || []).map(v => {
         const vId = String(v.id || '').toUpperCase();
         const vCode = String(v.code || v.partner_code || '').toUpperCase();
         if (vId === cleanId || vCode === cleanId) {
           const updatedName = vendorData.name || vendorData.partner_name || v.name || v.partner_name;
           const updatedStatus = vendorData.status || (vendorData.partner_status?.toUpperCase() === 'ACTIVE' ? 'APPROVED' : vendorData.partner_status) || v.status;
-          return {
+          savedVendor = {
             ...v,
             ...vendorData,
             name: updatedName,
@@ -1926,10 +2830,28 @@ export const useErpStore = create((set, get) => ({
             updatedBy: currentEmp ? currentEmp.name : 'Purchase Manager',
             updatedAt: new Date().toISOString()
           };
+          return savedVendor;
         }
         return v;
-      })
-    }));
+      });
+      const synced = savedVendor ? propagateVendorToDownstream(state, savedVendor, prevVendor) : {};
+      return {
+        vendors: nextVendors,
+        ...synced,
+        auditLogs: [
+          {
+            id: `AUD-${Date.now()}`,
+            module: 'Purchase > Partners',
+            documentId: savedVendor?.code || cleanId,
+            action: 'UPDATE_VENDOR',
+            details: `Updated vendor ${savedVendor?.name || cleanId} & synced active POs/mappings/items`,
+            actor: currentEmp ? currentEmp.name : 'Purchase Manager',
+            timestamp: new Date().toISOString()
+          },
+          ...(state.auditLogs || [])
+        ]
+      };
+    });
     return true;
   },
 
@@ -2072,8 +2994,33 @@ export const useErpStore = create((set, get) => ({
       createdById: currentEmp ? currentEmp.id : null
     };
 
+    const nowStr = new Date().toISOString();
     get()._updateAndSave((state) => ({
-      purchaseRequisitions: [newPR, ...state.purchaseRequisitions]
+      purchaseRequisitions: [newPR, ...state.purchaseRequisitions],
+      notifications: [
+        {
+          id: `NOTIF-PR-${Date.now()}`,
+          department: 'CEO / Management',
+          targetRole: 'CEO',
+          title: 'Purchase Requisition Pending CEO Approval',
+          message: `${newPR.requisitionNo} (${lines.length} line(s), ₹${Number(totalEstimatedValue || 0).toLocaleString('en-IN')}) submitted by ${newPR.createdBy} for CEO approval.`,
+          timestamp: nowStr,
+          read: false
+        },
+        ...(state.notifications || [])
+      ],
+      auditLogs: [
+        {
+          id: `AUD-PR-NEW-${Date.now()}`,
+          module: 'Purchase Requisition',
+          documentId: newPR.requisitionNo,
+          action: 'CREATE_PR',
+          details: `Created PR ${newPR.requisitionNo} (${lines.length} line(s), ₹${Number(totalEstimatedValue || 0).toLocaleString('en-IN')}) — Pending CEO Approval`,
+          actor: newPR.createdBy,
+          timestamp: nowStr
+        },
+        ...(state.auditLogs || [])
+      ]
     }));
     return newPR;
   },
@@ -2087,35 +3034,63 @@ export const useErpStore = create((set, get) => ({
   },
 
   approvePurchaseRequisition: (prId, approverEmp, remarks) => {
-    const approverName = approverEmp ? (approverEmp.name || approverEmp) : 'Purchase Manager';
+    const approverName = approverEmp ? (approverEmp.name || approverEmp) : 'Executive Management (CEO)';
+    const nowStr = new Date().toISOString();
     get()._updateAndSave((state) => ({
       purchaseRequisitions: state.purchaseRequisitions.map(pr => {
         if (pr.id === prId || pr.requisitionNo === prId) {
           return {
             ...pr,
             status: 'APPROVED',
+            rejectionReason: null,
             approvedBy: approverName,
-            approvedAt: new Date().toISOString(),
-            approvalRemarks: remarks || 'Material requisition approved for PO conversion.',
+            approvedAt: nowStr,
+            approvalRemarks: remarks || 'Material requisition approved by CEO for PO conversion.',
             lines: (pr.lines || []).map(l => ({ ...l, lineStatus: 'APPROVED' }))
           };
         }
         return pr;
-      })
+      }),
+      notifications: [
+        {
+          id: `NOTIF-PR-APR-${Date.now()}`,
+          department: 'Purchase',
+          targetRole: 'PURCHASE_STAFF',
+          title: `PR Approved by CEO: ${prId}`,
+          message: `${prId} approved by ${approverName} and ready for PO conversion.`,
+          timestamp: nowStr,
+          read: false
+        },
+        ...(state.notifications || [])
+      ],
+      auditLogs: [
+        {
+          id: `AUD-PR-APR-${Date.now()}`,
+          module: 'Purchase Requisition',
+          documentId: String(prId),
+          action: 'APPROVE_PR',
+          details: `CEO ${approverName} approved PR ${prId}`,
+          actor: approverName,
+          timestamp: nowStr
+        },
+        ...(state.auditLogs || [])
+      ]
     }));
   },
 
   rejectPurchaseRequisition: (prId, rejectorEmp, reason) => {
-    const rejectorName = rejectorEmp ? (rejectorEmp.name || rejectorEmp) : 'Purchase Manager';
+    const rejectorName = rejectorEmp ? (rejectorEmp.name || rejectorEmp) : 'Executive Management (CEO)';
+    const nowStr = new Date().toISOString();
+    const finalReason = reason || 'Specifications or budget require revision.';
     get()._updateAndSave((state) => ({
       purchaseRequisitions: state.purchaseRequisitions.map(pr => {
         if (pr.id === prId || pr.requisitionNo === prId) {
           return {
             ...pr,
             status: 'REJECTED',
-            rejectionReason: reason || 'Specifications or budget require revision.',
+            rejectionReason: finalReason,
             rejectedBy: rejectorName,
-            rejectedAt: new Date().toISOString(),
+            rejectedAt: nowStr,
             lines: (pr.lines || []).map(l => ({ ...l, lineStatus: 'REJECTED' }))
           };
         }
@@ -2123,47 +3098,159 @@ export const useErpStore = create((set, get) => ({
       }),
       notifications: [
         {
-          id: `NOTIF-${Date.now()}`,
+          id: `NOTIF-PR-REJ-${Date.now()}`,
           department: 'Purchase',
           targetRole: 'PURCHASE_STAFF',
-          title: 'Requisition Returned / Rejected',
-          message: `${prId} was rejected by ${rejectorName}: "${reason || 'Needs revision'}"`,
-          timestamp: new Date().toISOString(),
+          title: `PR Rejected by CEO: ${prId}`,
+          message: `${prId} was rejected by ${rejectorName}: "${finalReason}"`,
+          timestamp: nowStr,
           read: false
         },
-        ...state.notifications
+        ...(state.notifications || [])
+      ],
+      auditLogs: [
+        {
+          id: `AUD-PR-REJ-${Date.now()}`,
+          module: 'Purchase Requisition',
+          documentId: String(prId),
+          action: 'REJECT_PR',
+          details: `CEO ${rejectorName} rejected PR ${prId}: ${finalReason}`,
+          actor: rejectorName,
+          timestamp: nowStr
+        },
+        ...(state.auditLogs || [])
       ]
     }));
   },
 
   rejectPO: (poId, rejectorEmp, reason) => {
-    const rejectorName = rejectorEmp ? (rejectorEmp.name || rejectorEmp) : 'Purchase Manager';
+    const rejectorName = rejectorEmp ? (rejectorEmp.name || rejectorEmp) : 'Executive Management (CEO)';
+    const nowStr = new Date().toISOString();
+    const finalReason = reason || 'Specifications, pricing, or terms require revision.';
     get()._updateAndSave((state) => ({
       purchaseOrders: (state.purchaseOrders || []).map(po => {
         if (po.id === poId || po.poNumber === poId) {
           return {
             ...po,
             status: 'REJECTED',
-            rejectionReason: reason || 'Specifications, pricing, or terms require revision.',
+            rejectionReason: finalReason,
             rejectedBy: rejectorName,
-            rejectedAt: new Date().toISOString()
+            rejectedAt: nowStr
           };
         }
         return po;
       }),
       notifications: [
         {
-          id: `NOTIF-${Date.now()}`,
+          id: `NOTIF-PO-REJ-${Date.now()}`,
           department: 'Purchase',
           targetRole: 'PURCHASE_STAFF',
-          title: 'Purchase Order Returned / Rejected',
-          message: `${poId} was rejected by ${rejectorName}: "${reason || 'Needs revision'}"`,
-          timestamp: new Date().toISOString(),
+          title: 'Purchase Order Rejected by CEO',
+          message: `${poId} was rejected by ${rejectorName}: "${finalReason}"`,
+          timestamp: nowStr,
           read: false
         },
-        ...state.notifications
+        ...(state.notifications || [])
+      ],
+      auditLogs: [
+        {
+          id: `AUD-PO-REJ-${Date.now()}`,
+          module: 'Purchase Order',
+          documentId: String(poId),
+          action: 'REJECT_PO',
+          details: `CEO ${rejectorName} rejected PO ${poId}: ${finalReason}`,
+          actor: rejectorName,
+          timestamp: nowStr
+        },
+        ...(state.auditLogs || [])
       ]
     }));
+  },
+
+  updatePO: (poId, poPatch = {}) => {
+    const currentEmp = get().currentEmployee;
+    const activeRole = String(get().activeRole || currentEmp?.role || '').toUpperCase();
+    const isCeoActor = ['CEO', 'MANAGEMENT'].includes(activeRole);
+    const actorName = currentEmp ? currentEmp.name : (isCeoActor ? 'Executive Management (CEO)' : 'Purchase Staff');
+    const nowStr = new Date().toISOString();
+    let updatedPo = null;
+
+    get()._updateAndSave((state) => {
+      const nextPos = (state.purchaseOrders || []).map((po) => {
+        if (po.id !== poId && po.poNumber !== poId) return po;
+        const nextQty = poPatch.quantity !== undefined ? Math.max(1, Number(poPatch.quantity || 1)) : Number(po.quantity || 1);
+        const nextRate = poPatch.rate !== undefined ? Math.max(0, Number(poPatch.rate || 0)) : Number(po.rate || 0);
+        const qtyOrRateChanged =
+          (poPatch.quantity !== undefined && Number(poPatch.quantity) !== Number(po.quantity)) ||
+          (poPatch.rate !== undefined && Number(poPatch.rate) !== Number(po.rate));
+        const nextTotal = qtyOrRateChanged
+          ? Math.round(nextQty * nextRate * 100) / 100
+          : (poPatch.totalAmount !== undefined ? Number(poPatch.totalAmount) : Number(po.totalAmount ?? (nextQty * nextRate)));
+        const resubmit = Boolean(poPatch.resubmitForCeoApproval);
+        const nextLines = Array.isArray(po.lines) && po.lines.length > 0
+          ? po.lines.map((ln, i) => (i === 0 ? {
+              ...ln,
+              orderedQty: nextQty,
+              quantity: nextQty,
+              unitPrice: nextRate,
+              rate: nextRate,
+              lineTotal: nextQty * nextRate
+            } : ln))
+          : po.lines;
+
+        updatedPo = {
+          ...po,
+          ...poPatch,
+          quantity: nextQty,
+          outstandingQuantity: Math.max(0, nextQty - Number(po.receivedQuantity || 0)),
+          rate: nextRate,
+          totalAmount: nextTotal,
+          lines: nextLines,
+          items: nextLines,
+          ...(resubmit ? {
+            status: 'PENDING_APPROVAL',
+            rejectionReason: null,
+            rejectedBy: null,
+            rejectedAt: null
+          } : {}),
+          updatedBy: actorName,
+          updatedAt: nowStr
+        };
+        return updatedPo;
+      });
+
+      const docRef = updatedPo?.poNumber || String(poId);
+      return {
+        purchaseOrders: nextPos,
+        notifications: [
+          {
+            id: `NOTIF-PO-UPD-${Date.now()}`,
+            department: isCeoActor ? 'Purchase' : 'CEO / Management',
+            targetRole: isCeoActor ? 'PURCHASE_STAFF' : 'CEO',
+            title: isCeoActor ? `PO Updated by CEO: ${docRef}` : `PO Resubmitted for CEO Approval: ${docRef}`,
+            message: isCeoActor
+              ? `CEO ${actorName} updated Purchase Order ${docRef}.`
+              : `${actorName} updated and resubmitted PO ${docRef} for CEO approval.`,
+            timestamp: nowStr,
+            read: false
+          },
+          ...(state.notifications || [])
+        ],
+        auditLogs: [
+          {
+            id: `AUD-PO-UPD-${Date.now()}`,
+            module: 'Purchase Order',
+            documentId: docRef,
+            action: poPatch.resubmitForCeoApproval ? 'RESUBMIT_PO_CEO' : 'UPDATE_PO',
+            details: `${actorName} updated PO ${docRef}${poPatch.resubmitForCeoApproval ? ' and resubmitted for CEO approval' : ''}`,
+            actor: actorName,
+            timestamp: nowStr
+          },
+          ...(state.auditLogs || [])
+        ]
+      };
+    });
+    return updatedPo;
   },
 
   deletePurchaseRequisition: (prId, reason) => {
@@ -2294,27 +3381,35 @@ export const useErpStore = create((set, get) => ({
 
   createPurchaseOrder: (poData) => {
     const currentEmp = get().currentEmployee;
-    const poNumber = `PO-${new Date().getFullYear()}-${String(get().purchaseOrders.length + 1).padStart(4, '0')}`;
-    const qty = Number(poData.quantity) || 1;
-    const rate = Number(poData.rate) || 0;
+    const poNumber = poData.poNumber || `PO-${new Date().getFullYear()}-${String(get().purchaseOrders.length + 1).padStart(4, '0')}`;
+    const incomingLines = Array.isArray(poData.lines) ? poData.lines : (Array.isArray(poData.items) ? poData.items : []);
+    const qty = Number(poData.quantity) || incomingLines.reduce((s, l) => s + Number(l.orderedQty || l.quantity || 0), 0) || 1;
+    const rate = Number(poData.rate) || Number(incomingLines[0]?.unitPrice || incomingLines[0]?.rate || 0);
+    const totalAmount = incomingLines.length > 1
+      ? incomingLines.reduce((s, l) => s + (Number(l.orderedQty || l.quantity || 0) * Number(l.unitPrice || l.rate || rate)), 0)
+      : (qty * rate);
 
     const newPO = {
       id: `PO-${Date.now()}`,
       poNumber,
       poType: poData.poType || 'RAW_MATERIAL', // RAW_MATERIAL | JOB_WORK
+      prId: poData.prId || poData.linkedPrId || null,
+      prNumber: poData.prNumber || poData.requisitionNo || null,
       vendorId: poData.vendorId,
       vendorCode: poData.vendorCode,
       vendorName: poData.vendorName,
-      itemId: poData.itemId,
-      itemCode: poData.itemCode,
-      itemName: poData.itemName,
+      itemId: poData.itemId || incomingLines[0]?.itemId,
+      itemCode: poData.itemCode || incomingLines[0]?.itemCode,
+      itemName: poData.itemName || incomingLines[0]?.itemName,
       description: poData.description || '',
+      lines: incomingLines,
+      items: incomingLines,
       quantity: qty,
       receivedQuantity: 0,
       outstandingQuantity: qty,
-      uom: poData.uom || 'PCS',
+      uom: poData.uom || incomingLines[0]?.uom || 'PCS',
       rate,
-      totalAmount: qty * rate,
+      totalAmount,
       expectedDeliveryDate: poData.expectedDeliveryDate || '',
       purchaseConditions: poData.purchaseConditions || 'Standard Inspection & Quality Acceptance Terms apply.',
       supportingDocRef: poData.supportingDocRef || '',
@@ -2326,19 +3421,32 @@ export const useErpStore = create((set, get) => ({
       approvedAt: null
     };
 
+    const nowStr = new Date().toISOString();
     get()._updateAndSave((state) => ({
       purchaseOrders: [newPO, ...state.purchaseOrders],
       notifications: [
         {
-          id: `NOTIF-${Date.now()}`,
-          department: 'Purchase',
-          targetRole: 'PURCHASE_HEAD',
-          title: 'PO Pending Approval',
-          message: `${newPO.poNumber} (${newPO.vendorName}) for ${newPO.quantity} ${newPO.uom} submitted for approval`,
-          timestamp: new Date().toISOString(),
+          id: `NOTIF-PO-${Date.now()}`,
+          department: 'CEO / Management',
+          targetRole: 'CEO',
+          title: 'PO Pending CEO Approval',
+          message: `${newPO.poNumber} (${newPO.vendorName}) for ${newPO.quantity} ${newPO.uom} (₹${Number(newPO.totalAmount || 0).toLocaleString('en-IN')}) submitted for CEO approval.`,
+          timestamp: nowStr,
           read: false
         },
-        ...state.notifications
+        ...(state.notifications || [])
+      ],
+      auditLogs: [
+        {
+          id: `AUD-PO-NEW-${Date.now()}`,
+          module: 'Purchase Order',
+          documentId: newPO.poNumber,
+          action: 'CREATE_PO',
+          details: `Created PO ${newPO.poNumber} (${newPO.vendorName}, ₹${Number(newPO.totalAmount || 0).toLocaleString('en-IN')}) — Pending CEO Approval`,
+          actor: newPO.createdBy,
+          timestamp: nowStr
+        },
+        ...(state.auditLogs || [])
       ]
     }));
 
@@ -2346,31 +3454,55 @@ export const useErpStore = create((set, get) => ({
   },
 
   approvePO: (poId, approverEmployee) => {
-    const po = get().purchaseOrders.find(p => p.id === poId);
+    const po = get().purchaseOrders.find(p => p.id === poId || p.poNumber === poId);
     if (!po) throw new Error('Purchase Order not found.');
     if (po.createdById && approverEmployee && po.createdById === approverEmployee.id) {
       throw new Error('Creator and Approver must be different employees. You cannot approve your own PO.');
     }
+    const approverName = approverEmployee?.name || 'Executive Management (CEO)';
+    const nowStr = new Date().toISOString();
 
     get()._updateAndSave((state) => ({
-      purchaseOrders: state.purchaseOrders.map(p => p.id === poId ? {
+      purchaseOrders: state.purchaseOrders.map(p => (p.id === po.id || p.poNumber === po.poNumber) ? {
         ...p,
         status: 'APPROVED',
-        approvedBy: approverEmployee?.name || 'Purchase Head',
+        rejectionReason: null,
+        approvedBy: approverName,
         approvedById: approverEmployee?.id || null,
-        approvedAt: new Date().toISOString()
+        approvedAt: nowStr
       } : p),
       notifications: [
         {
-          id: `NOTIF-${Date.now()}`,
+          id: `NOTIF-PO-APR-STR-${Date.now()}`,
           department: 'Stores',
           targetRole: 'STORES_INWARD',
-          title: 'New Approved PO Ready for Inward',
-          message: `${po.poNumber} (${po.vendorName}) approved. Ready for Goods Receipt.`,
-          timestamp: new Date().toISOString(),
+          title: 'New CEO-Approved PO Ready for Inward',
+          message: `${po.poNumber} (${po.vendorName}) approved by CEO. Ready for Goods Receipt.`,
+          timestamp: nowStr,
           read: false
         },
-        ...state.notifications
+        {
+          id: `NOTIF-PO-APR-PUR-${Date.now() + 1}`,
+          department: 'Purchase',
+          targetRole: 'PURCHASE_STAFF',
+          title: `Purchase Order Approved by CEO: ${po.poNumber}`,
+          message: `${po.poNumber} (${po.vendorName}) approved by ${approverName}.`,
+          timestamp: nowStr,
+          read: false
+        },
+        ...(state.notifications || [])
+      ],
+      auditLogs: [
+        {
+          id: `AUD-PO-APR-${Date.now()}`,
+          module: 'Purchase Order',
+          documentId: po.poNumber,
+          action: 'APPROVE_PO',
+          details: `CEO ${approverName} approved Purchase Order ${po.poNumber} (${po.vendorName})`,
+          actor: approverName,
+          timestamp: nowStr
+        },
+        ...(state.auditLogs || [])
       ]
     }));
   },
@@ -2634,7 +3766,10 @@ export const useErpStore = create((set, get) => ({
       uom: uom,
       trackingType: 'INDIVIDUAL'
     };
-    const trackingType = item?.trackingType || 'INDIVIDUAL';
+    const isItemTraceable = item?.isTraceable !== undefined
+      ? Boolean(item.isTraceable)
+      : (item?.trackingType !== 'QUANTITY' && item?.trackingLevel !== 'Quantity');
+    const trackingType = isItemTraceable ? (item?.trackingType || item?.traceabilityMode || 'INDIVIDUAL') : 'QUANTITY';
 
     const grnIndex = get().grns.length + 1;
     const grnNumber = `GRN-${new Date().getFullYear()}-${String(grnIndex).padStart(4, '0')}`;
@@ -2691,7 +3826,8 @@ export const useErpStore = create((set, get) => ({
       const currentCompCount = get().componentIdentities.length;
       for (let i = 1; i <= receivedQty; i++) {
         const seqNumber = String(currentCompCount + i).padStart(6, '0');
-        const compId = `FT-${itemCode.slice(-3)}-${seqNumber}`;
+        const prefix = item?.serialPrefix ? item.serialPrefix.trim() : `FT-${itemCode.slice(-3)}`;
+        const compId = `${prefix}-${seqNumber}`;
 
         const comp = {
           id: `CMP-${Date.now()}-${i}`,
@@ -3456,6 +4592,16 @@ export const useErpStore = create((set, get) => ({
 
     get()._updateAndSave((state) => ({
       stockAdjustments: [newSA, ...(state.stockAdjustments || [])],
+      items: (state.items || []).map((it) => {
+        const itCode = String(it.code || it.item_code || '').toUpperCase();
+        if (itCode !== String(itemCode || '').toUpperCase()) return it;
+        return hydrateItemMrpFields({
+          ...it,
+          currentStock: Math.max(0, physQty),
+          okstQty: Math.max(0, physQty),
+          ...(rackLocation ? { rackLocation, assignedRack: rackLocation } : {})
+        });
+      }),
       transactions: [newTx, ...state.transactions],
       stockLedger: [newLedgerEntry, ...(state.stockLedger || [])]
     }));
@@ -3477,6 +4623,8 @@ export const useErpStore = create((set, get) => ({
     const isOkst = result === 'OKST' || result === 'APPROVED';
     const newQualityStatus = isOkst ? 'OKST' : 'RJST';
     const assignedRack = targetLocation || (isOkst ? (comp.currentRack || 'RCK-A-01') : 'RED-BIN-01');
+    const assignedShelf = inspectionData.shelf || comp.shelf || (isOkst ? 'S-1' : 'R-1');
+    const assignedBin = inspectionData.bin || comp.bin || (isOkst ? 'B-1' : 'RB-1');
     const targetZone = isOkst ? 'STORES' : 'REDBIN';
     const newLifecycle = isOkst ? 'STORED' : 'BLOCKED';
 
@@ -3873,14 +5021,29 @@ export const useErpStore = create((set, get) => ({
     const moNumber = moData.moNumber || `MO-${new Date().getFullYear()}-${String(count).padStart(4, '0')}`;
     const targetQty = Number(moData.targetQuantity) || 1;
 
+    const productCode = moData.productCode || 'FT-CP-100';
+    // BR-007: Freeze effective APPROVED BOM revision & components onto the MO so later BOM edits never mutate released MOs
+    const activeBom = (get().boms || []).find(
+      (b) =>
+        (moData.bomId && b.id === moData.bomId) ||
+        (moData.bomNumber && b.bomNumber === moData.bomNumber) ||
+        (((b.parentItemCode || b.itemCode || '').toUpperCase() === productCode.toUpperCase()) && String(b.status || '').toUpperCase() === 'APPROVED')
+    );
+
     const newMO = {
-      id: `MO-${Date.now()}`,
+      id: `MO-${Date.now()}-${count}`,
       moNumber,
       requisitionNo: moData.requisitionNo || `PR-${new Date().getFullYear()}-${String(count).padStart(4, '0')}`,
       productModel: moData.productModel || 'Centrifugal Process Pump CP-100',
-      productCode: moData.productCode || 'FT-CP-100',
-      bomId: moData.bomId || null,
-      bomNumber: moData.bomNumber || `BOM-${moData.productCode || 'CP-100'}`,
+      productCode,
+      bomId: moData.bomId || activeBom?.id || null,
+      bomNumber: moData.bomNumber || activeBom?.bomNumber || `BOM-${productCode}`,
+      bomRevision: moData.bomRevision || activeBom?.revision || 'Rev 1.0',
+      bomEffectiveFrom: activeBom?.effectiveFrom || activeBom?.optionalValues?.effectiveFrom || '',
+      bomEffectiveTo: activeBom?.effectiveTo || activeBom?.optionalValues?.effectiveTo || '',
+      bomSnapshot: activeBom ? JSON.parse(JSON.stringify(activeBom.components || [])) : [],
+      mrpProposalId: moData.mrpProposalId || null,
+      mrpRunId: moData.mrpRunId || null,
       targetQuantity: targetQty,
       completedQuantity: 0,
       status: 'PENDING_APPROVAL', // Maker-checker: ALWAYS pending approval until Manager signs off
@@ -3949,6 +5112,78 @@ export const useErpStore = create((set, get) => ({
         ...state.notifications
       ]
     }));
+  },
+
+  advanceMoStage: (moId, targetStageNo = null, remarks = '') => {
+    const mo = get().manufacturingOrders.find(m => m.id === moId || m.moNumber === moId);
+    if (!mo) throw new Error('Manufacturing Order not found.');
+    const curStage = Number(mo.currentStage || 1);
+    const nextStage = targetStageNo ? Math.min(8, Math.max(1, Number(targetStageNo))) : Math.min(8, curStage + 1);
+    const stageMeta = PUMP_PRODUCTION_STAGES.find(s => s.stageNo === nextStage) || { stageNo: nextStage, name: `Stage ${nextStage}` };
+    const emp = get().currentEmployee;
+    const actor = emp ? `${emp.name} (${emp.role || 'Production'})` : 'Production Operator';
+    const nowIso = new Date().toISOString();
+    const isFinished = nextStage >= 8;
+
+    get()._updateAndSave((state) => ({
+      manufacturingOrders: state.manufacturingOrders.map(m => {
+        if (m.id !== mo.id) return m;
+        const prevHistory = Array.isArray(m.stageHistory) ? m.stageHistory : [];
+        return {
+          ...m,
+          currentStage: nextStage,
+          currentStageName: stageMeta.name,
+          status: isFinished ? 'COMPLETED' : 'IN_PROGRESS',
+          assemblyStatus: nextStage >= 5 ? (isFinished ? 'ASSEMBLED_FG' : 'IN_ASSEMBLY') : (m.assemblyStatus || 'PRE_ASSEMBLY'),
+          fgTransferred: isFinished,
+          fgRack: isFinished ? 'FG-RACK-01' : m.fgRack,
+          completedQuantity: isFinished ? (m.targetQuantity || m.completedQuantity || 0) : (m.completedQuantity || 0),
+          completedQty: isFinished ? (m.targetQuantity || m.completedQty || 0) : (m.completedQty || 0),
+          stageHistory: [
+            ...prevHistory,
+            {
+              stageNo: nextStage,
+              stageName: stageMeta.name,
+              completedAt: nowIso,
+              completedBy: actor,
+              remarks: remarks || `Moved to ${stageMeta.name}`
+            }
+          ]
+        };
+      }),
+      stockLedger: isFinished
+        ? [
+            {
+              id: `LDG-FG-${Date.now()}`,
+              timestamp: nowIso,
+              type: 'FG_STOCK_RECEIPT',
+              itemCode: mo.productModel || mo.itemCode || mo.moNumber,
+              itemName: mo.productModel || 'Finished Pump Unit',
+              qty: Number(mo.targetQuantity || 1),
+              rack: 'FG-RACK-01',
+              referenceDoc: mo.moNumber,
+              actor,
+              remarks: `8-stage production completed -> Moved to FG Stock (FG-RACK-01)`
+            },
+            ...(state.stockLedger || [])
+          ]
+        : state.stockLedger,
+      notifications: [
+        {
+          id: `NOTIF-${Date.now()}`,
+          department: isFinished ? 'Stores' : 'Production',
+          targetRole: isFinished ? 'STORES_MANAGER' : 'PRODUCTION_PLANNER',
+          title: isFinished ? `FG Stock Received: ${mo.moNumber}` : `MO Stage ${nextStage}/8: ${mo.moNumber}`,
+          message: isFinished
+            ? `${mo.moNumber} (${mo.targetQuantity} units) completed all 8 stages and moved to FG Stock (FG-RACK-01).`
+            : `${mo.moNumber} moved to Stage ${nextStage} (${stageMeta.name}) by ${actor}.`,
+          timestamp: nowIso,
+          read: false
+        },
+        ...(state.notifications || [])
+      ]
+    }));
+    return { moNumber: mo.moNumber, stageNo: nextStage, stageName: stageMeta.name, isFinished };
   },
 
   rejectManufacturingOrder: (moId, reason, managerEmp) => {
@@ -4073,6 +5308,8 @@ export const useErpStore = create((set, get) => ({
       moNumber: slipData.moNumber,
       productModel: slipData.productModel || '',
       productCode: slipData.productCode || '',
+      oaNo: slipData.oaNo || slipData.moNumber || '',
+      customerName: slipData.customerName || '',
       itemCode: slipData.itemCode,
       itemName: slipData.itemName,
       requestedQuantity: Number(slipData.requestedQuantity) || 1,
@@ -4089,7 +5326,31 @@ export const useErpStore = create((set, get) => ({
     };
 
     get()._updateAndSave((state) => ({
-      materialRequisitions: [newSlip, ...(state.materialRequisitions || [])]
+      materialRequisitions: [newSlip, ...(state.materialRequisitions || [])],
+      notifications: [
+        {
+          id: `NOTIF-MRS-${Date.now()}`,
+          department: 'Production',
+          targetRole: 'PRODUCTION_MANAGER',
+          title: 'MRS Pending Production Manager Approval',
+          message: `${newSlip.slipNumber} (${newSlip.itemCode} × ${newSlip.requestedQuantity} ${newSlip.uom}) awaits Production Manager approval to unlock the 8 Production Stages.`,
+          timestamp: newSlip.createdAt,
+          read: false
+        },
+        ...(state.notifications || [])
+      ],
+      auditLogs: [
+        {
+          id: `AUD-MRS-CREATE-${Date.now()}`,
+          action: 'CREATE_MRS',
+          module: 'Production',
+          documentId: newSlip.slipNumber,
+          details: `Created MRS ${newSlip.slipNumber} for ${newSlip.itemCode} × ${newSlip.requestedQuantity} (Pending Production Manager Approval)`,
+          actor: newSlip.createdBy,
+          timestamp: newSlip.createdAt
+        },
+        ...(state.auditLogs || [])
+      ]
     }));
 
     return newSlip;
@@ -4097,7 +5358,9 @@ export const useErpStore = create((set, get) => ({
 
   approveMaterialRequisitionSlip: (slipId, managerEmp) => {
     const emp = managerEmp || get().currentEmployee;
-    const approverName = emp ? `${emp.name} (${emp.role || 'Plant Manager'})` : 'Plant Manager';
+    const approverName = emp ? `${emp.name} (${emp.role || 'Production Manager'})` : 'Production Manager';
+    const targetSlip = (get().materialRequisitions || []).find(s => s.id === slipId || s.slipNumber === slipId);
+    const ts = new Date().toISOString();
 
     get()._updateAndSave((state) => ({
       materialRequisitions: (state.materialRequisitions || []).map(s => {
@@ -4105,19 +5368,437 @@ export const useErpStore = create((set, get) => ({
           return {
             ...s,
             status: 'APPROVED',
+            currentStage: s.currentStage || 1,
+            stageName: s.stageName || (PUMP_PRODUCTION_STAGES.find(st => st.stageNo === (s.currentStage || 1))?.name || 'Machining & Prep'),
+            stageStatus: s.stageStatus || 'IN_PROGRESS',
             approvedBy: approverName,
-            approvedAt: new Date().toISOString()
+            approvedAt: ts
           };
         }
         return s;
+      }),
+      notifications: [
+        {
+          id: `NOTIF-MRS-APR-${Date.now()}`,
+          department: 'Stores',
+          targetRole: 'STORES_STAFF',
+          title: 'MRS Approved — Ready for OKST Issue',
+          message: `${targetSlip?.slipNumber || slipId} approved by ${approverName}. Open Stores → Issue to Material to release OKST into Production Stages.`,
+          timestamp: ts,
+          read: false
+        },
+        {
+          id: `NOTIF-MRS-APR-PL-${Date.now()}`,
+          department: 'Production',
+          targetRole: 'PRODUCTION_PLANNER',
+          title: 'MRS Approved — Production Stages Unlocked',
+          message: `${targetSlip?.slipNumber || slipId} approved by ${approverName}. All 8 Production Stages are now unlocked for tracking.`,
+          timestamp: ts,
+          read: false
+        },
+        ...(state.notifications || [])
+      ],
+      auditLogs: [
+        {
+          id: `AUD-MRS-APR-${Date.now()}`,
+          action: 'APPROVE_MRS',
+          module: 'Production',
+          documentId: targetSlip?.slipNumber || slipId,
+          details: `MRS ${targetSlip?.slipNumber || slipId} approved by ${approverName} — Production Stages unlocked & released to Stores`,
+          actor: approverName,
+          timestamp: ts
+        },
+        ...(state.auditLogs || [])
+      ]
+    }));
+  },
+
+  advanceMrsStage: (slipId, nextStage, remarks = '') => {
+    const slip = (get().materialRequisitions || []).find(s => s.id === slipId || s.slipNumber === slipId);
+    if (!slip) throw new Error('Material Requisition Slip (MRS) not found.');
+    const statusUpper = String(slip.status || '').toUpperCase();
+    if (!['APPROVED', 'ISSUED'].includes(statusUpper)) {
+      throw new Error(`MRS ${slip.slipNumber || slipId} must be approved by Production Manager before entering Production Stages.`);
+    }
+    const targetStageNo = Math.min(8, Math.max(1, Number(nextStage || ((Number(slip.currentStage || 1)) + 1))));
+    const stageMeta = PUMP_PRODUCTION_STAGES.find(s => s.stageNo === targetStageNo) || {
+      stageNo: targetStageNo,
+      name: `Stage ${targetStageNo}`
+    };
+    const emp = get().currentEmployee;
+    const actor = emp ? `${emp.name} (${emp.role || 'Production'})` : (get().activeRole || 'Production');
+    const ts = new Date().toISOString();
+    const isFinished = targetStageNo >= 8;
+
+    const existingDispatch = (get().salesDispatches || []).find(
+      (d) => d.sourceMrsNumber && d.sourceMrsNumber === (slip.slipNumber || slip.id)
+    );
+    let createdDispatch = existingDispatch || null;
+
+    if (isFinished && !existingDispatch) {
+      const nextCount = (get().salesDispatches?.length || 0) + 1;
+      const year = new Date().getFullYear();
+      const dcNumber = `DSP-${year}-${String(nextCount).padStart(4, '0')}`;
+      const matchedSO = (get().salesOrders || []).find(
+        (so) =>
+          (slip.moNumber && (so.oa_no === slip.moNumber || so.so_no === slip.moNumber || so.id === slip.moNumber)) ||
+          (slip.itemCode && (so.item_code === slip.itemCode || so.productCode === slip.itemCode))
+      );
+      const qty = Number(slip.issuedQuantity || slip.requestedQuantity || 1);
+      createdDispatch = {
+        id: `DSP-STG8-${Date.now()}`,
+        dispatch_no: dcNumber,
+        dcNumber,
+        sourceType: 'PRODUCTION_STAGE_8',
+        sourceMrsNumber: slip.slipNumber || slip.id,
+        sales_order_id: matchedSO?.id || slip.moNumber || 'PROD-STAGE-8',
+        so_no: matchedSO?.oa_no || matchedSO?.so_no || slip.moNumber || 'READY-FG',
+        oaNo: matchedSO?.oa_no || '',
+        customer_id: matchedSO?.customer_id || 'CUST-GEN',
+        customer_code: matchedSO?.customer_code || 'CU-PROD',
+        customerName: matchedSO?.customerName || matchedSO?.customer_name || 'Sales Dispatch Queue',
+        dispatch_date: ts.slice(0, 10),
+        dispatchDate: ts.slice(0, 10),
+        warehouse_id: 'WH-BLR-FG-01',
+        ship_to_address: matchedSO?.shipping_address || 'Customer Delivery Address',
+        transporter: 'Pending Assignment',
+        courierOrDriver: 'Pending Assignment',
+        vehicle_no: 'TBD',
+        vehicleNumber: 'TBD',
+        lr_tracking_no: `LR-${year}-${String(nextCount).padStart(5, '0')}`,
+        lr_number: `LR-${year}-${String(nextCount).padStart(5, '0')}`,
+        eway_bill_no: '',
+        dispatch_status: 'Ready for Dispatch',
+        status: 'Ready for Dispatch',
+        total_packages: 1,
+        total_qty: qty,
+        uom: slip.uom || 'NOS',
+        pump_serial: `${slip.itemCode || 'PUMP'}-${year}-${String(nextCount).padStart(4, '0')}`,
+        pumpSerialNumber: `${slip.itemCode || 'PUMP'}-${year}-${String(nextCount).padStart(4, '0')}`,
+        item_code: slip.itemCode || 'FT-1530-ASM',
+        item_name: slip.itemName || 'Finished Pump Unit',
+        packing_type: 'Standard Crate',
+        gross_weight_kg: 12.5,
+        net_weight_kg: 11.0,
+        delivery_status: 'Ready from Production Stage 8',
+        delivery_date: ts.slice(0, 10),
+        received_by: '',
+        stage8CompletedAt: ts,
+        stage8CompletedBy: actor,
+        createdBy: actor,
+        createdAt: ts,
+        remarks: `Auto-moved from Production Stages (Stage 8 Complete) · MRS ${slip.slipNumber || slip.id}`
+      };
+    }
+
+    get()._updateAndSave((state) => ({
+      materialRequisitions: (state.materialRequisitions || []).map(s => {
+        if (s.id !== slip.id && s.slipNumber !== slip.slipNumber) return s;
+        const prevHistory = Array.isArray(s.stageHistory) ? s.stageHistory : [];
+        return {
+          ...s,
+          currentStage: targetStageNo,
+          stageName: stageMeta.name,
+          stageStatus: isFinished ? 'COMPLETED' : 'IN_PROGRESS',
+          completedAt: isFinished ? ts : s.completedAt || null,
+          dispatchNumber: createdDispatch ? createdDispatch.dispatch_no : (s.dispatchNumber || null),
+          transferredToDispatchAt: isFinished ? (s.transferredToDispatchAt || ts) : (s.transferredToDispatchAt || null),
+          stageHistory: [
+            ...prevHistory,
+            {
+              stageNo: targetStageNo,
+              stageName: stageMeta.name,
+              updatedAt: ts,
+              updatedBy: actor,
+              remarks: remarks || `Moved to Stage ${targetStageNo}: ${stageMeta.name}`
+            }
+          ]
+        };
+      }),
+      salesDispatches: (isFinished && !existingDispatch && createdDispatch)
+        ? [createdDispatch, ...(state.salesDispatches || [])]
+        : state.salesDispatches,
+      notifications: (isFinished && !existingDispatch && createdDispatch)
+        ? [
+            {
+              id: `NOTIF-DSP-${Date.now()}`,
+              department: 'Sales',
+              targetRole: 'SALES_STAFF',
+              title: 'Production Stage 8 Complete — Ready for Dispatch',
+              message: `MRS ${slip.slipNumber || slip.id} (${slip.itemCode} × ${createdDispatch.total_qty} ${createdDispatch.uom}) completed all 8 Production Stages and moved to Sales → Dispatch (${createdDispatch.dispatch_no}).`,
+              timestamp: ts,
+              read: false
+            },
+            ...(state.notifications || [])
+          ]
+        : state.notifications,
+      auditLogs: [
+        {
+          id: `AUD-MRS-STG-${Date.now()}`,
+          action: isFinished ? 'AUTO_TRANSFER_TO_DISPATCH' : 'ADVANCE_MRS_STAGE',
+          module: 'Production',
+          documentId: slip.slipNumber || slip.id,
+          details: isFinished && createdDispatch
+            ? `MRS ${slip.slipNumber || slip.id} completed Stage 8 (${stageMeta.name}) and auto-moved to Sales Dispatch ${createdDispatch.dispatch_no}`
+            : `MRS ${slip.slipNumber || slip.id} moved to Stage ${targetStageNo}/8 (${stageMeta.name})`,
+          actor,
+          timestamp: ts
+        },
+        ...(state.auditLogs || [])
+      ]
+    }));
+
+    return {
+      slipNumber: slip.slipNumber || slip.id,
+      stageNo: targetStageNo,
+      stageName: stageMeta.name,
+      isFinished,
+      dispatchNumber: createdDispatch?.dispatch_no || null
+    };
+  },
+
+  issueMrComponentToStage: ({ slipId, itemCode, itemName, qty = 1, uom = 'NOS', stageLabel = 'Assembly', stageNo = 5 }) => {
+    const slip = (get().materialRequisitions || []).find(s => s.id === slipId || s.slipNumber === slipId);
+    if (!slip) throw new Error('Material Requisition Slip not found.');
+    const emp = get().currentEmployee;
+    const actor = emp ? `${emp.name} (${emp.role || 'Stores Staff'})` : (get().activeRole || 'Stores Staff');
+    const ts = new Date().toISOString();
+    const targetStageNo = Math.min(8, Math.max(1, Number(stageNo || 1)));
+    const entry = {
+      itemCode,
+      itemName: itemName || itemCode,
+      qty: Number(qty) || 1,
+      uom: uom || 'NOS',
+      stageLabel,
+      stageNo: targetStageNo,
+      issuedBy: actor,
+      issuedAt: ts
+    };
+
+    get()._updateAndSave((state) => ({
+      materialRequisitions: (state.materialRequisitions || []).map((s) => {
+        if (s.id !== slip.id && s.slipNumber !== slip.slipNumber) return s;
+        const prevIssued = Array.isArray(s.issuedComponents) ? s.issuedComponents : [];
+        const filteredPrev = prevIssued.filter((c) => String(c.itemCode).toUpperCase() !== String(itemCode).toUpperCase());
+        return {
+          ...s,
+          status: 'ISSUED',
+          issuedQuantity: Math.max(Number(s.issuedQuantity || 0), Number(s.requestedQuantity || 1)),
+          currentStage: targetStageNo,
+          stageName: stageLabel,
+          stageStatus: targetStageNo >= 8 ? 'COMPLETED' : 'IN_PROGRESS',
+          issuedBy: actor,
+          issuedAt: ts,
+          issuedComponents: [...filteredPrev, entry]
+        };
+      }),
+      auditLogs: [
+        {
+          id: `AUD-ISS-COMP-${Date.now()}`,
+          action: 'ISSUE_MR_COMPONENT_TO_STAGE',
+          module: 'Stores',
+          documentId: slip.slipNumber || slip.id,
+          details: `Issued ${itemCode} (${entry.qty} ${entry.uom}) directly to ${stageLabel} (Stage ${targetStageNo}) for ${slip.slipNumber || slip.id}`,
+          actor,
+          timestamp: ts
+        },
+        ...(state.auditLogs || [])
+      ]
+    }));
+
+    return entry;
+  },
+
+  advanceMrsComponentStage: ({ slipId, itemCode, nextStage }) => {
+    const slip = (get().materialRequisitions || []).find(s => s.id === slipId || s.slipNumber === slipId);
+    if (!slip) throw new Error('Material Requisition Slip not found.');
+    const targetStageNo = Math.min(8, Math.max(1, Number(nextStage || 1)));
+    const stageMeta = PUMP_PRODUCTION_STAGES.find(s => s.stageNo === targetStageNo) || {
+      stageNo: targetStageNo,
+      name: `Stage ${targetStageNo}`
+    };
+    const ts = new Date().toISOString();
+
+    get()._updateAndSave((state) => ({
+      materialRequisitions: (state.materialRequisitions || []).map((s) => {
+        if (s.id !== slip.id && s.slipNumber !== slip.slipNumber) return s;
+        const nextIssued = (s.issuedComponents || []).map((ic) => {
+          if (String(ic.itemCode).toUpperCase() !== String(itemCode).toUpperCase()) return ic;
+          return {
+            ...ic,
+            stageNo: targetStageNo,
+            stageLabel: stageMeta.name,
+            updatedAt: ts
+          };
+        });
+        return {
+          ...s,
+          issuedComponents: nextIssued
+        };
       })
     }));
+
+    return { slipNumber: slip.slipNumber || slip.id, itemCode, stageNo: targetStageNo, stageName: stageMeta.name };
   },
 
   deleteMaterialRequisitionSlip: (slipId, reason) => {
     get()._updateAndSave((state) => ({
       materialRequisitions: (state.materialRequisitions || []).filter(s => s.id !== slipId && s.slipNumber !== slipId)
     }));
+  },
+
+  issueMaterialRequisitionSlip: ({ slipId, rackScanned, issuedSerials = [], components = [] }) => {
+    const slip = (get().materialRequisitions || []).find(s => s.id === slipId || s.slipNumber === slipId);
+    if (!slip) throw new Error('Material Requisition Slip not found.');
+    const currentEmp = get().currentEmployee;
+    const timestamp = new Date().toISOString();
+    const actor = currentEmp ? currentEmp.name : 'Stores Issuer';
+    const qty = Number(slip.requestedQuantity || 1);
+
+    // Build per-item deduction map (all popup component lines if passed, else primary slip item)
+    const deductMap = new Map();
+    if (Array.isArray(components) && components.length > 0) {
+      components.forEach((c) => {
+        const codeU = String(c.itemCode || '').toUpperCase();
+        const cQty = Number(c.requiredQty ?? c.qty ?? 0);
+        if (codeU && cQty > 0) {
+          deductMap.set(codeU, (deductMap.get(codeU) || 0) + cQty);
+        }
+      });
+    }
+    const primaryCodeU = String(slip.itemCode || '').toUpperCase();
+    if (deductMap.size === 0 && primaryCodeU && qty > 0) {
+      deductMap.set(primaryCodeU, qty);
+    }
+
+    // Track serials to transition from OKST -> PRODUCTION WIP
+    const serialSet = new Set(issuedSerials);
+    const allComps = get().componentIdentities || [];
+    deductMap.forEach((needQty, codeU) => {
+      const alreadyPicked = allComps.filter(
+        (c) => serialSet.has(c.componentId) && String(c.itemCode || '').toUpperCase() === codeU
+      ).length;
+      const remainingToPick = Math.max(0, Math.floor(needQty) - alreadyPicked);
+      if (remainingToPick > 0) {
+        allComps
+          .filter(
+            (c) =>
+              String(c.itemCode || '').toUpperCase() === codeU &&
+              c.qualityStatus === 'OKST' &&
+              c.custodyLocation !== 'PRODUCTION' &&
+              c.custodyLocation !== 'JOB_WORKER' &&
+              c.lifecycleStatus !== 'WIP' &&
+              !serialSet.has(c.componentId)
+          )
+          .slice(0, remainingToPick)
+          .forEach((c) => serialSet.add(c.componentId));
+      }
+    });
+    const finalSerials = Array.from(serialSet);
+
+    const ledgerEntries = [];
+    const updatedItems = (get().items || []).map((it) => {
+      const codeU = String(it.code || it.item_code || '').toUpperCase();
+      if (!deductMap.has(codeU)) return it;
+      const deductQty = deductMap.get(codeU);
+      const prevStock = Number(it.currentStock ?? it.okstQty ?? 0);
+      const nextStock = Math.max(0, Math.round((prevStock - deductQty) * 100) / 100);
+      ledgerEntries.push({
+        ledger_id: `SL-${Date.now()}-${codeU}`,
+        id: `SL-${Date.now()}-${codeU}`,
+        date: timestamp,
+        item_code: it.code || it.item_code || codeU,
+        item_name: it.name || it.item_name || codeU,
+        transaction_type: 'MATERIAL_ISSUE',
+        reference_doc: slip.slipNumber,
+        from_location: rackScanned || slip.sourceRack || 'RCK-A-01',
+        to_location: `PRODUCTION_WIP (${slip.oaNo || slip.moNumber || 'FLOOR'})`,
+        qty_in: 0,
+        qty_out: deductQty,
+        balance_qty: nextStock,
+        recorded_by: actor
+      });
+      return hydrateItemMrpFields({ ...it, currentStock: nextStock, okstQty: nextStock });
+    });
+
+    get()._updateAndSave((state) => ({
+      materialRequisitions: (state.materialRequisitions || []).map((s) =>
+        (s.id === slip.id || s.slipNumber === slip.slipNumber)
+          ? {
+              ...s,
+              status: 'ISSUED',
+              issuedQuantity: qty,
+              issuedBy: actor,
+              issuedAt: timestamp,
+              issuedSerials: finalSerials
+            }
+          : s
+      ),
+      componentIdentities: finalSerials.length > 0
+        ? (state.componentIdentities || []).map((c) =>
+            serialSet.has(c.componentId)
+              ? { ...c, custodyLocation: 'PRODUCTION', lifecycleStatus: 'WIP', currentRack: 'PRODUCTION_FLOOR' }
+              : c
+          )
+        : state.componentIdentities,
+      items: updatedItems,
+      batchBuckets: (state.batchBuckets || []).map((b) => {
+        const codeU = String(b.itemCode || '').toUpperCase();
+        if (!deductMap.has(codeU)) return b;
+        const okstBal = Number(b.buckets?.OKST || 0);
+        if (okstBal <= 0) return b;
+        const take = Math.min(okstBal, deductMap.get(codeU));
+        return {
+          ...b,
+          buckets: {
+            ...b.buckets,
+            OKST: Math.max(0, Math.round((okstBal - take) * 100) / 100),
+            WIP: Math.round((Number(b.buckets?.WIP || 0) + take) * 100) / 100
+          }
+        };
+      }),
+      transactions: [
+        {
+          id: `TX-${Date.now()}`,
+          transactionId: `TX-MRS-${Date.now()}`,
+          materialId: slip.itemCode,
+          batchId: finalSerials[0] || slip.slipNumber,
+          quantity: qty,
+          uom: slip.uom || 'NOS',
+          sourceLocation: rackScanned || slip.sourceRack || 'RCK-A-01',
+          destinationLocation: `PRODUCTION (${slip.oaNo || slip.moNumber || 'FLOOR'})`,
+          type: 'MATERIAL_ISSUE',
+          qualityState: 'OKST',
+          lifecycleState: 'WIP',
+          employee: actor,
+          timestamp,
+          linkedDocument: slip.slipNumber,
+          remarks: `Issued ${qty} ${slip.uom || 'NOS'} of ${slip.itemCode} against ${slip.slipNumber} — OKST stock deducted`
+        },
+        ...(state.transactions || [])
+      ],
+      stockLedger: [
+        ...(ledgerEntries.length > 0
+          ? ledgerEntries
+          : [{
+              ledger_id: `SL-${Date.now()}`,
+              id: `SL-${Date.now()}`,
+              date: timestamp,
+              item_code: slip.itemCode,
+              item_name: slip.itemName,
+              transaction_type: 'MATERIAL_ISSUE',
+              reference_doc: slip.slipNumber,
+              from_location: rackScanned || slip.sourceRack || 'RCK-A-01',
+              to_location: `PRODUCTION_WIP (${slip.oaNo || slip.moNumber || 'FLOOR'})`,
+              qty_in: 0,
+              qty_out: qty,
+              balance_qty: 0,
+              recorded_by: actor
+            }]),
+        ...(state.stockLedger || [])
+      ]
+    }));
+    return { slipNumber: slip.slipNumber, status: 'ISSUED', deductedItems: ledgerEntries.length };
   },
 
   issueMaterialToProduction: (issueData) => {
@@ -4326,6 +6007,11 @@ export const useErpStore = create((set, get) => ({
         (a.pumpSerialNumber === testData.pumpSerial || a.assemblyCode === testData.pumpSerial)
           ? { ...a, testStatus: isPass ? 'PASSED' : 'FAILED', testReportNumber }
           : a
+      ),
+      finishedGoods: (state.finishedGoods || []).map(f =>
+        (f.serialNumber === testData.pumpSerial || f.pumpSerialNumber === testData.pumpSerial)
+          ? { ...f, qualityStatus: isPass ? 'OKST' : 'RJST', testReportNumber }
+          : f
       )
     }));
 
@@ -4338,35 +6024,92 @@ export const useErpStore = create((set, get) => ({
   createJwManufacturingOrder: (moData) => {
     const currentEmp = get().currentEmployee;
     const yearSuffix = new Date().getFullYear().toString().slice(-2);
-    const moNumber = `JWMO-${yearSuffix}-${String((get().jwManufacturingOrders?.length || 0) + 1).padStart(4, '0')}`;
-    
+    const moNumber = moData.jwoNumber || moData.moNumber || `JWO-${yearSuffix}-${String((get().jwManufacturingOrders?.length || 0) + 1).padStart(4, '0')}`;
+    const ts = new Date().toISOString();
+    const lines = Array.isArray(moData.lines) ? moData.lines : [];
+    const firstLine = lines[0] || {};
+    const totalQty = lines.length > 0
+      ? lines.reduce((sum, l) => sum + (Number(l.qty) || 0), 0)
+      : (Number(moData.plannedQuantity) || 10);
+    const totalCost = lines.reduce((sum, l) => sum + ((Number(l.qty) || 0) * (Number(l.rate) || 0)), 0);
+    const totalTax = lines.reduce((sum, l) => sum + ((Number(l.qty) || 0) * (Number(l.rate) || 0) * ((Number(l.taxPct) || 0) / 100)), 0);
+
     const newMo = {
       id: `JWMO-${Date.now()}`,
       moNumber,
+      jwoRequestNumber: moNumber,
+      dcNumber: moData.dcNumber || '',
+      dc_no: moData.dcNumber || '',
       vendorId: moData.vendorId || 'JW-01',
-      vendorName: moData.vendorName || 'Bangalore Die Cast Works',
-      outputItemCode: moData.outputItemCode || 'SA-100',
-      outputItemName: moData.outputItemName || 'Shaft with Rotor Sub-Assembly',
-      plannedQuantity: Number(moData.plannedQuantity) || 10,
-      rate: Number(moData.rate) || 150,
+      vendorName: moData.vendorName || 'Assigned by Job Work Team',
+      outputItemCode: moData.outputItemCode || firstLine.itemCode || 'SA-100',
+      outputItemName: moData.outputItemName || firstLine.itemName || 'Job Work Item',
+      plannedQuantity: totalQty,
+      rate: Number(moData.rate ?? firstLine.rate) || 0,
       currency: 'INR',
-      processName: moData.processName || 'Rotor Shrink-Fitting & Dynamic Shaft Balancing',
+      processName: moData.processName || moData.processType || 'CNC Machining',
+      processType: moData.processType || moData.processName || 'CNC Machining',
+      priority: moData.priority || 'Normal',
+      requestedDispatchDate: moData.requestedDispatchDate || ts.slice(0, 10),
+      expectedCompletionDate: moData.expectedCompletionDate || moData.expectedReturnDate || '2027-01-01',
+      expectedReturnDate: moData.expectedReturnDate || moData.expectedCompletionDate || '2027-01-01',
+      referenceMo: moData.referenceMo || '',
+      stageReference: moData.stageReference || '',
+      processDescription: moData.processDescription || '',
+      deliveryInstructions: moData.deliveryInstructions || '',
       targetRack: moData.targetRack || 'RCK-B-01',
-      status: 'APPROVED',
-      startDate: moData.startDate || new Date().toISOString().slice(0, 10),
-      expectedCompletionDate: moData.expectedCompletionDate || '2026-11-25',
-      inputComponents: moData.inputComponents || [
-        { itemCode: 'SH-100', itemName: 'Shaft Blank', requiredQty: Number(moData.plannedQuantity) || 10 },
-        { itemCode: 'RT-100', itemName: 'Rotor Core', requiredQty: Number(moData.plannedQuantity) || 10 }
-      ],
-      createdBy: currentEmp ? currentEmp.name : 'Job Work Manager',
-      createdAt: new Date().toISOString(),
-      approvedBy: currentEmp ? currentEmp.name : 'Job Work Manager',
-      approvedAt: new Date().toISOString()
+      status: moData.status || 'PENDING_APPROVAL',
+      sourceModule: moData.sourceModule || 'Production Planner',
+      startDate: moData.requestedDispatchDate || moData.startDate || ts.slice(0, 10),
+      lines,
+      totalCost,
+      totalTax,
+      grandTotal: totalCost + totalTax,
+      inputComponents: lines.length > 0
+        ? lines.map((l) => ({
+            itemCode: l.itemCode,
+            itemName: l.itemName || l.itemCode,
+            requiredQty: Number(l.qty) || 1,
+            rate: Number(l.rate) || 0,
+            allowedLossPct: Number(l.allowedLossPct) || 0,
+            taxPct: Number(l.taxPct) || 0,
+            processRef: l.processRef || ''
+          }))
+        : (moData.inputComponents || [
+            { itemCode: 'SH-100', itemName: 'Shaft Blank', requiredQty: Number(moData.plannedQuantity) || 10 }
+          ]),
+      createdBy: currentEmp ? `${currentEmp.name} (${currentEmp.role || 'Production Planner'})` : 'Production Planner',
+      createdAt: ts,
+      approvedBy: moData.status === 'APPROVED' ? (currentEmp ? currentEmp.name : 'Job Work Manager') : null,
+      approvedAt: moData.status === 'APPROVED' ? ts : null
     };
 
     get()._updateAndSave((state) => ({
-      jwManufacturingOrders: [newMo, ...(state.jwManufacturingOrders || [])]
+      jwManufacturingOrders: [newMo, ...(state.jwManufacturingOrders || [])],
+      notifications: [
+        {
+          id: `NOTIF-JW-${Date.now()}`,
+          department: 'Job Work',
+          targetRole: 'JOB_WORK_MANAGER',
+          title: 'New Job Work Request from Production',
+          message: `${newMo.moNumber} (${newMo.processType} · ${newMo.plannedQuantity} qty) submitted by ${newMo.createdBy} — Return by ${newMo.expectedReturnDate}.`,
+          timestamp: ts,
+          read: false
+        },
+        ...(state.notifications || [])
+      ],
+      auditLogs: [
+        {
+          id: `AUD-JW-${Date.now()}`,
+          action: 'SUBMIT_JOB_WORK_FROM_PRODUCTION',
+          module: 'Production',
+          documentId: newMo.moNumber,
+          details: `Submitted Job Work ${newMo.moNumber} (${newMo.processType}, ${lines.length || 1} line(s), Total ₹${newMo.grandTotal.toFixed(2)}) to Job Work Portal`,
+          actor: newMo.createdBy,
+          timestamp: ts
+        },
+        ...(state.auditLogs || [])
+      ]
     }));
 
     return newMo;
@@ -4608,16 +6351,16 @@ export const useErpStore = create((set, get) => ({
     const timestamp = new Date().toISOString();
     const returnNumber = `JWR-26-${String((get().jobWorkReturns?.length || 0) + 1).padStart(4, '0')}`;
 
-    // Handle returnedPieces or returnedComponents
+    // Handle returnedPieces or returnedComponents cleanly (never turn 0 into 8/1)
     const pieces = returnData.returnedPieces || returnData.returnedComponents || [];
-    const acceptedCount = returnData.acceptedQuantity !== undefined 
-      ? returnData.acceptedQuantity 
-      : pieces.filter(p => p.result === 'OKST').length || 8;
-    const rejectedCount = returnData.rejectedQuantity !== undefined 
-      ? returnData.rejectedQuantity 
-      : pieces.filter(p => p.result === 'RJST').length || 1;
-    const reworkCount = returnData.reworkQuantity || 0;
-    const sentQty = dispatch.totalPieces || dispatch.quantity || 10;
+    const acceptedCount = returnData.acceptedQuantity !== undefined
+      ? Number(returnData.acceptedQuantity)
+      : pieces.filter(p => p.result === 'OKST').length;
+    const rejectedCount = returnData.rejectedQuantity !== undefined
+      ? Number(returnData.rejectedQuantity)
+      : pieces.filter(p => p.result === 'RJST').length;
+    const reworkCount = Number(returnData.reworkQuantity || 0);
+    const sentQty = dispatch.totalPieces || dispatch.quantity || (acceptedCount + rejectedCount + reworkCount) || 10;
     const pendingCount = Math.max(0, sentQty - (acceptedCount + rejectedCount + reworkCount));
 
     const newJWReturn = {
@@ -4649,7 +6392,10 @@ export const useErpStore = create((set, get) => ({
 
     get()._updateAndSave((state) => ({
       jobWorkReturns: [newJWReturn, ...(state.jobWorkReturns || [])],
-      jobWorkPOs: (state.jobWorkPOs || []).map(j => (j.id === dispatch.jwPoId || j.poNumber === dispatch.jwPoNumber) ? {
+      jobWorkPOs: (state.jobWorkPOs || []).map(j => (
+        (dispatch.jwPoId && j.id === dispatch.jwPoId) ||
+        (dispatch.jwPoNumber && j.poNumber === dispatch.jwPoNumber)
+      ) ? {
         ...j,
         returnedQuantity: (j.returnedQuantity || 0) + (acceptedCount + rejectedCount),
         acceptedQuantity: (j.acceptedQuantity || 0) + acceptedCount,
@@ -5480,22 +7226,35 @@ export const useErpStore = create((set, get) => ({
 
   updateCustomer: (customerCode, custData) => {
     const currentEmp = get().currentEmployee;
-    const updater = (list) => (list || []).map(c => {
-      if ((c.customer_code && c.customer_code.toUpperCase() === String(customerCode).toUpperCase()) ||
-          (c.id && c.id.toUpperCase() === String(customerCode).toUpperCase())) {
-        return {
-          ...c,
-          ...custData,
-          modified_by: currentEmp ? currentEmp.name : 'Sales Manager',
-          modified_at: new Date().toISOString()
-        };
-      }
-      return c;
-    });
+    const prevCustomer = (get().customers || []).find(c =>
+      (c.customer_code && c.customer_code.toUpperCase() === String(customerCode).toUpperCase()) ||
+      (c.id && c.id.toUpperCase() === String(customerCode).toUpperCase())
+    );
 
-    get()._updateAndSave((state) => ({
-      customers: updater(state.customers)
-    }));
+    get()._updateAndSave((state) => {
+      let savedCustomer = null;
+      const nextCustomers = (state.customers || []).map(c => {
+        if ((c.customer_code && c.customer_code.toUpperCase() === String(customerCode).toUpperCase()) ||
+            (c.id && c.id.toUpperCase() === String(customerCode).toUpperCase())) {
+          const resolvedName = custData.name || custData.customer_name || c.name || c.customer_name;
+          savedCustomer = {
+            ...c,
+            ...custData,
+            name: resolvedName,
+            customer_name: resolvedName,
+            modified_by: currentEmp ? currentEmp.name : 'Executive Management (CEO)',
+            modified_at: new Date().toISOString()
+          };
+          return savedCustomer;
+        }
+        return c;
+      });
+      const synced = savedCustomer ? propagateCustomerToDownstream(state, savedCustomer, prevCustomer) : {};
+      return {
+        customers: nextCustomers,
+        ...synced
+      };
+    });
     return true;
   },
 
@@ -5508,7 +7267,7 @@ export const useErpStore = create((set, get) => ({
         return {
           ...c,
           status: isApproved ? 'Active' : 'Draft',
-          approved_by: currentEmp ? currentEmp.name : 'Sales Manager',
+          approved_by: currentEmp ? currentEmp.name : 'Executive Management (CEO)',
           approved_at: nowStr
         };
       }
@@ -5529,8 +7288,8 @@ export const useErpStore = create((set, get) => ({
         return {
           ...c,
           status: 'Blocked',
-          blocked_reason: reason || 'Commercial hold placed by Sales Manager',
-          blocked_by: currentEmp ? currentEmp.name : 'Sales Manager',
+          blocked_reason: reason || 'Commercial hold placed by CEO',
+          blocked_by: currentEmp ? currentEmp.name : 'Executive Management (CEO)',
           blocked_at: new Date().toISOString()
         };
       }
@@ -5552,7 +7311,7 @@ export const useErpStore = create((set, get) => ({
           ...c,
           status: 'Active',
           blocked_reason: null,
-          unblocked_by: currentEmp ? currentEmp.name : 'Sales Manager',
+          unblocked_by: currentEmp ? currentEmp.name : 'Executive Management (CEO)',
           unblocked_at: new Date().toISOString()
         };
       }
@@ -5574,8 +7333,8 @@ export const useErpStore = create((set, get) => ({
         return {
           ...c,
           status: 'Rejected',
-          rejection_reason: reason || 'Account KYC / commercial registration rejected by Sales Manager',
-          rejected_by: currentEmp ? currentEmp.name : 'Sales Manager',
+          rejection_reason: reason || 'Account KYC / commercial registration rejected by CEO',
+          rejected_by: currentEmp ? currentEmp.name : 'Executive Management (CEO)',
           rejected_at: nowStr
         };
       }
@@ -5599,7 +7358,7 @@ export const useErpStore = create((set, get) => ({
     const deletedRecord = {
       ...cust,
       deletedAt: new Date().toISOString(),
-      deletedBy: currentEmp ? currentEmp.name : 'Sales Manager',
+      deletedBy: currentEmp ? currentEmp.name : 'Executive Management (CEO)',
       deleteReason: reason || 'Archived by manager'
     };
 
@@ -5616,21 +7375,33 @@ export const useErpStore = create((set, get) => ({
   createSalesOrder: (soData) => {
     const currentEmp = get().currentEmployee;
     const count = (get().salesOrders?.length || 0) + 1;
-    const soNumber = soData.so_no || soData.soNumber || `SO-${new Date().getFullYear()}-SMP-${String(count).padStart(4, '0')}`;
+    const year = new Date().getFullYear();
+    const soNumber = soData.so_no || soData.soNumber || `SO-${year}-SMP-${String(count).padStart(4, '0')}`;
+    const oaNumber = soData.oa_no || soData.oaNumber || `OA-${year}-${String(count).padStart(4, '0')}`;
     const qty = Number(soData.orderedQuantity || soData.qty) || 1;
     const rate = Number(soData.pricePerUnit || soData.rate) || 18000;
     const subtotal = Number(soData.subtotal || (qty * rate));
     const tax = Number(soData.tax_amount || (subtotal * 0.18));
     const grand_total = Number(soData.grand_total || (subtotal + tax));
+    const initialStatus = soData.status || 'Pending Approval';
 
     const newSO = {
-      id: `SO-SMP-${String(count).padStart(4, '0')}`,
+      id: `SO-SMP-${Date.now()}-${String(count).padStart(4, '0')}`,
       so_no: soNumber,
       soNumber,
+      oa_no: oaNumber,
+      oaNumber,
+      oa_date: new Date().toISOString().slice(0, 10),
+      oa_status: String(initialStatus).toUpperCase() === 'DRAFT' ? 'Draft OA' : 'Pending CEO Approval',
+      thirdPartyInspection: Boolean(soData.thirdPartyInspection ?? soData.third_party_inspection),
+      third_party_inspection: Boolean(soData.thirdPartyInspection ?? soData.third_party_inspection),
+      thirdPartyInspectionAgency: soData.thirdPartyInspectionAgency || '',
+      acknowledgement_terms: soData.acknowledgement_terms || soData.delivery_terms || 'Order accepted subject to CEO confirmation & standard pump warranty terms.',
       customer_id: soData.customer_id || soData.customer_code || 'CUST-SMP-001',
       customer_code: soData.customer_code || 'CU-SMP-0001',
       customerName: soData.customerName || 'Customer Client',
-      customer_po_no: soData.customer_po_no || `PO/2026/${count}`,
+      customer_po_no: soData.customer_po_no || `PO/${year}/${count}`,
+      customer_po_date: soData.customer_po_date || new Date().toISOString().slice(0, 10),
       order_date: soData.order_date || new Date().toISOString().slice(0, 10),
       delivery_date: soData.delivery_date || new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10),
       currency: 'INR',
@@ -5650,61 +7421,273 @@ export const useErpStore = create((set, get) => ({
       total_amount: grand_total,
       credit_check: 'Pending',
       allocation_status: 'Unallocated',
-      status: soData.status || 'Pending Approval',
+      status: initialStatus,
       createdBy: currentEmp ? currentEmp.name : 'Sales Staff',
       createdAt: new Date().toISOString(),
-      remarks: soData.remarks || 'Standard customer sales order'
+      remarks: soData.remarks || 'Standard customer sales order with Order Acknowledgement (OA)'
     };
 
     get()._updateAndSave((state) => ({
-      salesOrders: [newSO, ...(state.salesOrders || [])]
+      salesOrders: [newSO, ...(state.salesOrders || [])],
+      notifications: [
+        {
+          id: `NOTIF-SO-${Date.now()}`,
+          department: 'Sales',
+          targetRole: 'CEO',
+          title: 'Sales Order & OA Pending CEO Approval',
+          message: `${newSO.so_no} / ${newSO.oa_no} for ${newSO.customerName} (₹${grand_total.toLocaleString('en-IN')}) submitted for CEO approval.`,
+          timestamp: new Date().toISOString(),
+          read: false
+        },
+        {
+          id: `NOTIF-SO-PLN-${Date.now() + 1}`,
+          department: 'Production',
+          targetRole: 'PRODUCTION_PLANNER',
+          title: `New Sales OA Logged: ${newSO.oa_no}`,
+          message: `Sales created ${newSO.oa_no} (${newSO.item_code} · ${qty} Nos, due ${newSO.delivery_date}) — awaiting CEO approval for MRP run.`,
+          timestamp: new Date().toISOString(),
+          read: false
+        },
+        ...(state.notifications || [])
+      ],
+      auditLogs: [
+        {
+          id: `AUD-SO-${Date.now()}`,
+          module: 'Sales & OA',
+          documentId: newSO.so_no,
+          action: 'CREATE_SALES_ORDER_OA',
+          details: `Created SO ${newSO.so_no} & Order Acknowledgement ${newSO.oa_no} (${initialStatus})`,
+          actor: newSO.createdBy,
+          timestamp: new Date().toISOString()
+        },
+        ...(state.auditLogs || [])
+      ]
     }));
     return newSO;
   },
 
   updateSalesOrder: (soNo, soData) => {
     const currentEmp = get().currentEmployee;
-    const updater = (list) => (list || []).map(s => {
-      if ((s.so_no && s.so_no.toUpperCase() === String(soNo).toUpperCase()) ||
-          (s.soNumber && s.soNumber.toUpperCase() === String(soNo).toUpperCase()) ||
-          (s.id && s.id.toUpperCase() === String(soNo).toUpperCase())) {
-        return {
+    const isCeoActor = ['CEO', 'MANAGEMENT'].includes(String(get().activeRole || currentEmp?.role || '').toUpperCase());
+    const nowStr = new Date().toISOString();
+    const targetUpper = String(soNo).toUpperCase();
+    let prevRecord = null;
+    let updatedRecord = null;
+
+    get()._updateAndSave((state) => {
+      const nextSalesOrders = (state.salesOrders || []).map((s) => {
+        const matches =
+          (s.so_no && s.so_no.toUpperCase() === targetUpper) ||
+          (s.soNumber && s.soNumber.toUpperCase() === targetUpper) ||
+          (s.oa_no && s.oa_no.toUpperCase() === targetUpper) ||
+          (s.id && s.id.toUpperCase() === targetUpper);
+        if (!matches) return s;
+
+        prevRecord = s;
+        const nextQty = Number(soData.orderedQuantity ?? soData.qty ?? s.orderedQuantity ?? s.qty ?? 1);
+        const nextRate = Number(soData.pricePerUnit ?? soData.rate ?? s.pricePerUnit ?? s.rate ?? 18000);
+        const qtyOrRateChanged =
+          (soData.orderedQuantity !== undefined && Number(soData.orderedQuantity) !== Number(s.orderedQuantity ?? s.qty)) ||
+          (soData.pricePerUnit !== undefined && Number(soData.pricePerUnit) !== Number(s.pricePerUnit ?? s.rate));
+        const recalcSub = qtyOrRateChanged
+          ? nextQty * nextRate
+          : Number(soData.subtotal ?? s.subtotal ?? nextQty * nextRate);
+        const recalcTax = qtyOrRateChanged
+          ? Math.round(recalcSub * 0.18 * 100) / 100
+          : Number(soData.tax_amount ?? Math.round(recalcSub * 0.18 * 100) / 100);
+        const recalcGrand = soData.grand_total !== undefined && !qtyOrRateChanged
+          ? Number(soData.grand_total)
+          : Math.round((recalcSub + recalcTax) * 100) / 100;
+
+        const nextOaNo = soData.oa_no || soData.oaNumber || s.oa_no || s.oaNumber;
+        const nextItemCode = (soData.item_code || soData.productCode || s.item_code || s.productCode || 'FT-1530-ASM').toUpperCase();
+        const nextModel = soData.productModel || s.productModel || 'Transformer Oil Pump Assembly';
+        const nextCustName = soData.customerName || soData.customer_name || s.customerName || s.customer_name;
+        const resubmit = Boolean(soData.resubmitForCeoApproval);
+
+        const nextItems = (s.items && s.items.length > 0)
+          ? s.items.map((it, idx) =>
+              idx === 0
+                ? {
+                    ...it,
+                    item_code: nextItemCode,
+                    item_description: nextModel,
+                    ordered_quantity: nextQty,
+                    unit_price: nextRate,
+                    line_total: recalcSub
+                  }
+                : it
+            )
+          : [{ item_code: nextItemCode, item_description: nextModel, ordered_quantity: nextQty, unit_price: nextRate, line_total: recalcSub }];
+
+        updatedRecord = {
           ...s,
           ...soData,
-          modified_by: currentEmp ? currentEmp.name : 'Sales Manager',
-          modified_at: new Date().toISOString()
+          oa_no: nextOaNo,
+          oaNumber: nextOaNo,
+          oa_date: s.oa_date || s.order_date || nowStr.slice(0, 10), // Fixed OA Date — never modifiable after creation
+          thirdPartyInspection: soData.thirdPartyInspection !== undefined
+            ? Boolean(soData.thirdPartyInspection)
+            : (soData.third_party_inspection !== undefined ? Boolean(soData.third_party_inspection) : Boolean(s.thirdPartyInspection ?? s.third_party_inspection)),
+          third_party_inspection: soData.thirdPartyInspection !== undefined
+            ? Boolean(soData.thirdPartyInspection)
+            : (soData.third_party_inspection !== undefined ? Boolean(soData.third_party_inspection) : Boolean(s.thirdPartyInspection ?? s.third_party_inspection)),
+          thirdPartyInspectionAgency: soData.thirdPartyInspectionAgency !== undefined
+            ? soData.thirdPartyInspectionAgency
+            : (s.thirdPartyInspectionAgency || ''),
+          customerName: nextCustName,
+          customer_name: nextCustName,
+          item_code: nextItemCode,
+          productCode: nextItemCode,
+          productModel: nextModel,
+          qty: nextQty,
+          orderedQuantity: nextQty,
+          rate: nextRate,
+          pricePerUnit: nextRate,
+          subtotal: recalcSub,
+          tax_amount: recalcTax,
+          grand_total: recalcGrand,
+          total_amount: recalcGrand,
+          items: nextItems,
+          ...(resubmit
+            ? {
+                status: 'Pending Approval',
+                oa_status: 'Pending CEO Approval',
+                rejection_reason: null
+              }
+            : {}),
+          modified_by: currentEmp ? currentEmp.name : (isCeoActor ? 'Executive Management (CEO)' : 'Sales Staff'),
+          modified_at: nowStr
         };
-      }
-      return s;
-    });
+        return updatedRecord;
+      });
 
-    get()._updateAndSave((state) => ({
-      salesOrders: updater(state.salesOrders)
-    }));
+      // Propagate any OA / Item / Customer edits into OA Phased Calendar Forecasts
+      const oldOaUpper = String(prevRecord?.oa_no || prevRecord?.oaNumber || '').toUpperCase();
+      const oldSoUpper = String(prevRecord?.so_no || prevRecord?.soNumber || '').toUpperCase();
+      const nextOaForecasts = updatedRecord
+        ? (state.oaForecasts || []).map((fc) => {
+            const fcOaUpper = String(fc.oaNo || '').toUpperCase();
+            const fcSoUpper = String(fc.soNo || '').toUpperCase();
+            if ((oldOaUpper && fcOaUpper === oldOaUpper) || (oldSoUpper && fcSoUpper === oldSoUpper)) {
+              return {
+                ...fc,
+                oaNo: updatedRecord.oa_no || fc.oaNo,
+                customerName: updatedRecord.customerName || fc.customerName,
+                itemCode: updatedRecord.item_code || fc.itemCode,
+                itemName: updatedRecord.productModel || fc.itemName
+              };
+            }
+            return fc;
+          })
+        : state.oaForecasts;
+
+      return {
+        salesOrders: nextSalesOrders,
+        oaForecasts: nextOaForecasts,
+        notifications: updatedRecord
+          ? [
+              {
+                id: `NOTIF-SO-UPD-${Date.now()}`,
+                department: 'Sales',
+                targetRole: isCeoActor ? 'SALES_STAFF' : 'CEO',
+                title: updatedRecord.resubmitForCeoApproval
+                  ? 'Order Acknowledgement Resubmitted for CEO Approval'
+                  : isCeoActor
+                  ? 'Order Acknowledgement Updated by CEO'
+                  : 'Order Acknowledgement Updated',
+                message: `${updatedRecord.oa_no || soNo} (${updatedRecord.customerName}) updated by ${currentEmp?.name || (isCeoActor ? 'CEO' : 'Sales Staff')}.`,
+                timestamp: nowStr,
+                read: false
+              },
+              ...(state.notifications || [])
+            ]
+          : state.notifications,
+        auditLogs: updatedRecord
+          ? [
+              {
+                id: `AUD-SO-UPD-${Date.now()}`,
+                module: 'Sales & OA',
+                documentId: updatedRecord.so_no || String(soNo),
+                action: 'UPDATE_SALES_ORDER_OA',
+                details: `Updated OA ${updatedRecord.oa_no} (${updatedRecord.orderedQuantity} Nos, ₹${Number(updatedRecord.grand_total || 0).toLocaleString('en-IN')})`,
+                actor: currentEmp?.name || (isCeoActor ? 'Executive Management (CEO)' : 'Sales Staff'),
+                timestamp: nowStr
+              },
+              ...(state.auditLogs || [])
+            ]
+          : state.auditLogs
+      };
+    });
     return true;
   },
 
   approveSalesOrder: (soNo, isApproved = true) => {
     const currentEmp = get().currentEmployee;
     const nowStr = new Date().toISOString();
+    const approverName = currentEmp ? currentEmp.name : 'Executive Management (CEO)';
     const updater = (list) => (list || []).map(s => {
       if ((s.so_no && s.so_no.toUpperCase() === String(soNo).toUpperCase()) ||
           (s.soNumber && s.soNumber.toUpperCase() === String(soNo).toUpperCase()) ||
           (s.id && s.id.toUpperCase() === String(soNo).toUpperCase())) {
+        const oaNo = s.oa_no || s.oaNumber || `OA-${s.so_no || s.soNumber}`;
         return {
           ...s,
+          oa_no: oaNo,
+          oaNumber: oaNo,
+          oa_date: s.oa_date || nowStr.slice(0, 10),
+          oa_status: isApproved ? 'Acknowledged (CEO Approved)' : 'Draft OA',
           status: isApproved ? 'Confirmed' : 'Draft',
           credit_check: isApproved ? 'OK' : 'Pending',
           allocation_status: isApproved ? 'Allocated' : 'Unallocated',
-          approved_by: currentEmp ? currentEmp.name : 'Sales Manager',
-          approved_at: nowStr
+          approved_by: approverName,
+          approvedBy: approverName,
+          approved_at: nowStr,
+          rejection_reason: null
         };
       }
       return s;
     });
 
     get()._updateAndSave((state) => ({
-      salesOrders: updater(state.salesOrders)
+      salesOrders: updater(state.salesOrders),
+      notifications: [
+        {
+          id: `NOTIF-SO-APR-${Date.now()}`,
+          department: 'Sales',
+          targetRole: 'SALES_STAFF',
+          title: 'Order Acknowledgement Approved by CEO',
+          message: `OA for ${soNo} has been ${isApproved ? 'Acknowledged & Approved by CEO' : 'returned to Draft'}.`,
+          timestamp: nowStr,
+          read: false
+        },
+        ...(isApproved
+          ? [
+              {
+                id: `NOTIF-SO-PLN-APR-${Date.now() + 1}`,
+                department: 'Production',
+                targetRole: 'PRODUCTION_PLANNER',
+                title: `Sales OA Approved for MRP: ${soNo}`,
+                message: `CEO approved ${soNo}. Select this OA in MRP Run & Config to compute FG stock & 3-month material shortages.`,
+                timestamp: nowStr,
+                read: false
+              }
+            ]
+          : []),
+        ...(state.notifications || [])
+      ],
+      auditLogs: [
+        {
+          id: `AUD-SO-APR-${Date.now()}`,
+          module: 'Sales & OA',
+          documentId: String(soNo),
+          action: 'APPROVE_SALES_ORDER_OA',
+          details: `CEO ${approverName} approved Sales Order ${soNo} & issued Order Acknowledgement (OA)`,
+          actor: approverName,
+          timestamp: nowStr
+        },
+        ...(state.auditLogs || [])
+      ]
     }));
     return true;
   },
@@ -5712,6 +7695,8 @@ export const useErpStore = create((set, get) => ({
   rejectSalesOrder: (soNo, reason) => {
     const currentEmp = get().currentEmployee;
     const nowStr = new Date().toISOString();
+    const rejecterName = currentEmp ? currentEmp.name : 'Executive Management (CEO)';
+    const finalReason = reason || 'Sales Order & OA returned by CEO for commercial/delivery revision';
     const updater = (list) => (list || []).map(s => {
       if ((s.so_no && s.so_no.toUpperCase() === String(soNo).toUpperCase()) ||
           (s.soNumber && s.soNumber.toUpperCase() === String(soNo).toUpperCase()) ||
@@ -5719,8 +7704,9 @@ export const useErpStore = create((set, get) => ({
         return {
           ...s,
           status: 'Rejected',
-          rejection_reason: reason || 'Sales Order returned by Manager for specification/credit revision',
-          rejected_by: currentEmp ? currentEmp.name : 'Sales Manager',
+          oa_status: 'Rejected by CEO',
+          rejection_reason: finalReason,
+          rejected_by: rejecterName,
           rejected_at: nowStr
         };
       }
@@ -5728,7 +7714,61 @@ export const useErpStore = create((set, get) => ({
     });
 
     get()._updateAndSave((state) => ({
-      salesOrders: updater(state.salesOrders)
+      salesOrders: updater(state.salesOrders),
+      notifications: [
+        {
+          id: `NOTIF-SO-REJ-${Date.now()}`,
+          department: 'Sales',
+          targetRole: 'SALES_STAFF',
+          title: 'Sales Order & OA Rejected by CEO',
+          message: `Sales Order ${soNo} returned by CEO: ${finalReason}`,
+          timestamp: nowStr,
+          read: false
+        },
+        ...(state.notifications || [])
+      ],
+      auditLogs: [
+        {
+          id: `AUD-SO-REJ-${Date.now()}`,
+          module: 'Sales & OA',
+          documentId: String(soNo),
+          action: 'REJECT_SALES_ORDER_OA',
+          details: `CEO rejected Sales Order ${soNo}: ${finalReason}`,
+          actor: rejecterName,
+          timestamp: nowStr
+        },
+        ...(state.auditLogs || [])
+      ]
+    }));
+    return true;
+  },
+
+  restoreSalesOrder: (soNo) => {
+    const currentEmp = get().currentEmployee;
+    const target = (get().deletedSalesOrders || []).find(s =>
+      (s.so_no && s.so_no.toUpperCase() === String(soNo).toUpperCase()) ||
+      (s.soNumber && s.soNumber.toUpperCase() === String(soNo).toUpperCase()) ||
+      (s.id && s.id.toUpperCase() === String(soNo).toUpperCase())
+    );
+    if (!target) return false;
+    const restored = {
+      ...target,
+      status: 'Draft',
+      oa_status: 'Draft OA',
+      restoredAt: new Date().toISOString(),
+      restoredBy: currentEmp ? currentEmp.name : 'Executive Management (CEO)'
+    };
+    delete restored.deletedAt;
+    delete restored.deletedBy;
+    delete restored.deleteReason;
+
+    get()._updateAndSave((state) => ({
+      salesOrders: [restored, ...(state.salesOrders || [])],
+      deletedSalesOrders: (state.deletedSalesOrders || []).filter(s =>
+        s.so_no?.toUpperCase() !== String(soNo).toUpperCase() &&
+        s.soNumber?.toUpperCase() !== String(soNo).toUpperCase() &&
+        s.id?.toUpperCase() !== String(soNo).toUpperCase()
+      )
     }));
     return true;
   },
@@ -5745,7 +7785,7 @@ export const useErpStore = create((set, get) => ({
     const deletedRecord = {
       ...so,
       deletedAt: new Date().toISOString(),
-      deletedBy: currentEmp ? currentEmp.name : 'Sales Manager',
+      deletedBy: currentEmp ? currentEmp.name : 'Executive Management (CEO)',
       deleteReason: reason || 'Deleted by manager'
     };
 
@@ -5764,32 +7804,46 @@ export const useErpStore = create((set, get) => ({
     const currentEmp = get().currentEmployee;
     const count = (get().salesDispatches?.length || 0) + 1;
     const dcNumber = dispatchData.dispatch_no || dispatchData.dcNumber || `DC-${new Date().getFullYear()}-SMP-${String(count).padStart(4, '0')}`;
+    const targetSoNo = String(dispatchData.so_no || dispatchData.sales_order_id || '').toUpperCase();
+    const matchedSO = (get().salesOrders || []).find(
+      (s) =>
+        (s.so_no && s.so_no.toUpperCase() === targetSoNo) ||
+        (s.soNumber && s.soNumber.toUpperCase() === targetSoNo) ||
+        (s.id && s.id.toUpperCase() === targetSoNo)
+    );
+    const matchedCustomer = (get().customers || []).find(
+      (c) =>
+        (matchedSO?.customer_code && String(c.customer_code || '').toUpperCase() === String(matchedSO.customer_code).toUpperCase()) ||
+        (dispatchData.customer_code && String(c.customer_code || '').toUpperCase() === String(dispatchData.customer_code).toUpperCase())
+    );
+    const resolvedSerial = dispatchData.pump_serial || dispatchData.pumpSerialNumber || `PUMP-${new Date().getFullYear()}-SMP-${String(count).padStart(4, '0')}`;
     const newDispatch = {
       id: `DSP-SMP-${String(count).padStart(4, '0')}`,
       dispatch_no: dcNumber,
       dcNumber,
-      sales_order_id: dispatchData.sales_order_id || dispatchData.so_no || 'SO-SMP-0001',
-      so_no: dispatchData.so_no || dispatchData.sales_order_id || 'SO-2026-SMP-0001',
-      customer_id: dispatchData.customer_id || 'CUST-SMP-001',
-      customer_code: dispatchData.customer_code || 'CU-SMP-0001',
-      customerName: dispatchData.customerName || 'Customer Client',
+      sales_order_id: matchedSO?.id || dispatchData.sales_order_id || dispatchData.so_no || 'SO-SMP-0001',
+      so_no: matchedSO?.so_no || dispatchData.so_no || dispatchData.sales_order_id || 'SO-2026-SMP-0001',
+      customer_id: dispatchData.customer_id || matchedSO?.customer_id || matchedCustomer?.id || 'CUST-SMP-001',
+      customer_code: dispatchData.customer_code || matchedSO?.customer_code || matchedCustomer?.customer_code || 'CU-SMP-0001',
+      customerName: dispatchData.customerName || matchedSO?.customerName || matchedCustomer?.customer_name || 'Customer Client',
       dispatch_date: dispatchData.dispatch_date || new Date().toISOString().slice(0, 10),
       dispatchDate: dispatchData.dispatch_date || new Date().toISOString().slice(0, 10),
-      warehouse_id: dispatchData.warehouse_id || 'WH-TEST-01',
-      ship_to_address: dispatchData.ship_to_address || 'Warehouse Zone',
+      warehouse_id: dispatchData.warehouse_id || 'WH-BLR-01',
+      ship_to_address: dispatchData.ship_to_address || matchedSO?.shipping_address || matchedCustomer?.shipping_address || 'Customer Site Address',
       transporter: dispatchData.transporter || 'Sample Logistics',
       courierOrDriver: dispatchData.transporter || 'Sample Logistics',
       vehicle_no: dispatchData.vehicle_no || 'TN-SMP-1000',
       vehicleNumber: dispatchData.vehicle_no || 'TN-SMP-1000',
       lr_tracking_no: dispatchData.lr_tracking_no || `LR-SMP-${String(count).padStart(5, '0')}`,
       lr_number: dispatchData.lr_tracking_no || `LR-SMP-${String(count).padStart(5, '0')}`,
+      eway_bill_no: dispatchData.eway_bill_no || dispatchData.ewayBillNo || '',
       dispatch_status: dispatchData.status || 'Prepared',
       status: dispatchData.status || 'Prepared',
       total_packages: Number(dispatchData.total_packages) || 1,
       total_qty: Number(dispatchData.total_qty || dispatchData.dispatch_qty) || 1,
-      pump_serial: dispatchData.pump_serial || dispatchData.pumpSerialNumber || `PUMP-2026-SMP-${String(count).padStart(4, '0')}`,
-      pumpSerialNumber: dispatchData.pump_serial || dispatchData.pumpSerialNumber || `PUMP-2026-SMP-${String(count).padStart(4, '0')}`,
-      item_code: dispatchData.item_code || 'FT-1530-ASM',
+      pump_serial: resolvedSerial,
+      pumpSerialNumber: resolvedSerial,
+      item_code: dispatchData.item_code || matchedSO?.item_code || 'FT-1530-ASM',
       packing_type: dispatchData.packing_type || 'Wooden Crate',
       gross_weight_kg: Number(dispatchData.gross_weight_kg) || 12.5,
       net_weight_kg: Number(dispatchData.net_weight_kg) || 11.0,
@@ -5833,12 +7887,18 @@ export const useErpStore = create((set, get) => ({
     const currentEmp = get().currentEmployee;
     const nowStr = new Date().toISOString();
     let affectedSoNo = null;
+    let dispatchQty = 1;
+    let shippedSerial = null;
+    let shippedCustomer = null;
 
     const updater = (list) => (list || []).map(d => {
       if ((d.dispatch_no && d.dispatch_no.toUpperCase() === String(dcNo).toUpperCase()) ||
           (d.dcNumber && d.dcNumber.toUpperCase() === String(dcNo).toUpperCase()) ||
           (d.id && d.id.toUpperCase() === String(dcNo).toUpperCase())) {
         affectedSoNo = d.so_no || d.sales_order_id;
+        dispatchQty = Number(d.total_qty || d.dispatch_qty || 1);
+        shippedSerial = d.pump_serial || d.pumpSerialNumber;
+        shippedCustomer = d.customerName || d.customer_name;
         return {
           ...d,
           status: 'Dispatched',
@@ -5853,9 +7913,20 @@ export const useErpStore = create((set, get) => ({
 
     get()._updateAndSave((state) => ({
       salesDispatches: updater(state.salesDispatches),
+      finishedGoods: shippedSerial ? (state.finishedGoods || []).map((fg) =>
+        (fg.serialNumber === shippedSerial || fg.pumpSerialNumber === shippedSerial)
+          ? { ...fg, lifecycleStatus: 'DISPATCHED', custodyLocation: 'CUSTOMER', dispatchedAt: nowStr, customerName: shippedCustomer || fg.customerName }
+          : fg
+      ) : state.finishedGoods,
       salesOrders: affectedSoNo ? (state.salesOrders || []).map(s => {
         if (s.so_no === affectedSoNo || s.soNumber === affectedSoNo || s.id === affectedSoNo) {
-          return { ...s, status: 'Partially Dispatched' };
+          const nextDispQty = (Number(s.dispatchedQuantity) || 0) + dispatchQty;
+          const orderedQty = Number(s.orderedQuantity || s.qty || 1);
+          return {
+            ...s,
+            dispatchedQuantity: nextDispQty,
+            status: nextDispQty >= orderedQty ? 'Completed' : 'Partially Dispatched'
+          };
         }
         return s;
       }) : state.salesOrders
@@ -5896,23 +7967,52 @@ export const useErpStore = create((set, get) => ({
 
   createSalesInvoice: (invData) => {
     const count = (get().salesInvoices?.length || 0) + 1;
-    const invNo = invData.invoice_no || `INV-2026-SMP-${String(count).padStart(4, '0')}`;
+    const invNo = invData.invoice_no || `INV-${new Date().getFullYear()}-SMP-${String(count).padStart(4, '0')}`;
+    const dcKey = String(invData.dispatch_no || '').toUpperCase();
+    const matchedDc = (get().salesDispatches || []).find(
+      (d) =>
+        (d.dispatch_no && d.dispatch_no.toUpperCase() === dcKey) ||
+        (d.dcNumber && d.dcNumber.toUpperCase() === dcKey) ||
+        (d.id && d.id.toUpperCase() === dcKey)
+    );
+    const soKey = String(invData.so_no || matchedDc?.so_no || matchedDc?.sales_order_id || '').toUpperCase();
+    const matchedSo = (get().salesOrders || []).find(
+      (s) =>
+        (s.so_no && s.so_no.toUpperCase() === soKey) ||
+        (s.soNumber && s.soNumber.toUpperCase() === soKey) ||
+        (s.id && s.id.toUpperCase() === soKey)
+    );
+    const resolvedTaxable = invData.taxable_value !== undefined && invData.taxable_value !== ''
+      ? Number(invData.taxable_value)
+      : Number(matchedSo?.subtotal || matchedSo?.grand_total || 300000);
+    const resolvedTax = invData.tax !== undefined && invData.tax !== ''
+      ? Number(invData.tax)
+      : Math.round(resolvedTaxable * 0.18 * 100) / 100;
+    const resolvedTotal = invData.total_amount !== undefined && invData.total_amount !== ''
+      ? Number(invData.total_amount)
+      : (resolvedTaxable + resolvedTax);
+
     const newInv = {
       id: `INV-${Date.now()}`,
       invoice_no: invNo,
       invoice_date: invData.invoice_date || new Date().toISOString().slice(0, 10),
-      dispatch_no: invData.dispatch_no || 'DC-2026-SMP-0001',
-      so_no: invData.so_no || 'SO-2026-SMP-0001',
-      customer_name: invData.customer_name || 'Customer Client',
-      customer_code: invData.customer_code || 'CU-SMP-0001',
-      taxable_value: Number(invData.taxable_value) || 300000,
-      tax: Number(invData.tax) || 54000,
-      total_amount: Number(invData.total_amount) || 354000,
+      dispatch_no: invData.dispatch_no || matchedDc?.dispatch_no || 'DC-2026-SMP-0001',
+      so_no: invData.so_no || matchedDc?.so_no || matchedSo?.so_no || 'SO-2026-SMP-0001',
+      customer_name: invData.customer_name || matchedDc?.customerName || matchedSo?.customerName || 'Customer Client',
+      customer_code: invData.customer_code || matchedDc?.customer_code || matchedSo?.customer_code || 'CU-SMP-0001',
+      taxable_value: resolvedTaxable,
+      tax: resolvedTax,
+      total_amount: resolvedTotal,
       due_date: invData.due_date || new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10),
       payment_status: invData.payment_status || 'Open'
     };
     get()._updateAndSave((state) => ({
-      salesInvoices: [newInv, ...(state.salesInvoices || [])]
+      salesInvoices: [newInv, ...(state.salesInvoices || [])],
+      salesDispatches: matchedDc ? (state.salesDispatches || []).map((d) =>
+        (d.id === matchedDc.id || d.dispatch_no === matchedDc.dispatch_no)
+          ? { ...d, invoice_no: invNo, invoiced_at: new Date().toISOString() }
+          : d
+      ) : state.salesDispatches
     }));
     return newInv;
   },
@@ -5987,6 +8087,1283 @@ export const useErpStore = create((set, get) => ({
     get()._updateAndSave((state) => ({
       notifications: state.notifications.map(n => ({ ...n, read: true }))
     }));
+  },
+
+  // ---------------------------------------------
+  // PRODUCTION SECTION: SIEME BEE MRP & PLANNING ENGINE
+  // ---------------------------------------------
+  updateMrpConfig: (updates) => {
+    assertMrpPermission(get(), 'CHANGE_PARAMS', { scope: 'GLOBAL_CONFIG' });
+    const prevCfg = get().mrpConfig || INITIAL_MRP_CONFIG;
+    const actor = get().currentEmployee?.name || 'Production Planner';
+    const actorRole = get().activeRole || 'SYSTEM';
+    const changedKeys = Object.keys(updates || {});
+    get()._updateAndSave((state) => ({
+      mrpConfig: { ...(state.mrpConfig || INITIAL_MRP_CONFIG), ...updates },
+      auditLogs: [
+        {
+          id: `AUD-${Date.now()}`,
+          module: 'Production > MRP',
+          documentId: 'MRP_CONFIG',
+          fieldChanged: changedKeys.join(', '),
+          oldValue: changedKeys.map((k) => `${k}:${JSON.stringify(prevCfg[k])}`).join('; '),
+          newValue: changedKeys.map((k) => `${k}:${JSON.stringify(updates[k])}`).join('; '),
+          action: 'UPDATE_MRP_CONFIG',
+          details: `Updated SIEME BEE MRP configuration (${changedKeys.join(', ')})`,
+          actor,
+          actorRole,
+          timestamp: new Date().toISOString()
+        },
+        ...(state.auditLogs || [])
+      ]
+    }));
+  },
+
+  updateItemMrpParams: (itemCode, mrpUpdates) => {
+    assertMrpPermission(get(), 'CHANGE_PARAMS', { scope: 'ITEM' });
+    const codeUpper = String(itemCode || '').toUpperCase();
+    const prevItem = (get().items || []).find((i) => (i.code || i.item_code || '').toUpperCase() === codeUpper) || {};
+    const actor = get().currentEmployee?.name || 'Production Planner';
+    const actorRole = get().activeRole || 'SYSTEM';
+    const reasonTxt = mrpUpdates.changeReason ? ` · Reason: ${mrpUpdates.changeReason}` : '';
+    get()._updateAndSave((state) => {
+      let savedItem = null;
+      const nextItems = (state.items || []).map((it) => {
+        if ((it.code || it.item_code || '').toUpperCase() !== codeUpper) return it;
+        savedItem = hydrateItemMrpFields({
+          ...it,
+          ...mrpUpdates,
+          mrpConfigured: true,
+          makeOrBuy: mrpUpdates.procurementType || it.makeOrBuy,
+          changedBy: actor,
+          updatedAt: new Date().toISOString()
+        });
+        return savedItem;
+      });
+      const synced = savedItem ? propagateItemToDownstream(state, savedItem, prevItem) : {};
+      const isCeoEdit = ['CEO', 'MANAGEMENT'].includes(String(get().activeRole || currentEmp?.role || '').toUpperCase());
+      return {
+        items: nextItems,
+        ...synced,
+        notifications: [
+          {
+            id: `NOTIF-ITM-UPD-${Date.now()}`,
+            department: 'Engineering',
+            targetRole: isCeoEdit ? 'ENGINEERING_STAFF' : 'CEO',
+            title: isCeoEdit ? 'Item Updated by CEO' : 'Item Updated by Engineering Staff',
+            message: `Item ${savedItem?.code || existing.code} (${savedItem?.name || existing.name}) updated by ${currentEmp?.name || (isCeoEdit ? 'CEO' : 'Engineering Staff')}.`,
+            timestamp: new Date().toISOString(),
+            read: false
+          },
+          ...(state.notifications || [])
+        ],
+        auditLogs: [
+          {
+            id: `AUD-${Date.now()}`,
+            module: 'Production > MRP',
+            documentId: codeUpper,
+            fieldChanged: 'MRP 1-4 Parameters',
+            oldValue: `Method:${prevItem.planningMethod || '-'}, Safety:${prevItem.safetyStock ?? '-'}, MOQ:${prevItem.moq ?? '-'}`,
+            newValue: `Method:${mrpUpdates.planningMethod || prevItem.planningMethod || '-'}, Safety:${mrpUpdates.safetyStock ?? '-'}, MOQ:${mrpUpdates.moq ?? '-'}${reasonTxt}`,
+            action: 'UPDATE_ITEM_MRP',
+            details: `Updated MRP parameters for ${codeUpper}${reasonTxt}`,
+            actor,
+            actorRole,
+            timestamp: new Date().toISOString()
+          },
+          ...(state.auditLogs || [])
+        ]
+      };
+    });
+  },
+
+  saveSalesForecast: (fcData) => {
+    const actor = get().currentEmployee?.name || 'Production Planner';
+    const itemCode = String(fcData.itemCode || '').toUpperCase();
+    const period = String(fcData.period || '').slice(0, 7);
+    const qty = Math.max(0, Number(fcData.qty || 0));
+    const itemObj = (get().items || []).find((i) => (i.code || i.item_code || '').toUpperCase() === itemCode);
+
+    get()._updateAndSave((state) => {
+      const existingIdx = (state.salesForecasts || []).findIndex(
+        (f) => f.id === fcData.id || (f.itemCode === itemCode && f.period === period)
+      );
+      let nextForecasts = [...(state.salesForecasts || [])];
+      if (existingIdx >= 0) {
+        nextForecasts[existingIdx] = {
+          ...nextForecasts[existingIdx],
+          ...fcData,
+          itemCode,
+          itemName: itemObj?.name || fcData.itemName || itemCode,
+          period,
+          qty,
+          updatedAt: new Date().toISOString()
+        };
+      } else {
+        nextForecasts.unshift({
+          id: `FC-${Date.now()}`,
+          itemCode,
+          itemName: itemObj?.name || fcData.itemName || itemCode,
+          period,
+          qty,
+          plant: state.mrpConfig?.plant || 'Bangalore Plant',
+          strategyGroup: fcData.strategyGroup || itemObj?.strategyGroup || 'MTS_CONSUMPTION',
+          status: 'ACTIVE',
+          createdBy: actor,
+          createdAt: new Date().toISOString()
+        });
+      }
+      return {
+        salesForecasts: nextForecasts,
+        auditLogs: [
+          {
+            id: `AUD-${Date.now()}`,
+            action: 'UPSERT_SALES_FORECAST',
+            details: `Forecast ${itemCode} (${period}) = ${qty}`,
+            actor,
+            timestamp: new Date().toISOString()
+          },
+          ...(state.auditLogs || [])
+        ]
+      };
+    });
+  },
+
+  deleteSalesForecast: (fcId) => {
+    get()._updateAndSave((state) => ({
+      salesForecasts: (state.salesForecasts || []).filter((f) => f.id !== fcId)
+    }));
+  },
+
+  // OA-Linked Calendar Forecast Schedules (Exact Date Phasing synced to MRP Monthly Forecasts)
+  saveOaForecastEntry: (entryData) => {
+    const actor = get().currentEmployee?.name || 'Sales Staff';
+    const oaNo = String(entryData.oaNo || '').trim().toUpperCase();
+    const soNo = String(entryData.soNo || oaNo || '').trim().toUpperCase();
+    const date = String(entryData.date || '').slice(0, 10);
+    const period = date.slice(0, 7);
+    const qty = Math.max(0, Number(entryData.qty || 0));
+    const itemCode = String(entryData.itemCode || 'FT-1530-ASM').trim().toUpperCase();
+    const itemObj = (get().items || []).find((i) => (i.code || i.item_code || '').toUpperCase() === itemCode);
+    const itemName = itemObj?.name || entryData.itemName || itemCode;
+    if (!oaNo || !date || period.length !== 7) {
+      throw new Error('OA Reference and valid Calendar Date (YYYY-MM-DD) are required.');
+    }
+    const nowStr = new Date().toISOString();
+
+    let savedEntry = null;
+    get()._updateAndSave((state) => {
+      const currentList = [...(state.oaForecasts || [])];
+      const matchIdx = currentList.findIndex(
+        (x) => (entryData.id && x.id === entryData.id) || (x.oaNo === oaNo && x.date === date)
+      );
+
+      if (qty === 0) {
+        if (matchIdx >= 0) currentList.splice(matchIdx, 1);
+      } else if (matchIdx >= 0) {
+        savedEntry = {
+          ...currentList[matchIdx],
+          ...entryData,
+          oaNo,
+          soNo,
+          itemCode,
+          itemName,
+          date,
+          period,
+          qty,
+          entryType: entryData.entryType || currentList[matchIdx].entryType || (oaNo.startsWith('FC-') ? 'FORECAST' : 'OA'),
+          horizonMonths: entryData.horizonMonths || currentList[matchIdx].horizonMonths || 3,
+          approvalStatus: 'DRAFT',
+          status: 'DRAFT',
+          remarks: entryData.remarks || currentList[matchIdx].remarks || '',
+          updatedAt: nowStr
+        };
+        currentList[matchIdx] = savedEntry;
+      } else {
+        savedEntry = {
+          id: `OAFC-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+          oaNo,
+          soNo,
+          customerName: entryData.customerName || 'Customer Client',
+          itemCode,
+          itemName,
+          date,
+          period,
+          qty,
+          entryType: entryData.entryType || (oaNo.startsWith('FC-') ? 'FORECAST' : 'OA'),
+          horizonMonths: entryData.horizonMonths || 3,
+          approvalStatus: 'DRAFT',
+          status: 'DRAFT',
+          remarks: entryData.remarks || '',
+          createdBy: actor,
+          createdAt: nowStr
+        };
+        currentList.unshift(savedEntry);
+      }
+
+      // Mark parent OA's forecastStatus as DRAFT so edits require fresh CEO approval before Production/MRP
+      const nextSalesOrders = (state.salesOrders || []).map((so) => {
+        const sOa = String(so.oa_no || so.oaNumber || '').toUpperCase();
+        const sSo = String(so.so_no || so.soNumber || '').toUpperCase();
+        if (sOa === oaNo || sSo === soNo || sOa === soNo) {
+          return {
+            ...so,
+            forecastStatus: 'DRAFT',
+            forecastStatusLabel: 'Draft (Submit to CEO)',
+            forecastRejectionReason: null,
+            forecastUpdatedAt: nowStr
+          };
+        }
+        return so;
+      });
+
+      // Only sync APPROVED oaForecasts monthly totals into salesForecasts for MRP
+      const approvedMonthTotal = currentList
+        .filter((x) => x.itemCode === itemCode && x.period === period && String(x.approvalStatus || x.status || '').toUpperCase() === 'APPROVED')
+        .reduce((sum, x) => sum + Number(x.qty || 0), 0);
+
+      let nextForecasts = [...(state.salesForecasts || [])];
+      const fcIdx = nextForecasts.findIndex((f) => f.itemCode === itemCode && f.period === period);
+      if (approvedMonthTotal > 0) {
+        if (fcIdx >= 0) {
+          nextForecasts[fcIdx] = {
+            ...nextForecasts[fcIdx],
+            qty: approvedMonthTotal,
+            sourceOaPhased: true,
+            sourceCeoApproved: true,
+            updatedAt: nowStr
+          };
+        }
+      } else if (fcIdx >= 0 && nextForecasts[fcIdx].sourceOaPhased) {
+        nextForecasts.splice(fcIdx, 1);
+      }
+
+      return {
+        salesOrders: nextSalesOrders,
+        oaForecasts: currentList,
+        salesForecasts: nextForecasts,
+        auditLogs: [
+          {
+            id: `AUD-OAFC-${Date.now()}`,
+            module: 'Sale Order Forecast Projection',
+            documentId: oaNo,
+            action: qty === 0 ? 'REMOVE_OA_FORECAST' : 'SAVE_OA_FORECAST',
+            details: `${oaNo} (${itemCode}) projection date ${date} set to ${qty} Nos (Draft — pending CEO submission)`,
+            actor,
+            timestamp: nowStr
+          },
+          ...(state.auditLogs || [])
+        ]
+      };
+    });
+    return savedEntry;
+  },
+
+  deleteOaForecastEntry: (entryId) => {
+    const actor = get().currentEmployee?.name || 'Sales Staff';
+    const nowStr = new Date().toISOString();
+    get()._updateAndSave((state) => {
+      const target = (state.oaForecasts || []).find((x) => x.id === entryId);
+      const nextList = (state.oaForecasts || []).filter((x) => x.id !== entryId);
+      let nextForecasts = [...(state.salesForecasts || [])];
+      if (target) {
+        const approvedMonthTotal = nextList
+          .filter((x) => x.itemCode === target.itemCode && x.period === target.period && String(x.approvalStatus || x.status || '').toUpperCase() === 'APPROVED')
+          .reduce((sum, x) => sum + Number(x.qty || 0), 0);
+        const fcIdx = nextForecasts.findIndex((f) => f.itemCode === target.itemCode && f.period === target.period);
+        if (fcIdx >= 0) {
+          if (approvedMonthTotal > 0) {
+            nextForecasts[fcIdx] = { ...nextForecasts[fcIdx], qty: approvedMonthTotal, updatedAt: nowStr };
+          } else if (nextForecasts[fcIdx].sourceOaPhased) {
+            nextForecasts.splice(fcIdx, 1);
+          }
+        }
+      }
+      return {
+        oaForecasts: nextList,
+        salesForecasts: nextForecasts,
+        auditLogs: target ? [
+          {
+            id: `AUD-OAFC-DEL-${Date.now()}`,
+            module: 'Sale Order Forecast Projection',
+            documentId: target.oaNo,
+            action: 'DELETE_OA_FORECAST',
+            details: `Removed ${target.oaNo} projection on ${target.date} (${target.qty} Nos)`,
+            actor,
+            timestamp: nowStr
+          },
+          ...(state.auditLogs || [])
+        ] : state.auditLogs
+      };
+    });
+  },
+
+  setOaForecastHorizon: (oaNo, months) => {
+    const targetUpper = String(oaNo || '').trim().toUpperCase();
+    const cleanMonths = Math.min(12, Math.max(1, Math.round(Number(months || 3))));
+    const nowStr = new Date().toISOString();
+    get()._updateAndSave((state) => ({
+      salesOrders: (state.salesOrders || []).map((so) => {
+        const sOa = String(so.oa_no || so.oaNumber || '').toUpperCase();
+        const sSo = String(so.so_no || so.soNumber || so.id || '').toUpperCase();
+        if (sOa === targetUpper || sSo === targetUpper) {
+          return {
+            ...so,
+            forecastHorizonMonths: cleanMonths,
+            forecastUpdatedAt: nowStr
+          };
+        }
+        return so;
+      }),
+      oaForecasts: (state.oaForecasts || []).map((fc) => {
+        const fOa = String(fc.oaNo || '').toUpperCase();
+        const fSo = String(fc.soNo || '').toUpperCase();
+        if (fOa === targetUpper || fSo === targetUpper) {
+          return { ...fc, horizonMonths: cleanMonths, updatedAt: nowStr };
+        }
+        return fc;
+      })
+    }));
+    return cleanMonths;
+  },
+
+  submitOaForecastForCeo: (oaNo) => {
+    const actor = get().currentEmployee?.name || 'Sales Staff';
+    const targetUpper = String(oaNo || '').trim().toUpperCase();
+    const nowStr = new Date().toISOString();
+    let totalEntries = 0;
+    let totalQty = 0;
+    let matchedOa = targetUpper;
+
+    get()._updateAndSave((state) => {
+      const nextSalesOrders = (state.salesOrders || []).map((so) => {
+        const sOa = String(so.oa_no || so.oaNumber || '').toUpperCase();
+        const sSo = String(so.so_no || so.soNumber || so.id || '').toUpperCase();
+        if (sOa === targetUpper || sSo === targetUpper) {
+          matchedOa = so.oa_no || so.oaNumber || so.so_no || targetUpper;
+          return {
+            ...so,
+            forecastStatus: 'PENDING_CEO_APPROVAL',
+            forecastStatusLabel: 'Pending CEO Approval',
+            forecastSubmittedAt: nowStr,
+            forecastSubmittedBy: actor,
+            forecastRejectionReason: null
+          };
+        }
+        return so;
+      });
+
+      const nextOaForecasts = (state.oaForecasts || []).map((fc) => {
+        const fOa = String(fc.oaNo || '').toUpperCase();
+        const fSo = String(fc.soNo || '').toUpperCase();
+        if (fOa === targetUpper || fSo === targetUpper || fOa === String(matchedOa).toUpperCase()) {
+          totalEntries += 1;
+          totalQty += Number(fc.qty || 0);
+          return {
+            ...fc,
+            approvalStatus: 'PENDING_CEO_APPROVAL',
+            status: 'PENDING_CEO_APPROVAL',
+            submittedAt: nowStr,
+            submittedBy: actor,
+            rejectionReason: null
+          };
+        }
+        return fc;
+      });
+
+      return {
+        salesOrders: nextSalesOrders,
+        oaForecasts: nextOaForecasts,
+        notifications: [
+          {
+            id: `NOTIF-FC-SUB-${Date.now()}`,
+            department: 'CEO / Management',
+            targetRole: 'CEO',
+            title: `Forecast Projection Pending CEO Approval: ${matchedOa}`,
+            message: `${actor} submitted ${totalEntries} date entry(ies) (${totalQty} Nos) for ${matchedOa}. Approve to release to Production Planner & MRP.`,
+            timestamp: nowStr,
+            read: false
+          },
+          ...(state.notifications || [])
+        ],
+        auditLogs: [
+          {
+            id: `AUD-FC-SUB-${Date.now()}`,
+            module: 'Sale Order Forecast Projection',
+            documentId: matchedOa,
+            action: 'SUBMIT_OA_FORECAST_CEO',
+            details: `Submitted forecast projection for ${matchedOa} (${totalEntries} dates, ${totalQty} Nos) to CEO for approval`,
+            actor,
+            timestamp: nowStr
+          },
+          ...(state.auditLogs || [])
+        ]
+      };
+    });
+    return { oaNo: matchedOa, totalEntries, totalQty };
+  },
+
+  approveOaForecast: (oaNo) => {
+    const actor = get().currentEmployee?.name || 'Executive Management (CEO)';
+    const targetUpper = String(oaNo || '').trim().toUpperCase();
+    const nowStr = new Date().toISOString();
+    let matchedOa = targetUpper;
+    let totalQty = 0;
+
+    get()._updateAndSave((state) => {
+      const nextSalesOrders = (state.salesOrders || []).map((so) => {
+        const sOa = String(so.oa_no || so.oaNumber || '').toUpperCase();
+        const sSo = String(so.so_no || so.soNumber || so.id || '').toUpperCase();
+        if (sOa === targetUpper || sSo === targetUpper) {
+          matchedOa = so.oa_no || so.oaNumber || so.so_no || targetUpper;
+          return {
+            ...so,
+            forecastStatus: 'APPROVED',
+            forecastStatusLabel: 'Approved by CEO',
+            forecastApprovedAt: nowStr,
+            forecastApprovedBy: actor,
+            forecastRejectionReason: null
+          };
+        }
+        return so;
+      });
+
+      const affectedPairs = new Set();
+      const nextOaForecasts = (state.oaForecasts || []).map((fc) => {
+        const fOa = String(fc.oaNo || '').toUpperCase();
+        const fSo = String(fc.soNo || '').toUpperCase();
+        if (fOa === targetUpper || fSo === targetUpper || fOa === String(matchedOa).toUpperCase()) {
+          totalQty += Number(fc.qty || 0);
+          affectedPairs.add(`${fc.itemCode}|${fc.period}`);
+          return {
+            ...fc,
+            approvalStatus: 'APPROVED',
+            status: 'APPROVED',
+            approvedBy: actor,
+            approvedAt: nowStr,
+            rejectionReason: null
+          };
+        }
+        return fc;
+      });
+
+      // Sync ONLY CEO-approved forecast monthly totals into salesForecasts for MRP
+      let nextForecasts = [...(state.salesForecasts || [])];
+      affectedPairs.forEach((pairKey) => {
+        const [itemCode, period] = pairKey.split('|');
+        const approvedEntries = nextOaForecasts.filter(
+          (x) => x.itemCode === itemCode && x.period === period && String(x.approvalStatus || x.status || '').toUpperCase() === 'APPROVED'
+        );
+        const monthTotal = approvedEntries.reduce((sum, x) => sum + Number(x.qty || 0), 0);
+        const itemObj = (state.items || []).find((i) => (i.code || i.item_code || '').toUpperCase() === itemCode);
+        const itemName = itemObj?.name || approvedEntries[0]?.itemName || itemCode;
+        const fcIdx = nextForecasts.findIndex((f) => f.itemCode === itemCode && f.period === period);
+        if (monthTotal > 0) {
+          if (fcIdx >= 0) {
+            nextForecasts[fcIdx] = {
+              ...nextForecasts[fcIdx],
+              qty: monthTotal,
+              sourceOaPhased: true,
+              sourceCeoApproved: true,
+              updatedAt: nowStr
+            };
+          } else {
+            nextForecasts.unshift({
+              id: `FC-OA-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+              itemCode,
+              itemName,
+              period,
+              qty: monthTotal,
+              plant: state.mrpConfig?.plant || 'Bangalore Plant',
+              strategyGroup: itemObj?.strategyGroup || 'MTS_CONSUMPTION',
+              sourceOaPhased: true,
+              sourceCeoApproved: true,
+              status: 'ACTIVE',
+              createdBy: actor,
+              createdAt: nowStr
+            });
+          }
+        }
+      });
+
+      return {
+        salesOrders: nextSalesOrders,
+        oaForecasts: nextOaForecasts,
+        salesForecasts: nextForecasts,
+        notifications: [
+          {
+            id: `NOTIF-FC-APR-SLS-${Date.now()}`,
+            department: 'Sales',
+            targetRole: 'SALES_STAFF',
+            title: `Forecast Projection Approved by CEO: ${matchedOa}`,
+            message: `CEO ${actor} approved your Sale Order Forecast Projection (${totalQty} Nos) for ${matchedOa}.`,
+            timestamp: nowStr,
+            read: false
+          },
+          {
+            id: `NOTIF-FC-APR-PLN-${Date.now() + 1}`,
+            department: 'Production',
+            targetRole: 'PRODUCTION_PLANNER',
+            title: `CEO-Approved Forecast Ready for MRP: ${matchedOa}`,
+            message: `CEO approved forecast projection (${totalQty} Nos) for ${matchedOa}. Now available in Production Planner & MRP Run.`,
+            timestamp: nowStr,
+            read: false
+          },
+          ...(state.notifications || [])
+        ],
+        auditLogs: [
+          {
+            id: `AUD-FC-APR-${Date.now()}`,
+            module: 'Sale Order Forecast Projection',
+            documentId: matchedOa,
+            action: 'APPROVE_OA_FORECAST',
+            details: `CEO ${actor} approved forecast projection for ${matchedOa} (${totalQty} Nos) and released to Production Planner & MRP`,
+            actor,
+            timestamp: nowStr
+          },
+          ...(state.auditLogs || [])
+        ]
+      };
+    });
+    return true;
+  },
+
+  rejectOaForecast: (oaNo, reason) => {
+    const actor = get().currentEmployee?.name || 'Executive Management (CEO)';
+    const targetUpper = String(oaNo || '').trim().toUpperCase();
+    const nowStr = new Date().toISOString();
+    const finalReason = reason || 'Forecast projection returned by CEO for date/quantity revision.';
+    let matchedOa = targetUpper;
+
+    get()._updateAndSave((state) => {
+      const nextSalesOrders = (state.salesOrders || []).map((so) => {
+        const sOa = String(so.oa_no || so.oaNumber || '').toUpperCase();
+        const sSo = String(so.so_no || so.soNumber || so.id || '').toUpperCase();
+        if (sOa === targetUpper || sSo === targetUpper) {
+          matchedOa = so.oa_no || so.oaNumber || so.so_no || targetUpper;
+          return {
+            ...so,
+            forecastStatus: 'REJECTED',
+            forecastStatusLabel: 'Rejected by CEO',
+            forecastRejectionReason: finalReason,
+            forecastRejectedAt: nowStr,
+            forecastRejectedBy: actor
+          };
+        }
+        return so;
+      });
+
+      const affectedPairs = new Set();
+      const nextOaForecasts = (state.oaForecasts || []).map((fc) => {
+        const fOa = String(fc.oaNo || '').toUpperCase();
+        const fSo = String(fc.soNo || '').toUpperCase();
+        if (fOa === targetUpper || fSo === targetUpper || fOa === String(matchedOa).toUpperCase()) {
+          affectedPairs.add(`${fc.itemCode}|${fc.period}`);
+          return {
+            ...fc,
+            approvalStatus: 'REJECTED',
+            status: 'REJECTED',
+            rejectionReason: finalReason,
+            rejectedBy: actor,
+            rejectedAt: nowStr
+          };
+        }
+        return fc;
+      });
+
+      // Remove unapproved monthly totals from salesForecasts so rejected forecasts never reach MRP
+      let nextForecasts = [...(state.salesForecasts || [])];
+      affectedPairs.forEach((pairKey) => {
+        const [itemCode, period] = pairKey.split('|');
+        const approvedTotal = nextOaForecasts
+          .filter((x) => x.itemCode === itemCode && x.period === period && String(x.approvalStatus || x.status || '').toUpperCase() === 'APPROVED')
+          .reduce((sum, x) => sum + Number(x.qty || 0), 0);
+        const fcIdx = nextForecasts.findIndex((f) => f.itemCode === itemCode && f.period === period);
+        if (fcIdx >= 0) {
+          if (approvedTotal > 0) {
+            nextForecasts[fcIdx] = { ...nextForecasts[fcIdx], qty: approvedTotal, updatedAt: nowStr };
+          } else if (nextForecasts[fcIdx].sourceOaPhased) {
+            nextForecasts.splice(fcIdx, 1);
+          }
+        }
+      });
+
+      return {
+        salesOrders: nextSalesOrders,
+        oaForecasts: nextOaForecasts,
+        salesForecasts: nextForecasts,
+        notifications: [
+          {
+            id: `NOTIF-FC-REJ-${Date.now()}`,
+            department: 'Sales',
+            targetRole: 'SALES_STAFF',
+            title: `Forecast Projection Rejected by CEO: ${matchedOa}`,
+            message: `Reason: ${finalReason}`,
+            timestamp: nowStr,
+            read: false
+          },
+          ...(state.notifications || [])
+        ],
+        auditLogs: [
+          {
+            id: `AUD-FC-REJ-${Date.now()}`,
+            module: 'Sale Order Forecast Projection',
+            documentId: matchedOa,
+            action: 'REJECT_OA_FORECAST',
+            details: `CEO ${actor} rejected forecast projection for ${matchedOa}: ${finalReason}`,
+            actor,
+            timestamp: nowStr
+          },
+          ...(state.auditLogs || [])
+        ]
+      };
+    });
+    return true;
+  },
+
+  ceoSaveOaForecastDate: (payload) => {
+    const actor = get().currentEmployee?.name || 'Executive Management (CEO)';
+    const nowStr = new Date().toISOString();
+    const oaNo = String(payload.oaNo || '').trim().toUpperCase();
+    const date = String(payload.date || '').slice(0, 10);
+    const period = date.slice(0, 7);
+    const qty = Math.max(0, Number(payload.qty || 0));
+    const entryId = payload.id || null;
+    if (!oaNo || !date || period.length !== 7) {
+      throw new Error('Valid OA/Forecast reference and date (YYYY-MM-DD) are required.');
+    }
+
+    let updated = null;
+    get()._updateAndSave((state) => {
+      const list = [...(state.oaForecasts || [])];
+      const matchIdx = entryId
+        ? list.findIndex((x) => x.id === entryId)
+        : list.findIndex((x) => x.oaNo === oaNo && x.date === date);
+      const affectedPairs = new Set();
+
+      if (matchIdx >= 0) {
+        const prev = list[matchIdx];
+        affectedPairs.add(`${prev.itemCode}|${prev.period}`);
+        if (qty === 0) {
+          list.splice(matchIdx, 1);
+        } else {
+          updated = {
+            ...prev,
+            date,
+            period,
+            qty,
+            remarks: payload.remarks !== undefined ? payload.remarks : (prev.remarks || ''),
+            updatedBy: actor,
+            updatedAt: nowStr
+          };
+          affectedPairs.add(`${updated.itemCode}|${period}`);
+          list[matchIdx] = updated;
+        }
+      } else if (qty > 0) {
+        const isStandalone = Boolean(payload.isStandaloneForecast) || oaNo.startsWith('FC-');
+        const itemCode = String(payload.itemCode || 'FT-1530-ASM').trim().toUpperCase();
+        const itemObj = (state.items || []).find((i) => (i.code || i.item_code || '').toUpperCase() === itemCode);
+        updated = {
+          id: `OAFC-CEO-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+          entryType: isStandalone ? 'FORECAST' : 'OA',
+          oaNo,
+          soNo: payload.soNo || oaNo,
+          customerName: payload.customerName || (isStandalone ? 'Forecast (3 Months) — No OA' : 'Corporate Customer'),
+          itemCode,
+          itemName: payload.itemName || itemObj?.name || itemCode,
+          date,
+          period,
+          qty,
+          horizonMonths: Number(payload.horizonMonths || 3),
+          approvalStatus: payload.approvalStatus || 'PENDING_CEO_APPROVAL',
+          status: payload.approvalStatus || 'PENDING_CEO_APPROVAL',
+          remarks: payload.remarks || 'Added by CEO',
+          createdBy: actor,
+          createdAt: nowStr
+        };
+        affectedPairs.add(`${itemCode}|${period}`);
+        list.push(updated);
+      }
+
+      // Keep salesForecasts synced for any APPROVED entries impacted
+      let nextForecasts = [...(state.salesForecasts || [])];
+      affectedPairs.forEach((pairKey) => {
+        const [itemCode, per] = pairKey.split('|');
+        const approvedSum = list
+          .filter((x) => x.itemCode === itemCode && x.period === per && String(x.approvalStatus || x.status || '').toUpperCase() === 'APPROVED')
+          .reduce((s, x) => s + Number(x.qty || 0), 0);
+        const fcIdx = nextForecasts.findIndex((f) => f.itemCode === itemCode && f.period === per);
+        if (approvedSum > 0) {
+          if (fcIdx >= 0) {
+            nextForecasts[fcIdx] = { ...nextForecasts[fcIdx], qty: approvedSum, sourceOaPhased: true, sourceCeoApproved: true, updatedAt: nowStr };
+          } else {
+            const itemObj = (state.items || []).find((i) => (i.code || i.item_code || '').toUpperCase() === itemCode);
+            nextForecasts.unshift({
+              id: `FC-OA-${Date.now()}`,
+              itemCode,
+              itemName: itemObj?.name || itemCode,
+              period: per,
+              qty: approvedSum,
+              plant: state.mrpConfig?.plant || 'Bangalore Plant',
+              strategyGroup: itemObj?.strategyGroup || 'MTS_CONSUMPTION',
+              sourceOaPhased: true,
+              sourceCeoApproved: true,
+              status: 'ACTIVE',
+              createdBy: actor,
+              createdAt: nowStr
+            });
+          }
+        } else if (fcIdx >= 0 && nextForecasts[fcIdx].sourceOaPhased) {
+          nextForecasts.splice(fcIdx, 1);
+        }
+      });
+
+      return {
+        oaForecasts: list,
+        salesForecasts: nextForecasts,
+        notifications: [
+          {
+            id: `NOTIF-FC-CEO-EDIT-${Date.now()}`,
+            department: 'Sales',
+            targetRole: 'SALES_STAFF',
+            title: `Forecast Updated by CEO: ${oaNo}`,
+            message: qty === 0
+              ? `CEO removed projection date ${date} on ${oaNo}.`
+              : `CEO updated ${oaNo} date ${date} to ${qty} Nos.`,
+            timestamp: nowStr,
+            read: false
+          },
+          ...(state.notifications || [])
+        ],
+        auditLogs: [
+          {
+            id: `AUD-FC-CEO-EDIT-${Date.now()}`,
+            module: 'Sale Order Forecast Projection',
+            documentId: oaNo,
+            action: qty === 0 ? 'CEO_DELETE_FORECAST_DATE' : 'CEO_EDIT_FORECAST_DATE',
+            details: `CEO ${actor} set ${oaNo} date ${date} qty to ${qty} Nos`,
+            actor,
+            timestamp: nowStr
+          },
+          ...(state.auditLogs || [])
+        ]
+      };
+    });
+    return updated;
+  },
+
+  createMrpDemandOrder: (dmdData) => {
+    const actor = get().currentEmployee?.name || 'Production Planner';
+    const code = String(dmdData.itemCode || '').toUpperCase();
+    const itemObj = (get().items || []).find((i) => (i.code || i.item_code || '').toUpperCase() === code);
+    const count = (get().mrpDemandOrders || []).length + 1;
+    const newDmd = {
+      id: `DMD-${Date.now()}`,
+      demandNo: dmdData.demandNo || `${(dmdData.sourceType || 'SPR').slice(0, 3)}-${new Date().getFullYear()}-${String(count).padStart(3, '0')}`,
+      sourceType: dmdData.sourceType || 'SPARES',
+      itemCode: code,
+      itemName: itemObj?.name || dmdData.itemName || code,
+      qty: Math.max(1, Number(dmdData.qty || 1)),
+      uom: itemObj?.uom || dmdData.uom || 'NOS',
+      requiredDate: dmdData.requiredDate || new Date().toISOString().slice(0, 10),
+      plant: get().mrpConfig?.plant || 'Bangalore Plant',
+      warehouse: get().mrpConfig?.warehouse || 'WH-BLR-01',
+      priority: dmdData.sourceType === 'INTERNAL' ? 4 : 5,
+      status: 'CONFIRMED',
+      remarks: dmdData.remarks || '',
+      createdBy: actor,
+      createdAt: new Date().toISOString()
+    };
+    get()._updateAndSave((state) => ({
+      mrpDemandOrders: [newDmd, ...(state.mrpDemandOrders || [])],
+      auditLogs: [
+        {
+          id: `AUD-${Date.now()}`,
+          action: 'CREATE_MRP_DEMAND',
+          details: `Added ${newDmd.sourceType} demand ${newDmd.demandNo} (${code} x ${newDmd.qty})`,
+          actor,
+          timestamp: new Date().toISOString()
+        },
+        ...(state.auditLogs || [])
+      ]
+    }));
+    return newDmd;
+  },
+
+  cancelMrpDemandOrder: (dmdId) => {
+    get()._updateAndSave((state) => ({
+      mrpDemandOrders: (state.mrpDemandOrders || []).map((d) =>
+        d.id === dmdId ? { ...d, status: 'CANCELLED' } : d
+      )
+    }));
+  },
+
+  executeMrpRun: (overrides = {}) => {
+    assertMrpPermission(get(), 'EXECUTE_MRP');
+    if (get().mrpRunLock) {
+      throw new Error('Concurrent MRP execution blocked: another planning run is currently in progress (TC-025).');
+    }
+    const actor = get().currentEmployee?.name || 'Production Planner';
+    set({ mrpRunLock: true });
+    try {
+      const currentState = get();
+      const result = runSiemeMrpEngine(currentState, overrides);
+      const isSim = result.runHeader.isSimulation;
+
+      if (isSim) {
+        get()._updateAndSave((state) => ({
+          mrpRunLock: false,
+          mrpRunHistory: [result.runHeader, ...(state.mrpRunHistory || [])].slice(0, 50),
+          auditLogs: [
+            {
+              id: `AUD-${Date.now()}`,
+              action: 'MRP_SIMULATION_RUN',
+              details: `Simulation ${result.runHeader.runId}: ${result.runHeader.summaryMetrics.totalProposals} proposals (no transactional writes)`,
+              actor,
+              timestamp: new Date().toISOString()
+            },
+            ...(state.auditLogs || [])
+          ]
+        }));
+      } else {
+        get()._updateAndSave((state) => ({
+          mrpRunLock: false,
+          mrpConfig: { ...(state.mrpConfig || INITIAL_MRP_CONFIG), ...overrides },
+          mrpRuns: [result.runHeader, ...(state.mrpRuns || [])].slice(0, 50),
+          mrpRunHistory: [result.runHeader, ...(state.mrpRunHistory || [])].slice(0, 50),
+          mrpRunDetails: result.runDetails,
+          mrpDemands: result.demands,
+          mrpNetRequirements: result.netRequirements,
+          mrpDateSchedule: result.mrpDateSchedule || [],
+          mrpItemSummaries: result.mrpItemSummaries || [],
+          mrpProposals: result.proposals,
+          mrpPegging: result.pegging,
+          mrpExceptions: result.exceptions,
+          mrpActionMessages: result.actionMessages,
+          mrpBatchAllocations: result.inventory.batchAllocations,
+          mrpJobWorkSupplies: result.inventory.jobWorkSupplies,
+          mrpLastFingerprints: result.fingerprints,
+          notifications: [
+            {
+              id: `NOTIF-${Date.now()}`,
+              department: 'Production',
+              targetRole: 'PRODUCTION_MANAGER',
+              title: `SIEME BEE MRP Run Complete: ${result.runHeader.runId}`,
+              message: `${result.runHeader.summaryMetrics.totalProposals} proposals (${result.runHeader.summaryMetrics.itemsWithShortage} items short, ${result.runHeader.summaryMetrics.totalExceptions} exceptions).`,
+              timestamp: new Date().toISOString(),
+              read: false
+            },
+            ...(state.notifications || [])
+          ],
+          auditLogs: [
+            {
+              id: `AUD-${Date.now()}`,
+              action: 'MRP_EXECUTE_RUN',
+              details: `${result.runHeader.runMode} run ${result.runHeader.runId} generated ${result.runHeader.summaryMetrics.totalProposals} proposals and ${result.runHeader.summaryMetrics.totalExceptions} exceptions.`,
+              actor,
+              timestamp: new Date().toISOString()
+            },
+            ...(state.auditLogs || [])
+          ]
+        }));
+      }
+      return result;
+    } catch (err) {
+      set({ mrpRunLock: false });
+      throw err;
+    }
+  },
+
+  createManualPlannedOrder: (data) => {
+    const actor = get().currentEmployee?.name || 'Production Planner';
+    const code = String(data.itemCode || '').toUpperCase();
+    const itemObj = (get().items || []).find((i) => (i.code || i.item_code || '').toUpperCase() === code);
+    const seq = (get().mrpManualPlanned || []).length + 301;
+    const newPl = {
+      id: `PL-${new Date().getFullYear()}-${String(seq).padStart(4, '0')}`,
+      itemCode: code,
+      itemName: itemObj?.name || code,
+      period: data.period || (data.requiredDate ? data.requiredDate.slice(0, 7) : '2026-11'),
+      requiredDate: data.requiredDate || `${data.period || '2026-11'}-01`,
+      qty: Math.max(1, Number(data.qty || 1)),
+      uom: itemObj?.uom || 'NOS',
+      firmed: Boolean(data.firmed),
+      status: data.firmed ? 'FIRMED' : 'PLANNED',
+      createdBy: actor,
+      createdAt: new Date().toISOString()
+    };
+    get()._updateAndSave((state) => ({
+      mrpManualPlanned: [newPl, ...(state.mrpManualPlanned || [])],
+      auditLogs: [
+        {
+          id: `AUD-${Date.now()}`,
+          action: 'CREATE_MANUAL_PLANNED_ORDER',
+          details: `Created ${newPl.id} for ${code} (${newPl.qty} ${newPl.uom})`,
+          actor,
+          timestamp: new Date().toISOString()
+        },
+        ...(state.auditLogs || [])
+      ]
+    }));
+    return newPl;
+  },
+
+  firmManualPlannedOrder: (plId) => {
+    assertMrpPermission(get(), 'FIRM_PROPOSAL');
+    const actor = get().currentEmployee?.name || 'Production Planner';
+    get()._updateAndSave((state) => ({
+      mrpManualPlanned: (state.mrpManualPlanned || []).map((p) =>
+        p.id === plId ? { ...p, firmed: true, status: 'FIRMED', firmedBy: actor, firmedAt: new Date().toISOString() } : p
+      ),
+      auditLogs: [
+        {
+          id: `AUD-${Date.now()}`,
+          action: 'FIRM_MANUAL_PLANNED_ORDER',
+          details: `Firmed manual planned order ${plId}`,
+          actor,
+          timestamp: new Date().toISOString()
+        },
+        ...(state.auditLogs || [])
+      ]
+    }));
+  },
+
+  deleteManualPlannedOrder: (plId) => {
+    const existing = (get().mrpManualPlanned || []).find((p) => p.id === plId);
+    if (existing?.firmed) {
+      throw new Error('Firmed orders are protected and cannot be deleted directly.');
+    }
+    get()._updateAndSave((state) => ({
+      mrpManualPlanned: (state.mrpManualPlanned || []).filter((p) => p.id !== plId)
+    }));
+  },
+
+  firmMrpProposal: (proposalId) => {
+    const prop = (get().mrpProposals || []).find((p) => p.id === proposalId || p.key === proposalId);
+    assertMrpPermission(get(), 'FIRM_PROPOSAL', { proposalType: prop?.proposalType || null });
+    const actor = get().currentEmployee?.name || 'Production Planner';
+    get()._updateAndSave((state) => ({
+      mrpProposals: (state.mrpProposals || []).map((p) =>
+        p.id === proposalId || p.key === proposalId
+          ? { ...p, firmed: true, status: p.approved ? p.status : 'FIRMED', firmedBy: actor, firmedAt: new Date().toISOString() }
+          : p
+      ),
+      auditLogs: [
+        {
+          id: `AUD-${Date.now()}`,
+          action: 'FIRM_MRP_PROPOSAL',
+          details: `Firmed MRP proposal ${proposalId}`,
+          actor,
+          timestamp: new Date().toISOString()
+        },
+        ...(state.auditLogs || [])
+      ]
+    }));
+  },
+
+  approveMrpProposal: (proposalId) => {
+    const emp = get().currentEmployee;
+    const actor = emp?.name || 'Department Manager';
+    const prop = (get().mrpProposals || []).find((p) => p.id === proposalId || p.key === proposalId);
+    if (!prop) throw new Error('MRP proposal not found.');
+    const approveActionKey =
+      prop.proposalType === 'PURCHASE'
+        ? 'APPROVE_PURCHASE'
+        : prop.proposalType === 'PRODUCTION'
+        ? 'APPROVE_PRODUCTION'
+        : 'APPROVE_JOB_WORK';
+    assertMrpPermission(get(), approveActionKey, { proposalType: prop.proposalType });
+    if (prop.blockedByQcHold) throw new Error('Blocked: Quality-hold stock must be inspected/released first.');
+
+    const approvalRecord = {
+      id: `MRA-${Date.now()}`,
+      proposalId: prop.id,
+      itemCode: prop.itemCode,
+      proposalType: prop.proposalType,
+      qty: prop.qty,
+      approvedBy: actor,
+      approvedAt: new Date().toISOString(),
+      status: 'APPROVED'
+    };
+
+    get()._updateAndSave((state) => ({
+      mrpProposals: (state.mrpProposals || []).map((p) =>
+        p.id === proposalId || p.key === proposalId
+          ? { ...p, approved: true, firmed: true, status: 'APPROVED', approvedBy: actor, approvedAt: new Date().toISOString() }
+          : p
+      ),
+      mrpApprovals: [approvalRecord, ...(state.mrpApprovals || [])],
+      auditLogs: [
+        {
+          id: `AUD-${Date.now()}`,
+          module: 'Production > MRP',
+          documentId: prop.id,
+          fieldChanged: 'status',
+          oldValue: prop.status || 'PROPOSED',
+          newValue: 'APPROVED',
+          action: 'APPROVE_MRP_PROPOSAL',
+          details: `Approved ${prop.proposalType} proposal ${prop.id} (${prop.itemCode} x ${prop.qty})`,
+          actor,
+          actorRole: get().activeRole || 'SYSTEM',
+          timestamp: new Date().toISOString()
+        },
+        ...(state.auditLogs || [])
+      ]
+    }));
+  },
+
+  rejectMrpProposal: (proposalId, reason = 'Rejected during MRP review') => {
+    const actor = get().currentEmployee?.name || 'Department Manager';
+    get()._updateAndSave((state) => ({
+      mrpProposals: (state.mrpProposals || []).map((p) =>
+        p.id === proposalId || p.key === proposalId
+          ? { ...p, approved: false, status: 'REJECTED', rejectionReason: reason, rejectedBy: actor, rejectedAt: new Date().toISOString() }
+          : p
+      ),
+      auditLogs: [
+        {
+          id: `AUD-${Date.now()}`,
+          action: 'REJECT_MRP_PROPOSAL',
+          details: `Rejected MRP proposal ${proposalId}: ${reason}`,
+          actor,
+          timestamp: new Date().toISOString()
+        },
+        ...(state.auditLogs || [])
+      ]
+    }));
+  },
+
+  convertMrpProposal: (proposalId) => {
+    const prop = (get().mrpProposals || []).find((p) => p.id === proposalId || p.key === proposalId);
+    if (!prop) throw new Error('MRP proposal not found.');
+    if (!prop.approved) throw new Error('Proposal must be approved by the authorized department manager before conversion (BR-017).');
+    if (prop.converted) return prop.convertedDocNo;
+
+    const itemObj = (get().items || []).find((i) => (i.code || i.item_code || '').toUpperCase() === prop.itemCode);
+    const actor = get().currentEmployee?.name || 'Department Manager';
+    let createdDocNo = '';
+
+    if (prop.proposalType === 'PURCHASE') {
+      const matchedVendor = (get().vendors || []).find(
+        (v) =>
+          (prop.vendorCode && (String(v.code || v.partner_code || '').toUpperCase() === String(prop.vendorCode).toUpperCase() || String(v.id || '').toUpperCase() === String(prop.vendorCode).toUpperCase())) ||
+          (prop.vendorName && String(v.name || v.partner_name || '').toUpperCase() === String(prop.vendorName).toUpperCase())
+      );
+      const unitRate = Number(itemObj?.purchase_price || itemObj?.standardCost || 500);
+      const po = get().createPurchaseOrder({
+        poType: 'RAW_MATERIAL',
+        vendorId: matchedVendor?.id || prop.vendorCode || 'VEN-TBD',
+        vendorCode: matchedVendor?.code || matchedVendor?.partner_code || prop.vendorCode || 'VEN-TBD',
+        vendorName: matchedVendor?.name || matchedVendor?.partner_name || prop.vendorName || 'Approved Vendor',
+        itemId: itemObj?.id || prop.itemCode,
+        itemCode: prop.itemCode,
+        itemName: prop.itemName,
+        quantity: prop.qty,
+        uom: prop.uom || 'NOS',
+        rate: unitRate,
+        expectedDeliveryDate: prop.requiredDate,
+        supportingDocRef: `MRP-${prop.runId || 'RUN'} / ${prop.id}`,
+        purchaseConditions: `Direct PO converted from SIEME BEE MRP Proposal ${prop.id} (Run ${prop.runId}). Pending CEO Approval.`,
+        lines: [
+          {
+            itemId: itemObj?.id || prop.itemCode,
+            itemCode: prop.itemCode,
+            itemName: prop.itemName,
+            orderedQty: prop.qty,
+            quantity: prop.qty,
+            uom: prop.uom || 'NOS',
+            unitPrice: unitRate,
+            rate: unitRate,
+            expectedDeliveryDate: prop.requiredDate,
+            lineTotal: prop.qty * unitRate
+          }
+        ]
+      });
+      createdDocNo = po.poNumber;
+    } else if (prop.proposalType === 'PRODUCTION') {
+      const mo = get().createManufacturingOrder({
+        productCode: prop.itemCode,
+        productModel: prop.itemName,
+        bomNumber: prop.bomRevisions?.[0] || `BOM-${prop.itemCode}`,
+        mrpProposalId: prop.id,
+        mrpRunId: prop.runId,
+        targetQuantity: prop.qty,
+        priority: prop.isPastDue ? 'High' : 'Medium',
+        startDate: prop.plannedReleaseDate,
+        plannedCompletionDate: prop.requiredDate,
+        remarks: `Converted from SIEME BEE MRP Proposal ${prop.id} (Run ${prop.runId})`
+      });
+      createdDocNo = mo.moNumber;
+    } else {
+      const count = (get().jwManufacturingOrders || []).length + 1;
+      const jwNo = `JW-MRP-${new Date().getFullYear()}-${String(count).padStart(4, '0')}`;
+      const matchedVendor = (get().vendors || []).find(
+        (v) =>
+          (prop.vendorCode && (String(v.code || v.partner_code || '').toUpperCase() === String(prop.vendorCode).toUpperCase() || String(v.id || '').toUpperCase() === String(prop.vendorCode).toUpperCase())) ||
+          (prop.vendorName && String(v.name || v.partner_name || '').toUpperCase() === String(prop.vendorName).toUpperCase())
+      );
+      const newJw = {
+        id: jwNo,
+        moNumber: jwNo,
+        vendorId: matchedVendor?.id || prop.vendorCode || 'SUB001',
+        vendorName: matchedVendor?.name || matchedVendor?.partner_name || prop.vendorName || prop.vendorCode || 'Subcontractor',
+        outputItemCode: prop.itemCode,
+        outputItemName: prop.itemName,
+        plannedQuantity: prop.qty,
+        rate: Number(itemObj?.standardCost || 500),
+        currency: 'INR',
+        processName: prop.subcontractProcess || 'Subcontracting & Job Work',
+        status: 'APPROVED',
+        startDate: prop.plannedReleaseDate,
+        expectedCompletionDate: prop.requiredDate,
+        createdBy: actor,
+        createdAt: new Date().toISOString(),
+        approvedBy: actor,
+        approvedAt: new Date().toISOString(),
+        mrpProposalId: prop.id
+      };
+      get()._updateAndSave((state) => ({
+        jwManufacturingOrders: [newJw, ...(state.jwManufacturingOrders || [])]
+      }));
+      createdDocNo = jwNo;
+    }
+
+    get()._updateAndSave((state) => ({
+      mrpProposals: (state.mrpProposals || []).map((p) =>
+        p.id === prop.id
+          ? { ...p, converted: true, convertedDocNo: createdDocNo, status: 'CONVERTED', convertedBy: actor, convertedAt: new Date().toISOString() }
+          : p
+      ),
+      auditLogs: [
+        {
+          id: `AUD-${Date.now()}`,
+          action: 'CONVERT_MRP_PROPOSAL',
+          details: `Converted ${prop.id} (${prop.proposalType}) into ${createdDocNo}`,
+          actor,
+          timestamp: new Date().toISOString()
+        },
+        ...(state.auditLogs || [])
+      ]
+    }));
+    return createdDocNo;
+  },
+
+  resolveMrpException: (exceptionId, remarks = 'Resolved by planner') => {
+    const actor = get().currentEmployee?.name || 'Production Planner';
+    get()._updateAndSave((state) => ({
+      mrpExceptions: (state.mrpExceptions || []).map((ex) =>
+        ex.id === exceptionId
+          ? { ...ex, status: 'Resolved', resolutionRemarks: remarks, closureDate: new Date().toISOString().slice(0, 10), resolvedBy: actor }
+          : ex
+      ),
+      auditLogs: [
+        {
+          id: `AUD-${Date.now()}`,
+          module: 'Production > MRP',
+          documentId: exceptionId,
+          fieldChanged: 'status',
+          oldValue: 'Open',
+          newValue: `Resolved (${remarks})`,
+          action: 'RESOLVE_MRP_EXCEPTION',
+          details: `Resolved ${exceptionId}: ${remarks}`,
+          actor,
+          actorRole: get().activeRole || 'SYSTEM',
+          timestamp: new Date().toISOString()
+        },
+        ...(state.auditLogs || [])
+      ]
+    }));
+  },
+
+  // ---------------------------------------------
+  // PROMPT 25: ITEM FLOW 9-BUCKET LEDGER & RECONCILIATION ACTIONS
+  // ---------------------------------------------
+  receiveBatchIntoItemFlow: (grnInput) => {
+    const actor = get().currentEmployee?.name || 'Stores Staff';
+    const actorRole = get().activeRole || 'STORES_STAFF';
+    const res = receiveGrnIntoFlow(get(), { ...grnInput, actor, actorRole });
+    get()._updateAndSave({ batchBuckets: res.batchBuckets, bucketLedger: res.bucketLedger });
+    return res.batchRecord;
+  },
+
+  transferItemBucket: (params) => {
+    const actor = get().currentEmployee?.name || 'System';
+    const actorRole = get().activeRole || 'SYSTEM';
+    const res = transferBatchBucket(get(), { ...params, actor, actorRole });
+    get()._updateAndSave((state) => ({
+      batchBuckets: res.batchBuckets,
+      bucketLedger: res.bucketLedger,
+      auditLogs: [
+        {
+          id: `AUD-${Date.now()}`,
+          module: 'Item Flow Ledger',
+          documentId: params.batchNumber,
+          fieldChanged: `${params.fromBucket || 'INWARD'} -> ${params.toBucket}`,
+          oldValue: String(params.fromBucket || 'SUPPLIER'),
+          newValue: `${params.qty} to ${params.toBucket}${params.isConcession ? ` (Concession by ${params.approvedBy})` : ''}`,
+          action: params.isConcession ? 'CONCESSION_BUCKET_TRANSFER' : 'BUCKET_TRANSFER',
+          details: `${params.itemCode} / ${params.batchNumber}: ${params.qty} (${params.fromBucket || 'INWARD'} -> ${params.toBucket})`,
+          actor,
+          actorRole,
+          timestamp: new Date().toISOString()
+        },
+        ...(state.auditLogs || [])
+      ]
+    }));
+    return res.batchRecord;
+  },
+
+  inspectBatchInFlow: (params) => {
+    const actor = get().currentEmployee?.name || 'QC Inspector';
+    const actorRole = get().activeRole || 'QC_STAFF';
+    const res = inspectIqcBatch(get(), { ...params, actor, actorRole });
+    get()._updateAndSave({ batchBuckets: res.batchBuckets, bucketLedger: res.bucketLedger });
+    return res;
+  },
+
+  receiveJobWorkReturnFlow: (params) => {
+    const actor = get().currentEmployee?.name || 'Job Work Staff';
+    const actorRole = get().activeRole || 'JOB_WORK_STAFF';
+    const res = receiveJobWorkReturnInFlow(get(), { ...params, actor, actorRole });
+    get()._updateAndSave({ batchBuckets: res.batchBuckets, bucketLedger: res.bucketLedger });
+    return res;
+  },
+
+  assembleSerialisedPumpInFlow: (data) => {
+    const serialNo = data.serialNo || `FT-1530-${String((get().serialGenealogies || []).length + 1).padStart(4, '0')}`;
+    const entry = {
+      id: `SG-${Date.now()}`,
+      serialNo,
+      fgItemCode: data.fgItemCode || 'FG-PUMP-1530',
+      moNumber: data.moNumber || '',
+      casingBatch: data.casingBatch || '',
+      casingGrn: data.casingGrn || '',
+      statorBatch: data.statorBatch || '',
+      shaftBatch: data.shaftBatch || '',
+      sealBatch: data.sealBatch || '',
+      jwDcNo: data.jwDcNo || '',
+      iqcRef: data.iqcRef || '',
+      testStatus: 'PENDING',
+      packed: false,
+      assembledAt: new Date().toISOString()
+    };
+    get()._updateAndSave((state) => ({
+      serialGenealogies: [entry, ...(state.serialGenealogies || [])]
+    }));
+    return entry;
+  },
+
+  closeManufacturingOrderChecked: (moId, summary) => {
+    const check = validateMoClosure(summary);
+    if (!check.canClose) {
+      throw new Error(check.reason);
+    }
+    get()._updateAndSave((state) => ({
+      manufacturingOrders: (state.manufacturingOrders || []).map((m) =>
+        (m.id === moId || m.moNumber === moId) ? { ...m, status: 'CLOSED', closedAt: new Date().toISOString() } : m
+      )
+    }));
+    return check;
   },
 
   // ---------------------------------------------
