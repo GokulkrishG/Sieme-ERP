@@ -43,7 +43,6 @@ export const SECTION_TABS = {
     { id: 'putaway', label: 'Putaway & racks' },
     { id: 'ledger', label: 'Stock ledger' },
     { id: 'adjustments', label: 'Stock adjustments' },
-    { id: 'jobwork', label: 'Job work — Send (DC Out)' },
     { id: 'jobwork_receive', label: 'Job work — Receive return' }
   ],
 

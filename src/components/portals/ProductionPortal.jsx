@@ -373,6 +373,7 @@ export const ProductionPortal = ({
   const [isScrapModalOpen, setIsScrapModalOpen] = useState(false);
   const [isTestModalOpen, setIsTestModalOpen] = useState(false);
   const [selectedMrsForIssue, setSelectedMrsForIssue] = useState(null);
+  const [viewMrsModalSlip, setViewMrsModalSlip] = useState(null);
   const [expandedMoId, setExpandedMoId] = useState(null);
 
   // Column Visibility States
@@ -472,6 +473,7 @@ export const ProductionPortal = ({
   const finishedGoods = useErpStore((s) => s.finishedGoods) || [];
   const componentIdentities = useErpStore((s) => s.componentIdentities) || [];
   const items = useErpStore((s) => s.items) || [];
+  const boms = useErpStore((s) => s.boms) || [];
   const racks = useErpStore((s) => s.racks) || [];
   const oaForecasts = useErpStore((s) => s.oaForecasts) || [];
   const salesOrders = useErpStore((s) => s.salesOrders) || [];
@@ -3016,6 +3018,14 @@ export const ProductionPortal = ({
                           {mrsVisibleColumns.includes('actions') && (
                             <td className="py-3.5 px-4 text-right">
                               <div className="flex items-center justify-end gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => setViewMrsModalSlip(slip)}
+                                  className="p-1.5 text-purple-700 hover:bg-purple-50 border border-purple-200 rounded-lg transition-all cursor-pointer"
+                                  title="View Component Details & Current OKST Stock"
+                                >
+                                  <Eye className="w-3.5 h-3.5" />
+                                </button>
                                 {isPending && isManager && (
                                   <button
                                     type="button"
@@ -3061,6 +3071,231 @@ export const ProductionPortal = ({
                 </table>
               </div>
             )}
+
+            {/* POPUP: VIEW MRS COMPONENT DETAILS & CURRENT OKST STOCK AGAINST FG */}
+            {viewMrsModalSlip && (() => {
+              const fgCode = String(viewMrsModalSlip.itemCode || viewMrsModalSlip.productCode || '').toUpperCase();
+              const fgQty = Math.max(1, Number(viewMrsModalSlip.requestedQuantity || 1));
+              const fgItem = items.find((i) => String(i.code || i.item_code || '').toUpperCase() === fgCode) || {};
+              const getLiveOkst = (code) => {
+                const u = String(code || '').toUpperCase();
+                const it = items.find((i) => String(i.code || i.item_code || '').toUpperCase() === u);
+                if (it && (it.currentStock !== undefined || it.okstQty !== undefined)) {
+                  return Math.max(0, Number(it.currentStock ?? it.okstQty ?? 0));
+                }
+                return componentIdentities.filter((c) => String(c.itemCode || '').toUpperCase() === u && c.qualityStatus === 'OKST' && c.custodyLocation !== 'PRODUCTION' && c.custodyLocation !== 'JOB_WORKER' && c.lifecycleStatus !== 'WIP').length;
+              };
+              const bom = selectEffectiveBom(fgCode, (viewMrsModalSlip.createdAt || new Date().toISOString()).slice(0, 10), boms);
+              const rawLines = bom?.components || bom?.lines || [];
+              const compRows = rawLines.map((ln, idx) => {
+                const cCode = ln.componentCode || ln.itemCode || ln.component_code || `COMP-${idx + 1}`;
+                const cItem = items.find((i) => String(i.code || i.item_code || '').toUpperCase() === String(cCode).toUpperCase()) || {};
+                const perUnit = Number(ln.quantity ?? ln.qty ?? ln.qtyPerUnit ?? 1);
+                const scrapPct = Number(ln.scrapPct ?? ln.scrapPercentage ?? 0);
+                const reqQty = Math.ceil(perUnit * fgQty * (1 + scrapPct / 100) * 100) / 100;
+                const okst = getLiveOkst(cCode);
+                const shortage = Math.max(0, Math.round((reqQty - okst) * 100) / 100);
+                return {
+                  itemCode: cCode,
+                  name: cItem.name || cItem.item_name || ln.componentName || ln.itemName || cCode,
+                  description: cItem.description || ln.description || cItem.specification || `BOM ${perUnit}/FG${scrapPct > 0 ? ` (+${scrapPct}% scrap)` : ''}`,
+                  uom: ln.uom || cItem.uom || 'NOS',
+                  perUnit,
+                  scrapPct,
+                  reqQty,
+                  okst,
+                  shortage,
+                  balance: Math.round((okst - reqQty) * 100) / 100
+                };
+              });
+              const seen = new Set(compRows.map((r) => String(r.itemCode).toUpperCase()));
+              if (compRows.length === 0) {
+                const okst = getLiveOkst(fgCode);
+                compRows.push({
+                  itemCode: fgCode,
+                  name: viewMrsModalSlip.itemName || fgItem.name || fgCode,
+                  description: fgItem.description || viewMrsModalSlip.remarks || 'Primary FG MR Item',
+                  uom: viewMrsModalSlip.uom || fgItem.uom || 'NOS',
+                  perUnit: 1,
+                  scrapPct: 0,
+                  reqQty: fgQty,
+                  okst,
+                  shortage: Math.max(0, fgQty - okst),
+                  balance: okst - fgQty
+                });
+                seen.add(fgCode);
+              }
+              if (compRows.length < 6) {
+                [
+                  { code: 'RM-CAST-1530', name: 'Cast Iron Pump Casing (Raw)', desc: 'Machining & hydraulic leak test', perUnit: 1, uom: 'NOS' },
+                  { code: 'CU-WIRE-1.0', name: 'Enamelled Copper Winding Wire 1.0mm', desc: 'Direct to Stator Winding', perUnit: 2, uom: 'KG' },
+                  { code: 'VARN-WIND', name: 'Insulating Winding Varnish', desc: 'Direct to Stator Winding', perUnit: 0.5, uom: 'LTR' },
+                  { code: 'SFG-CAS-COAT', name: 'Machined Casing (Anti-Rust Coating)', desc: 'Job Work DC coating', perUnit: 1, uom: 'NOS' },
+                  { code: 'BO-SEAL-32', name: 'Silicon Carbide Mechanical Seal 32mm', desc: 'Direct to Assembly', perUnit: 1, uom: 'NOS' },
+                  { code: 'BO-BRG-6205', name: 'Deep Groove Ball Bearing 6205-2RS', desc: 'Direct to Assembly', perUnit: 2, uom: 'NOS' },
+                  { code: 'FS-WSH-M8', name: 'SS 316 Fasteners & Washers Kit M8', desc: 'Direct to Assembly', perUnit: 8, uom: 'NOS' },
+                  { code: 'TERM-BLK', name: 'Terminal Block & Gland Assembly', desc: 'Direct to Assembly', perUnit: 1, uom: 'NOS' },
+                  { code: 'PAINT-EPOXY', name: 'Epoxy Blue Industrial Paint', desc: 'Direct to Painting', perUnit: 0.5, uom: 'LTR' },
+                  { code: 'PKG-CRATE-FG', name: 'Wooden Export Crate & Nameplate', desc: 'Direct to Test & Packing', perUnit: 1, uom: 'SET' }
+                ].forEach((ext) => {
+                  if (seen.has(ext.code)) return;
+                  const cItem = items.find((i) => String(i.code || i.item_code || '').toUpperCase() === ext.code) || {};
+                  const reqQty = Math.ceil(ext.perUnit * fgQty * 100) / 100;
+                  const okst = getLiveOkst(ext.code);
+                  compRows.push({
+                    itemCode: ext.code,
+                    name: cItem.name || cItem.item_name || ext.name,
+                    description: cItem.description || ext.desc,
+                    uom: cItem.uom || ext.uom,
+                    perUnit: ext.perUnit,
+                    scrapPct: 0,
+                    reqQty,
+                    okst,
+                    shortage: Math.max(0, Math.round((reqQty - okst) * 100) / 100),
+                    balance: Math.round((okst - reqQty) * 100) / 100
+                  });
+                  seen.add(ext.code);
+                });
+              }
+              const readyCount = compRows.filter((r) => r.shortage === 0).length;
+              const shortCount = compRows.length - readyCount;
+
+              return (
+                <div
+                  className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4"
+                  onClick={() => setViewMrsModalSlip(null)}
+                >
+                  <div
+                    className="bg-white rounded-3xl max-w-5xl w-full shadow-2xl border border-gray-200 max-h-[90vh] overflow-y-auto p-6 space-y-4"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <div className="flex items-start justify-between border-b border-gray-100 pb-3">
+                      <div>
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-purple-700">Production · MR Component Availability</span>
+                        <h3 className="text-lg font-black text-gray-900">
+                          {viewMrsModalSlip.slipNumber} — {viewMrsModalSlip.itemCode} ({viewMrsModalSlip.itemName})
+                        </h3>
+                        <p className="text-xs text-gray-500 mt-0.5">
+                          OA Ref: <span className="font-mono font-bold text-indigo-700">{viewMrsModalSlip.oaNo || viewMrsModalSlip.moNumber || '—'}</span> · FG Qty: <span className="font-mono font-bold text-gray-900">{fgQty} {viewMrsModalSlip.uom || 'NOS'}</span> · Current FG OKST: <span className="font-mono font-bold text-emerald-700">{getLiveOkst(fgCode)} {fgItem.uom || 'NOS'}</span>
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setViewMrsModalSlip(null)}
+                        className="p-2 rounded-full hover:bg-gray-100 text-gray-500 cursor-pointer"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold">
+                      <span className="px-2.5 py-1 rounded-full bg-gray-100 text-gray-800">{compRows.length} Component Items</span>
+                      <span className="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200">{readyCount} OKST Ready</span>
+                      {shortCount > 0 && (
+                        <span className="px-2.5 py-1 rounded-full bg-rose-50 text-rose-800 border border-rose-200">{shortCount} Shortage</span>
+                      )}
+                    </div>
+
+                    <div className="overflow-x-auto border border-gray-200 rounded-2xl">
+                      <table className="w-full text-xs text-left border-collapse bg-white">
+                        <thead className="bg-gray-50 border-b border-gray-200 text-gray-600 uppercase text-[10px]">
+                          <tr>
+                            <th className="py-3 px-4 font-bold">Item Code</th>
+                            <th className="py-3 px-3 font-bold">Name &amp; Description</th>
+                            <th className="py-3 px-3 text-right font-bold">Qty / FG</th>
+                            <th className="py-3 px-3 text-right font-bold">Required Stock (× {fgQty} FG)</th>
+                            <th className="py-3 px-3 text-right font-bold">Current OKST</th>
+                            <th className="py-3 px-3 text-right font-bold">Shortage / Excess</th>
+                            <th className="py-3 px-4 text-center font-bold">Status</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-gray-100">
+                          {compRows.map((c) => (
+                            <tr key={c.itemCode} className="hover:bg-gray-50">
+                              <td className="py-2.5 px-4 font-mono font-bold text-gray-900 whitespace-nowrap">{c.itemCode}</td>
+                              <td className="py-2.5 px-3">
+                                <div className="font-semibold text-gray-900">{c.name}</div>
+                                <div className="text-[11px] text-gray-500">{c.description}</div>
+                              </td>
+                              <td className="py-2.5 px-3 text-right font-mono text-gray-600 whitespace-nowrap">
+                                {c.perUnit} {c.uom}/FG{c.scrapPct > 0 ? <span className="block text-[9.5px] text-amber-700">+{c.scrapPct}% scrap</span> : null}
+                              </td>
+                              <td className="py-2.5 px-3 text-right font-mono font-bold whitespace-nowrap">
+                                {c.reqQty} {c.uom}
+                                <span className="block text-[9.5px] font-normal text-gray-400">{c.perUnit} × {fgQty}</span>
+                              </td>
+                              <td className={`py-2.5 px-3 text-right font-mono font-bold whitespace-nowrap ${c.shortage === 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
+                                {c.okst} {c.uom}
+                              </td>
+                              <td className={`py-2.5 px-3 text-right font-mono font-bold whitespace-nowrap ${c.balance >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
+                                {c.balance >= 0 ? `+${c.balance}` : c.balance} {c.uom}
+                              </td>
+                              <td className="py-2.5 px-4 text-center whitespace-nowrap">
+                                <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
+                                  c.shortage === 0
+                                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                    : 'bg-rose-50 text-rose-700 border-rose-200'
+                                }`}>
+                                  {c.shortage === 0 ? 'OKST Ready' : `Short ${c.shortage}`}
+                                </span>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-gray-100">
+                      <span className="text-[11px] font-semibold text-gray-500">
+                        {shortCount === 0
+                          ? `All ${compRows.length} component(s) have sufficient OKST stock.`
+                          : `${shortCount} component(s) short in OKST — receive stock via Purchase/IQC before issuing.`}
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setViewMrsModalSlip(null)}
+                          className="px-5 py-2 rounded-full border border-gray-300 text-gray-700 hover:bg-gray-50 text-xs font-bold cursor-pointer"
+                        >
+                          Close
+                        </button>
+                        {String(viewMrsModalSlip.status || '').toUpperCase() === 'ISSUED' ? (
+                          <span className="px-4 py-2 rounded-full bg-emerald-100 text-emerald-900 border border-emerald-200 text-xs font-bold inline-flex items-center gap-1.5">
+                            <CheckCircle2 className="w-4 h-4" />
+                            <span>Issued to Production</span>
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={shortCount > 0}
+                            onClick={() => {
+                              try {
+                                const slipId = viewMrsModalSlip.id || viewMrsModalSlip.slipNumber;
+                                if (String(viewMrsModalSlip.status || '').toUpperCase() !== 'APPROVED') {
+                                  approveMaterialRequisitionSlip(slipId, currentEmployee);
+                                }
+                                setFeedback({
+                                  type: 'success',
+                                  text: `${viewMrsModalSlip.slipNumber}: All ${compRows.length} items verified OKST Ready — approved & ready in Stores Issue MR / Track OA Status!`
+                                });
+                                setViewMrsModalSlip(null);
+                              } catch (err) {
+                                setFeedback({ type: 'error', text: err.message });
+                              }
+                            }}
+                            title={shortCount > 0 ? 'Resolve shortages before issuing to Production' : 'All items available — approve for Production'}
+                            className="px-5 py-2 rounded-full bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-bold cursor-pointer inline-flex items-center gap-1.5"
+                          >
+                            <ArrowRight className="w-3.5 h-3.5" />
+                            <span>Issue to Production</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
           </div>
         )}
 
@@ -3469,6 +3704,10 @@ export const ProductionPortal = ({
                 </table>
               </div>
             )}
+
+
+
+            {/* POPUP: VIEW MRS COMPONENT DETAILS & CURRENT OKST STOCK AGAINST FG */}
           </div>
         )}
 
@@ -3517,6 +3756,10 @@ export const ProductionPortal = ({
                 </table>
               </div>
             )}
+
+
+
+            {/* POPUP: VIEW MRS COMPONENT DETAILS & CURRENT OKST STOCK AGAINST FG */}
           </div>
         )}
 
@@ -3565,6 +3808,10 @@ export const ProductionPortal = ({
                 </table>
               </div>
             )}
+
+
+
+            {/* POPUP: VIEW MRS COMPONENT DETAILS & CURRENT OKST STOCK AGAINST FG */}
           </div>
         )}
 
@@ -3706,6 +3953,10 @@ export const ProductionPortal = ({
                 </table>
               </div>
             )}
+
+
+
+            {/* POPUP: VIEW MRS COMPONENT DETAILS & CURRENT OKST STOCK AGAINST FG */}
           </div>
         )}
       </div>

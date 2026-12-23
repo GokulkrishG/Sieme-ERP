@@ -1644,34 +1644,14 @@ export const SectionShell = ({
                 </button>
               </div>
 
-              {/* 3. JOB WORK (Separate Dedicated Section — Send DC Out & Receive Return) */}
+              {/* 3. JOB WORK RETURN RECEIVING (Send DC Out lives exclusively in Job Work Portal) */}
               <div className="space-y-1 pt-1 border-t border-gray-100">
                 {isSidebarOpen && (
-                  <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-teal-700 flex items-center gap-1.5">
-                    <Truck className="w-3 h-3 text-teal-700" />
-                    <span>Job Work (DC Out &amp; In)</span>
+                  <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-purple-700 flex items-center gap-1.5">
+                    <PackageCheck className="w-3 h-3 text-purple-700" />
+                    <span>Job Work Return</span>
                   </div>
                 )}
-                <button
-                  type="button"
-                  onClick={() => handleTabChange('jobwork')}
-                  title="Job Work — Estimator & Send DC Out"
-                  className={`w-full flex items-center ${isSidebarOpen ? 'justify-between px-3' : 'justify-center px-2'} py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${
-                    activeTab === 'jobwork'
-                      ? 'bg-teal-100/90 text-teal-950 font-bold shadow-2xs border border-teal-200'
-                      : 'text-gray-700 hover:bg-gray-50 hover:text-gray-900'
-                  }`}
-                >
-                  <div className="flex items-center gap-2 truncate">
-                    <Truck className="w-3.5 h-3.5 text-teal-700 shrink-0" />
-                    {isSidebarOpen && <span className="truncate">Send to Job Work (DC Out)</span>}
-                  </div>
-                  {isSidebarOpen && (
-                    <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-teal-50 text-teal-800 border border-teal-200 shrink-0">
-                      {(store.jobWorkDispatches || []).length}
-                    </span>
-                  )}
-                </button>
                 <button
                   type="button"
                   onClick={() => handleTabChange('jobwork_receive')}

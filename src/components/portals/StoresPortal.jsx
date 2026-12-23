@@ -1153,16 +1153,6 @@ export const StoresPortal = ({
                 Issue MR ({materialRequisitions.filter((m) => String(m.status || '').toUpperCase() !== 'ISSUED').length})
               </button>
               <button
-                onClick={() => setActiveTab('jobwork')}
-                className={`px-4 py-2 rounded-full text-xs font-bold transition-all ${
-                  activeTab === 'jobwork'
-                    ? 'bg-teal-700 text-white shadow-sm'
-                    : 'bg-white text-teal-800 border border-teal-200 hover:bg-teal-50'
-                }`}
-              >
-                Job Work — Send ({jobWorkDispatches.length})
-              </button>
-              <button
                 onClick={() => setActiveTab('jobwork_receive')}
                 className={`px-4 py-2 rounded-full text-xs font-bold transition-all ${
                   activeTab === 'jobwork_receive'
