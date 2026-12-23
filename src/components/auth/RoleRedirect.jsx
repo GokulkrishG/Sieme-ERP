@@ -45,7 +45,7 @@ export const ROLE_DEFAULT_ROUTES = {
   ASSEMBLY_OPERATOR: '/traceability?tab=overview',
   ASSEMBLY_MANAGER: '/traceability?tab=overview',
 
-  // 8. Sales (Order Acknowledgements OA approved by CEO & Delivery Forecast)
+  // 8. Sales (Order Acknowledgements OA approved by CEO & Sale Order Forecast Projection)
   SALES_STAFF: '/sales?tab=oa',
 
   // 9. Dispatch (Assembly & Final Dispatch)

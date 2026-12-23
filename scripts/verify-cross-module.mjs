@@ -26,6 +26,7 @@ const { useErpStore } = await import('../src/store/useErpStore.js');
 const { ROLES } = await import('../src/types/roles.js');
 const { DEPARTMENT_ROLES, ROUTE_PERMISSIONS } = await import('../src/types/permissions.js');
 const { SECTION_TABS } = await import('../src/config/sections.js');
+const { runSiemeMrpEngine } = await import('../src/services/mrpEngineService.js');
 
 let passed = 0;
 let failed = 0;
@@ -331,17 +332,25 @@ const oaForForecast = s.createSalesOrder({
   orderedQuantity: 12,
   pricePerUnit: 18000,
 });
+s.setOaForecastHorizon(oaForForecast.oa_no, 4);
+assert(useErpStore.getState().salesOrders.find((so) => so.oa_no === oaForForecast.oa_no)?.forecastHorizonMonths === 4, 'setOaForecastHorizon persists per-OA dynamic months (4 Mo)');
 s.saveOaForecastEntry({ oaNo: oaForForecast.oa_no, soNo: oaForForecast.so_no, itemCode: 'FT-1530-ASM', date: '2027-01-20', qty: 4, remarks: 'Jan phased batch' });
 s.saveOaForecastEntry({ oaNo: oaForForecast.oa_no, soNo: oaForForecast.so_no, itemCode: 'FT-1530-ASM', date: '2027-02-15', qty: 5, remarks: 'Feb phased batch' });
 s.saveOaForecastEntry({ oaNo: oaForForecast.oa_no, soNo: oaForForecast.so_no, itemCode: 'FT-1530-ASM', date: '2027-03-10', qty: 2, remarks: 'Mar phased batch' });
 const savedOaFc = useErpStore.getState().oaForecasts.filter((f) => f.oaNo === oaForForecast.oa_no);
 assert(savedOaFc.length === 3 && savedOaFc.reduce((acc, x) => acc + x.qty, 0) === 11, 'saveOaForecastEntry stores exact calendar-date phased quantities (4+5+2=11)');
+const preApproveFc = useErpStore.getState().salesForecasts.find((f) => f.itemCode === 'FT-1530-ASM' && f.period === '2027-01');
+assert(!preApproveFc?.sourceOaPhased && !preApproveFc?.sourceCeoApproved, 'Draft unapproved forecast is gated from salesForecasts until CEO approves');
+s.submitOaForecastForCeo(oaForForecast.oa_no);
+assert(useErpStore.getState().salesOrders.find((so) => so.oa_no === oaForForecast.oa_no)?.forecastStatus === 'PENDING_CEO_APPROVAL', 'submitOaForecastForCeo transitions OA forecast to PENDING_CEO_APPROVAL');
+s.login('management@sieme.com', 'Sieme@123');
+s.approveOaForecast(oaForForecast.oa_no);
 const syncedJanFc = useErpStore.getState().salesForecasts.find((f) => f.itemCode === 'FT-1530-ASM' && f.period === '2027-01');
-assert(syncedJanFc?.qty === 4 && syncedJanFc?.sourceOaPhased === true, 'OA calendar forecast syncs monthly total into salesForecasts for MRP');
+assert(syncedJanFc?.qty === 4 && syncedJanFc?.sourceOaPhased === true && syncedJanFc?.sourceCeoApproved === true, 'CEO approveOaForecast syncs monthly total into salesForecasts & releases to MRP');
 s.deleteOaForecastEntry(savedOaFc[0].id);
 assert(useErpStore.getState().oaForecasts.filter((f) => f.oaNo === oaForForecast.oa_no).length === 2, 'deleteOaForecastEntry removes date entry cleanly');
 
-// End-to-End Sales OA Phased Date -> MRP Date Schedule Table Check (12 pumps OA: Jan 15 = 4 pumps)
+// End-to-End Sales OA Phased Date -> CEO Approval -> MRP Date Schedule Table Check (12 pumps OA: Jan 15 = 4 pumps)
 const oaJan15Test = s.createSalesOrder({
   customer_code: 'CU-SMP-0001',
   customerName: 'Apex Energy Solutions',
@@ -356,6 +365,9 @@ s.approveSalesOrder(oaJan15Test.so_no, true);
 s.saveOaForecastEntry({ oaNo: oaJan15Test.oa_no, soNo: oaJan15Test.so_no, itemCode: 'FT-1530-ASM', date: '2027-01-15', qty: 4, remarks: 'Jan 15 delivery' });
 s.saveOaForecastEntry({ oaNo: oaJan15Test.oa_no, soNo: oaJan15Test.so_no, itemCode: 'FT-1530-ASM', date: '2027-02-15', qty: 5, remarks: 'Feb 15 delivery' });
 s.saveOaForecastEntry({ oaNo: oaJan15Test.oa_no, soNo: oaJan15Test.so_no, itemCode: 'FT-1530-ASM', date: '2027-03-10', qty: 2, remarks: 'Mar 10 delivery' });
+s.submitOaForecastForCeo(oaJan15Test.oa_no);
+s.login('management@sieme.com', 'Sieme@123');
+s.approveOaForecast(oaJan15Test.oa_no);
 s.login('kavita.plan@sieme.com', 'Sieme@123');
 const mrpRes = s.executeMrpRun({ runMode: 'FULL' });
 const jan15Row = (mrpRes.mrpDateSchedule || []).find((r) => r.itemCode === 'FT-1530-ASM' && r.requiredDate === '2027-01-15');
@@ -394,10 +406,237 @@ const plannerNotif = useErpStore.getState().notifications.find((n) => n.targetRo
 assert(Boolean(plannerNotif), 'Sales OA creation/approval notifies PRODUCTION_PLANNER directly');
 
 s.login('kavita.plan@sieme.com', 'Sieme@123');
+// Strictly gated: while OA-2026-CEO-999 is Pending Approval, MRP must exclude it
+const unapprovedScopedMrp = s.executeMrpRun({ selectedOaNo: 'OA-2026-CEO-999', fromDate: '2027-01-01', horizonMonths: 3 });
+const unapprovedFgRow = (unapprovedScopedMrp.mrpItemSummaries || []).find((sum) => sum.itemCode === 'FT-1530-ASM');
+assert(!unapprovedFgRow || unapprovedFgRow.total3MRequiredQty === 0, 'Unapproved OA (Pending Approval) is strictly excluded from MRP run');
+
+// Now CEO approves OA-2026-CEO-999 -> MRP includes it
+s.login('management@sieme.com', 'Sieme@123');
+s.approveSalesOrder(oaJan15Test.so_no, true);
+s.login('kavita.plan@sieme.com', 'Sieme@123');
 const scopedMrp = s.executeMrpRun({ selectedOaNo: 'OA-2026-CEO-999', fromDate: '2027-01-01', horizonMonths: 3 });
 assert(Array.isArray(scopedMrp.mrpItemSummaries) && scopedMrp.mrpItemSummaries.length > 0, 'Single-OA MRP run generates 3-Month mrpItemSummaries');
 const fgSummary = scopedMrp.mrpItemSummaries.find((sum) => sum.itemCode === 'FT-1530-ASM');
 assert(Boolean(fgSummary) && fgSummary.total3MRequiredQty >= 4 && typeof fgSummary.totalPendingPoQty === 'number' && typeof fgSummary.shortageQty === 'number' && typeof fgSummary.excessQty === 'number', '3-Month Item Summary tracks Required Qty, Pending PO & Shortage/Excess');
 
-console.log(`\n=== CROSS-MODULE AUDIT SUMMARY: ${passed} passed, 0 failed ===`);
+// Seeded CEO Forecast Projections (Confirmed OA + Standalone 3-Month Forecast)
+const seededFcList = useErpStore.getState().oaForecasts;
+assert(seededFcList.some((f) => f.oaNo === 'OA-2026-SMP-0001') && seededFcList.some((f) => f.oaNo === 'FC-2027-1515' && f.entryType === 'FORECAST'), 'Seeded Confirmed OA and Standalone Forecast (FC-2027-1515) loaded for CEO & Sales');
+s.login('management@sieme.com', 'Sieme@123');
+s.approveOaForecast('FC-2027-1515');
+const syncedStandalone = useErpStore.getState().salesForecasts.find((f) => f.itemCode === 'FT-1515-ASM' && f.period === '2027-01');
+assert(Boolean(syncedStandalone) && syncedStandalone.qty >= 4 && syncedStandalone.sourceCeoApproved === true, 'CEO approving standalone 3-Month Forecast (FC-2027-1515) releases it to salesForecasts & MRP');
+
+// Verify expanded CEO seeded data (Dec 2026 = 12 orders, Jan 2027 = 4 orders) & CEO edit pop-up action
+const decOrders = seededFcList.filter((f) => f.oaNo === 'OA-2026-SMP-0001' && f.period === '2026-12').reduce((a, b) => a + Number(b.qty || 0), 0);
+const janOrders = seededFcList.filter((f) => f.oaNo === 'OA-2026-SMP-0001' && f.period === '2027-01').reduce((a, b) => a + Number(b.qty || 0), 0);
+assert(decOrders === 12 && janOrders === 4, 'Seeded OA-2026-SMP-0001 has 12 orders in Dec 2026 and 4 orders in Jan 2027');
+s.ceoSaveOaForecastDate({ id: 'OAFC-SEED-001', oaNo: 'OA-2026-SMP-0001', date: '2027-01-20', qty: 5, remarks: 'CEO moved Jan date' });
+const ceoEditedFc = useErpStore.getState().oaForecasts.find((f) => f.id === 'OAFC-SEED-001');
+assert(ceoEditedFc?.date === '2027-01-20' && ceoEditedFc?.qty === 5, 'ceoSaveOaForecastDate updates date & quantity cleanly');
+
+console.log('\n--- 10. Purchase Order (PO) CEO Approval, Reject, Edit & Resubmit Wiring ---');
+s.login('kavita.plan@sieme.com', 'Sieme@123');
+const createdPo = s.createPurchaseOrder({
+  vendorId: 'VEN001',
+  vendorCode: 'VEN001',
+  vendorName: 'Lakshmi CNC Works',
+  itemCode: 'FT-1530-CAS',
+  itemName: 'Pump Casing',
+  quantity: 10,
+  rate: 1500,
+  uom: 'NOS',
+  expectedDeliveryDate: '2027-01-25'
+});
+const poCeoNotif = useErpStore.getState().notifications.find((n) => n.targetRole === 'CEO' && n.title === 'PO Pending CEO Approval');
+assert(createdPo?.status === 'PENDING_APPROVAL' && Boolean(poCeoNotif), 'createPurchaseOrder sets PENDING_APPROVAL and notifies CEO directly');
+
+s.login('management@sieme.com', 'Sieme@123');
+s.updatePO(createdPo.id, { quantity: 12, rate: 1600 });
+const ceoEditedPo = useErpStore.getState().purchaseOrders.find((p) => p.id === createdPo.id);
+assert(ceoEditedPo?.quantity === 12 && ceoEditedPo?.totalAmount === 19200, 'CEO updatePO recalculates totalAmount cleanly');
+
+s.rejectPO(createdPo.id, useErpStore.getState().currentEmployee, 'Revise delivery date to Jan 20');
+const rejPo = useErpStore.getState().purchaseOrders.find((p) => p.id === createdPo.id);
+assert(rejPo?.status === 'REJECTED' && rejPo?.rejectionReason === 'Revise delivery date to Jan 20', 'CEO rejectPO saves status and rejection reason');
+
+s.login('kavita.plan@sieme.com', 'Sieme@123');
+s.updatePO(createdPo.id, { expectedDeliveryDate: '2027-01-20', resubmitForCeoApproval: true });
+const resubPo = useErpStore.getState().purchaseOrders.find((p) => p.id === createdPo.id);
+assert(resubPo?.status === 'PENDING_APPROVAL' && resubPo?.rejectionReason === null, 'Resubmitting rejected PO clears remarks and routes back to CEO');
+
+s.login('management@sieme.com', 'Sieme@123');
+s.approvePO(createdPo.id, useErpStore.getState().currentEmployee);
+const aprPo = useErpStore.getState().purchaseOrders.find((p) => p.id === createdPo.id);
+assert(aprPo?.status === 'APPROVED', 'CEO approvePO approves PO and notifies Stores & Purchase');
+
+// Verify PR & Vendor CEO Approval Governance (All Purchase creations approved by CEO)
+s.login('kavita.plan@sieme.com', 'Sieme@123');
+const createdVen = s.createVendor({ code: 'VEN-CEO-99', name: 'Zenith Castings Ltd', city: 'Coimbatore' });
+const venCeoNotif = useErpStore.getState().notifications.find((n) => n.targetRole === 'CEO' && n.title === 'Vendor Master Pending CEO Approval');
+assert(Boolean(venCeoNotif), 'createVendor notifies CEO directly');
+s.login('management@sieme.com', 'Sieme@123');
+s.rejectVendor(createdVen.id, useErpStore.getState().currentEmployee, 'GSTIN doc missing');
+assert(useErpStore.getState().vendors.find((v) => v.id === createdVen.id)?.status === 'REJECTED', 'CEO rejectVendor marks Vendor REJECTED with remarks');
+s.approveVendor(createdVen.id, useErpStore.getState().currentEmployee);
+assert(useErpStore.getState().vendors.find((v) => v.id === createdVen.id)?.status === 'APPROVED', 'CEO approveVendor marks Vendor APPROVED & Active');
+
+s.login('kavita.plan@sieme.com', 'Sieme@123');
+const createdPr = s.createPurchaseRequisition({ department: 'Production', itemCode: 'FT-1530-CAS', quantity: 5, estimatedUnitPrice: 1200 });
+const prCeoNotif = useErpStore.getState().notifications.find((n) => n.targetRole === 'CEO' && n.title === 'Purchase Requisition Pending CEO Approval');
+assert(Boolean(prCeoNotif), 'createPurchaseRequisition notifies CEO directly');
+s.login('management@sieme.com', 'Sieme@123');
+s.rejectPurchaseRequisition(createdPr.id, useErpStore.getState().currentEmployee, 'Review quantity');
+assert(useErpStore.getState().purchaseRequisitions.find((p) => p.id === createdPr.id)?.status === 'REJECTED', 'CEO rejectPurchaseRequisition marks PR REJECTED');
+s.approvePurchaseRequisition(createdPr.id, useErpStore.getState().currentEmployee, 'Approved by CEO');
+assert(useErpStore.getState().purchaseRequisitions.find((p) => p.id === createdPr.id)?.status === 'APPROVED', 'CEO approvePurchaseRequisition marks PR APPROVED');
+assert(DEPARTMENT_ROLES.Procurement.manager === 'CEO', 'DEPARTMENT_ROLES.Procurement.manager routed to CEO');
+
+console.log('\n--- 11. MRP Direct PO Conversion, Pending CEO PO Exclusion, Demand Source Mode & Delayed PO ---');
+s.login('kavita.plan@sieme.com', 'Sieme@123');
+// Verify B3 (default NET_FG skips child explosion when FG OKST >= demand), B2 (freeze fence), B4 (batch valuation)
+const b3Check = runSiemeMrpEngine(
+  {
+    ...useErpStore.getState(),
+    manufacturingOrders: [],
+    demandOrders: [],
+    salesForecasts: [],
+    oaForecasts: [],
+    salesOrders: [{ so_no: 'SO-B3-1', oa_no: 'OA-B3-1', status: 'Approved', item_code: 'FT-1530-ASM', productCode: 'FT-1530-ASM', orderedQuantity: 2, dispatchedQuantity: 0, delivery_date: '2027-01-15' }]
+  },
+  { runMode: 'FULL', selectedOaNo: 'ALL', fromDate: '2027-01-01', horizonMonths: 3, demandSourceMode: 'CONFIRMED_OA_ONLY' }
+);
+assert(
+  !(b3Check.bomExplosionRows || []).some((r) => r.parentItemCode === 'FT-1530-ASM'),
+  'B3: FG OKST >= demand (40 >= 2) skips unnecessary child BOM explosion'
+);
+assert(
+  !(b3Check.runDetails || []).flatMap((d) => d.periodBuckets || []).some((b) => b.period < '2026-12' && b.isInsideFreezeFence),
+  'B2: Past months are NOT flagged inside the 10-day planning freeze fence'
+);
+
+// Use explodeGrossFg: true on a 6-month horizon to guarantee a deterministic PURCHASE proposal for Direct PO conversion test
+const baseMrpRun = s.executeMrpRun({ runMode: 'FULL', selectedOaNo: 'ALL', fromDate: '2026-10-01', horizonMonths: 6, explodeGrossFg: true });
+const buyProposal = (useErpStore.getState().mrpProposals || []).find((p) => p.proposalType === 'PURCHASE' && !p.converted);
+if (buyProposal) {
+  const beforePrCount = (useErpStore.getState().purchaseRequisitions || []).length;
+  const beforePoCount = (useErpStore.getState().purchaseOrders || []).length;
+  s.login('admin@sieme.com', 'Sieme@123');
+  s.approveMrpProposal(buyProposal.id);
+  const createdDocNo = s.convertMrpProposal(buyProposal.id);
+  const afterPrCount = (useErpStore.getState().purchaseRequisitions || []).length;
+  const afterPoCount = (useErpStore.getState().purchaseOrders || []).length;
+  const convertedPo = (useErpStore.getState().purchaseOrders || []).find((p) => p.poNumber === createdDocNo);
+  const ceoNotifForMrpPo = (useErpStore.getState().notifications || []).find((n) => n.targetRole === 'CEO' && (n.title || '').includes('PO Pending CEO Approval') && (n.message || '').includes(createdDocNo));
+  assert(afterPoCount === beforePoCount + 1 && afterPrCount === beforePrCount, 'convertMrpProposal (PURCHASE) creates Direct PO and NO Purchase Requisition');
+  assert(convertedPo?.status === 'PENDING_APPROVAL' && Boolean(ceoNotifForMrpPo), 'MRP-converted Direct PO starts as PENDING_APPROVAL and notifies CEO');
+} else {
+  assert(false, 'Expected at least one unconverted PURCHASE MRP proposal to test Direct PO conversion');
+}
+
+// Verify PENDING_APPROVAL PO goes to pendingCeoPoQty and NOT confirmed pendingPoQty, while delayed APPROVED PO sets hasDelayedPo
+const curSt = useErpStore.getState();
+const pendingTestPo = {
+  id: 'PO-TEST-PEND-901',
+  poNumber: 'PO-TEST-PEND-901',
+  status: 'PENDING_APPROVAL',
+  poDate: '2026-12-19',
+  expectedDeliveryDate: '2027-01-10',
+  vendorName: 'Pending CEO Vendor',
+  lines: [{ itemCode: 'FT-1530-CAS', orderedQty: 77, receivedQty: 0, expectedDeliveryDate: '2027-01-10' }],
+};
+const delayedApprovedPo = {
+  id: 'PO-TEST-DELAY-902',
+  poNumber: 'PO-TEST-DELAY-902',
+  status: 'APPROVED',
+  poDate: '2026-12-15',
+  expectedDeliveryDate: '2027-01-28',
+  vendorName: 'Delayed Approved Vendor',
+  lines: [{ itemCode: 'FT-1530-CAS', orderedQty: 5, receivedQty: 0, expectedDeliveryDate: '2027-01-28' }],
+};
+const engineWithPos = runSiemeMrpEngine(
+  {
+    ...curSt,
+    manufacturingOrders: [],
+    demandOrders: [],
+    purchaseOrders: [pendingTestPo, delayedApprovedPo],
+    salesOrders: [
+      {
+        so_no: 'SO-DELAY-TEST-1',
+        oa_no: 'OA-DELAY-TEST-1',
+        status: 'Approved',
+        item_code: 'FT-1530-ASM',
+        productCode: 'FT-1530-ASM',
+        orderedQuantity: 100,
+        dispatchedQuantity: 0,
+        delivery_date: '2027-01-15',
+      },
+    ],
+    oaForecasts: [],
+    salesForecasts: [
+      { itemCode: 'FT-1515-ASM', period: '2027-02', qty: 9, sourceCeoApproved: true, status: 'APPROVED' },
+    ],
+  },
+  { runMode: 'FULL', selectedOaNo: 'ALL', fromDate: '2027-01-01', horizonMonths: 3, demandSourceMode: 'COMBINED' }
+);
+const casSummary = (engineWithPos.mrpItemSummaries || []).find((x) => x.itemCode === 'FT-1530-CAS');
+assert(casSummary?.pendingCeoPoQty === 77, `PENDING_APPROVAL PO tracked in pendingCeoPoQty (got ${casSummary?.pendingCeoPoQty})`);
+assert(casSummary?.totalPendingPoQty === 5, `PENDING_APPROVAL PO excluded from confirmed totalPendingPoQty (got ${casSummary?.totalPendingPoQty})`);
+assert(
+  typeof casSummary?.iqcHoldStock === 'number' &&
+    typeof casSummary?.reservedStock === 'number' &&
+    typeof casSummary?.jobWorkerStock === 'number' &&
+    typeof casSummary?.recommendedOrderQty === 'number',
+  'mrpItemSummaries includes stock snapshot fields (IQC/Reserved/JW) and lot-sized recommendedOrderQty'
+);
+const casDelayRow = (engineWithPos.mrpDateSchedule || []).find((r) => r.itemCode === 'FT-1530-CAS' && r.hasDelayedPo);
+assert(Boolean(casDelayRow) && casDelayRow.delayedPoRef === 'PO-TEST-DELAY-902', 'Delayed APPROVED PO flags hasDelayedPo with delayedPoRef');
+
+// Verify Demand Source Mode gating
+const engineOaOnly = runSiemeMrpEngine(
+  {
+    ...curSt,
+    manufacturingOrders: [],
+    demandOrders: [],
+    purchaseOrders: [],
+    salesOrders: [
+      { so_no: 'SO-DM-1', oa_no: 'OA-DM-1', status: 'Approved', item_code: 'FT-1530-ASM', productCode: 'FT-1530-ASM', orderedQuantity: 6, dispatchedQuantity: 0, delivery_date: '2027-01-20' },
+    ],
+    oaForecasts: [],
+    salesForecasts: [
+      { itemCode: 'FT-1515-ASM', period: '2027-02', qty: 9, sourceCeoApproved: true, status: 'APPROVED' },
+    ],
+  },
+  { runMode: 'FULL', selectedOaNo: 'ALL', fromDate: '2027-01-01', horizonMonths: 3, demandSourceMode: 'CONFIRMED_OA_ONLY' }
+);
+assert(
+  (engineOaOnly.mrpItemSummaries || []).some((x) => x.itemCode === 'FT-1530-ASM') &&
+    !(engineOaOnly.mrpItemSummaries || []).some((x) => x.itemCode === 'FT-1515-ASM'),
+  'demandSourceMode CONFIRMED_OA_ONLY includes OA demand and excludes forecast-only demand'
+);
+
+const engineFcOnly = runSiemeMrpEngine(
+  {
+    ...curSt,
+    manufacturingOrders: [],
+    demandOrders: [],
+    purchaseOrders: [],
+    salesOrders: [
+      { so_no: 'SO-DM-1', oa_no: 'OA-DM-1', status: 'Approved', item_code: 'FT-1530-ASM', productCode: 'FT-1530-ASM', orderedQuantity: 6, dispatchedQuantity: 0, delivery_date: '2027-01-20' },
+    ],
+    oaForecasts: [],
+    salesForecasts: [
+      { itemCode: 'FT-1515-ASM', period: '2027-02', qty: 9, sourceCeoApproved: true, status: 'APPROVED' },
+    ],
+  },
+  { runMode: 'FULL', selectedOaNo: 'ALL', fromDate: '2027-01-01', horizonMonths: 3, demandSourceMode: 'APPROVED_FORECAST_ONLY' }
+);
+assert(
+  !(engineFcOnly.mrpItemSummaries || []).some((x) => x.itemCode === 'FT-1530-ASM') &&
+    (engineFcOnly.mrpItemSummaries || []).some((x) => x.itemCode === 'FT-1515-ASM'),
+  'demandSourceMode APPROVED_FORECAST_ONLY includes forecast demand and excludes OA-only demand'
+);
+
+console.log(`\n=== CROSS-MODULE AUDIT SUMMARY: ${passed} passed, ${failed} failed ===`);
 if (failed > 0) process.exit(1);

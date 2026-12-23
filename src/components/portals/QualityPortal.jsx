@@ -71,8 +71,7 @@ const OKST_TABLE_COLUMNS = [
   { key: 'qty', label: 'Released Qty' },
   { key: 'rack', label: 'Stores Putaway Rack' },
   { key: 'inspector', label: 'Inspected By & Date' },
-  { key: 'finding', label: 'Quality Finding' },
-  { key: 'actions', label: 'Label Action' }
+  { key: 'finding', label: 'Quality Finding' }
 ];
 
 const RJST_TABLE_COLUMNS = [
@@ -99,6 +98,7 @@ export const QualityPortal = ({
     externalTab === 'okst' ? 'okst' : (externalTab === 'rjst' ? 'rjst' : (externalTab === 'reports' ? 'reports' : 'inspections'))
   );
   const [inspectionsSubTab, setInspectionsSubTab] = useState('pending'); // 'pending' | 'history'
+  const [iqcSourceFilter, setIqcSourceFilter] = useState('ALL'); // 'ALL' | 'PO' | 'JOB_WORK'
   const [rjstSubTab, setRjstSubTab] = useState('quarantine'); // 'quarantine' | 'returns' | 'scrap'
   const [activeReportId, setActiveReportId] = useState('qc_inspections');
   const [reportDateRange, setReportDateRange] = useState('Last 30 Days');
@@ -326,8 +326,17 @@ export const QualityPortal = ({
     const pieces = (pendingQC || []).map(p => ({ ...p, _kind: 'PIECE' }));
     const grns = (pendingGrns || []).map(g => ({ ...g, _kind: 'GRN' }));
     const jws = (pendingJwReturns || []).map(r => ({ ...r, _kind: 'JWR' }));
-    return [...pieces, ...grns, ...jws];
-  }, [pendingQC, pendingGrns, pendingJwReturns]);
+    const isJwRec = (rec) =>
+      rec._kind === 'JWR' ||
+      rec.source === 'JOB_WORK' ||
+      rec.inwardType === 'JOB_WORK' ||
+      rec.isJobWork === true ||
+      Boolean(rec.linkedDcNo);
+    const combined = [...pieces, ...grns, ...jws];
+    if (iqcSourceFilter === 'PO') return combined.filter(rec => !isJwRec(rec));
+    if (iqcSourceFilter === 'JOB_WORK') return combined.filter(rec => isJwRec(rec));
+    return combined;
+  }, [pendingQC, pendingGrns, pendingJwReturns, iqcSourceFilter]);
   const totalAwaitingPages = Math.max(1, Math.ceil(allPendingItems.length / IQC_PAGE_SIZE));
   const paginatedAwaiting = useMemo(() => {
     const start = (awaitingPage - 1) * IQC_PAGE_SIZE;
@@ -524,13 +533,10 @@ export const QualityPortal = ({
           });
         }
 
-        setComponentToPrint(printablePieces[0]);
-        setPrintComponents(printablePieces);
-        setPrintModalOpen(true);
         setInspectModalGrn(null);
         setFeedback({
           type: 'success',
-          text: `${isJobWork ? 'Job Work Return' : 'Inward Consignment'} ${grnRef} certified OKST! Transferred to Stores for physical rack & shelf putaway. Print 2D Barcode labels below.`
+          text: `${isJobWork ? 'Job Work Return' : 'Inward Consignment'} ${grnRef} certified OKST! Available now in Stores → Issue Material (Production 8 Stages).`
         });
         return;
       }
@@ -553,26 +559,10 @@ export const QualityPortal = ({
           remarks: inspectModalRemarks || '100% dimensions and physical tolerances conforming.'
         });
 
-        const printedPiece = {
-          componentId: piece.componentId,
-          itemCode: piece.itemCode,
-          itemName: piece.itemName || 'Process Pump Component',
-          batchNumber: piece.batchNumber || 'BATCH-001',
-          vendorName: piece.vendorName || 'Approved Supplier',
-          qualityStatus: 'OKST',
-          custodyLocation: 'STORES-INWARD (Awaiting Rack Putaway)',
-          shelf: 'STAGING',
-          bin: 'INWARD-BAY',
-          binLocation: 'Stores Staging Bay'
-        };
-
-        setComponentToPrint(printedPiece);
-        setPrintComponents([printedPiece]);
-        setPrintModalOpen(true);
         setInspectModalPiece(null);
         setFeedback({
           type: 'success',
-          text: `Inspection certified (${res.inspectionNumber})! ${piece.componentId} marked OKST and transferred to Stores for warehouse rack putaway. Print 2D Barcode label below.`
+          text: `Inspection certified (${res.inspectionNumber})! ${piece.componentId} marked OKST and available in Stores → Issue Material.`
         });
         return;
       }
@@ -657,17 +647,6 @@ export const QualityPortal = ({
         targetLocation: inspectForm.targetLocation,
         remarks: inspectForm.remarks
       });
-
-      if (inspectForm.result === 'OKST') {
-        const comp = componentIdentities.find(c => c.componentId === inspectForm.componentId);
-        if (comp) {
-          setComponentToPrint({
-            ...comp,
-            qualityStatus: 'OKST'
-          });
-          setPrintModalOpen(true);
-        }
-      }
 
       setFeedback({
         type: 'success',
@@ -812,6 +791,34 @@ export const QualityPortal = ({
       {/* TAB 1: INWARD & WIP IQC INSPECTIONS */}
       {(activeTab === 'inspections' || activeTab === 'pending') && (
         <div className="bg-white rounded-[28px] border border-[#EBEBEB] p-6 shadow-finsera space-y-4">
+          {(() => {
+            const waitingInStoresReceipt = (grns || []).filter(
+              (g) => String(g.status || '').toUpperCase() === 'PENDING_STORE_APPROVAL' || String(g.storeApprovalStatus || '').toUpperCase() === 'PENDING'
+            );
+            if (waitingInStoresReceipt.length === 0) return null;
+            const waitingNewPo = waitingInStoresReceipt.filter((g) => g.source !== 'JOB_WORK' && g.inwardType !== 'JOB_WORK' && !g.linkedDcNo);
+            const waitingJwReturn = waitingInStoresReceipt.filter((g) => g.source === 'JOB_WORK' || g.inwardType === 'JOB_WORK' || Boolean(g.linkedDcNo));
+            return (
+              <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-xs text-amber-900 font-semibold flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span>
+                    <strong>{waitingInStoresReceipt.length} GRN(s)</strong> sitting in <strong>Stores Receipt (Not Sent to IQC Yet)</strong>:
+                  </span>
+                  {waitingNewPo.length > 0 && (
+                    <span className="px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 border border-blue-200 text-[10px] font-bold">
+                      {waitingNewPo.length} New Material (PO)
+                    </span>
+                  )}
+                  {waitingJwReturn.length > 0 && (
+                    <span className="px-2 py-0.5 rounded-full bg-purple-100 text-purple-800 border border-purple-200 text-[10px] font-bold">
+                      {waitingJwReturn.length} Job Work Return (DC)
+                    </span>
+                  )}
+                </div>
+                <span className="text-[11px] font-bold text-amber-800">OKST goes directly to Stores → Issue Material</span>
+              </div>
+            );
+          })()}
           {/* Header with Title and Column Visibility Dropdown */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-gray-100">
             <div>
@@ -957,7 +964,29 @@ export const QualityPortal = ({
                 </div>
               </div>
 
-              {pendingQC.length === 0 && pendingGrns.length === 0 && pendingJwReturns.length === 0 ? (
+              {/* PO vs Job Work Source Filter Pills */}
+              <div className="flex items-center gap-2 flex-wrap mb-4">
+                {[
+                  { id: 'ALL', label: `All (${(pendingQC?.length || 0) + (pendingGrns?.length || 0) + (pendingJwReturns?.length || 0)})`, cls: 'bg-[#272727] text-white border-[#272727]' },
+                  { id: 'PO', label: `Against PO / Supplier GRN (${(pendingQC?.length || 0) + (pendingGrns?.filter(g => g.source !== 'JOB_WORK' && g.inwardType !== 'JOB_WORK' && !g.linkedDcNo).length || 0)})`, cls: 'bg-blue-700 text-white border-blue-700' },
+                  { id: 'JOB_WORK', label: `Against Job Work (DC Return) (${(pendingJwReturns?.length || 0) + (pendingGrns?.filter(g => g.source === 'JOB_WORK' || g.inwardType === 'JOB_WORK' || Boolean(g.linkedDcNo)).length || 0)})`, cls: 'bg-teal-700 text-white border-teal-700' }
+                ].map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => { setIqcSourceFilter(f.id); setAwaitingPage(1); }}
+                    className={`px-3.5 py-1.5 rounded-full text-xs font-bold border transition-all cursor-pointer ${
+                      iqcSourceFilter === f.id
+                        ? f.cls
+                        : 'bg-white text-gray-700 border-gray-200 hover:bg-gray-50'
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+
+              {allPendingItems.length === 0 ? (
                 <EmptyState
                   icon={ShieldCheck}
                   title="No Inspections Pending"
@@ -1347,7 +1376,6 @@ export const QualityPortal = ({
                     {okstVisibleColumns.includes('rack') && <th className="py-3 px-4">Stores Putaway Rack</th>}
                     {okstVisibleColumns.includes('inspector') && <th className="py-3 px-4">Inspected By & Date</th>}
                     {okstVisibleColumns.includes('finding') && <th className="py-3 px-4">Quality Finding</th>}
-                    {okstVisibleColumns.includes('actions') && <th className="py-3 px-4 text-right">Label Action</th>}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100 bg-white">
@@ -1403,26 +1431,6 @@ export const QualityPortal = ({
                               </span>
                             </td>
                           )}
-                          {okstVisibleColumns.includes('actions') && (
-                            <td className="py-3.5 px-4 text-right whitespace-nowrap">
-                              <button
-                                onClick={() => {
-                                  setComponentToPrint({
-                                    componentId: rel.release_no || rel.id,
-                                    itemCode: rel.item_code || rel.itemCode,
-                                    itemName: rel.item_name || rel.itemName,
-                                    qualityStatus: 'OKST',
-                                    custodyLocation: rel.release_location || 'RACK-01-A'
-                                  });
-                                  setPrintModalOpen(true);
-                                }}
-                                className="p-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 transition-colors cursor-pointer"
-                                title="Print OKST 2D Barcode Label"
-                              >
-                                <Printer className="w-3.5 h-3.5" />
-                              </button>
-                            </td>
-                          )}
                         </tr>
                       );
                     }
@@ -1474,20 +1482,6 @@ export const QualityPortal = ({
                               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
                               OKST Conforming
                             </span>
-                          </td>
-                        )}
-                        {okstVisibleColumns.includes('actions') && (
-                          <td className="py-3.5 px-4 text-right whitespace-nowrap">
-                            <button
-                              onClick={() => {
-                                setComponentToPrint(comp);
-                                setPrintModalOpen(true);
-                              }}
-                              className="p-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 transition-colors cursor-pointer"
-                              title="Print OKST 2D Barcode Label"
-                            >
-                              <Printer className="w-3.5 h-3.5" />
-                            </button>
                           </td>
                         )}
                       </tr>
@@ -2373,7 +2367,7 @@ export const QualityPortal = ({
                     onClick={handleModalApproveOkst}
                     className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-md transition-all active:scale-95 flex items-center justify-center gap-2 cursor-pointer"
                   >
-                    <Printer className="w-3.5 h-3.5" />
+                    <CheckCircle2 className="w-3.5 h-3.5" />
                     <span>Approve OKST & Send to Stores →</span>
                   </button>
                 </div>
@@ -2386,7 +2380,7 @@ export const QualityPortal = ({
                       <span>✗ RJST Defective Rejection</span>
                     </div>
                     <p className="text-[11px] text-rose-800 leading-snug">
-                      Rejects item. Quarantines into Red Bin. <strong>No barcode label generated.</strong> Segregates into designated quarantine holding.
+                      Rejects item. Quarantines into Red Bin. Segregates into designated quarantine holding.
                     </p>
 
                     {/* Defect Reason */}
@@ -2551,19 +2545,6 @@ export const QualityPortal = ({
         </div>
       )}
 
-      {/* 2D Barcode Label Modal */}
-      {printModalOpen && (
-        <BarcodeLabelModal
-          isOpen={printModalOpen}
-          onClose={() => {
-            setPrintModalOpen(false);
-            setComponentToPrint(null);
-            setPrintComponents([]);
-          }}
-          component={componentToPrint}
-          components={printComponents}
-        />
-      )}
     </div>
   );
 };

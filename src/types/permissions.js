@@ -38,8 +38,8 @@ export const DEPARTMENT_ROLES = {
   },
   Procurement: {
     staff: 'PURCHASE_STAFF',
-    manager: 'PURCHASE_MANAGER',
-    menus: ['Purchase requisitions', 'Purchase orders', 'GRN', 'Partners']
+    manager: 'CEO',
+    menus: ['Purchase orders', 'GRN', 'Partners']
   },
   'Stores and Inventory': {
     staff: 'STORES_STAFF',
@@ -70,7 +70,7 @@ export const DEPARTMENT_ROLES = {
   Sales: {
     staff: 'SALES_STAFF',
     manager: 'CEO',
-    menus: ['Order Acknowledgements (OA)', 'Forecast & Delivery Calendar']
+    menus: ['Order Acknowledgements (OA)', 'Sale Order Forecast Projection']
   },
   Dispatch: {
     staff: 'DISPATCH_STAFF',

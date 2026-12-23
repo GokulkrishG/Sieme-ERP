@@ -141,6 +141,7 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
   }, [mrpConfig]);
 
   const [selectedOaNo, setSelectedOaNo] = useState(() => searchParams.get('oaNo') || 'ALL');
+  const [demandSourceMode, setDemandSourceMode] = useState('COMBINED'); // 'COMBINED' | 'CONFIRMED_OA_ONLY' | 'APPROVED_FORECAST_ONLY'
   useEffect(() => {
     const paramOa = searchParams.get('oaNo');
     if (paramOa) setSelectedOaNo(paramOa);
@@ -148,12 +149,37 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
 
   // Live preview/run calculation (reuses latest persisted run or computes live preview cleanly)
   const [simulationOutput, setSimulationOutput] = useState(null);
+  const liveRunOverrides = useMemo(() => ({
+    runMode: 'SIMULATION',
+    selectedOaNo,
+    demandSourceMode,
+    runDate: runDraft.runDate || new Date().toISOString().slice(0, 10),
+    fromDate: runDraft.fromDate || mrpConfig.fromDate || '2026-10-01',
+    toDate: runDraft.toDate || mrpConfig.toDate,
+    horizonMonths: Number(runDraft.horizonMonths || mrpConfig.horizonMonths || 6),
+    consumeForecast: runDraft.consumeForecast !== false,
+    considerSafetyStock: runDraft.considerSafetyStock !== false,
+    includeQualityHold: Boolean(runDraft.includeQualityHold),
+    monthStartFreeStockRule: runDraft.monthStartFreeStockRule !== false,
+    jwConfirmedOnly: runDraft.jwConfirmedOnly !== false,
+    includePendingCeoPos: Boolean(runDraft.includePendingCeoPos),
+    includeOpenMos: runDraft.includeOpenMos !== false,
+    includeSparesDemand: runDraft.includeSparesDemand !== false,
+    applyScrapYield: runDraft.applyScrapYield !== false,
+    explodeGrossFg: Boolean(runDraft.explodeGrossFg),
+    singleLevelOnly: runDraft.bomExplosionLevel === 'SINGLE',
+    leadTimeBufferDays: Number(runDraft.leadTimeBufferDays ?? 0),
+    planningTimeFenceDays: Number(runDraft.planningTimeFenceDays ?? mrpConfig.planningTimeFenceDays ?? 10),
+    dampenerQty: Number(runDraft.dampenerQty ?? 0),
+    dampenerDays: Number(runDraft.dampenerDays ?? 0),
+    notes: runDraft.notes || ''
+  }), [selectedOaNo, demandSourceMode, runDraft, mrpConfig]);
   const liveCalcOutput = useMemo(() => {
     if (simulationOutput) return simulationOutput;
-    return runSiemeMrpEngine(store, { runMode: 'SIMULATION', selectedOaNo });
+    return runSiemeMrpEngine(store, liveRunOverrides);
   }, [
     simulationOutput,
-    selectedOaNo,
+    liveRunOverrides,
     store.items,
     store.boms,
     store.salesOrders,
@@ -202,6 +228,18 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
   const [auditSearch, setAuditSearch] = useState('');
   const [runScheduleSearch, setRunScheduleSearch] = useState('');
   const [runShortageOnly, setRunShortageOnly] = useState(false);
+  const [showAdvancedRules, setShowAdvancedRules] = useState(false);
+  const [expandedFgRows, setExpandedFgRows] = useState({});
+  const [selectedProposalIds, setSelectedProposalIds] = useState([]);
+  const [sortUrgentProposals, setSortUrgentProposals] = useState(true);
+  const [compareFilter, setCompareFilter] = useState('CHANGES');
+  const [reportCategory, setReportCategory] = useState('ACTION');
+  const [reportSearch, setReportSearch] = useState('');
+  const [reportShortageOnly, setReportShortageOnly] = useState(false);
+  const [alertsSearch, setAlertsSearch] = useState('');
+  const [alertsView, setAlertsView] = useState('ALL');
+  const [resolvingEx, setResolvingEx] = useState(null);
+  const [resolveNote, setResolveNote] = useState('');
   const [tablePages, setTablePages] = useState({});
   const [expandedFlowStage, setExpandedFlowStage] = useState(null);
   const getTablePage = (key) => tablePages[key] || 1;
@@ -242,10 +280,22 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
   const activeMessages = (store.mrpActionMessages && store.mrpActionMessages.length > 0)
     ? store.mrpActionMessages
     : liveCalcOutput.actionMessages;
-  const activeDateSchedule = (store.mrpDateSchedule && store.mrpDateSchedule.length > 0 && !simulationOutput && selectedOaNo === 'ALL')
+  const hasLiveDraftOverride = Boolean(
+    simulationOutput ||
+    selectedOaNo !== 'ALL' ||
+    demandSourceMode !== 'COMBINED' ||
+    runDraft.includePendingCeoPos ||
+    runDraft.includeQualityHold ||
+    runDraft.includeOpenMos === false ||
+    runDraft.includeSparesDemand === false ||
+    runDraft.applyScrapYield === false ||
+    (runDraft.fromDate && runDraft.fromDate !== mrpConfig.fromDate) ||
+    (runDraft.horizonMonths && Number(runDraft.horizonMonths) !== Number(mrpConfig.horizonMonths))
+  );
+  const activeDateSchedule = (store.mrpDateSchedule && store.mrpDateSchedule.length > 0 && !hasLiveDraftOverride)
     ? store.mrpDateSchedule
     : (liveCalcOutput.mrpDateSchedule || []);
-  const activeItemSummaries = (store.mrpItemSummaries && store.mrpItemSummaries.length > 0 && !simulationOutput && selectedOaNo === 'ALL')
+  const activeItemSummaries = (store.mrpItemSummaries && store.mrpItemSummaries.length > 0 && !hasLiveDraftOverride)
     ? store.mrpItemSummaries
     : (liveCalcOutput.mrpItemSummaries || []);
 
@@ -259,6 +309,7 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
       const overrides = {
         ...runDraft,
         selectedOaNo,
+        demandSourceMode,
         ...(modeOverride ? { runMode: modeOverride } : {})
       };
       const out = store.executeMrpRun(overrides);
@@ -700,11 +751,25 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
               )}
             </div>
 
-            {/* Sales OA Selector & Auto-Fetch from Sales Portal (Before Running MRP) */}
+            {/* Sales OA Selector & Auto-Fetch (ONLY CEO-Approved OAs) + Demand Source Mode */}
             {(() => {
-              const activeOas = (store.salesOrders || []).filter(
-                (so) => !['CANCELLED', 'REJECTED'].includes(String(so.status || '').toUpperCase())
-              );
+              const isCeoApprovedSo = (so) => {
+                const st = String(so.status || '').toUpperCase();
+                return ['CONFIRMED', 'APPROVED', 'PARTIALLY DISPATCHED', 'COMPLETED', 'OPEN'].includes(st) ||
+                  String(so.oa_status || '').toUpperCase().includes('ACKNOWLEDGED');
+              };
+              const fmtDate = (iso) => {
+                if (!iso) return '—';
+                const d = new Date(iso);
+                return Number.isNaN(d.getTime()) ? String(iso).slice(0, 10) : d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+              };
+              const activeOas = (store.salesOrders || []).filter(isCeoApprovedSo);
+              const pendingCeoOaCount = (store.salesOrders || []).filter((so) => ['DRAFT', 'PENDING_APPROVAL', 'PENDING APPROVAL'].includes(String(so.status || '').toUpperCase())).length;
+              const pendingCeoFcCount = [...new Set(
+                (store.oaForecasts || [])
+                  .filter((f) => String(f.approvalStatus || f.status || '').toUpperCase() === 'PENDING_CEO_APPROVAL')
+                  .map((f) => f.oaNo)
+              )].length;
               const selectedSo = selectedOaNo !== 'ALL'
                 ? activeOas.find((so) => String(so.oa_no || so.oaNumber || so.so_no || '').toUpperCase() === String(selectedOaNo).toUpperCase())
                 : null;
@@ -715,78 +780,96 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
               const selNetFgNeeded = Math.max(0, selOaQty - selFgOkst);
               const selOaDates = selectedSo
                 ? (store.oaForecasts || [])
-                    .filter((f) => String(f.oaNo || '').toUpperCase() === String(selectedSo.oa_no || selectedSo.so_no || '').toUpperCase())
+                    .filter((f) => String(f.oaNo || '').toUpperCase() === String(selectedSo.oa_no || selectedSo.so_no || '').toUpperCase() && String(f.approvalStatus || f.status || '').toUpperCase() === 'APPROVED')
                     .sort((a, b) => String(a.date).localeCompare(String(b.date)))
                 : [];
               return (
-                <div className="p-4 rounded-2xl bg-gradient-to-r from-purple-50/90 via-indigo-50/70 to-white border border-purple-200 space-y-3">
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 items-end">
-                    <label className="space-y-1 block text-xs">
-                      <span className="font-extrabold text-purple-950 uppercase tracking-wider text-[10px] block">
-                        1. Select Sales OA (Auto-Fetch from Sales Portal)
+                <div className="p-4 rounded-2xl bg-white border border-gray-200 space-y-3 shadow-2xs">
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3 items-end">
+                    <label className="space-y-1 block text-xs md:col-span-2">
+                      <span className="font-extrabold text-gray-800 uppercase tracking-wider text-[10px] block">
+                        1. Select CEO-Approved Sales OA (Unapproved OAs Hidden)
                       </span>
                       <select
-                        value={selectedOaNo}
+                        value={selectedSo ? selectedOaNo : 'ALL'}
                         onChange={(e) => {
                           setSelectedOaNo(e.target.value);
                           setSimulationOutput(null);
                           setTablePage('mrpDateSchedule', 1);
                         }}
-                        className="w-full px-3 py-2.5 rounded-xl border border-purple-300 bg-white font-bold text-gray-900"
+                        className="w-full px-3 py-2.5 rounded-xl border border-gray-300 bg-white font-bold text-gray-900"
                       >
-                        <option value="ALL">All Active Sales OAs &amp; 3-Month Forecasts ({activeOas.length} OAs)</option>
+                        <option value="ALL">All CEO-Approved Sales OAs &amp; Forecasts ({activeOas.length} Approved OAs)</option>
                         {activeOas.map((so) => {
                           const oaRef = so.oa_no || so.oaNumber || so.so_no;
                           const fgCode = so.item_code || so.productCode || 'FT-1530-ASM';
                           const qty = so.orderedQuantity || so.qty || 0;
+                          const aprDate = fmtDate(so.approved_at || so.forecastApprovedAt || so.oa_date);
                           return (
                             <option key={so.so_no || so.id} value={oaRef}>
-                              {oaRef} · {so.customerName || so.customer_name} · {fgCode} ({qty} Nos) · {so.oa_status || so.status}
+                              {oaRef} · {so.customerName || so.customer_name} · {fgCode} ({qty} Nos) · CEO Approved {aprDate}
                             </option>
                           );
                         })}
                       </select>
                     </label>
 
-                    <div className="text-xs text-purple-900 bg-white/80 rounded-xl border border-purple-200 px-3.5 py-2.5 flex items-center justify-between gap-3">
-                      <div>
-                        <span className="text-[10px] font-bold uppercase text-purple-600 block">Selected Scope</span>
-                        <span className="font-extrabold">
-                          {selectedSo ? `${selectedSo.oa_no || selectedSo.so_no} (${selectedSo.customerName})` : 'All Active OAs + 3-Month Forecasts'}
-                        </span>
-                      </div>
-                      <span className="px-2.5 py-1 rounded-full bg-purple-100 text-purple-800 font-bold text-[11px]">
-                        3-Month Horizon
+                    <label className="space-y-1 block text-xs">
+                      <span className="font-extrabold text-gray-800 uppercase tracking-wider text-[10px] block">
+                        2. Demand Source Mode
                       </span>
-                    </div>
+                      <select
+                        value={demandSourceMode}
+                        onChange={(e) => {
+                          setDemandSourceMode(e.target.value);
+                          setSimulationOutput(null);
+                          setTablePage('mrpDateSchedule', 1);
+                        }}
+                        className="w-full px-3 py-2.5 rounded-xl border border-gray-300 bg-white font-bold text-gray-900"
+                      >
+                        <option value="COMBINED">Combined (OA + Approved Forecast)</option>
+                        <option value="CONFIRMED_OA_ONLY">Confirmed OA Only</option>
+                        <option value="APPROVED_FORECAST_ONLY">Approved Forecast Only</option>
+                      </select>
+                    </label>
                   </div>
 
+                  {(pendingCeoOaCount > 0 || pendingCeoFcCount > 0) && (
+                    <div className="px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-900 font-semibold">
+                      CEO Gate Active: {pendingCeoOaCount} Sales OA(s) and {pendingCeoFcCount} Forecast Projection(s) are awaiting CEO approval and are excluded from this MRP run.
+                    </div>
+                  )}
+
                   {selectedSo && (
-                    <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 pt-1">
-                      <div className="p-2.5 rounded-xl bg-white border border-indigo-100">
+                    <div className="grid grid-cols-2 sm:grid-cols-6 gap-2.5 pt-1">
+                      <div className="p-2.5 rounded-xl bg-white border border-emerald-200">
+                        <span className="text-[10px] font-bold uppercase text-emerald-700 block">CEO Sign-Off</span>
+                        <span className="font-bold text-emerald-800 text-[11px] block">CEO Approved</span>
+                        <span className="text-[10px] font-mono text-gray-600 block">
+                          {fmtDate(selectedSo.approved_at || selectedSo.forecastApprovedAt || selectedSo.oa_date)}
+                        </span>
+                      </div>
+                      <div className="p-2.5 rounded-xl bg-white border border-gray-200">
                         <span className="text-[10px] font-bold uppercase text-gray-400 block">FG Item</span>
                         <span className="font-mono font-extrabold text-purple-800 text-xs">{selFgCode}</span>
                         <span className="text-[11px] text-gray-600 block truncate">{selectedSo.productModel || selFgItem?.name}</span>
                       </div>
-                      <div className="p-2.5 rounded-xl bg-white border border-indigo-100">
+                      <div className="p-2.5 rounded-xl bg-white border border-gray-200">
                         <span className="text-[10px] font-bold uppercase text-gray-400 block">OA Ordered Qty</span>
                         <span className="font-mono font-extrabold text-gray-900 text-sm">{formatNum(selOaQty)} Nos</span>
-                        <span className="text-[10px] text-gray-500 block">{selectedSo.oa_status || selectedSo.status}</span>
                       </div>
                       <div className="p-2.5 rounded-xl bg-white border border-emerald-200">
-                        <span className="text-[10px] font-bold uppercase text-emerald-700 block">FG OKST Stock</span>
+                        <span className="text-[10px] font-bold uppercase text-emerald-700 block">Current FG Stock</span>
                         <span className="font-mono font-extrabold text-emerald-800 text-sm">{formatNum(selFgOkst)} Nos</span>
-                        <span className="text-[10px] text-emerald-700 block">Available in Stores</span>
                       </div>
                       <div className="p-2.5 rounded-xl bg-white border border-rose-200">
-                        <span className="text-[10px] font-bold uppercase text-rose-700 block">Net FG Needed</span>
+                        <span className="text-[10px] font-bold uppercase text-rose-700 block">Net FG Build</span>
                         <span className={`font-mono font-extrabold text-sm ${selNetFgNeeded > 0 ? 'text-rose-700' : 'text-emerald-700'}`}>
                           {formatNum(selNetFgNeeded)} Nos
                         </span>
-                        <span className="text-[10px] text-gray-500 block">OA Qty − FG OKST</span>
                       </div>
-                      <div className="p-2.5 rounded-xl bg-white border border-indigo-100">
-                        <span className="text-[10px] font-bold uppercase text-indigo-700 block">Sales Delivery Dates</span>
+                      <div className="p-2.5 rounded-xl bg-white border border-gray-200">
+                        <span className="text-[10px] font-bold uppercase text-indigo-700 block">Approved Dates</span>
                         <span className="font-mono font-bold text-indigo-900 text-[11px] block">
                           {selOaDates.length > 0
                             ? selOaDates.map((d) => `${d.date} (${d.qty})`).join(', ')
@@ -799,188 +882,364 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
               );
             })()}
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs">
-              <label className="space-y-1 block">
-                <span className="font-bold text-gray-600">Execution Mode</span>
-                <select
-                  value={runDraft.runMode || 'FULL'}
-                  onChange={(e) => setRunDraft({ ...runDraft, runMode: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl border border-gray-300 bg-white font-semibold"
-                >
-                  <option value="FULL">Full MRP Run (All Eligible Items)</option>
-                  <option value="REGENERATIVE">Regenerative MRP (Replan All)</option>
-                  <option value="NET_CHANGE">Net Change (Changed Items Only)</option>
-                  <option value="SELECTIVE">Selective MRP (Single Item)</option>
-                  <option value="SIMULATION">Simulation / What-If (No Writes)</option>
-                  <option value="EMERGENCY">Emergency MRP (Urgent Replan)</option>
-                </select>
-              </label>
-
-              <label className="space-y-1 block">
-                <span className="font-bold text-gray-600">
-                  Selective Scope Item {runDraft.runMode === 'SELECTIVE' ? <span className="text-purple-700">* (Required)</span> : ''}
-                </span>
-                <select
-                  value={runDraft.selectiveItem || ''}
-                  onChange={(e) => setRunDraft({ ...runDraft, selectiveItem: e.target.value || null })}
-                  className={`w-full px-3 py-2 rounded-xl border font-semibold ${
-                    runDraft.runMode === 'SELECTIVE' ? 'border-purple-400 bg-purple-50/40' : 'border-gray-300 bg-white'
-                  }`}
-                >
-                  <option value="">All Eligible Items</option>
-                  {items.map((it) => (
-                    <option key={it.code} value={it.code}>
-                      {it.code} — {it.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <label className="space-y-1 block">
-                <span className="font-bold text-gray-600">Planning Horizon (Months)</span>
-                <select
-                  value={String(runDraft.horizonMonths || 6)}
-                  onChange={(e) => {
-                    const hm = Number(e.target.value);
-                    setRunDraft({ ...runDraft, horizonMonths: hm, toDate: computeToDate(runDraft.fromDate || '2026-10-01', hm) });
-                  }}
-                  className="w-full px-3 py-2 rounded-xl border border-gray-300 bg-white font-semibold"
-                >
-                  <option value="3">3 Months</option>
-                  <option value="4">4 Months</option>
-                  <option value="5">5 Months</option>
-                  <option value="6">6 Months (Default)</option>
-                </select>
-              </label>
-
-              <label className="space-y-1 block">
-                <span className="font-bold text-gray-600">Horizon From → To Date</span>
-                <div className="flex items-center gap-1.5">
-                  <input
-                    type="date"
-                    value={runDraft.fromDate || '2026-10-01'}
-                    onChange={(e) => setRunDraft({ ...runDraft, fromDate: e.target.value, toDate: computeToDate(e.target.value, runDraft.horizonMonths || 6) })}
-                    className="w-full px-2.5 py-2 rounded-xl border border-gray-300 bg-white font-semibold"
-                  />
-                  <span className="px-2 py-2 rounded-xl bg-gray-100 text-gray-700 font-mono text-[11px] shrink-0">
-                    → {runDraft.toDate || computeToDate(runDraft.fromDate || '2026-10-01', runDraft.horizonMonths || 6)}
-                  </span>
+            {/* Section A: Dates & Horizon (Properly aligned 4-column grid) */}
+            <div className="space-y-4">
+              <div className="p-4 rounded-2xl bg-white border border-gray-200 space-y-3">
+                <div className="text-[10px] font-extrabold uppercase tracking-wider text-gray-500">
+                  Planning Dates &amp; Horizon
                 </div>
-              </label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 text-xs items-end">
+                  <label className="space-y-1.5 block">
+                    <span className="font-bold text-gray-700 block">Run / As-Of Date</span>
+                    <input
+                      type="date"
+                      value={runDraft.runDate || new Date().toISOString().slice(0, 10)}
+                      onChange={(e) => setRunDraft({ ...runDraft, runDate: e.target.value })}
+                      className="w-full h-[38px] px-3 rounded-xl border border-gray-300 bg-white font-semibold tabular-nums focus:outline-none focus:ring-2 focus:ring-purple-500/30 focus:border-purple-500"
+                    />
+                  </label>
 
-              <label className="space-y-1 block">
-                <span className="font-bold text-gray-600">Plant</span>
-                <select
-                  value={runDraft.plant || 'Bangalore Plant'}
-                  onChange={(e) => setRunDraft({ ...runDraft, plant: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl border border-gray-300 bg-white font-semibold"
-                >
-                  {[...new Set([runDraft.plant || 'Bangalore Plant', ...(mrpConfig.allowedPlants || ['Bangalore Plant', 'Coimbatore Plant'])])].map((pl) => (
-                    <option key={pl} value={pl}>{pl}</option>
-                  ))}
-                </select>
-              </label>
+                  <label className="space-y-1.5 block">
+                    <span className="font-bold text-gray-700 block">Horizon From Date</span>
+                    <input
+                      type="date"
+                      value={runDraft.fromDate || '2026-10-01'}
+                      onChange={(e) => setRunDraft({ ...runDraft, fromDate: e.target.value, toDate: computeToDate(e.target.value, runDraft.horizonMonths || 6) })}
+                      className="w-full h-[38px] px-3 rounded-xl border border-gray-300 bg-white font-semibold tabular-nums focus:outline-none focus:ring-2 focus:ring-purple-500/30 focus:border-purple-500"
+                    />
+                  </label>
 
-              <label className="space-y-1 block">
-                <span className="font-bold text-gray-600">Warehouse</span>
-                <select
-                  value={runDraft.warehouse || 'WH-BLR-01'}
-                  onChange={(e) => setRunDraft({ ...runDraft, warehouse: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl border border-gray-300 bg-white font-semibold"
-                >
-                  {[...new Set([runDraft.warehouse || 'WH-BLR-01', ...(mrpConfig.allowedWarehouses || ['WH-BLR-01', 'WH-CBE-01'])])].map((wh) => (
-                    <option key={wh} value={wh}>{wh}</option>
-                  ))}
-                </select>
-              </label>
+                  <label className="space-y-1.5 block">
+                    <span className="font-bold text-gray-700 block">Horizon To Date</span>
+                    <input
+                      type="date"
+                      readOnly
+                      value={runDraft.toDate || computeToDate(runDraft.fromDate || '2026-10-01', runDraft.horizonMonths || 6)}
+                      className="w-full h-[38px] px-3 rounded-xl border border-gray-200 bg-gray-50 text-gray-700 font-semibold tabular-nums cursor-default"
+                    />
+                  </label>
 
-              <label className="space-y-1 block">
-                <span className="font-bold text-gray-600">Forecast Consumption</span>
-                <select
-                  value={runDraft.consumeForecast ? 'YES' : 'NO'}
-                  onChange={(e) => setRunDraft({ ...runDraft, consumeForecast: e.target.value === 'YES' })}
-                  className="w-full px-3 py-2 rounded-xl border border-gray-300 bg-white font-semibold"
-                >
-                  <option value="YES">Yes (Prevent Double Counting)</option>
-                  <option value="NO">No (Combine Forecast + SO)</option>
-                </select>
-              </label>
+                  <label className="space-y-1.5 block">
+                    <span className="font-bold text-gray-700 block">Planning Horizon (Months)</span>
+                    <select
+                      value={String(runDraft.horizonMonths || 6)}
+                      onChange={(e) => {
+                        const hm = Number(e.target.value);
+                        setRunDraft({ ...runDraft, horizonMonths: hm, toDate: computeToDate(runDraft.fromDate || '2026-10-01', hm) });
+                      }}
+                      className="w-full h-[38px] px-3 rounded-xl border border-gray-300 bg-white font-semibold focus:outline-none focus:ring-2 focus:ring-purple-500/30 focus:border-purple-500"
+                    >
+                      <option value="3">3 Months</option>
+                      <option value="4">4 Months</option>
+                      <option value="5">5 Months</option>
+                      <option value="6">6 Months (Default)</option>
+                    </select>
+                  </label>
+                </div>
+              </div>
 
-              {runDraft.consumeForecast && (
-                <label className="space-y-1 block">
-                  <span className="font-bold text-purple-800">Consumption Mode</span>
+              {/* Section B: Execution Scope, Supply Rules & Buffers */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 text-xs items-end">
+                <label className="space-y-1.5 block">
+                  <span className="font-bold text-gray-600 block">Execution Mode</span>
                   <select
-                    value={runDraft.forecastConsumptionMode || 'BACKWARD_FORWARD'}
-                    onChange={(e) => setRunDraft({ ...runDraft, forecastConsumptionMode: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl border border-purple-300 bg-purple-50/30 font-semibold"
+                    value={runDraft.runMode || 'FULL'}
+                    onChange={(e) => setRunDraft({ ...runDraft, runMode: e.target.value })}
+                    className="w-full h-[38px] px-3 rounded-xl border border-gray-300 bg-white font-semibold"
                   >
-                    <option value="BACKWARD_FORWARD">Backward then Forward</option>
-                    <option value="BACKWARD">Backward Only</option>
-                    <option value="FORWARD">Forward Only</option>
-                    <option value="PERIOD">Same Period Only</option>
+                    <option value="FULL">Full MRP Run (All Eligible Items)</option>
+                    <option value="REGENERATIVE">Regenerative MRP (Replan All)</option>
+                    <option value="NET_CHANGE">Net Change (Changed Items Only)</option>
+                    <option value="SELECTIVE">Selective MRP (Single Item)</option>
+                    <option value="SIMULATION">Simulation / What-If (No Writes)</option>
+                    <option value="EMERGENCY">Emergency MRP (Urgent Replan)</option>
                   </select>
                 </label>
-              )}
 
-              <label className="space-y-1 block">
-                <span className="font-bold text-gray-600">Creation Indicator</span>
-                <select
-                  value={runDraft.creationIndicator || 'PLANNED_ORDERS_ONLY'}
-                  onChange={(e) => setRunDraft({ ...runDraft, creationIndicator: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl border border-gray-300 bg-white font-semibold"
+                <label className="space-y-1.5 block">
+                  <span className="font-bold text-gray-600 block">
+                    Selective Scope Item {runDraft.runMode === 'SELECTIVE' ? <span className="text-purple-700">* (Required)</span> : ''}
+                  </span>
+                  <select
+                    value={runDraft.selectiveItem || ''}
+                    onChange={(e) => setRunDraft({ ...runDraft, selectiveItem: e.target.value || null })}
+                    className={`w-full h-[38px] px-3 rounded-xl border font-semibold ${
+                      runDraft.runMode === 'SELECTIVE' ? 'border-purple-400 bg-purple-50/40' : 'border-gray-300 bg-white'
+                    }`}
+                  >
+                    <option value="">All Eligible Items</option>
+                    {items.map((it) => (
+                      <option key={it.code} value={it.code}>
+                        {it.code} — {it.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <label className="space-y-1.5 block">
+                  <span className="font-bold text-gray-600 block">Plant</span>
+                  <select
+                    value={runDraft.plant || 'Bangalore Plant'}
+                    onChange={(e) => setRunDraft({ ...runDraft, plant: e.target.value })}
+                    className="w-full h-[38px] px-3 rounded-xl border border-gray-300 bg-white font-semibold"
+                  >
+                    {[...new Set([runDraft.plant || 'Bangalore Plant', ...(mrpConfig.allowedPlants || ['Bangalore Plant', 'Coimbatore Plant'])])].map((pl) => (
+                      <option key={pl} value={pl}>{pl}</option>
+                    ))}
+                  </select>
+                </label>
+
+                <label className="space-y-1.5 block">
+                  <span className="font-bold text-gray-600 block">Warehouse</span>
+                  <select
+                    value={runDraft.warehouse || 'WH-BLR-01'}
+                    onChange={(e) => setRunDraft({ ...runDraft, warehouse: e.target.value })}
+                    className="w-full h-[38px] px-3 rounded-xl border border-gray-300 bg-white font-semibold"
+                  >
+                    {[...new Set([runDraft.warehouse || 'WH-BLR-01', ...(mrpConfig.allowedWarehouses || ['WH-BLR-01', 'WH-CBE-01'])])].map((wh) => (
+                      <option key={wh} value={wh}>{wh}</option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+
+              {/* Collapsible Advanced Planning Rules Drawer (Keeps main screen simple & uncluttered) */}
+              <div className="rounded-2xl border border-gray-200 bg-white overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => setShowAdvancedRules((v) => !v)}
+                  className="w-full px-4 py-2.5 flex items-center justify-between text-xs font-extrabold text-gray-700 hover:bg-gray-50 cursor-pointer"
                 >
-                  <option value="PLANNED_ORDERS_ONLY">Planned Orders (Approval Required)</option>
-                  <option value="PR_ONLY">Purchase Requisition Proposals</option>
-                  <option value="PR_OPENING_PERIOD">PR in Opening Period</option>
-                </select>
-              </label>
+                  <span className="flex items-center gap-2">
+                    <span>Advanced Planning Rules</span>
+                    <span className="px-2 py-0.5 rounded-full bg-gray-100 text-gray-600 text-[10px] font-bold">
+                      {runDraft.includeQualityHold ? 'IQC Hold: ON' : 'IQC Hold: OFF'} · {runDraft.includePendingCeoPos ? 'Pending CEO PO: ON' : 'Pending CEO PO: OFF'} · Fence: {runDraft.planningTimeFenceDays ?? 10}d
+                    </span>
+                  </span>
+                  <span className="text-[11px] font-bold text-purple-700">
+                    {showAdvancedRules ? 'Hide ▲' : 'Configure ▼'}
+                  </span>
+                </button>
+                {showAdvancedRules && (
+                  <div className="p-4 border-t border-gray-200 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 text-xs items-end bg-white">
+                    <label className="space-y-1.5 block">
+                      <span className="font-bold text-gray-600 block">BOM Explosion Level</span>
+                      <select
+                        value={runDraft.bomExplosionLevel || 'MULTI'}
+                        onChange={(e) => setRunDraft({ ...runDraft, bomExplosionLevel: e.target.value })}
+                        className="w-full h-[38px] px-3 rounded-xl border border-gray-300 bg-white font-semibold"
+                      >
+                        <option value="MULTI">Multi-Level Full Explosion (Default)</option>
+                        <option value="SINGLE">Single-Level Only</option>
+                      </select>
+                    </label>
 
-              <label className="space-y-1 block">
-                <span className="font-bold text-gray-600">Safety Stock Consideration</span>
-                <select
-                  value={runDraft.considerSafetyStock ? 'YES' : 'NO'}
-                  onChange={(e) => setRunDraft({ ...runDraft, considerSafetyStock: e.target.value === 'YES' })}
-                  className="w-full px-3 py-2 rounded-xl border border-gray-300 bg-white font-semibold"
-                >
-                  <option value="YES">Yes (Enforce Safety Buffer)</option>
-                  <option value="NO">No</option>
-                </select>
-              </label>
+                    <label className="space-y-1.5 block">
+                      <span className="font-bold text-gray-600 block">FG Child Explosion Rule</span>
+                      <select
+                        value={runDraft.explodeGrossFg ? 'GROSS' : 'NET_FG'}
+                        onChange={(e) => setRunDraft({ ...runDraft, explodeGrossFg: e.target.value === 'GROSS' })}
+                        className="w-full h-[38px] px-3 rounded-xl border border-gray-300 bg-white font-semibold"
+                      >
+                        <option value="NET_FG">Net FG OKST First (Recommended)</option>
+                        <option value="GROSS">Explode Gross FG Demand</option>
+                      </select>
+                    </label>
 
-              <label className="space-y-1 block">
-                <span className="font-bold text-gray-600">Include Quality-Hold Stock</span>
-                <select
-                  value={runDraft.includeQualityHold ? 'YES' : 'NO'}
-                  onChange={(e) => setRunDraft({ ...runDraft, includeQualityHold: e.target.value === 'YES' })}
-                  className="w-full px-3 py-2 rounded-xl border border-gray-300 bg-white font-semibold"
-                >
-                  <option value="NO">No (BR-011: Exclude Until IQC Release)</option>
-                  <option value="YES">Yes (What-If Only)</option>
-                </select>
-              </label>
+                    <label className="space-y-1.5 block">
+                      <span className="font-bold text-gray-600 block">Forecast Consumption</span>
+                      <select
+                        value={runDraft.consumeForecast ? 'YES' : 'NO'}
+                        onChange={(e) => setRunDraft({ ...runDraft, consumeForecast: e.target.value === 'YES' })}
+                        className="w-full h-[38px] px-3 rounded-xl border border-gray-300 bg-white font-semibold"
+                      >
+                        <option value="YES">Yes (Prevent Double Counting)</option>
+                        <option value="NO">No (Combine Forecast + SO)</option>
+                      </select>
+                    </label>
 
-              <label className="space-y-1 block">
-                <span className="font-bold text-gray-600">Month-Start Free Stock Rule</span>
-                <select
-                  value={runDraft.monthStartFreeStockRule ? 'YES' : 'NO'}
-                  onChange={(e) => setRunDraft({ ...runDraft, monthStartFreeStockRule: e.target.value === 'YES' })}
-                  className="w-full px-3 py-2 rounded-xl border border-gray-300 bg-white font-semibold"
-                >
-                  <option value="YES">Yes (Flowtech Free Stock Start)</option>
-                  <option value="NO">No (Deduct MO Reservations)</option>
-                </select>
-              </label>
+                    {runDraft.consumeForecast && (
+                      <label className="space-y-1.5 block">
+                        <span className="font-bold text-purple-800 block">Consumption Mode</span>
+                        <select
+                          value={runDraft.forecastConsumptionMode || 'BACKWARD_FORWARD'}
+                          onChange={(e) => setRunDraft({ ...runDraft, forecastConsumptionMode: e.target.value })}
+                          className="w-full h-[38px] px-3 rounded-xl border border-purple-300 bg-purple-50/30 font-semibold"
+                        >
+                          <option value="BACKWARD_FORWARD">Backward then Forward</option>
+                          <option value="BACKWARD">Backward Only</option>
+                          <option value="FORWARD">Forward Only</option>
+                          <option value="PERIOD">Same Period Only</option>
+                        </select>
+                      </label>
+                    )}
 
-              <label className="space-y-1 block">
-                <span className="font-bold text-gray-600">Dampener Qty Threshold</span>
-                <input
-                  type="number"
-                  min="0"
-                  value={runDraft.dampenerQty ?? 0}
-                  onChange={(e) => setRunDraft({ ...runDraft, dampenerQty: Number(e.target.value || 0) })}
-                  className="w-full px-3 py-2 rounded-xl border border-gray-300 bg-white font-semibold"
-                />
-              </label>
+                    <label className="space-y-1.5 block">
+                      <span className="font-bold text-gray-600 block">Creation Indicator</span>
+                      <select
+                        value={runDraft.creationIndicator || 'PLANNED_ORDERS_ONLY'}
+                        onChange={(e) => setRunDraft({ ...runDraft, creationIndicator: e.target.value })}
+                        className="w-full h-[38px] px-3 rounded-xl border border-gray-300 bg-white font-semibold"
+                      >
+                        <option value="PLANNED_ORDERS_ONLY">Planned Orders (Approval Required)</option>
+                        <option value="PR_ONLY">Direct PO Proposals (CEO Approval Required)</option>
+                        <option value="PR_OPENING_PERIOD">Direct PO in Opening Period</option>
+                      </select>
+                    </label>
+
+                    <label className="space-y-1.5 block">
+                      <span className="font-bold text-gray-600 block">Safety Stock Consideration</span>
+                      <select
+                        value={runDraft.considerSafetyStock ? 'YES' : 'NO'}
+                        onChange={(e) => setRunDraft({ ...runDraft, considerSafetyStock: e.target.value === 'YES' })}
+                        className="w-full h-[38px] px-3 rounded-xl border border-gray-300 bg-white font-semibold"
+                      >
+                        <option value="YES">Yes (Enforce Safety Buffer)</option>
+                        <option value="NO">No</option>
+                      </select>
+                    </label>
+
+                    <label className="space-y-1.5 block">
+                      <span className="font-bold text-gray-600 block">Include Quality-Hold Stock</span>
+                      <select
+                        value={runDraft.includeQualityHold ? 'YES' : 'NO'}
+                        onChange={(e) => setRunDraft({ ...runDraft, includeQualityHold: e.target.value === 'YES' })}
+                        className="w-full h-[38px] px-3 rounded-xl border border-gray-300 bg-white font-semibold"
+                      >
+                        <option value="NO">No (BR-011: Exclude Until IQC Release)</option>
+                        <option value="YES">Yes (What-If Only)</option>
+                      </select>
+                    </label>
+
+                    <label className="space-y-1.5 block">
+                      <span className="font-bold text-gray-600 block">Job-Work Receipts Rule</span>
+                      <select
+                        value={runDraft.jwConfirmedOnly === false ? 'ALL' : 'CONFIRMED_ONLY'}
+                        onChange={(e) => setRunDraft({ ...runDraft, jwConfirmedOnly: e.target.value === 'CONFIRMED_ONLY' })}
+                        className="w-full h-[38px] px-3 rounded-xl border border-gray-300 bg-white font-semibold"
+                      >
+                        <option value="CONFIRMED_ONLY">Confirmed Returns Only</option>
+                        <option value="ALL">Include Draft JW Returns</option>
+                      </select>
+                    </label>
+
+                    <label className="space-y-1.5 block">
+                      <span className="font-bold text-gray-600 block">Include Pending CEO POs</span>
+                      <select
+                        value={runDraft.includePendingCeoPos ? 'YES' : 'NO'}
+                        onChange={(e) => setRunDraft({ ...runDraft, includePendingCeoPos: e.target.value === 'YES' })}
+                        className="w-full h-[38px] px-3 rounded-xl border border-gray-300 bg-white font-semibold"
+                      >
+                        <option value="NO">No (Exclude Until CEO Approved)</option>
+                        <option value="YES">Yes (What-If Simulation Only)</option>
+                      </select>
+                    </label>
+
+                    <label className="space-y-1.5 block">
+                      <span className="font-bold text-gray-600 block">Include Open MOs</span>
+                      <select
+                        value={runDraft.includeOpenMos === false ? 'NO' : 'YES'}
+                        onChange={(e) => setRunDraft({ ...runDraft, includeOpenMos: e.target.value === 'YES' })}
+                        className="w-full h-[38px] px-3 rounded-xl border border-gray-300 bg-white font-semibold"
+                      >
+                        <option value="YES">Yes (Include Open MOs)</option>
+                        <option value="NO">No (Isolate Sales/Forecast Only)</option>
+                      </select>
+                    </label>
+
+                    <label className="space-y-1.5 block">
+                      <span className="font-bold text-gray-600 block">Include Spares / Internal Demand</span>
+                      <select
+                        value={runDraft.includeSparesDemand === false ? 'NO' : 'YES'}
+                        onChange={(e) => setRunDraft({ ...runDraft, includeSparesDemand: e.target.value === 'YES' })}
+                        className="w-full h-[38px] px-3 rounded-xl border border-gray-300 bg-white font-semibold"
+                      >
+                        <option value="YES">Yes (Include Spares &amp; Internal)</option>
+                        <option value="NO">No (Exclude)</option>
+                      </select>
+                    </label>
+
+                    <label className="space-y-1.5 block">
+                      <span className="font-bold text-gray-600 block">Apply Scrap % &amp; Yield %</span>
+                      <select
+                        value={runDraft.applyScrapYield === false ? 'NO' : 'YES'}
+                        onChange={(e) => setRunDraft({ ...runDraft, applyScrapYield: e.target.value === 'YES' })}
+                        className="w-full h-[38px] px-3 rounded-xl border border-gray-300 bg-white font-semibold"
+                      >
+                        <option value="YES">Yes (BOM Scrap &amp; Process Loss)</option>
+                        <option value="NO">No (Net BOM Qty Only)</option>
+                      </select>
+                    </label>
+
+                    <label className="space-y-1.5 block">
+                      <span className="font-bold text-gray-600 block">Month-Start Free Stock Rule</span>
+                      <select
+                        value={runDraft.monthStartFreeStockRule ? 'YES' : 'NO'}
+                        onChange={(e) => setRunDraft({ ...runDraft, monthStartFreeStockRule: e.target.value === 'YES' })}
+                        className="w-full h-[38px] px-3 rounded-xl border border-gray-300 bg-white font-semibold"
+                      >
+                        <option value="YES">Yes (Flowtech Free Stock Start)</option>
+                        <option value="NO">No (Deduct MO Reservations)</option>
+                      </select>
+                    </label>
+
+                    <label className="space-y-1.5 block">
+                      <span className="font-bold text-gray-600 block">Lead Time Buffer / Grace (Days)</span>
+                      <input
+                        type="number"
+                        min="0"
+                        value={runDraft.leadTimeBufferDays ?? 0}
+                        onChange={(e) => setRunDraft({ ...runDraft, leadTimeBufferDays: Number(e.target.value || 0) })}
+                        className="w-full h-[38px] px-3 rounded-xl border border-gray-300 bg-white font-semibold tabular-nums"
+                      />
+                    </label>
+
+                    <label className="space-y-1.5 block">
+                      <span className="font-bold text-gray-600 block">Planning Freeze Fence (Days)</span>
+                      <input
+                        type="number"
+                        min="0"
+                        value={runDraft.planningTimeFenceDays ?? 10}
+                        onChange={(e) => setRunDraft({ ...runDraft, planningTimeFenceDays: Number(e.target.value || 0) })}
+                        className="w-full h-[38px] px-3 rounded-xl border border-gray-300 bg-white font-semibold tabular-nums"
+                      />
+                    </label>
+
+                    <label className="space-y-1.5 block">
+                      <span className="font-bold text-gray-600 block">Dampener Qty Threshold</span>
+                      <input
+                        type="number"
+                        min="0"
+                        value={runDraft.dampenerQty ?? 0}
+                        onChange={(e) => setRunDraft({ ...runDraft, dampenerQty: Number(e.target.value || 0) })}
+                        className="w-full h-[38px] px-3 rounded-xl border border-gray-300 bg-white font-semibold tabular-nums"
+                      />
+                    </label>
+
+                    <label className="space-y-1.5 block">
+                      <span className="font-bold text-gray-600 block">Dampener Days (Reschedule)</span>
+                      <input
+                        type="number"
+                        min="0"
+                        value={runDraft.dampenerDays ?? 0}
+                        onChange={(e) => setRunDraft({ ...runDraft, dampenerDays: Number(e.target.value || 0) })}
+                        className="w-full h-[38px] px-3 rounded-xl border border-gray-300 bg-white font-semibold tabular-nums"
+                      />
+                    </label>
+
+                    <label className="space-y-1.5 block sm:col-span-2 lg:col-span-3">
+                      <span className="font-bold text-gray-600 block">Run Reason / Planner Notes</span>
+                      <input
+                        type="text"
+                        placeholder="e.g. Monthly Jan 2027 OA shortage review before PO release..."
+                        value={runDraft.notes || ''}
+                        onChange={(e) => setRunDraft({ ...runDraft, notes: e.target.value })}
+                        className="w-full h-[38px] px-3 rounded-xl border border-gray-300 bg-white font-medium"
+                      />
+                    </label>
+                  </div>
+                )}
+              </div>
             </div>
 
             <div className="p-3.5 rounded-2xl bg-blue-50/70 border border-blue-200 text-xs text-blue-900">
@@ -1013,19 +1272,22 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
               )}
             </div>
 
-            {/* Live Sales OA Scheduled Delivery Dates Wired to MRP */}
-            {(store.oaForecasts || []).length > 0 && (
+            {/* Live CEO-Approved Sales OA Forecast Projection Dates Wired to MRP */}
+            {(() => {
+              const approvedFc = (store.oaForecasts || []).filter((f) => String(f.approvalStatus || f.status || '').toUpperCase() === 'APPROVED');
+              if (approvedFc.length === 0) return null;
+              return (
               <div className="p-3.5 rounded-2xl bg-indigo-50/70 border border-indigo-200 space-y-2">
                 <div className="flex items-center justify-between flex-wrap gap-2">
                   <span className="text-[11px] font-extrabold uppercase tracking-wider text-indigo-900">
-                    Sales OA Scheduled Delivery Dates Wired to MRP ({(store.oaForecasts || []).length} entries)
+                    CEO-Approved Sales Forecast Projection Dates Wired to MRP ({approvedFc.length} entries)
                   </span>
                   <span className="text-[10px] font-semibold text-indigo-700">
-                    Exact dates planned by Sales automatically drive component dates &amp; shortages below
+                    Only CEO-approved projection dates drive component dates &amp; shortages below
                   </span>
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  {[...(store.oaForecasts || [])]
+                  {[...approvedFc]
                     .sort((a, b) => String(a.date).localeCompare(String(b.date)))
                     .slice(0, 8)
                     .map((fc) => (
@@ -1041,7 +1303,8 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
                     ))}
                 </div>
               </div>
-            )}
+              );
+            })()}
           </div>
 
           {/* MRP RUN RESULT: DATE-WISE REQUIREMENT, OKST STOCK, PENDING PO, SHORTAGE/EXCESS & SUGGESTIONS */}
@@ -1052,7 +1315,7 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
                   MRP Run Output — Date-Wise Requirement, OKST Stock, Pending PO &amp; Suggestions
                 </h3>
                 <p className="text-xs text-gray-500">
-                  Column 1 stacks Item No, Description &amp; live OKST Stock; remaining columns track Requirement Date, Required Qty, Pending PO, Shortage/Excess &amp; Actionable Suggestions.
+                  Item No, Description &amp; UOM, Stock Snapshot, dedicated Date, Demand Source, Required Qty, Approved PO / Supply, Shortage / Excess &amp; Actionable Suggestions — plus a 3-Month Summary row per item.
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -1084,11 +1347,19 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
                       activeDateSchedule.map((r) => ({
                         'Item No': r.itemCode,
                         Description: r.itemName,
-                        'OKST Stock': `${r.okstStock} ${r.uom}`,
+                        UOM: r.uom,
+                        Route: r.procurementType,
+                        'OKST Stock': r.okstStock,
+                        'IQC Hold': r.iqcHoldStock || 0,
+                        'Reserved': r.reservedStock || 0,
+                        'At Subcontractor': r.jobWorkerStock || 0,
                         Date: r.requiredDate,
+                        'Demand Type': r.demandKind || 'Confirm Order (OA)',
                         'Required Qty': r.requiredQty,
-                        'Pending PO': r.pendingPoQty,
+                        'Approved Open PO': r.pendingPoQty,
+                        'Pending CEO PO': r.pendingCeoPoQty || 0,
                         'Shortage / Excess': r.shortageQty > 0 ? `Shortage -${r.shortageQty}` : `Excess +${r.excessQty}`,
+                        'Release By': r.releaseDate || '',
                         Suggestions: r.suggestion
                       })),
                       `MRP_Date_Requirements_${new Date().toISOString().slice(0, 10)}`
@@ -1135,105 +1406,170 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
               const pageInfo = paginateList(itemGroups, getTablePage('mrpDateSchedule'), 6);
               return (
                 <>
-                  <div className="overflow-x-auto border border-gray-100 rounded-2xl">
-                    <table className="w-full text-xs text-left border-collapse">
-                      <thead className="bg-gray-50 border-b border-gray-200 text-gray-600 uppercase text-[10px] tracking-wider">
+                  <div className="overflow-x-auto bg-white border border-gray-200 rounded-2xl">
+                    <table className="w-full text-xs text-left border-collapse bg-white">
+                      <thead className="bg-white border-b-2 border-gray-200 text-gray-600 uppercase text-[10px] tracking-wider">
                         <tr>
-                          <th className="py-3 px-4 font-bold min-w-[240px]">Item No / Description / OKST Stock</th>
-                          <th className="py-3 px-3 font-bold min-w-[145px]">Date &amp; Source</th>
-                          <th className="py-3 px-3 text-right font-bold">Required Qty</th>
-                          <th className="py-3 px-3 text-right font-bold">Pending PO</th>
-                          <th className="py-3 px-3 text-center font-bold">Shortage / Excess</th>
-                          <th className="py-3 px-4 font-bold min-w-[260px]">Suggestions</th>
+                          <th className="py-3 px-4 font-bold min-w-[215px]">Item No / Description / UOM</th>
+                          <th className="py-3 px-3 font-bold min-w-[145px]">Stock Snapshot</th>
+                          <th className="py-3 px-3 font-bold min-w-[118px] whitespace-nowrap">Date</th>
+                          <th className="py-3 px-3 font-bold min-w-[140px]">Demand Source</th>
+                          <th className="py-3 px-3 text-right font-bold whitespace-nowrap min-w-[105px]">Required Qty</th>
+                          <th className="py-3 px-3 text-right font-bold min-w-[155px]">Approved PO / Supply</th>
+                          <th className="py-3 px-3 text-center font-bold min-w-[140px]">Shortage / Excess</th>
+                          <th className="py-3 px-4 font-bold min-w-[240px]">Release Date &amp; Action</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-gray-100">
+                      <tbody className="divide-y divide-gray-200 bg-white">
                         {pageInfo.items.length === 0 ? (
-                          <tr>
-                            <td colSpan={6} className="py-10 text-center text-gray-400">
-                              No MRP date requirements match the filter. Select an OA and click Execute SIEME BEE MRP above.
+                          <tr className="bg-white">
+                            <td colSpan={8} className="py-10 text-center text-gray-400">
+                              No MRP requirements match the filter. Select a CEO-approved OA and click Execute SIEME BEE MRP above.
                             </td>
                           </tr>
                         ) : (
                           pageInfo.items.map((grp) => (
                             <React.Fragment key={grp.itemCode}>
                               {grp.rows.map((r) => (
-                                <tr key={r.id} className="hover:bg-purple-50/30 transition-colors">
-                                  {/* Col 1: 3 stacked rows: Item No, Description, OKST Stock */}
-                                  <td className="py-3 px-4 align-top">
+                                <tr key={r.id} className="bg-white hover:bg-gray-50 transition-colors">
+                                  {/* Col 1: Item No, Description, UOM & Route */}
+                                  <td className="py-3 px-4 align-top bg-white">
                                     <div className="space-y-1">
-                                      <div className="font-mono font-extrabold text-purple-800 text-xs leading-tight flex items-center gap-1.5">
+                                      <div className="font-mono font-extrabold text-gray-900 text-xs leading-tight flex items-center gap-1.5 flex-wrap">
                                         <span>{r.itemCode}</span>
                                         {grp.isFg && (
-                                          <span className="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800 text-[9px] font-bold">FG</span>
+                                          <button
+                                            type="button"
+                                            onClick={() => setExpandedFgRows((prev) => ({ ...prev, [grp.itemCode]: !prev[grp.itemCode] }))}
+                                            className="px-1.5 py-0.5 rounded bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 text-[9px] font-bold cursor-pointer"
+                                            title="Expand / collapse child BOM components"
+                                          >
+                                            {expandedFgRows[grp.itemCode] ? '− Hide BOM' : '+ FG BOM'}
+                                          </button>
                                         )}
+                                        <RouteBadge type={r.procurementType} />
                                       </div>
                                       <div className="text-[11px] font-medium text-gray-700 leading-tight">
                                         {r.itemName}
                                       </div>
-                                      <div>
-                                        <span
-                                          className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-mono font-bold border ${
-                                            r.okstStock > 0
-                                              ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                                              : 'bg-rose-50 text-rose-700 border-rose-200'
-                                          }`}
-                                        >
-                                          OKST Stock: {formatNum(r.okstStock)} {r.uom}
-                                        </span>
+                                      <div className="text-[10px] font-mono text-gray-500 font-bold">
+                                        UOM: {r.uom}
                                       </div>
                                     </div>
                                   </td>
 
-                                  {/* Col 2: Exact Date */}
-                                  <td className="py-3 px-3 align-top">
-                                    <div className="font-mono font-bold text-indigo-800">{r.requiredDate}</div>
-                                    <div className="text-[10px] text-gray-500 mt-0.5 truncate max-w-[165px]" title={(r.sources || []).join(', ')}>
+                                  {/* Col 2: Stock Snapshot (OKST + Hold/Reserved/At JW when > 0) */}
+                                  <td className="py-3 px-3 align-top bg-white">
+                                    <div className="space-y-1">
+                                      <span
+                                        className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-mono font-bold border whitespace-nowrap tabular-nums ${
+                                          r.okstStock > 0
+                                            ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                                            : 'bg-rose-50 text-rose-700 border-rose-200'
+                                        }`}
+                                      >
+                                        OKST: {formatNum(r.okstStock)} {r.uom}
+                                      </span>
+                                      <div className="flex flex-wrap gap-1">
+                                        {r.iqcHoldStock > 0 && (
+                                          <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[9px] font-mono font-bold whitespace-nowrap">
+                                            IQC Hold: {formatNum(r.iqcHoldStock)}
+                                          </span>
+                                        )}
+                                        {r.reservedStock > 0 && (
+                                          <span className="px-1.5 py-0.5 rounded bg-gray-100 text-gray-700 border border-gray-200 text-[9px] font-mono font-bold whitespace-nowrap">
+                                            Resv: {formatNum(r.reservedStock)}
+                                          </span>
+                                        )}
+                                        {r.jobWorkerStock > 0 && (
+                                          <span className="px-1.5 py-0.5 rounded bg-teal-50 text-teal-800 border border-teal-200 text-[9px] font-mono font-bold whitespace-nowrap">
+                                            At JW: {formatNum(r.jobWorkerStock)}
+                                          </span>
+                                        )}
+                                      </div>
+                                    </div>
+                                  </td>
+
+                                  {/* Col 3: Dedicated Date Column (aligned, tabular-nums) */}
+                                  <td className="py-3 px-3 align-top bg-white whitespace-nowrap">
+                                    <span className="inline-flex items-center px-2 py-1 rounded-lg bg-gray-50 border border-gray-200 font-mono font-bold text-gray-900 text-[11px] tabular-nums">
+                                      {r.requiredDate}
+                                    </span>
+                                  </td>
+
+                                  {/* Col 4: Demand Source */}
+                                  <td className="py-3 px-3 align-top bg-white">
+                                    <span className="inline-block px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-800 border border-indigo-100 text-[9px] font-bold">
+                                      {r.demandKind || 'Confirm Order (OA)'}
+                                    </span>
+                                    <div className="text-[10px] text-gray-500 mt-1 truncate max-w-[155px]" title={(r.sources || []).join(', ')}>
                                       {(r.sources || []).slice(0, 2).join(', ')}
                                     </div>
                                   </td>
 
-                                  {/* Col 3: Required Qty */}
-                                  <td className="py-3 px-3 text-right font-mono font-extrabold text-gray-900 align-top">
+                                  {/* Col 5: Required Qty */}
+                                  <td className="py-3 px-3 text-right font-mono font-extrabold text-gray-900 align-top bg-white whitespace-nowrap tabular-nums">
                                     {formatNum(r.requiredQty)} {r.uom}
                                   </td>
 
-                                  {/* Col 4: Pending PO (with order date & arrival date) */}
-                                  <td className="py-3 px-3 text-right align-top">
-                                    <div className="font-mono font-bold text-blue-800">
+                                  {/* Col 6: Approved PO / Open Supply + Pending CEO PO */}
+                                  <td className="py-3 px-3 text-right align-top bg-white tabular-nums">
+                                    <div className="font-mono font-bold text-blue-800 whitespace-nowrap">
                                       {formatNum(r.pendingPoQty)} {r.uom}
                                     </div>
                                     {(r.pendingPoDetails || []).slice(0, 2).map((poDet, idx) => (
-                                      <div key={`${poDet.docNo}-${idx}`} className="text-[10px] font-mono text-gray-500">
+                                      <div key={`${poDet.docNo}-${idx}`} className="text-[10px] font-mono text-gray-500 whitespace-nowrap">
                                         {poDet.docNo}{poDet.orderDate ? ` (${poDet.orderDate.slice(5)}→${(poDet.expectedDate || '').slice(5)})` : ''}
                                       </div>
                                     ))}
+                                    {r.hasDelayedPo && (
+                                      <span className="inline-block mt-0.5 px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 text-[9px] font-bold whitespace-nowrap">
+                                        LATE ({r.delayedPoDate})
+                                      </span>
+                                    )}
+                                    {r.pendingCeoPoQty > 0 && (
+                                      <div className="text-[9px] font-mono font-semibold text-gray-500 mt-0.5 whitespace-nowrap">
+                                        Pending CEO PO: {formatNum(r.pendingCeoPoQty)}
+                                      </div>
+                                    )}
                                   </td>
 
-                                  {/* Col 5: Shortage or Excess (in same column) */}
-                                  <td className="py-3 px-3 text-center align-top">
+                                  {/* Col 7: Shortage or Excess (combined) */}
+                                  <td className="py-3 px-3 text-center align-top bg-white whitespace-nowrap">
                                     {r.shortageQty > 0 ? (
-                                      <span className="inline-flex px-2.5 py-1 rounded-full bg-rose-100 text-rose-800 border border-rose-200 font-mono font-extrabold text-[11px]">
+                                      <span className="inline-flex px-2.5 py-1 rounded-full bg-rose-50 text-rose-800 border border-rose-200 font-mono font-extrabold text-[11px] tabular-nums">
                                         Shortage: -{formatNum(r.shortageQty)} {r.uom}
                                       </span>
                                     ) : (
-                                      <span className="inline-flex px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 font-mono font-extrabold text-[11px]">
+                                      <span className="inline-flex px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 font-mono font-extrabold text-[11px] tabular-nums">
                                         Excess: +{formatNum(r.excessQty)} {r.uom}
                                       </span>
                                     )}
                                   </td>
 
-                                  {/* Col 6: Suggestions */}
-                                  <td className="py-3 px-4 align-top">
+                                  {/* Col 8: Release Date & Action */}
+                                  <td className="py-3 px-4 align-top bg-white">
                                     <div className="flex items-start justify-between gap-2">
-                                      <span className={`text-xs font-semibold ${r.shortageQty > 0 ? 'text-rose-900' : 'text-gray-700'}`}>
-                                        {r.suggestion}
-                                      </span>
+                                      <div className="space-y-0.5">
+                                        {r.releaseDate && (
+                                          <div className="flex items-center gap-1.5 flex-wrap">
+                                            <span className="text-[10px] font-mono font-bold text-gray-600 tabular-nums whitespace-nowrap">Release: {r.releaseDate}</span>
+                                            {r.isPastDue && (
+                                              <span className="px-1.5 py-0.2 rounded bg-rose-600 text-white text-[8px] font-extrabold uppercase">
+                                                Past Due
+                                              </span>
+                                            )}
+                                          </div>
+                                        )}
+                                        <span className={`text-[11px] font-semibold block ${r.shortageQty > 0 ? 'text-rose-900' : 'text-gray-700'}`}>
+                                          {r.suggestion}
+                                        </span>
+                                      </div>
                                       {r.shortageQty > 0 && (
                                         <button
                                           type="button"
                                           onClick={() => { setProposalSearch(r.itemCode); goTab('proposals'); }}
-                                          className="px-2 py-0.5 rounded-lg bg-purple-50 hover:bg-purple-100 text-purple-800 border border-purple-200 text-[10px] font-bold shrink-0 cursor-pointer"
+                                          className="px-2 py-1 rounded-lg bg-white hover:bg-gray-100 text-purple-800 border border-purple-300 text-[10px] font-bold shrink-0 cursor-pointer"
                                         >
                                           View Proposal
                                         </button>
@@ -1243,41 +1579,92 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
                                 </tr>
                               ))}
                               {grp.summary && (
-                                <tr className="bg-purple-50/80 border-t border-b-2 border-purple-200">
-                                  <td className="py-2.5 px-4 align-middle">
-                                    <div className="text-[11px] font-extrabold text-purple-950 uppercase tracking-wide">
-                                      3-Month Summary · {grp.itemCode}
+                                <tr className="bg-white border-t-2 border-b-2 border-gray-300">
+                                  <td className="py-2.5 px-4 align-middle bg-white">
+                                    <div className="text-[11px] font-extrabold text-gray-900 uppercase tracking-wide">
+                                      3M Summary · {grp.itemCode}
                                     </div>
-                                    <div className="text-[10px] font-mono text-purple-800">
-                                      OKST Stock: {formatNum(grp.summary.okstStock)} {grp.summary.uom}
+                                    <div className="text-[10px] font-mono text-gray-500">
+                                      UOM: {grp.summary.uom}{grp.summary.moq > 0 ? ` · MOQ ${grp.summary.moq}` : ''}{grp.summary.orderMultiple > 1 ? ` · Mult ${grp.summary.orderMultiple}` : ''}
                                     </div>
                                   </td>
-                                  <td className="py-2.5 px-3 align-middle">
-                                    <div className="text-[11px] font-bold text-purple-900">{grp.summary.horizonLabel}</div>
-                                    <div className="text-[10px] text-purple-700">3-Month Forecast Total</div>
+                                  <td className="py-2.5 px-3 align-middle bg-white whitespace-nowrap">
+                                    <span className="text-[10px] font-mono font-bold text-gray-800 tabular-nums">
+                                      OKST: {formatNum(grp.summary.okstStock)} {grp.summary.uom}
+                                    </span>
                                   </td>
-                                  <td className="py-2.5 px-3 text-right font-mono font-extrabold text-purple-950 align-middle">
+                                  <td className="py-2.5 px-3 align-middle bg-white whitespace-nowrap">
+                                    <div className="text-[11px] font-bold text-gray-900">{grp.summary.horizonLabel}</div>
+                                  </td>
+                                  <td className="py-2.5 px-3 align-middle bg-white">
+                                    <div className="text-[10px] font-semibold text-gray-500 uppercase tracking-wide">3-Month Total</div>
+                                  </td>
+                                  <td className="py-2.5 px-3 text-right font-mono font-extrabold text-gray-900 align-middle bg-white whitespace-nowrap tabular-nums">
                                     {formatNum(grp.summary.total3MRequiredQty)} {grp.summary.uom}
                                   </td>
-                                  <td className="py-2.5 px-3 text-right font-mono font-extrabold text-blue-900 align-middle">
+                                  <td className="py-2.5 px-3 text-right font-mono font-extrabold text-blue-900 align-middle bg-white whitespace-nowrap tabular-nums">
                                     {formatNum(grp.summary.totalPendingPoQty)} {grp.summary.uom}
                                   </td>
-                                  <td className="py-2.5 px-3 text-center align-middle">
+                                  <td className="py-2.5 px-3 text-center align-middle bg-white whitespace-nowrap">
                                     {grp.summary.shortageQty > 0 ? (
-                                      <span className="inline-flex px-2.5 py-1 rounded-full bg-rose-600 text-white font-mono font-extrabold text-[11px]">
+                                      <span className="inline-flex px-2.5 py-1 rounded-full bg-rose-600 text-white font-mono font-extrabold text-[11px] tabular-nums">
                                         Shortage: -{formatNum(grp.summary.shortageQty)} {grp.summary.uom}
                                       </span>
                                     ) : (
-                                      <span className="inline-flex px-2.5 py-1 rounded-full bg-emerald-600 text-white font-mono font-extrabold text-[11px]">
+                                      <span className="inline-flex px-2.5 py-1 rounded-full bg-emerald-600 text-white font-mono font-extrabold text-[11px] tabular-nums">
                                         Excess: +{formatNum(grp.summary.excessQty)} {grp.summary.uom}
                                       </span>
                                     )}
                                   </td>
-                                  <td className="py-2.5 px-4 align-middle text-[11px] font-bold text-purple-950">
+                                  <td className="py-2.5 px-4 align-middle bg-white text-[11px] font-bold text-gray-900">
                                     {grp.summary.summarySuggestion}
                                   </td>
                                 </tr>
                               )}
+                              {grp.isFg && expandedFgRows[grp.itemCode] && (() => {
+                                const childRows = (liveCalcOutput.bomExplosionRows || []).filter((b) => String(b.parentItemCode || '').toUpperCase() === grp.itemCode);
+                                const uniqueChildren = [...new Map(childRows.map((c) => [c.componentCode, c])).values()];
+                                if (uniqueChildren.length === 0) {
+                                  return (
+                                    <tr className="bg-indigo-50/30">
+                                      <td colSpan={8} className="py-2.5 px-6 text-[11px] text-gray-500">
+                                        No child BOM explosion rows for {grp.itemCode} (covered by FG OKST or missing approved BOM).
+                                      </td>
+                                    </tr>
+                                  );
+                                }
+                                return uniqueChildren.map((ch) => {
+                                  const chInv = liveCalcOutput.inventory?.byItem?.[String(ch.componentCode || '').toUpperCase()] || {};
+                                  const okst = Number(chInv.usableStock || 0);
+                                  const req = Number(ch.grossInputQty || ch.netQty || 0);
+                                  const isShort = req > okst;
+                                  return (
+                                    <tr key={`${grp.itemCode}-ch-${ch.componentCode}`} className="bg-indigo-50/25 border-b border-indigo-100 text-[11px]">
+                                      <td className="py-2 pl-8 pr-3">
+                                        <span className="font-mono font-bold text-indigo-900">↳ {ch.componentCode}</span>
+                                        <span className="block text-[10px] text-gray-600">{ch.componentName || ch.componentCode} · BOM {ch.sourceBomRevision}</span>
+                                      </td>
+                                      <td className="py-2 px-3 font-mono text-[10px] whitespace-nowrap">
+                                        OKST: {formatNum(okst)} {ch.uom}
+                                      </td>
+                                      <td className="py-2 px-3 text-[10px] text-gray-500">L{ch.level || 1} Child</td>
+                                      <td className="py-2 px-3 text-[10px] text-gray-600">Scrap {ch.scrapPct || 0}%</td>
+                                      <td className="py-2 px-3 text-right font-mono font-bold tabular-nums">{formatNum(req)} {ch.uom}</td>
+                                      <td className="py-2 px-3 text-right font-mono text-blue-700 tabular-nums">{formatNum(chInv.openPoQty || 0)} {ch.uom}</td>
+                                      <td className="py-2 px-3 text-center">
+                                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${isShort ? 'bg-rose-100 text-rose-800' : 'bg-emerald-100 text-emerald-800'}`}>
+                                          {isShort ? `Short -${formatNum(req - okst)}` : 'Covered'}
+                                        </span>
+                                      </td>
+                                      <td className="py-2 px-4 text-[10px] text-gray-600">
+                                        <button type="button" onClick={() => { setSelectedMdItem(ch.componentCode); goTab('md04'); }} className="text-purple-700 font-bold hover:underline cursor-pointer">
+                                          Open MD04 →
+                                        </button>
+                                      </td>
+                                    </tr>
+                                  );
+                                });
+                              })()}
                             </React.Fragment>
                           ))
                         )}
@@ -1298,42 +1685,6 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
           {/* Run Summary & History */}
           <div className="bg-white rounded-[24px] border border-[#EBEBEB] p-6 shadow-2xs space-y-4">
             <h3 className="text-sm font-extrabold text-gray-900">MRP Run History (Snapshots)</h3>
-            {/* Vendor-Grouped Purchase Consolidation Summary */}
-            {(() => {
-              const buyOpen = activeProposals.filter((p) => !p.converted && p.proposalType === 'PURCHASE');
-              if (buyOpen.length === 0) return null;
-              const byVendor = {};
-              buyOpen.forEach((p) => {
-                const vk = p.vendorName || p.vendorCode || 'Unassigned Vendor';
-                if (!byVendor[vk]) byVendor[vk] = { vendor: vk, count: 0, totalQty: 0, estValue: 0 };
-                byVendor[vk].count += 1;
-                byVendor[vk].totalQty += Number(p.qty || 0);
-                byVendor[vk].estValue += Number(p.estimatedTotalWithGst || 0);
-              });
-              const vendorGroups = Object.values(byVendor).slice(0, 6);
-              return (
-                <div className="p-3 rounded-2xl bg-indigo-50/50 border border-indigo-200 space-y-2">
-                  <div className="text-[11px] font-extrabold uppercase tracking-wider text-indigo-900">
-                    Vendor-Grouped Purchase Consolidation ({buyOpen.length} Buy Proposals)
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    {vendorGroups.map((vg) => (
-                      <button
-                        key={vg.vendor}
-                        type="button"
-                        onClick={() => { setProposalFilter('PURCHASE'); setProposalSearch(vg.vendor); goTab('proposals'); }}
-                        className="px-3 py-1.5 rounded-xl bg-white border border-indigo-200 text-xs text-left hover:border-indigo-400 cursor-pointer"
-                      >
-                        <span className="font-bold text-gray-900 block">{vg.vendor}</span>
-                        <span className="text-[10px] text-indigo-700 font-semibold">
-                          {vg.count} lines · Qty {formatNum(vg.totalQty)} · Est ₹{formatNum(vg.estValue)} (incl. GST)
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              );
-            })()}
 
             <div className="overflow-x-auto">
               <table className="w-full text-xs text-left border-collapse mrp-responsive-table">
@@ -1377,9 +1728,9 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
                 </tbody>
               </table>
               <PaginationBar
-                totalItems={(store.mrpRunHistory || []).length}
-                currentPage={getTablePage('runHistory')}
-                onPageChange={(p) => setTablePage('runHistory', p)}
+                totalItems={(store.mrpProposals || []).filter((p) => p.converted).length}
+                currentPage={getTablePage('convertedProposals')}
+                onPageChange={(p) => setTablePage('convertedProposals', p)}
               />
             </div>
           </div>
@@ -1485,6 +1836,7 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
                     <th className="py-2.5 px-3">Route</th>
                     <th className="py-2.5 px-3 text-right">Gross Req</th>
                     <th className="py-2.5 px-3 text-right">Usable OKST</th>
+                    <th className="py-2.5 px-3 text-right">Safety Stock</th>
                     <th className="py-2.5 px-3 text-right">QC Hold</th>
                     <th className="py-2.5 px-3 text-right">Job Work</th>
                     <th className="py-2.5 px-3 text-right">Sched Receipt</th>
@@ -1527,6 +1879,7 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
                           <td data-label="Route" className="py-2.5 px-3"><RouteBadge type={d.procurementType} /></td>
                           <td data-label="Gross Req" className="py-2.5 px-3 text-right font-mono">{formatNum(bkt.grossRequirement)} {d.uom}</td>
                           <td data-label="Usable OKST" className="py-2.5 px-3 text-right font-mono text-emerald-700 font-bold">{formatNum(d.usableStock)}</td>
+                          <td data-label="Safety Stock" className="py-2.5 px-3 text-right font-mono text-gray-600">{formatNum(d.safetyStock || 0)}</td>
                           <td data-label="QC Hold" className="py-2.5 px-3 text-right font-mono text-amber-700">{formatNum(d.qualityHoldStock)}</td>
                           <td data-label="Job Work" className="py-2.5 px-3 text-right font-mono text-teal-700">{formatNum(d.jobWorkerStock)}</td>
                           <td data-label="Sched Receipt" className="py-2.5 px-3 text-right font-mono text-blue-700">{formatNum(bkt.scheduledReceipts)}</td>
@@ -1630,7 +1983,9 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
                 </div>
               </div>
               <div className="max-h-56 overflow-y-auto divide-y divide-gray-100 text-xs">
-                {(store.salesForecasts || []).map((f) => (
+                {(store.salesForecasts || []).filter((f) => String(f.itemCode || '').toUpperCase() === String(selectedPump || '').toUpperCase()).length === 0 ? (
+                  <div className="py-4 text-center text-gray-400">No saved monthly forecasts for {selectedPump}.</div>
+                ) : (store.salesForecasts || []).filter((f) => String(f.itemCode || '').toUpperCase() === String(selectedPump || '').toUpperCase()).map((f) => (
                   <div key={f.id} className="py-2 flex items-center justify-between gap-2">
                     <div>
                       <span className="font-mono font-bold text-gray-900">{f.itemCode}</span>
@@ -1825,43 +2180,16 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
                     </div>
                   </div>
 
+                  {/* Release Quality-Hold Alert when stock is blocked in IQC */}
+                  {inv.qualityHoldStock > 0 && (det?.totalShortage > 0 || inv.usableStock <= (it?.safetyStock || 0)) && (
+                    <div className="p-3 rounded-2xl bg-amber-50 border border-amber-300 text-xs text-amber-900 font-semibold flex flex-wrap items-center justify-between gap-2">
+                      <span>
+                        Quality-Hold Alert: <strong>{formatNum(inv.qualityHoldStock)} {it?.uom}</strong> is waiting in IQC Hold. Request Quality inspection release to OKST before raising a new Direct PO!
+                      </span>
+                    </div>
+                  )}
+
                   {/* Time-Phased Monthly Table */}
-                  {/* Vendor-Grouped Purchase Consolidation Summary */}
-            {(() => {
-              const buyOpen = activeProposals.filter((p) => !p.converted && p.proposalType === 'PURCHASE');
-              if (buyOpen.length === 0) return null;
-              const byVendor = {};
-              buyOpen.forEach((p) => {
-                const vk = p.vendorName || p.vendorCode || 'Unassigned Vendor';
-                if (!byVendor[vk]) byVendor[vk] = { vendor: vk, count: 0, totalQty: 0, estValue: 0 };
-                byVendor[vk].count += 1;
-                byVendor[vk].totalQty += Number(p.qty || 0);
-                byVendor[vk].estValue += Number(p.estimatedTotalWithGst || 0);
-              });
-              const vendorGroups = Object.values(byVendor).slice(0, 6);
-              return (
-                <div className="p-3 rounded-2xl bg-indigo-50/50 border border-indigo-200 space-y-2">
-                  <div className="text-[11px] font-extrabold uppercase tracking-wider text-indigo-900">
-                    Vendor-Grouped Purchase Consolidation ({buyOpen.length} Buy Proposals)
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    {vendorGroups.map((vg) => (
-                      <button
-                        key={vg.vendor}
-                        type="button"
-                        onClick={() => { setProposalFilter('PURCHASE'); setProposalSearch(vg.vendor); goTab('proposals'); }}
-                        className="px-3 py-1.5 rounded-xl bg-white border border-indigo-200 text-xs text-left hover:border-indigo-400 cursor-pointer"
-                      >
-                        <span className="font-bold text-gray-900 block">{vg.vendor}</span>
-                        <span className="text-[10px] text-indigo-700 font-semibold">
-                          {vg.count} lines · Qty {formatNum(vg.totalQty)} · Est ₹{formatNum(vg.estValue)} (incl. GST)
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              );
-            })()}
 
             <div className="overflow-x-auto">
                     <table className="w-full text-xs text-left border-collapse mrp-responsive-table">
@@ -1906,17 +2234,24 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
                                   {formatNum(b.closingBalance)}
                                 </td>
                                 <td data-label="Action Message" className="py-2.5 px-3">
-                                  {msgs.length > 0 ? (
-                                    <div className="flex flex-wrap gap-1">
-                                      {msgs.map((m) => (
-                                        <span key={m.id} className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">
-                                          {m.type}
-                                        </span>
-                                      ))}
-                                    </div>
-                                  ) : (
-                                    <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">Balanced</span>
-                                  )}
+                                  {(() => {
+                                    // B7 Fix: Show ONE prioritized smart action badge per row (no contradictory Create+Expedite+Frozen)
+                                    const priorityOrder = ['Frozen', 'Expedite', 'Split', 'Reschedule In', 'Create', 'Reschedule Out', 'Cancel'];
+                                    const topMsg = [...msgs].sort((a, b) => priorityOrder.indexOf(a.type) - priorityOrder.indexOf(b.type))[0];
+                                    if (!topMsg) {
+                                      return <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">Balanced</span>;
+                                    }
+                                    const cls = topMsg.type === 'Frozen' ? 'bg-gray-200 text-gray-800'
+                                      : topMsg.type === 'Expedite' ? 'bg-rose-100 text-rose-800'
+                                      : topMsg.type === 'Split' ? 'bg-indigo-100 text-indigo-800'
+                                      : topMsg.type === 'Create' ? 'bg-blue-100 text-blue-800'
+                                      : 'bg-amber-100 text-amber-800';
+                                    return (
+                                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${cls}`} title={topMsg.detail}>
+                                        {topMsg.type === 'Create' ? 'Create Direct PO/MO' : topMsg.type}
+                                      </span>
+                                    );
+                                  })()}
                                 </td>
                               </tr>
                             );
@@ -1972,42 +2307,6 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
                     </button>
                   </div>
 
-                  {/* Vendor-Grouped Purchase Consolidation Summary */}
-            {(() => {
-              const buyOpen = activeProposals.filter((p) => !p.converted && p.proposalType === 'PURCHASE');
-              if (buyOpen.length === 0) return null;
-              const byVendor = {};
-              buyOpen.forEach((p) => {
-                const vk = p.vendorName || p.vendorCode || 'Unassigned Vendor';
-                if (!byVendor[vk]) byVendor[vk] = { vendor: vk, count: 0, totalQty: 0, estValue: 0 };
-                byVendor[vk].count += 1;
-                byVendor[vk].totalQty += Number(p.qty || 0);
-                byVendor[vk].estValue += Number(p.estimatedTotalWithGst || 0);
-              });
-              const vendorGroups = Object.values(byVendor).slice(0, 6);
-              return (
-                <div className="p-3 rounded-2xl bg-indigo-50/50 border border-indigo-200 space-y-2">
-                  <div className="text-[11px] font-extrabold uppercase tracking-wider text-indigo-900">
-                    Vendor-Grouped Purchase Consolidation ({buyOpen.length} Buy Proposals)
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    {vendorGroups.map((vg) => (
-                      <button
-                        key={vg.vendor}
-                        type="button"
-                        onClick={() => { setProposalFilter('PURCHASE'); setProposalSearch(vg.vendor); goTab('proposals'); }}
-                        className="px-3 py-1.5 rounded-xl bg-white border border-indigo-200 text-xs text-left hover:border-indigo-400 cursor-pointer"
-                      >
-                        <span className="font-bold text-gray-900 block">{vg.vendor}</span>
-                        <span className="text-[10px] text-indigo-700 font-semibold">
-                          {vg.count} lines · Qty {formatNum(vg.totalQty)} · Est ₹{formatNum(vg.estValue)} (incl. GST)
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              );
-            })()}
 
             <div className="overflow-x-auto">
                     <table className="w-full text-xs text-left border-collapse mrp-responsive-table">
@@ -2022,7 +2321,21 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-gray-100">
-                        {paginateList(store.mrpManualPlanned || [], getTablePage('manualPlanned'), 10).items.map((pl) => (
+                        {(() => {
+                          // B5 Fix: Filter manual planned orders strictly by selectedMdItem
+                          const itemManualOrders = (store.mrpManualPlanned || []).filter(
+                            (pl) => String(pl.itemCode || '').toUpperCase() === String(selectedMdItem || '').toUpperCase()
+                          );
+                          if (itemManualOrders.length === 0) {
+                            return (
+                              <tr>
+                                <td colSpan={6} className="py-5 text-center text-gray-400">
+                                  No manual planned orders for {selectedMdItem}.
+                                </td>
+                              </tr>
+                            );
+                          }
+                          return paginateList(itemManualOrders, getTablePage('manualPlanned'), 10).items.map((pl) => (
                           <tr key={pl.id}>
                             <td data-label="Order ID" className="py-2 px-3 font-mono font-bold">{pl.id}</td>
                             <td data-label="Item" className="py-2 px-3">{pl.itemCode}</td>
@@ -2056,7 +2369,8 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
                               )}
                             </td>
                           </tr>
-                        ))}
+                        ));
+                        })()}
                       </tbody>
                     </table>
                   </div>
@@ -2118,8 +2432,8 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
               </div>
             )}
 
-            {/* Vendor-Grouped Purchase Consolidation Summary */}
-            {(() => {
+            {/* Vendor-Grouped Direct PO Consolidation Summary (shown once, on All / Buy only) */}
+            {(proposalFilter === 'ALL' || proposalFilter === 'PURCHASE') && (() => {
               const buyOpen = activeProposals.filter((p) => !p.converted && p.proposalType === 'PURCHASE');
               if (buyOpen.length === 0) return null;
               const byVendor = {};
@@ -2155,10 +2469,53 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
               );
             })()}
 
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setSortUrgentProposals((v) => !v)}
+                  className={`px-3 py-1.5 rounded-full font-bold border cursor-pointer ${sortUrgentProposals ? 'bg-rose-600 text-white border-rose-600' : 'bg-white text-gray-700 border-gray-300'}`}
+                >
+                  {sortUrgentProposals ? 'Sorted: Release Passed First' : 'Sort Urgent First'}
+                </button>
+                {selectedProposalIds.length > 0 && (
+                  <>
+                    <span className="font-bold text-purple-800">{selectedProposalIds.length} selected</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        let firmedCount = 0;
+                        selectedProposalIds.forEach((id) => {
+                          const p = (store.mrpProposals || []).find((x) => x.id === id);
+                          if (p && !p.firmed && canFirmProposal(p.proposalType)) {
+                            store.firmMrpProposal(id);
+                            firmedCount += 1;
+                          }
+                        });
+                        setSelectedProposalIds([]);
+                        showToast(`Bulk firmed ${firmedCount} proposal(s)`);
+                      }}
+                      className="px-3 py-1.5 rounded-full bg-purple-700 hover:bg-purple-800 text-white font-bold cursor-pointer"
+                    >
+                      Bulk Firm Selected
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedProposalIds([])}
+                      className="px-2.5 py-1.5 rounded-full bg-gray-100 text-gray-700 font-bold cursor-pointer"
+                    >
+                      Clear
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
+
             <div className="overflow-x-auto">
               <table className="w-full text-xs text-left border-collapse mrp-responsive-table">
                 <thead>
                   <tr className="border-b border-gray-200 text-gray-500 uppercase text-[11px]">
+                    <th className="py-2.5 px-2 w-8 text-center">Sel</th>
                     <th className="py-2.5 px-3">Proposal</th>
                     <th className="py-2.5 px-3">Item</th>
                     <th className="py-2.5 px-3">Route &amp; Doc</th>
@@ -2180,15 +2537,27 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
                         const q = proposalSearch.trim().toLowerCase();
                         if (!q) return true;
                         return (p.itemCode || '').toLowerCase().includes(q) || (p.itemName || '').toLowerCase().includes(q) || (p.id || '').toLowerCase().includes(q) || (p.vendorName || p.vendorCode || '').toLowerCase().includes(q);
-                      });
+                      })
+                      .sort((a, b) => sortUrgentProposals ? (Number(Boolean(b.isPastDue)) - Number(Boolean(a.isPastDue))) : 0);
                     return paginateList(filteredProposals, getTablePage('proposals'), 10).items.map((p) => {
                       const canApproveThis = canApproveProposalType(p.proposalType);
                       const isPersisted = (store.mrpProposals || []).some((sp) => sp.id === p.id);
+                      const isSelected = selectedProposalIds.includes(p.id);
                       const requiredMgrLabel =
                         p.proposalType === 'PURCHASE' ? 'Purchase Manager' : p.proposalType === 'PRODUCTION' ? 'Production Manager' : 'Job Work Manager';
                       return (
                         <React.Fragment key={p.id}>
                           <tr className="hover:bg-gray-50/70">
+                            <td className="py-2.5 px-2 text-center">
+                              {isPersisted && (
+                                <input
+                                  type="checkbox"
+                                  checked={isSelected}
+                                  onChange={(e) => setSelectedProposalIds((prev) => e.target.checked ? [...prev, p.id] : prev.filter((id) => id !== p.id))}
+                                  className="w-3.5 h-3.5 accent-purple-700 cursor-pointer"
+                                />
+                              )}
+                            </td>
                             <td data-label="Proposal" className="py-2.5 px-3 font-mono font-bold text-gray-900">{p.id}</td>
                             <td data-label="Item" className="py-2.5 px-3">
                               <span className="font-mono font-bold text-gray-900">{p.itemCode}</span>
@@ -2207,9 +2576,24 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
                             <td data-label="Qty" className="py-2.5 px-3 text-right font-mono font-bold">
                               <span>{formatNum(p.qty)} {p.uom}</span>
                               {p.proposalType === 'PRODUCTION' && Number(p.capacityLoadPct || 0) > 0 && (
-                                <span className={`block text-[10px] font-bold ${p.capacityLoadPct > 100 ? 'text-rose-700' : 'text-indigo-700'}`}>
-                                  Stage Load: {p.capacityLoadPct}%
-                                </span>
+                                <div className="mt-0.5 space-y-0.5">
+                                  <span className={`block text-[10px] font-bold ${p.capacityLoadPct > 100 ? 'text-rose-700' : 'text-indigo-700'}`}>
+                                    Stage Load: {p.capacityLoadPct}%
+                                  </span>
+                                  {p.capacityLoadPct > 100 && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        const half = Math.max(1, Math.ceil(Number(p.qty || 2) / 2));
+                                        store.createManualPlannedOrder({ itemCode: p.itemCode, period: p.period, qty: half, firmed: false });
+                                        showToast(`Created split batch (${half} ${p.uom}) for ${p.itemCode} — review in MD04`);
+                                      }}
+                                      className="px-1.5 py-0.5 rounded bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-800 text-[9px] font-bold cursor-pointer"
+                                    >
+                                      Split Batch
+                                    </button>
+                                  )}
+                                </div>
                               )}
                             </td>
                             <td data-label="Release By" className="py-2.5 px-3 font-mono">{p.plannedReleaseDate}</td>
@@ -2275,7 +2659,7 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
                                   }}
                                   className="px-2.5 py-1 rounded-lg bg-purple-700 text-white font-bold hover:bg-purple-800 cursor-pointer"
                                 >
-                                  Convert → {p.proposalType === 'PURCHASE' ? 'PR' : p.proposalType === 'PRODUCTION' ? 'MO' : 'JW MO'}
+                                  Convert → {p.proposalType === 'PURCHASE' ? 'Direct PO' : p.proposalType === 'PRODUCTION' ? 'MO' : 'JW MO'}
                                 </button>
                               )}
                             </td>
@@ -2319,42 +2703,6 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
             <h3 className="text-sm font-extrabold text-gray-900">
               Converted Execution Documents ({(store.mrpProposals || []).filter((p) => p.converted).length})
             </h3>
-            {/* Vendor-Grouped Purchase Consolidation Summary */}
-            {(() => {
-              const buyOpen = activeProposals.filter((p) => !p.converted && p.proposalType === 'PURCHASE');
-              if (buyOpen.length === 0) return null;
-              const byVendor = {};
-              buyOpen.forEach((p) => {
-                const vk = p.vendorName || p.vendorCode || 'Unassigned Vendor';
-                if (!byVendor[vk]) byVendor[vk] = { vendor: vk, count: 0, totalQty: 0, estValue: 0 };
-                byVendor[vk].count += 1;
-                byVendor[vk].totalQty += Number(p.qty || 0);
-                byVendor[vk].estValue += Number(p.estimatedTotalWithGst || 0);
-              });
-              const vendorGroups = Object.values(byVendor).slice(0, 6);
-              return (
-                <div className="p-3 rounded-2xl bg-indigo-50/50 border border-indigo-200 space-y-2">
-                  <div className="text-[11px] font-extrabold uppercase tracking-wider text-indigo-900">
-                    Vendor-Grouped Purchase Consolidation ({buyOpen.length} Buy Proposals)
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    {vendorGroups.map((vg) => (
-                      <button
-                        key={vg.vendor}
-                        type="button"
-                        onClick={() => { setProposalFilter('PURCHASE'); setProposalSearch(vg.vendor); goTab('proposals'); }}
-                        className="px-3 py-1.5 rounded-xl bg-white border border-indigo-200 text-xs text-left hover:border-indigo-400 cursor-pointer"
-                      >
-                        <span className="font-bold text-gray-900 block">{vg.vendor}</span>
-                        <span className="text-[10px] text-indigo-700 font-semibold">
-                          {vg.count} lines · Qty {formatNum(vg.totalQty)} · Est ₹{formatNum(vg.estValue)} (incl. GST)
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              );
-            })()}
 
             <div className="overflow-x-auto">
               <table className="w-full text-xs text-left border-collapse">
@@ -2371,7 +2719,7 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
                 <tbody className="divide-y divide-gray-100">
                   {(store.mrpProposals || []).filter((p) => p.converted).length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="py-5 text-center text-gray-400">No proposals converted to PR / MO / JW MO yet.</td>
+                      <td colSpan={6} className="py-5 text-center text-gray-400">No proposals converted to Direct PO / MO / JW MO yet.</td>
                     </tr>
                   ) : (
                     paginateList((store.mrpProposals || []).filter((p) => p.converted), getTablePage('convertedProposals'), 10).items.map((p) => (
@@ -2388,9 +2736,9 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
                 </tbody>
               </table>
               <PaginationBar
-                totalItems={(store.mrpRunHistory || []).length}
-                currentPage={getTablePage('runHistory')}
-                onPageChange={(p) => setTablePage('runHistory', p)}
+                totalItems={(store.mrpProposals || []).filter((p) => p.converted).length}
+                currentPage={getTablePage('convertedProposals')}
+                onPageChange={(p) => setTablePage('convertedProposals', p)}
               />
             </div>
           </div>
@@ -2408,16 +2756,19 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
               <p className="text-xs text-gray-500">Create, Split, Reschedule In/Out, Cancel, Expedite and Time-Fence recommendations.</p>
             </div>
             <div className="flex flex-wrap gap-1.5 text-xs">
-              {['ALL', 'Create', 'Split', 'Reschedule In', 'Reschedule Out', 'Cancel', 'Expedite', 'Frozen'].map((t) => (
-                <button
-                  key={t}
-                  type="button"
-                  onClick={() => setMsgFilter(t)}
-                  className={`px-3 py-1 rounded-full font-bold cursor-pointer ${msgFilter === t ? 'bg-purple-700 text-white' : 'bg-gray-100 text-gray-700'}`}
-                >
-                  {t}
-                </button>
-              ))}
+              {['ALL', 'Create', 'Split', 'Reschedule In', 'Reschedule Out', 'Cancel', 'Expedite', 'Frozen'].map((t) => {
+                const cnt = t === 'ALL' ? activeMessages.length : activeMessages.filter((m) => m.type === t).length;
+                return (
+                  <button
+                    key={t}
+                    type="button"
+                    onClick={() => { setMsgFilter(t); setTablePage('messages', 1); }}
+                    className={`px-3 py-1 rounded-full font-bold cursor-pointer ${msgFilter === t ? 'bg-purple-700 text-white' : cnt === 0 ? 'bg-gray-50 text-gray-400 border border-gray-200' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'}`}
+                  >
+                    {t} ({cnt})
+                  </button>
+                );
+              })}
             </div>
           </div>
           <div className="overflow-x-auto">
@@ -2428,10 +2779,17 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
                   <th className="py-2.5 px-3">Item Code</th>
                   <th className="py-2.5 px-3">Period</th>
                   <th className="py-2.5 px-3">Detail</th>
+                  <th className="py-2.5 px-3 text-right">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
-                {paginateList(activeMessages.filter((m) => msgFilter === 'ALL' || m.type === msgFilter), getTablePage('messages'), 10).items.map((m) => (
+                {activeMessages.filter((m) => msgFilter === 'ALL' || m.type === msgFilter).length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="py-8 text-center text-gray-400">
+                      No &ldquo;{msgFilter}&rdquo; action messages under the current MRP run.
+                    </td>
+                  </tr>
+                ) : paginateList(activeMessages.filter((m) => msgFilter === 'ALL' || m.type === msgFilter), getTablePage('messages'), 10).items.map((m) => (
                     <tr key={m.id} className="hover:bg-gray-50/70">
                       <td className="py-2.5 px-3">
                         <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
@@ -2446,6 +2804,15 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
                       <td className="py-2.5 px-3 font-mono font-bold">{m.itemCode}</td>
                       <td className="py-2.5 px-3">{m.period}</td>
                       <td className="py-2.5 px-3">{m.detail}</td>
+                      <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={() => { setProposalSearch(m.itemCode); goTab('proposals'); }}
+                          className="px-2.5 py-1 rounded-lg bg-purple-50 hover:bg-purple-100 text-purple-800 border border-purple-200 text-[10px] font-bold cursor-pointer"
+                        >
+                          Go to Proposal
+                        </button>
+                      </td>
                     </tr>
                   ))}
               </tbody>
@@ -2513,42 +2880,6 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
               </div>
             </div>
 
-            {/* Vendor-Grouped Purchase Consolidation Summary */}
-            {(() => {
-              const buyOpen = activeProposals.filter((p) => !p.converted && p.proposalType === 'PURCHASE');
-              if (buyOpen.length === 0) return null;
-              const byVendor = {};
-              buyOpen.forEach((p) => {
-                const vk = p.vendorName || p.vendorCode || 'Unassigned Vendor';
-                if (!byVendor[vk]) byVendor[vk] = { vendor: vk, count: 0, totalQty: 0, estValue: 0 };
-                byVendor[vk].count += 1;
-                byVendor[vk].totalQty += Number(p.qty || 0);
-                byVendor[vk].estValue += Number(p.estimatedTotalWithGst || 0);
-              });
-              const vendorGroups = Object.values(byVendor).slice(0, 6);
-              return (
-                <div className="p-3 rounded-2xl bg-indigo-50/50 border border-indigo-200 space-y-2">
-                  <div className="text-[11px] font-extrabold uppercase tracking-wider text-indigo-900">
-                    Vendor-Grouped Purchase Consolidation ({buyOpen.length} Buy Proposals)
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    {vendorGroups.map((vg) => (
-                      <button
-                        key={vg.vendor}
-                        type="button"
-                        onClick={() => { setProposalFilter('PURCHASE'); setProposalSearch(vg.vendor); goTab('proposals'); }}
-                        className="px-3 py-1.5 rounded-xl bg-white border border-indigo-200 text-xs text-left hover:border-indigo-400 cursor-pointer"
-                      >
-                        <span className="font-bold text-gray-900 block">{vg.vendor}</span>
-                        <span className="text-[10px] text-indigo-700 font-semibold">
-                          {vg.count} lines · Qty {formatNum(vg.totalQty)} · Est ₹{formatNum(vg.estValue)} (incl. GST)
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              );
-            })()}
 
             <div className="overflow-x-auto">
               <table className="w-full text-xs text-left border-collapse mrp-responsive-table">
@@ -2596,8 +2927,26 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
                         </td>
                         <td data-label="Department" className="py-2.5 px-3">{ex.responsibleDepartment}</td>
                         <td data-label="Detail & Action" className="py-2.5 px-3">
-                          <span className="block text-gray-900">{ex.detail}</span>
-                          <span className="block text-[11px] text-gray-500 mt-0.5">{ex.recommendedAction}</span>
+                          <span className="block text-gray-900">
+                            {ex.detail}
+                            {(ex.affectedPeriods || []).length > 1 && (
+                              <span className="ml-1.5 px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-800 text-[9px] font-bold">
+                                Affects {ex.affectedPeriods.length} periods
+                              </span>
+                            )}
+                          </span>
+                          <span className="block text-[11px] text-gray-500 mt-0.5">
+                            {ex.recommendedAction}
+                            {ex.responsibleDepartment === 'Engineering' && (
+                              <button
+                                type="button"
+                                onClick={() => navigate('/engineering')}
+                                className="ml-2 text-purple-700 font-bold hover:underline cursor-pointer"
+                              >
+                                Fix Now →
+                              </button>
+                            )}
+                          </span>
                         </td>
                         <td data-label="Status / Closure" className="py-2.5 px-3">
                           <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${ex.status === 'Resolved' ? 'bg-emerald-100 text-emerald-800' : ex.severity === 'HIGH' ? 'bg-rose-100 text-rose-800' : 'bg-amber-100 text-amber-800'}`}>
@@ -2613,7 +2962,7 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
                           {ex.status !== 'Resolved' && !isAdminReadOnly && (store.mrpExceptions || []).some((s) => s.id === ex.id) && (
                             <button
                               type="button"
-                              onClick={() => { store.resolveMrpException(ex.id, 'Reviewed by planning team'); showToast(`Resolved ${ex.code}`); }}
+                              onClick={() => { setResolvingEx(ex); setResolveNote(''); }}
                               className="px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 font-bold cursor-pointer"
                             >
                               Resolve
@@ -2648,42 +2997,6 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
               <h2 className="text-base font-extrabold text-gray-900">Batch Availability & Segregation Register (BR-029..034)</h2>
               <p className="text-xs text-gray-500">Supplier batch and internal GRN batch are tracked separately. Only Available (OKST) batches count in MRP.</p>
             </div>
-            {/* Vendor-Grouped Purchase Consolidation Summary */}
-            {(() => {
-              const buyOpen = activeProposals.filter((p) => !p.converted && p.proposalType === 'PURCHASE');
-              if (buyOpen.length === 0) return null;
-              const byVendor = {};
-              buyOpen.forEach((p) => {
-                const vk = p.vendorName || p.vendorCode || 'Unassigned Vendor';
-                if (!byVendor[vk]) byVendor[vk] = { vendor: vk, count: 0, totalQty: 0, estValue: 0 };
-                byVendor[vk].count += 1;
-                byVendor[vk].totalQty += Number(p.qty || 0);
-                byVendor[vk].estValue += Number(p.estimatedTotalWithGst || 0);
-              });
-              const vendorGroups = Object.values(byVendor).slice(0, 6);
-              return (
-                <div className="p-3 rounded-2xl bg-indigo-50/50 border border-indigo-200 space-y-2">
-                  <div className="text-[11px] font-extrabold uppercase tracking-wider text-indigo-900">
-                    Vendor-Grouped Purchase Consolidation ({buyOpen.length} Buy Proposals)
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    {vendorGroups.map((vg) => (
-                      <button
-                        key={vg.vendor}
-                        type="button"
-                        onClick={() => { setProposalFilter('PURCHASE'); setProposalSearch(vg.vendor); goTab('proposals'); }}
-                        className="px-3 py-1.5 rounded-xl bg-white border border-indigo-200 text-xs text-left hover:border-indigo-400 cursor-pointer"
-                      >
-                        <span className="font-bold text-gray-900 block">{vg.vendor}</span>
-                        <span className="text-[10px] text-indigo-700 font-semibold">
-                          {vg.count} lines · Qty {formatNum(vg.totalQty)} · Est ₹{formatNum(vg.estValue)} (incl. GST)
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              );
-            })()}
 
             <div className="overflow-x-auto">
               <table className="w-full text-xs text-left border-collapse mrp-responsive-table">
@@ -2743,42 +3056,6 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
 
           <div className="bg-white rounded-[24px] border border-[#EBEBEB] p-6 shadow-2xs space-y-4">
             <h3 className="text-sm font-extrabold text-gray-900">Job Work Subcontractor Custody & Reconciliation (BR-022..028)</h3>
-            {/* Vendor-Grouped Purchase Consolidation Summary */}
-            {(() => {
-              const buyOpen = activeProposals.filter((p) => !p.converted && p.proposalType === 'PURCHASE');
-              if (buyOpen.length === 0) return null;
-              const byVendor = {};
-              buyOpen.forEach((p) => {
-                const vk = p.vendorName || p.vendorCode || 'Unassigned Vendor';
-                if (!byVendor[vk]) byVendor[vk] = { vendor: vk, count: 0, totalQty: 0, estValue: 0 };
-                byVendor[vk].count += 1;
-                byVendor[vk].totalQty += Number(p.qty || 0);
-                byVendor[vk].estValue += Number(p.estimatedTotalWithGst || 0);
-              });
-              const vendorGroups = Object.values(byVendor).slice(0, 6);
-              return (
-                <div className="p-3 rounded-2xl bg-indigo-50/50 border border-indigo-200 space-y-2">
-                  <div className="text-[11px] font-extrabold uppercase tracking-wider text-indigo-900">
-                    Vendor-Grouped Purchase Consolidation ({buyOpen.length} Buy Proposals)
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    {vendorGroups.map((vg) => (
-                      <button
-                        key={vg.vendor}
-                        type="button"
-                        onClick={() => { setProposalFilter('PURCHASE'); setProposalSearch(vg.vendor); goTab('proposals'); }}
-                        className="px-3 py-1.5 rounded-xl bg-white border border-indigo-200 text-xs text-left hover:border-indigo-400 cursor-pointer"
-                      >
-                        <span className="font-bold text-gray-900 block">{vg.vendor}</span>
-                        <span className="text-[10px] text-indigo-700 font-semibold">
-                          {vg.count} lines · Qty {formatNum(vg.totalQty)} · Est ₹{formatNum(vg.estValue)} (incl. GST)
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              );
-            })()}
 
             <div className="overflow-x-auto">
               <table className="w-full text-xs text-left border-collapse">
@@ -2836,11 +3113,34 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
               <p className="text-xs text-gray-500">Identifies New, Increased, Reduced, Cancelled, Rescheduled, and Unchanged requirements.</p>
             </div>
             <div className="flex flex-wrap gap-2 text-xs">
-              {Object.entries(liveCalcOutput.runHeader.comparisonSummary || {}).map(([k, v]) => (
-                <span key={k} className="px-3 py-1 rounded-full bg-gray-100 text-gray-800 font-bold">
-                  {k.replace('Count', '')}: {v}
-                </span>
-              ))}
+              <button
+                type="button"
+                onClick={() => setCompareFilter('CHANGES')}
+                className={`px-3 py-1 rounded-full font-bold cursor-pointer ${compareFilter === 'CHANGES' ? 'bg-purple-700 text-white' : 'bg-gray-100 text-gray-700'}`}
+              >
+                Changes Only
+              </button>
+              <button
+                type="button"
+                onClick={() => setCompareFilter('ALL')}
+                className={`px-3 py-1 rounded-full font-bold cursor-pointer ${compareFilter === 'ALL' ? 'bg-gray-800 text-white' : 'bg-gray-100 text-gray-700'}`}
+              >
+                All Rows
+              </button>
+              {Object.entries(liveCalcOutput.runHeader.comparisonSummary || {}).map(([k, v]) => {
+                const label = k.replace('Count', '');
+                const mapped = label.charAt(0).toUpperCase() + label.slice(1);
+                return (
+                  <button
+                    key={k}
+                    type="button"
+                    onClick={() => setCompareFilter(mapped)}
+                    className={`px-3 py-1 rounded-full font-bold cursor-pointer ${compareFilter === mapped ? 'bg-indigo-700 text-white' : 'bg-gray-100 text-gray-800 hover:bg-gray-200'}`}
+                  >
+                    {label}: {v}
+                  </button>
+                );
+              })}
             </div>
           </div>
           <div className="overflow-x-auto">
@@ -2852,29 +3152,52 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
                   <th className="py-2.5 px-3">Period</th>
                   <th className="py-2.5 px-3 text-right">Previous Qty</th>
                   <th className="py-2.5 px-3 text-right">Current Qty</th>
+                  <th className="py-2.5 px-3 text-right">Diff (+/-)</th>
                   <th className="py-2.5 px-3">Change</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
-                {liveCalcOutput.comparisonRows.map((c, idx) => (
-                  <tr key={idx}>
-                    <td className="py-2 px-3 font-mono font-bold">{c.itemCode}</td>
-                    <td className="py-2 px-3">{c.itemName}</td>
-                    <td className="py-2 px-3">{c.period}</td>
-                    <td className="py-2 px-3 text-right font-mono">{formatNum(c.previousQty)}</td>
-                    <td className="py-2 px-3 text-right font-mono font-bold">{formatNum(c.currentQty)}</td>
-                    <td className="py-2 px-3">
-                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                        c.changeType === 'New' ? 'bg-blue-100 text-blue-800'
-                        : c.changeType === 'Increased' ? 'bg-amber-100 text-amber-800'
-                        : c.changeType === 'Cancelled' ? 'bg-rose-100 text-rose-800'
-                        : 'bg-emerald-100 text-emerald-800'
-                      }`}>
-                        {c.changeType}
-                      </span>
-                    </td>
-                  </tr>
-                ))}
+                {(() => {
+                  const rows = (liveCalcOutput.comparisonRows || []).filter((c) =>
+                    compareFilter === 'ALL' ? true
+                      : compareFilter === 'CHANGES' ? c.changeType !== 'Unchanged'
+                      : String(c.changeType || '').toLowerCase() === compareFilter.toLowerCase()
+                  );
+                  if (rows.length === 0) {
+                    return (
+                      <tr>
+                        <td colSpan={7} className="py-8 text-center text-gray-400">
+                          {compareFilter === 'CHANGES' ? 'Zero changes between the last two MRP runs. Click "All Rows" to inspect unchanged items.' : `No rows matching "${compareFilter}".`}
+                        </td>
+                      </tr>
+                    );
+                  }
+                  return rows.map((c, idx) => {
+                    const delta = Math.round((Number(c.currentQty || 0) - Number(c.previousQty || 0)) * 1000) / 1000;
+                    return (
+                      <tr key={idx}>
+                        <td className="py-2 px-3 font-mono font-bold">{c.itemCode}</td>
+                        <td className="py-2 px-3">{c.itemName}</td>
+                        <td className="py-2 px-3">{c.period}</td>
+                        <td className="py-2 px-3 text-right font-mono">{formatNum(c.previousQty)}</td>
+                        <td className="py-2 px-3 text-right font-mono font-bold">{formatNum(c.currentQty)}</td>
+                        <td className={`py-2 px-3 text-right font-mono font-bold ${delta > 0 ? 'text-rose-700' : delta < 0 ? 'text-emerald-700' : 'text-gray-400'}`}>
+                          {delta > 0 ? `+${formatNum(delta)}` : formatNum(delta)}
+                        </td>
+                        <td className="py-2 px-3">
+                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                            c.changeType === 'New' ? 'bg-blue-100 text-blue-800'
+                            : c.changeType === 'Increased' ? 'bg-amber-100 text-amber-800'
+                            : c.changeType === 'Cancelled' ? 'bg-rose-100 text-rose-800'
+                            : 'bg-emerald-100 text-emerald-800'
+                          }`}>
+                            {c.changeType}
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  });
+                })()}
               </tbody>
             </table>
           </div>
@@ -2910,26 +3233,79 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
             })()}
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-            {MRP_REPORT_DEFINITIONS.map((r) => (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap gap-1.5 text-xs">
+              {[
+                { id: 'ACTION', label: 'Action Reports' },
+                { id: 'RISK', label: 'Risk & Readiness' },
+                { id: 'AUDIT', label: 'Audit Exports' },
+                { id: 'ALL', label: 'All (14)' }
+              ].map((cat) => (
+                <button
+                  key={cat.id}
+                  type="button"
+                  onClick={() => setReportCategory(cat.id)}
+                  className={`px-3 py-1.5 rounded-full font-bold cursor-pointer ${reportCategory === cat.id ? 'bg-purple-700 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'}`}
+                >
+                  {cat.label}
+                </button>
+              ))}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                type="text"
+                placeholder="Search rows..."
+                value={reportSearch}
+                onChange={(e) => setReportSearch(e.target.value)}
+                className="px-3 py-1.5 rounded-xl border border-gray-300 text-xs w-44"
+              />
               <button
-                key={r.id}
                 type="button"
-                onClick={() => setSelectedReportId(r.id)}
-                className={`p-3 rounded-2xl border text-left transition-all cursor-pointer ${
-                  selectedReportId === r.id
-                    ? 'border-purple-600 bg-purple-50/70 ring-2 ring-purple-500/20'
-                    : 'border-gray-200 bg-white hover:bg-gray-50'
-                }`}
+                onClick={() => window.print()}
+                className="px-3.5 py-1.5 rounded-full bg-white hover:bg-gray-50 border border-gray-300 text-gray-800 text-xs font-bold cursor-pointer"
               >
-                <div className="text-xs font-extrabold text-gray-900">{r.title}</div>
-                <div className="text-[11px] text-gray-500 mt-0.5 line-clamp-1">{r.desc}</div>
+                Print / PDF
               </button>
-            ))}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+            {MRP_REPORT_DEFINITIONS.filter((r) => {
+              if (reportCategory === 'ALL') return true;
+              const actionIds = new Set(['material_shortage', 'purchase_recommendation', 'production_recommendation', 'jobwork_requirement']);
+              const riskIds = new Set(['order_delay', 'production_readiness', 'mrp_exception']);
+              if (reportCategory === 'ACTION') return actionIds.has(r.id);
+              if (reportCategory === 'RISK') return riskIds.has(r.id);
+              return !actionIds.has(r.id) && !riskIds.has(r.id);
+            }).map((r) => {
+              const cnt = (generateMrpReportData(r.id, liveCalcOutput, store)?.rows || []).length;
+              return (
+                <button
+                  key={r.id}
+                  type="button"
+                  onClick={() => setSelectedReportId(r.id)}
+                  className={`p-2.5 rounded-2xl border text-left transition-all cursor-pointer ${
+                    selectedReportId === r.id
+                      ? 'border-purple-600 bg-purple-50/70 ring-2 ring-purple-500/20'
+                      : 'border-gray-200 bg-white hover:bg-gray-50'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="text-xs font-extrabold text-gray-900 truncate">{r.title}</div>
+                    <span className="px-1.5 py-0.5 rounded-full bg-gray-100 text-gray-700 font-mono text-[10px] font-bold shrink-0">{cnt}</span>
+                  </div>
+                  <div className="text-[10px] text-gray-500 mt-0.5 line-clamp-1">{r.desc}</div>
+                </button>
+              );
+            })}
           </div>
 
           {(() => {
             const rep = generateMrpReportData(selectedReportId, liveCalcOutput, store);
+            const rq = reportSearch.trim().toLowerCase();
+            const filteredRepRows = rq
+              ? rep.rows.filter((row) => Object.values(row).some((val) => String(val ?? '').toLowerCase().includes(rq)))
+              : rep.rows;
             return (
               <div className="overflow-x-auto border border-gray-200 rounded-2xl">
                 <table className="w-full text-xs text-left border-collapse">
@@ -2941,14 +3317,14 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-100">
-                    {rep.rows.length === 0 ? (
+                    {filteredRepRows.length === 0 ? (
                       <tr>
                         <td colSpan={rep.columns.length} className="py-6 text-center text-gray-400">
-                          No rows for this report under the current MRP run.
+                          No rows match for this report under the current MRP run.
                         </td>
                       </tr>
                     ) : (
-                      paginateList(rep.rows, getTablePage(`report_${selectedReportId}`), 10).items.map((row, idx) => (
+                      paginateList(filteredRepRows, getTablePage(`report_${selectedReportId}`), 10).items.map((row, idx) => (
                         <tr key={idx} className="hover:bg-gray-50/70">
                           {rep.columns.map((c) => (
                             <td key={c.key} className="py-2 px-3">{String(row[c.key] ?? '—')}</td>
@@ -2959,7 +3335,7 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
                   </tbody>
                 </table>
                 <PaginationBar
-                  totalItems={rep.rows.length}
+                  totalItems={filteredRepRows.length}
                   currentPage={getTablePage(`report_${selectedReportId}`)}
                   onPageChange={(p) => setTablePage(`report_${selectedReportId}`, p)}
                 />
@@ -2984,7 +3360,7 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
                     <h2 className="text-base font-extrabold text-gray-900">
                       SIEME BEE Functional Acceptance Suite ({passCount} / {results.length} Passed)
                     </h2>
-                    <p className="text-xs text-gray-500">Verifies TC-001 through TC-025 against an independently verified Flowtech dataset and live store state.</p>
+                    <p className="text-xs text-gray-500">Verifies {results.length} scenarios (TC-001 – TC-025 + Live Store) against an independently verified Flowtech dataset and live store state.</p>
                   </div>
                   <button
                     type="button"
@@ -2996,46 +3372,10 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
                     className="px-4 py-2 rounded-full bg-purple-700 hover:bg-purple-800 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
                   >
                     <RefreshCw className="w-3.5 h-3.5" />
-                    <span>Re-Run All 25 Acceptance Tests</span>
+                    <span>Re-Run All {results.length} Acceptance Tests</span>
                   </button>
                 </div>
 
-                {/* Vendor-Grouped Purchase Consolidation Summary */}
-            {(() => {
-              const buyOpen = activeProposals.filter((p) => !p.converted && p.proposalType === 'PURCHASE');
-              if (buyOpen.length === 0) return null;
-              const byVendor = {};
-              buyOpen.forEach((p) => {
-                const vk = p.vendorName || p.vendorCode || 'Unassigned Vendor';
-                if (!byVendor[vk]) byVendor[vk] = { vendor: vk, count: 0, totalQty: 0, estValue: 0 };
-                byVendor[vk].count += 1;
-                byVendor[vk].totalQty += Number(p.qty || 0);
-                byVendor[vk].estValue += Number(p.estimatedTotalWithGst || 0);
-              });
-              const vendorGroups = Object.values(byVendor).slice(0, 6);
-              return (
-                <div className="p-3 rounded-2xl bg-indigo-50/50 border border-indigo-200 space-y-2">
-                  <div className="text-[11px] font-extrabold uppercase tracking-wider text-indigo-900">
-                    Vendor-Grouped Purchase Consolidation ({buyOpen.length} Buy Proposals)
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    {vendorGroups.map((vg) => (
-                      <button
-                        key={vg.vendor}
-                        type="button"
-                        onClick={() => { setProposalFilter('PURCHASE'); setProposalSearch(vg.vendor); goTab('proposals'); }}
-                        className="px-3 py-1.5 rounded-xl bg-white border border-indigo-200 text-xs text-left hover:border-indigo-400 cursor-pointer"
-                      >
-                        <span className="font-bold text-gray-900 block">{vg.vendor}</span>
-                        <span className="text-[10px] text-indigo-700 font-semibold">
-                          {vg.count} lines · Qty {formatNum(vg.totalQty)} · Est ₹{formatNum(vg.estValue)} (incl. GST)
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              );
-            })()}
 
             <div className="overflow-x-auto">
                   <table className="w-full text-xs text-left border-collapse">
@@ -3076,337 +3416,50 @@ export const MrpPortal = ({ externalTab = 'dashboard', onNavigateTab }) => {
         </div>
       )}
 
-      {/* ==================================================================== */}
-      {/* TAB 12: CALENDAR, PERMISSIONS (SEC 16) & SCOPE RESTRICTIONS          */}
-      {/* ==================================================================== */}
-      {activeTab === 'settings' && (
-        <div className="space-y-6">
-          <div className="bg-white rounded-[24px] border border-[#EBEBEB] p-6 shadow-2xs space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h2 className="text-base font-extrabold text-gray-900">Plant Working Calendar, Holidays &amp; Scope Restrictions</h2>
-                <p className="text-xs text-gray-500">
-                  Plant-wise, warehouse-wise and tenant-wise restrictions plus backward scheduling parameters (only Admin edits global parameters).
-                </p>
-              </div>
-              {!canEditGlobalConfig && (
-                <span className="px-3 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-xs font-bold">
-                  Global Parameters: Admin Only (View Mode)
-                </span>
-              )}
+      {/* MODAL: RESOLVE EXCEPTION WITH MANDATORY 1-LINE AUDIT NOTE */}
+      {resolvingEx && (
+        <div
+          onClick={() => setResolvingEx(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm"
+        >
+          <div onClick={(e) => e.stopPropagation()} className="bg-white rounded-3xl border border-gray-200 shadow-2xl w-full max-w-md p-6 space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-extrabold text-gray-900">Resolve {resolvingEx.code} — {resolvingEx.itemCode}</h3>
+              <button type="button" onClick={() => setResolvingEx(null)} className="w-7 h-7 rounded-full bg-gray-100 flex items-center justify-center cursor-pointer">
+                <X className="w-4 h-4" />
+              </button>
             </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
-              <label className="space-y-1 block">
-                <span className="font-bold text-gray-600">Tenant Scope ID</span>
-                <input
-                  type="text"
-                  disabled={!canEditGlobalConfig}
-                  value={runDraft.tenantId || 'FLOWTECH-SIEME'}
-                  onChange={(e) => store.updateMrpConfig({ tenantId: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl border border-gray-300 font-semibold disabled:bg-gray-50"
-                />
-              </label>
-              <label className="space-y-1 block">
-                <span className="font-bold text-gray-600">Active Plant Restriction</span>
-                <input
-                  type="text"
-                  disabled={!canEditGlobalConfig}
-                  value={runDraft.plant || 'Bangalore Plant'}
-                  onChange={(e) => store.updateMrpConfig({ plant: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl border border-gray-300 font-semibold disabled:bg-gray-50"
-                />
-              </label>
-              <label className="space-y-1 block">
-                <span className="font-bold text-gray-600">Active Warehouse Restriction</span>
-                <input
-                  type="text"
-                  disabled={!canEditGlobalConfig}
-                  value={runDraft.warehouse || 'WH-BLR-01'}
-                  onChange={(e) => store.updateMrpConfig({ warehouse: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl border border-gray-300 font-semibold disabled:bg-gray-50"
-                />
-              </label>
-              <label className="space-y-1 block">
-                <span className="font-bold text-gray-600">Default Planning Freeze Fence (Days)</span>
-                <input
-                  type="number"
-                  min="0"
-                  disabled={!canEditGlobalConfig}
-                  value={runDraft.planningTimeFenceDays ?? 10}
-                  onChange={(e) => store.updateMrpConfig({ planningTimeFenceDays: Number(e.target.value || 0) })}
-                  className="w-full px-3 py-2 rounded-xl border border-gray-300 font-semibold disabled:bg-gray-50"
-                />
-              </label>
-              <label className="space-y-1 block">
-                <span className="font-bold text-gray-600">Rescheduling Horizon (Days)</span>
-                <input
-                  type="number"
-                  min="0"
-                  disabled={!canEditGlobalConfig}
-                  value={runDraft.reschedulingHorizonDays ?? 5}
-                  onChange={(e) => store.updateMrpConfig({ reschedulingHorizonDays: Number(e.target.value || 0) })}
-                  className="w-full px-3 py-2 rounded-xl border border-gray-300 font-semibold disabled:bg-gray-50"
-                />
-              </label>
-              <label className="space-y-1 block">
-                <span className="font-bold text-gray-600">Enable Capacity Hook (CRP Check)</span>
-                <select
-                  disabled={!canEditGlobalConfig}
-                  value={runDraft.enableCapacityCheck ? 'YES' : 'NO'}
-                  onChange={(e) => store.updateMrpConfig({ enableCapacityCheck: e.target.value === 'YES' })}
-                  className="w-full px-3 py-2 rounded-xl border border-gray-300 font-semibold disabled:bg-gray-50"
-                >
-                  <option value="NO">Off (Separate CRP Engine)</option>
-                  <option value="YES">On (Emit EX-009 Capacity Alerts)</option>
-                </select>
-              </label>
-            </div>
-
-            <div className="space-y-2">
-              <span className="text-xs font-bold text-gray-700 block">Plant Holidays</span>
-              <div className="flex flex-wrap gap-2">
-                {(mrpConfig.holidays || []).map((h) => (
-                  <span key={h} className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gray-100 text-gray-800 text-xs font-mono font-bold">
-                    {h}
-                    {canEditGlobalConfig && (
-                      <button
-                        type="button"
-                        onClick={() => store.updateMrpConfig({ holidays: (mrpConfig.holidays || []).filter((x) => x !== h) })}
-                        className="text-rose-600 hover:text-rose-800 cursor-pointer"
-                      >
-                        <X className="w-3 h-3" />
-                      </button>
-                    )}
-                  </span>
-                ))}
-              </div>
-              {canEditGlobalConfig && (
-                <div className="flex items-center gap-2 pt-2">
-                  <input
-                    type="date"
-                    value={newHoliday}
-                    onChange={(e) => setNewHoliday(e.target.value)}
-                    className="px-3 py-1.5 rounded-xl border border-gray-300 text-xs font-semibold"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (!newHoliday) return;
-                      const next = [...new Set([...(mrpConfig.holidays || []), newHoliday])].sort();
-                      store.updateMrpConfig({ holidays: next });
-                      setNewHoliday('');
-                      showToast(`Added plant holiday ${newHoliday}`);
-                    }}
-                    className="px-3.5 py-1.5 rounded-xl bg-purple-700 text-white text-xs font-bold cursor-pointer"
-                  >
-                    + Add Holiday
-                  </button>
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* Spec Section 16: User Permissions Matrix & Configurable Overrides */}
-          <div className="bg-white rounded-[24px] border border-[#EBEBEB] p-6 shadow-2xs space-y-4">
-            <div>
-              <h3 className="text-base font-extrabold text-gray-900">Spec Section 16 · MRP User Permissions Matrix</h3>
-              <p className="text-xs text-gray-500">
-                Planner (Production Team), Purchase, Production Manager, Management, and Admin governance.
-              </p>
-            </div>
-
-            {/* Vendor-Grouped Purchase Consolidation Summary */}
-            {(() => {
-              const buyOpen = activeProposals.filter((p) => !p.converted && p.proposalType === 'PURCHASE');
-              if (buyOpen.length === 0) return null;
-              const byVendor = {};
-              buyOpen.forEach((p) => {
-                const vk = p.vendorName || p.vendorCode || 'Unassigned Vendor';
-                if (!byVendor[vk]) byVendor[vk] = { vendor: vk, count: 0, totalQty: 0, estValue: 0 };
-                byVendor[vk].count += 1;
-                byVendor[vk].totalQty += Number(p.qty || 0);
-                byVendor[vk].estValue += Number(p.estimatedTotalWithGst || 0);
-              });
-              const vendorGroups = Object.values(byVendor).slice(0, 6);
-              return (
-                <div className="p-3 rounded-2xl bg-indigo-50/50 border border-indigo-200 space-y-2">
-                  <div className="text-[11px] font-extrabold uppercase tracking-wider text-indigo-900">
-                    Vendor-Grouped Purchase Consolidation ({buyOpen.length} Buy Proposals)
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    {vendorGroups.map((vg) => (
-                      <button
-                        key={vg.vendor}
-                        type="button"
-                        onClick={() => { setProposalFilter('PURCHASE'); setProposalSearch(vg.vendor); goTab('proposals'); }}
-                        className="px-3 py-1.5 rounded-xl bg-white border border-indigo-200 text-xs text-left hover:border-indigo-400 cursor-pointer"
-                      >
-                        <span className="font-bold text-gray-900 block">{vg.vendor}</span>
-                        <span className="text-[10px] text-indigo-700 font-semibold">
-                          {vg.count} lines · Qty {formatNum(vg.totalQty)} · Est ₹{formatNum(vg.estValue)} (incl. GST)
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              );
-            })()}
-
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs text-left border-collapse">
-                <thead>
-                  <tr className="border-b border-gray-200 bg-gray-50 text-gray-600 uppercase text-[11px]">
-                    <th className="py-2.5 px-3">Function</th>
-                    <th className="py-2.5 px-3">Planner</th>
-                    <th className="py-2.5 px-3">Purchase</th>
-                    <th className="py-2.5 px-3">Production</th>
-                    <th className="py-2.5 px-3">Management</th>
-                    <th className="py-2.5 px-3">Admin</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-100">
-                  {paginateList(MRP_PERMISSION_MATRIX, getTablePage('roleMatrix'), 10).items.map((row) => (
-                    <tr key={row.key} className="hover:bg-gray-50/70">
-                      <td className="py-2 px-3 font-bold text-gray-900">{row.label}</td>
-                      {[row.planner, row.purchase, row.production, row.management, row.admin].map((cell, i) => (
-                        <td key={i} className="py-2 px-3">
-                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                            cell === 'Yes' ? 'bg-emerald-100 text-emerald-800'
-                            : cell === 'No' ? 'bg-rose-50 text-rose-700'
-                            : cell.includes('Limited') ? 'bg-amber-50 text-amber-800'
-                            : 'bg-indigo-50 text-indigo-800'
-                          }`}>
-                            {cell}
-                          </span>
-                        </td>
-                      ))}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              <PaginationBar
-                totalItems={MRP_PERMISSION_MATRIX.length}
-                currentPage={getTablePage('roleMatrix')}
-                onPageChange={(p) => setTablePage('roleMatrix', p)}
+            <p className="text-xs text-gray-600">{resolvingEx.detail}</p>
+            <label className="block space-y-1 text-xs">
+              <span className="font-bold text-gray-700">Resolution Note (Required) *</span>
+              <input
+                type="text"
+                autoFocus
+                placeholder="e.g. Approved BOM Rev-01 / Expedited PO-26-0212"
+                value={resolveNote}
+                onChange={(e) => setResolveNote(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl border border-gray-300 font-medium"
               />
-            </div>
-
-            {/* Configurable / Optional Toggles (Admin Only) */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 pt-2 text-xs">
-              {[
-                { key: 'plannerAuthorizedToFirm', label: 'Planner Authorized to Firm Proposals' },
-                { key: 'purchaseCanApproveJobWork', label: 'Purchase Can Approve Job Work (Configurable)' },
-                { key: 'productionCanApproveJobWork', label: 'Production Can Approve Job Work (Configurable)' },
-                { key: 'managementCanExecuteMrp', label: 'Management Can Execute MRP (Optional)' },
-                { key: 'managementCanApprovePurchase', label: 'Management Can Approve Buy (As configured)' },
-                { key: 'managementCanApproveProduction', label: 'Management Can Approve Make (As configured)' },
-                { key: 'managementCanApproveJobWork', label: 'Management Can Approve JW (As configured)' },
-                { key: 'managementCanFirm', label: 'Management Can Firm Proposals (Optional)' },
-                { key: 'adminCanFirm', label: 'Admin Can Firm Proposals (Configurable)' }
-              ].map((opt) => {
-                const rp = mrpConfig.rolePermissions || {};
-                const checked = Boolean(rp[opt.key]);
-                return (
-                  <label key={opt.key} className="flex items-center justify-between gap-2 p-3 rounded-xl border border-gray-200 bg-gray-50/60 cursor-pointer">
-                    <span className="font-semibold text-gray-800">{opt.label}</span>
-                    <input
-                      type="checkbox"
-                      disabled={!canEditGlobalConfig}
-                      checked={checked}
-                      onChange={(e) =>
-                        store.updateMrpConfig({
-                          rolePermissions: { ...rp, [opt.key]: e.target.checked }
-                        })
-                      }
-                      className="w-4 h-4 accent-purple-700"
-                    />
-                  </label>
-                );
-              })}
+            </label>
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" onClick={() => setResolvingEx(null)} className="px-4 py-2 rounded-full bg-gray-100 text-gray-700 text-xs font-bold cursor-pointer">
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={!resolveNote.trim()}
+                onClick={() => {
+                  store.resolveMrpException(resolvingEx.id, resolveNote.trim());
+                  showToast(`Resolved ${resolvingEx.code}: ${resolveNote.trim()}`);
+                  setResolvingEx(null);
+                  setResolveNote('');
+                }}
+                className="px-4 py-2 rounded-full bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white text-xs font-bold cursor-pointer"
+              >
+                Confirm Resolve
+              </button>
             </div>
           </div>
-
-          {/* MRP Audit Log (Full for Management/Admin, Limited for Planner/Purchase/Production) */}
-          {auditPerm.allowed && (
-            <div className="bg-white rounded-[24px] border border-[#EBEBEB] p-6 shadow-2xs space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-sm font-extrabold text-gray-900">
-                  MRP Audit Logs ({auditPerm.level === 'Yes' ? 'Full Access' : 'Limited to MRP / Dept Scope'})
-                </h3>
-                <div className="flex items-center gap-2">
-                  <input
-                    type="text"
-                    placeholder="Filter by Doc / Item ID / User..."
-                    value={auditSearch}
-                    onChange={(e) => setAuditSearch(e.target.value)}
-                    className="px-3 py-1.5 rounded-xl border border-gray-300 text-xs w-56"
-                  />
-                  <span className="px-2.5 py-0.5 rounded-full bg-gray-100 text-gray-700 text-[10px] font-bold">
-                    Access: {auditPerm.level}
-                  </span>
-                </div>
-              </div>
-              <div className="overflow-x-auto max-h-72 overflow-y-auto">
-                <table className="w-full text-xs text-left border-collapse mrp-responsive-table">
-                  <thead>
-                    <tr className="border-b border-gray-200 text-gray-500 uppercase text-[11px]">
-                      <th className="py-2 px-2">Time</th>
-                      <th className="py-2 px-2">User (Role)</th>
-                      <th className="py-2 px-2">Module / Doc ID</th>
-                      <th className="py-2 px-2">Field Changed</th>
-                      <th className="py-2 px-2">Old → New / Detail</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-gray-100">
-                    {paginateList(
-                      (store.auditLogs || [])
-                        .filter((l) => auditPerm.level === 'Yes' || String(l.action || '').includes('MRP') || String(l.action || '').includes('FORECAST'))
-                        .filter((l) => {
-                          const q = auditSearch.trim().toLowerCase();
-                          if (!q) return true;
-                          return `${l.documentId || ''} ${l.details || ''} ${l.actor || ''} ${l.action || ''}`.toLowerCase().includes(q);
-                        }),
-                      getTablePage('auditLog'),
-                      10
-                    ).items.map((l) => (
-                        <tr key={l.id} className="hover:bg-gray-50/70">
-                          <td data-label="Time" className="py-2 px-2 font-mono text-[11px] text-gray-500 whitespace-nowrap">
-                            {l.timestamp?.slice(0, 19).replace('T', ' ')}
-                          </td>
-                          <td data-label="User (Role)" className="py-2 px-2 font-semibold text-gray-800">
-                            {l.actor} {l.actorRole ? <span className="text-[10px] text-gray-500">({l.actorRole})</span> : ''}
-                          </td>
-                          <td data-label="Module / Doc" className="py-2 px-2">
-                            <span className="font-mono font-bold text-purple-800">{l.documentId || l.action}</span>
-                            <span className="block text-[10px] text-gray-400">{l.module || 'ERP Core'}</span>
-                          </td>
-                          <td data-label="Field" className="py-2 px-2 font-mono text-gray-700">{l.fieldChanged || l.action}</td>
-                          <td data-label="Change / Detail" className="py-2 px-2 text-gray-700">
-                            {l.oldValue || l.newValue ? (
-                              <span><span className="text-rose-700">{l.oldValue}</span> → <span className="text-emerald-700 font-semibold">{l.newValue}</span></span>
-                            ) : (
-                              l.details
-                            )}
-                          </td>
-                        </tr>
-                      ))}
-                  </tbody>
-                </table>
-                <PaginationBar
-                  totalItems={(store.auditLogs || [])
-                    .filter((l) => auditPerm.level === 'Yes' || String(l.action || '').includes('MRP') || String(l.action || '').includes('FORECAST'))
-                    .filter((l) => {
-                      const q = auditSearch.trim().toLowerCase();
-                      if (!q) return true;
-                      return `${l.documentId || ''} ${l.details || ''} ${l.actor || ''} ${l.action || ''}`.toLowerCase().includes(q);
-                    }).length}
-                  currentPage={getTablePage('auditLog')}
-                  onPageChange={(p) => setTablePage('auditLog', p)}
-                />
-              </div>
-            </div>
-          )}
         </div>
       )}
 

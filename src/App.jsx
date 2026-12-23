@@ -418,15 +418,15 @@ function AppContent() {
             }
           />
 
-          {/* Sales Portal (Order Acknowledgements OA & Calendar Delivery Forecast — Approved by CEO) */}
+          {/* Sales Portal (Order Acknowledgements OA & Sale Order Forecast Projection — Approved by CEO) */}
           <Route
             path="/sales"
             element={
               <ProtectedRoute>
                 <SectionShell 
                   sectionKey="sales" 
-                  title="Order Acknowledgements (OA) & Forecast" 
-                  subtitle="Create Order Acknowledgements (OA) for CEO approval and plan calendar-based delivery forecasts" 
+                  title="Order Acknowledgements (OA) & Sale Order Forecast Projection" 
+                  subtitle="Create Order Acknowledgements (OA) for CEO approval and plan Sale Order Forecast Projection with live balance tracking" 
                   {...sharedProps} 
                 />
               </ProtectedRoute>

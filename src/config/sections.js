@@ -7,7 +7,7 @@ export const SECTIONS = [
   { id: 'inventory', name: 'Stores', path: '/inventory', defaultTab: 'putaway', icon: 'PackageCheck' },
   { id: 'traceability', name: 'Assembly', path: '/traceability', defaultTab: 'overview', icon: 'Boxes' },
   { id: 'production', name: 'Production', path: '/production', defaultTab: 'overview', icon: 'Factory' },
-  { id: 'job-work', name: 'Job Work', path: '/job-work', defaultTab: 'jw_mo', icon: 'Truck' },
+  { id: 'job-work', name: 'Job Work', path: '/job-work', defaultTab: 'send_jw', icon: 'Truck' },
   { id: 'sales', name: 'Sales', path: '/sales', defaultTab: 'orders', icon: 'Send' },
   { id: 'financial', name: 'Financial Exposure', path: '/financial', defaultTab: 'ppv', icon: 'IndianRupee' },
   { id: 'alerts', name: 'Open Alerts', path: '/alerts', defaultTab: 'shortages', icon: 'Bell' },
@@ -35,11 +35,16 @@ export const SECTION_TABS = {
     { id: 'reports', label: 'IQC reports' }
   ],
 
-  // 4. Stores > Putaway, Stock ledger, Stock adjustments
+  // 4. Stores > Store Operations (Inward Receipt, GRN Register, Issue Material, Putaway, Ledger, Adjustments) + Separate Job Work (Send DC Out & Receive Return)
   inventory: [
-    { id: 'putaway', label: 'Putaway' },
+    { id: 'inward', label: 'Inward receipt (PO → GRN)' },
+    { id: 'grns', label: 'GRN & receipt register' },
+    { id: 'issue', label: 'Issue MR' },
+    { id: 'putaway', label: 'Putaway & racks' },
     { id: 'ledger', label: 'Stock ledger' },
-    { id: 'adjustments', label: 'Stock adjustments' }
+    { id: 'adjustments', label: 'Stock adjustments' },
+    { id: 'jobwork', label: 'Job work — Send (DC Out)' },
+    { id: 'jobwork_receive', label: 'Job work — Receive return' }
   ],
 
   // 5. Assembly > Overview, Pump assembly, Pump tests, Fastener counts, Assembly reports
@@ -51,12 +56,13 @@ export const SECTION_TABS = {
     { id: 'reports', label: 'Assembly reports' }
   ],
 
-  // 6. Production > Overview, Approval queue, Production orders (MO), Material requisition slips (MRS), Production reports + MRP & Planning Section
+  // 6. Production > Overview, Approval queue, Material requisition slips (MRS), Production Stages, Production reports + MRP & Planning Section
   production: [
     { id: 'overview', label: 'Overview' },
     { id: 'approvals', label: 'Approval queue' },
-    { id: 'orders', label: 'Production orders (MO)' },
     { id: 'slips', label: 'Material requisition slips (MRS)' },
+    { id: 'issue_jobwork', label: 'Create Job Work' },
+    { id: 'stages', label: 'Track OA Status' },
     { id: 'reports', label: 'Production reports' },
     { id: 'mrp_dashboard', label: 'MRP Overview' },
     { id: 'mrp_run', label: 'MRP Run & Config' },
@@ -68,24 +74,22 @@ export const SECTION_TABS = {
     { id: 'mrp_batches', label: 'Batch Availability' },
     { id: 'mrp_comparison', label: 'Run Comparison' },
     { id: 'mrp_reports', label: 'MRP Reports (14)' },
-    { id: 'mrp_checks', label: 'Acceptance Tests (25)' },
-    { id: 'mrp_settings', label: 'Calendar & Permissions' }
+    { id: 'mrp_checks', label: 'Acceptance Tests (25)' }
   ],
 
-  // 7. Job Work > JW manufacturing orders, JW material slips, Job work POs, Job work DCs, JW returns, Reports
+  // 7. Job Work > Send to Job Work (DC Out), Job work DCs, JW returns, Reports
   'job-work': [
-    { id: 'jw_mo', label: 'JW manufacturing orders' },
-    { id: 'jw_slips', label: 'JW material slips' },
-    { id: 'pos', label: 'Job work POs' },
+    { id: 'send_jw', label: 'Send to Job Work (DC Out)' },
     { id: 'dcs', label: 'Job work DCs' },
     { id: 'returns', label: 'JW returns' },
     { id: 'reports', label: 'Job Work reports' }
   ],
 
-  // 8. Sales > Order Acknowledgements (OA) & Calendar Delivery Forecast (CEO approves OA)
+  // 8. Sales > Order Acknowledgements (OA), Sale Order Forecast Projection & Dispatch (from Production Stage 8)
   sales: [
     { id: 'oa', label: 'Order Acknowledgements (OA)' },
-    { id: 'forecast', label: 'Forecast & Delivery Calendar' }
+    { id: 'forecast', label: 'Sale Order Forecast Projection' },
+    { id: 'dispatch', label: 'Dispatch' }
   ],
 
   financial: [

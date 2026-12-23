@@ -76,12 +76,12 @@ checkAssert('MRP has NO standalone header workspace', !WORKSPACES.some((w) => w.
 checkAssert('MRP has NO standalone top-level section', !SECTIONS.some((s) => s.id === 'mrp') && !ROUTE_PERMISSIONS['/mrp']);
 const expectedMrpTabs = [
   'mrp_dashboard', 'mrp_run', 'mrp_pump', 'mrp_md04', 'mrp_proposals', 'mrp_messages',
-  'mrp_exceptions', 'mrp_batches', 'mrp_comparison', 'mrp_reports', 'mrp_checks', 'mrp_settings'
+  'mrp_exceptions', 'mrp_batches', 'mrp_comparison', 'mrp_reports', 'mrp_checks'
 ];
 const prodTabIds = (SECTION_TABS.production || []).map((t) => t.id || t);
 checkAssert(
-  'All 12 MRP views embedded under SECTION_TABS.production',
-  expectedMrpTabs.every((t) => prodTabIds.includes(t)),
+  'All 11 MRP views embedded under SECTION_TABS.production (mrp_settings removed)',
+  expectedMrpTabs.every((t) => prodTabIds.includes(t)) && !prodTabIds.includes('mrp_settings'),
   `Found: ${prodTabIds.join(', ')}`
 );
 checkAssert('Section 16 Matrix has all 8 functions', MRP_PERMISSION_MATRIX.length === 8);
